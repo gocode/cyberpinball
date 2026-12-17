@@ -21,6 +21,8 @@ export const CATALOG_RETURN_PREFIX = 'cyberpinball:catalogue-rendre:v1\n';
 /** Durée de la clé de récupération que l'équipe rend (le service en accepte sept jours au plus). */
 export const RETURN_HOURS = 48;
 export const CATALOG_PREVIEW_CHANNEL = 'avant-premiere';
+/** Créations publiées qu'il faut pour ouvrir le Catalogue à tous (décision du 16/12/2026) ; le service le vérifie aussi (CAT_OPEN_MIN). */
+export const CATALOG_OPEN_MIN = 5;
 /** Version des conditions des créateurs que l'écran fait accepter ; à augmenter quand leur texte change. */
 export const CREATOR_TERMS_VERSION = 1;
 /** Durée d'une invitation et nombre de PC qu'elle ouvre, sauf autre choix de l'équipe. */
@@ -234,13 +236,15 @@ export interface CatalogWork {
 export interface CatalogIndex {
   /** Croissant : une borne refuse un index plus ancien que le sien. */
   numero: number;
+  /** Signé avec l'index : le Catalogue est ouvert à tous, une borne le lit et l'installe sans clé d'invitation. */
+  ouvert: boolean;
   createurs: CatalogCreator[];
   oeuvres: CatalogWork[];
 }
 
 /** Signe un index. Les œuvres sont gardées telles quelles : des champs ajoutés plus tard ne se perdent pas. */
-export function signPreviewIndex(privatePem: string, index: { numero: number; createurs: readonly CatalogCreator[]; oeuvres: readonly object[] }): SignedBody {
-  return signDocument(privatePem, CATALOG_INDEX_PREFIX, { v: 1, canal: CATALOG_PREVIEW_CHANNEL, numero: index.numero, createurs: index.createurs, oeuvres: index.oeuvres });
+export function signPreviewIndex(privatePem: string, index: { numero: number; createurs: readonly CatalogCreator[]; oeuvres: readonly object[]; ouvert?: boolean }): SignedBody {
+  return signDocument(privatePem, CATALOG_INDEX_PREFIX, { v: 1, canal: CATALOG_PREVIEW_CHANNEL, numero: index.numero, ...(index.ouvert ? { ouvert: true } : {}), createurs: index.createurs, oeuvres: index.oeuvres });
 }
 
 const WORK_ID = /^[A-Za-z0-9_-]{3,40}$/;
@@ -264,7 +268,7 @@ export function readPreviewIndex(doc: unknown, publicKey: string = FEEDBACK_KEYS
       oeuvres.push({ id: raw.id, titre, createur: raw.createur, ...(read && 'sheet' in read ? { fiche: read.sheet } : {}) });
     }
   }
-  return { numero: d.numero as number, createurs, oeuvres };
+  return { numero: d.numero as number, ouvert: d.ouvert === true, createurs, oeuvres };
 }
 
 // ---------- La borne et le service ----------
@@ -296,6 +300,8 @@ export type CatalogOp =
   | { op: 'cat-depot'; fiche: WorkSheet }
   | { op: 'cat-creations' }
   | { op: 'cat-retirer'; id: string }
+  /** Le lien de soutien du créateur (https), ou `null` pour l'ôter. */
+  | { op: 'cat-soutien'; lien: string | null }
   /** La galerie (catalogue-images.mjs) : envoyer une image et sa miniature (leurs empreintes sont signées, les octets suivent), en retirer une, la lire. */
   | { op: 'cat-image-envoi'; sha256: string; mini: string }
   | { op: 'cat-image-retirer'; id: string }

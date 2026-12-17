@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.141 · 2026-12-17
+
+- Catalogue des créateurs : l'ouverture à tous est prête. Dès qu'elle est actionnée par l'équipe (cinq créations publiées au moins), tout PC lit le Catalogue et y installe des créations sans clé d'invitation ; déposer une création reste réservé aux invités.
+- Catalogue des créateurs : un créateur peut donner un lien de soutien (https, facultatif) depuis l'accueil de son compte ; il s'affiche dans les crédits, à côté de son nom, quand l'équipe publie le sommaire.
+- Catalogue des créateurs : l'équipe peut retirer une création publiée sans motif ni message ; elle disparaît du Catalogue, et son créateur la voit simplement retirée.
+
 ### 0.2.7-essai.140 · 2026-12-17
 
 - Publier une création : un fichier image (png, jpg, webp...) est son propre aperçu, plus rien à lui demander ; les autres fichiers demandent le lien d'une image qui les montre, sur leur ligne ("+ Lien d'une image d'aperçu") et dans les actions. Chaque avertissement nomme le fichier en cause et le geste réel avec son libellé exact, "Retirer le dernier lien" dit quel lien de page il retire, et les images de la galerie (hébergées par Cyber Pinball) se distinguent des aperçus des fichiers (qui restent chez toi).

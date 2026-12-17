@@ -12,6 +12,7 @@
 //   /api/catalogue/compte/creations            op « cat-creations » : les créations du compte
 //   /api/catalogue/compte/creations/deposer    op « cat-depot »     : une création à contrôler (sa fiche, aucun fichier)
 //   /api/catalogue/compte/creations/retirer    op « cat-retirer »
+//   /api/catalogue/compte/soutien              op « cat-soutien »       : le lien de soutien du créateur (https), ou rien pour l'ôter
 //   /api/catalogue/compte/images/envoyer       op « cat-image-envoi »   : une image de la galerie et sa miniature (R2, catalogue-images.mjs)
 //   /api/catalogue/compte/images/retirer       op « cat-image-retirer » : une image pas encore dans une création
 //   /api/catalogue/images                      op « cat-image »         : les octets d'une image, pour un PC invité
@@ -29,8 +30,14 @@
 //   POST /api/admin/catalogue/comptes/<id>       { rendre: document signé } ou { effacer: true, motif }
 //   GET  /api/admin/catalogue/creations          les créations déposées
 //   GET  /api/admin/catalogue/images/<id>[.m]    les octets d'une image de galerie, quel que soit l'état de la création
-//   POST /api/admin/catalogue/creations/<id>     { refuser: true, motif } ; publier = un index qui la contient
-//   POST /api/admin/catalogue/index              l'index d'avant-première, signé, de numéro croissant
+//   POST /api/admin/catalogue/creations/<id>     { refuser: true, motif } ; publier = un index qui la contient ;
+//                                                { retirer: true } : retrait muet d'une création publiée (aucun motif)
+//   POST /api/admin/catalogue/index              l'index d'avant-première, signé, de numéro croissant ; `ouvert: true`
+//                                                dans le document signé ouvre la lecture à tout le monde (voir isOpen)
+//
+// Ouverture : tant que l'index signé ne dit pas `ouvert`, seules les bornes invitées lisent. Une fois ouvert, toute borne
+// (sans clé d'invitation) lit l'index, ses images et les avis ; l'invitation ne sert plus qu'à créer un compte. L'état est
+// celui du dernier index, signé par la console : le service ne peut ni l'ouvrir ni le refermer seul.
 //
 // Le service ne reçoit jamais une clé d'invitation ni un code de récupération : seulement leurs
 // empreintes. Il ne peut fabriquer ni invitation ni index : la borne vérifie la signature des deux.
@@ -75,12 +82,25 @@ const ALGORITHMS = [-7, -8, -257];
 export const CAT_SHEET_MAX = 16_000;
 export const CAT_AWAITING_MAX = 10;
 export const CAT_WORKS_MAX = 100;
+/** Créations publiées qu'il faut avoir pour ouvrir le Catalogue à tous (décision du 16/12/2026). */
+export const CAT_OPEN_MIN = 5;
 const DEPOT_BODY_MAX = CAT_SHEET_MAX + 4_000;
 const WORK_ID = /^o_[A-Za-z0-9_-]{4,37}$/;
 const INVITATION_ID = /^i_[A-Za-z0-9_-]{10}$/;
 const ACCOUNT_ID = /^c_[A-Za-z0-9_-]{4,40}$/;
 const IMAGE_ID = /^g_[A-Za-z0-9_-]{10,22}$/;
 const CONTROL = /\p{Cc}/u;
+
+/** Adresse du lien de soutien : https seulement, sans identifiant ni signe de contrôle, 200 signes au plus (cleanSupportLink, creator-catalog.ts). */
+export function cleanSupportLink(value) {
+  if (typeof value !== 'string' || value.length > 200 || CONTROL.test(value)) return undefined;
+  try {
+    const url = new URL(value.trim());
+    return url.protocol === 'https:' && !url.username && !url.password && url.hostname.includes('.') ? url.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Nom public d'un créateur : celui de ses crédits. */
 export function cleanCreatorName(value) {
@@ -201,12 +221,37 @@ export function creatorCatalogue(core) {
 
   const SELECT = `SELECT i.*, (SELECT COUNT(*) FROM cat_invitations_pc p WHERE p.invitation = i.id) AS pc,
     (SELECT COUNT(*) FROM cat_depots_pc d WHERE d.compte = i.compte) AS depots,
+    (SELECT s.lien FROM cat_soutiens s WHERE s.compte = i.compte) AS soutien,
     c.nom AS compte_nom, c.etat AS compte_etat, c.cree AS compte_cree, r.expire AS rendu_expire, r.utilise AS rendu_utilise
     FROM cat_invitations i LEFT JOIN cat_comptes c ON c.id = i.compte LEFT JOIN cat_rendus r ON r.compte = i.compte`;
 
   /** L'invitation qui ouvre cette borne ; une invitation valable passe avant une révoquée. */
   const invitationOf = (db, pk) =>
     db.prepare(`${SELECT} WHERE i.id IN (SELECT invitation FROM cat_invitations_pc WHERE borne = ?1) ORDER BY i.revoquee IS NOT NULL, i.cree DESC LIMIT 1`).bind(pk).first();
+
+  /** Le dernier index publié, tel que la console l'a signé. */
+  const latestIndex = (db, above = 0) => db.prepare('SELECT numero, document, signature FROM cat_index WHERE canal = ?1 AND numero > ?2 ORDER BY numero DESC LIMIT 1').bind(CAT_CHANNEL, above).first();
+
+  /** Le Catalogue est-il ouvert à tous ? Oui si le dernier index signé le dit. */
+  async function isOpen(db) {
+    const last = await latestIndex(db);
+    try {
+      return last ? JSON.parse(last.document).ouvert === true : false;
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Ce qu'une borne a le droit de lire : son invitation si elle est valable, sinon, une fois le Catalogue ouvert, un droit
+   * sans invitation (`compte: null`) ; rien (ou l'invitation révoquée) tant qu'il est fermé. Créer un compte et déposer
+   * n'utilisent jamais ce droit : ils restent à l'invitation (invitationOf, authorOf).
+   */
+  async function readerOf(db, pk) {
+    const row = await invitationOf(db, pk);
+    if (row && !row.revoquee) return row;
+    return (await isOpen(db)) ? { compte: null, revoquee: null, ouvert: true } : row;
+  }
 
   /** Ce qu'une borne invitée sait de son invitation. `doc` : le document signé, qu'elle vérifie. */
   const shown = (row) => ({
@@ -243,16 +288,17 @@ export function creatorCatalogue(core) {
   async function preview(request, env, now) {
     const checked = await signedRequest(request, 'cat-etat', now);
     if (!checked.body) return reply(checked.status, { erreur: checked.why });
-    const row = await invitationOf(env.RETOURS, checked.body.pk);
+    const row = await readerOf(env.RETOURS, checked.body.pk);
     if (!row) return reply(403, { erreur: 'invitation' });
     if (row.revoquee) return reply(410, { erreur: 'revoquee' });
     const have = Number.isSafeInteger(checked.body.n) ? checked.body.n : 0;
-    const index = await env.RETOURS.prepare('SELECT numero, document, signature FROM cat_index WHERE canal = ?1 AND numero > ?2 ORDER BY numero DESC LIMIT 1').bind(CAT_CHANNEL, have).first();
+    const index = await latestIndex(env.RETOURS, have);
     // Retirées depuis leur publication (ou d'un invité révoqué) : masquées sans attendre un index neuf.
     const { results } = await env.RETOURS.prepare("SELECT o.id FROM cat_oeuvres o LEFT JOIN cat_invitations i ON i.compte = o.compte WHERE o.publiee IS NOT NULL AND (o.etat IN ('retiree', 'refusee') OR i.id IS NULL OR i.revoquee IS NOT NULL)").all();
     // Ce PC peut-il déposer pour ce compte ? Le service seul le sait : la borne en garde une copie (`where`) qu'elle refait d'ici.
-    const depot = row.compte ? Boolean(await env.RETOURS.prepare('SELECT 1 AS x FROM cat_depots_pc WHERE compte = ?1 AND borne = ?2').bind(row.compte, checked.body.pk).first()) : undefined;
-    return reply(200, { ...shown(row), ...(depot === undefined ? {} : { depot }), retirees: results.map((r) => r.id), ...(index ? { index: { b: index.document, s: index.signature } } : {}) });
+    const depot = row.compte && !row.ouvert ? Boolean(await env.RETOURS.prepare('SELECT 1 AS x FROM cat_depots_pc WHERE compte = ?1 AND borne = ?2').bind(row.compte, checked.body.pk).first()) : undefined;
+    // Ouvert à tous, sans invitation : seulement l'index (la borne en vérifie la signature, `ouvert` compris) et les retraits.
+    return reply(200, { ...(row.ouvert ? { ouvert: true } : shown(row)), ...(depot === undefined ? {} : { depot }), retirees: results.map((r) => r.id), ...(index ? { index: { b: index.document, s: index.signature } } : {}) });
   }
 
   // ─── Les créations ────────────────────────────────────────────────────────────────────────────────
@@ -278,7 +324,25 @@ export function creatorCatalogue(core) {
     const checked = await signedRequest(request, 'cat-creations', now);
     if (!checked.body) return reply(checked.status, { erreur: checked.why });
     const { compte, refusal } = await authorOf(env.RETOURS, checked.body.pk);
-    return refusal ?? reply(200, { creations: await ownWorks(env.RETOURS, compte) });
+    return refusal ?? reply(200, { creations: await ownWorks(env.RETOURS, compte), soutien: (await env.RETOURS.prepare('SELECT lien FROM cat_soutiens WHERE compte = ?1').bind(compte).first('lien')) ?? null });
+  }
+
+  /** Le lien de soutien du créateur (§ 14, point 9) : https de son choix, ou `null` pour l'ôter. Il rejoint l'index à la prochaine publication. */
+  async function support(request, env, now) {
+    const checked = await signedRequest(request, 'cat-soutien', now);
+    if (!checked.body) return reply(checked.status, { erreur: checked.why });
+    const { pk, t, lien } = checked.body;
+    const clean = lien === null ? null : cleanSupportLink(lien);
+    if (clean === undefined) return reply(400, { erreur: 'forme' });
+    const db = env.RETOURS;
+    if (await seen(db, pk, t)) return reply(409, { erreur: 'rejeu' });
+    const { compte, refusal } = await authorOf(db, pk);
+    if (refusal) return refusal;
+    const refused = await writeOnce(db, pk, t, [
+      ...markSeen(db, pk, t, now),
+      clean === null ? db.prepare('DELETE FROM cat_soutiens WHERE compte = ?1').bind(compte) : db.prepare('INSERT INTO cat_soutiens (compte, lien, at) VALUES (?1, ?2, ?3) ON CONFLICT (compte) DO UPDATE SET lien = excluded.lien, at = excluded.at').bind(compte, clean, now),
+    ]);
+    return refused ?? reply(200, { soutien: clean });
   }
 
   /** Les catégories d'une partie, les anciennes (table, topper, media) comprises : un test les compare à WORK_KINDS (creator-kinds.ts). */
@@ -750,11 +814,11 @@ export function creatorCatalogue(core) {
   }
 
   const PHONE_ROUTES = { ouvrir: phoneOpens, cle: phoneKey, gardes: phoneKept, etat: phoneAsks, refuser: phoneRefuses };
-  const images = catalogueImages({ reply, boundedText, verifySigned, signedRequest, seen, markSeen, writeOnce, fromB64, sha256hex, newId, invitationOf, authorOf, HEX64 });
+  const images = catalogueImages({ reply, boundedText, verifySigned, signedRequest, seen, markSeen, writeOnce, fromB64, sha256hex, newId, readerOf, authorOf, HEX64 });
   /** Les images d'une création refusée, retirée ou d'un compte effacé : effacées sans attendre le ménage horaire (qui reprend un échec). */
   const sweeping = (env, now) => images.sweep(env, now).catch((e) => console.error('images', e));
-  const reviews = catalogueReviews({ reply, signedRequest, seen, markSeen, writeOnce, cleanText, cleanWho, newId, invitationOf, journal, LANGS });
-  const CABINET_ROUTES = { ...reviews.routes, ...images.routes, invitation: activate, 'avant-premiere': preview, 'compte/defi': challenge, compte: createAccount, 'compte/creations': works, 'compte/creations/deposer': submit, 'compte/creations/retirer': withdraw, 'compte/recuperer': recover, 'compte/recuperer/defi': recoverChallenge, 'compte/recuperer/cle': recoverKey, 'compte/recuperer/telephone': recoverPhone, 'compte/telephone': openPhone, 'compte/telephone/etat': phoneState, 'compte/telephone/valider': confirmPhone, 'compte/telephone/annuler': cancelPhone };
+  const reviews = catalogueReviews({ reply, signedRequest, seen, markSeen, writeOnce, cleanText, cleanWho, newId, invitationOf: readerOf, journal, LANGS });
+  const CABINET_ROUTES = { ...reviews.routes, ...images.routes, invitation: activate, 'avant-premiere': preview, 'compte/defi': challenge, compte: createAccount, 'compte/creations': works, 'compte/creations/deposer': submit, 'compte/creations/retirer': withdraw, 'compte/soutien': support, 'compte/recuperer': recover, 'compte/recuperer/defi': recoverChallenge, 'compte/recuperer/cle': recoverKey, 'compte/recuperer/telephone': recoverPhone, 'compte/telephone': openPhone, 'compte/telephone/etat': phoneState, 'compte/telephone/valider': confirmPhone, 'compte/telephone/annuler': cancelPhone };
 
   /** Les routes des bornes et des téléphones (/api/catalogue/…). */
   async function routes(request, env, url, now) {
@@ -787,7 +851,7 @@ export function creatorCatalogue(core) {
         pcMax: r.pc_max,
         cree: r.cree,
         revoquee: r.revoquee ?? null,
-        ...(r.compte ? { compte: { id: r.compte, nom: r.compte_nom, etat: r.compte_etat, cree: r.compte_cree, ...(r.depots === 0 ? { sansDepot: true } : {}), ...(r.rendu_expire && !r.rendu_utilise ? { rendu: r.rendu_expire } : {}) } } : {}),
+        ...(r.compte ? { compte: { id: r.compte, nom: r.compte_nom, etat: r.compte_etat, cree: r.compte_cree, ...(r.soutien ? { soutien: r.soutien } : {}), ...(r.depots === 0 ? { sansDepot: true } : {}), ...(r.rendu_expire && !r.rendu_utilise ? { rendu: r.rendu_expire } : {}) } } : {}),
       })),
       index: index ? { numero: index.numero, at: index.at, document: index.document, signature: index.signature } : null,
     });
@@ -832,7 +896,7 @@ export function creatorCatalogue(core) {
     db.prepare('DELETE FROM cat_telephones WHERE borne IN (SELECT p.borne FROM cat_invitations_pc p JOIN cat_invitations i ON i.id = p.invitation WHERE i.compte = ?1)').bind(compte),
     // Les créations restent, vidées, le temps que les bornes les masquent.
     db.prepare("UPDATE cat_oeuvres SET etat = 'retiree', fiche = '{}', motif = NULL, compte = NULL WHERE compte = ?1").bind(compte),
-    ...['cat_cles', 'cat_recup', 'cat_rendus', 'cat_reprises', 'cat_depots_pc'].map((table) => db.prepare(`DELETE FROM ${table} WHERE compte = ?1`).bind(compte)),
+    ...['cat_cles', 'cat_recup', 'cat_rendus', 'cat_reprises', 'cat_depots_pc', 'cat_soutiens'].map((table) => db.prepare(`DELETE FROM ${table} WHERE compte = ?1`).bind(compte)),
     db.prepare('DELETE FROM cat_comptes WHERE id = ?1').bind(compte),
     db.prepare('UPDATE cat_invitations SET compte = NULL WHERE compte = ?1').bind(compte),
   ];
@@ -865,8 +929,12 @@ export function creatorCatalogue(core) {
   async function publishIndex(env, body, date, now) {
     const doc = await signedDocument(env, CAT_INDEX_PREFIX, body);
     if (!doc) return reply(403, { erreur: 'signature' });
-    if (doc.canal !== CAT_CHANNEL || !Number.isSafeInteger(doc.numero) || doc.numero < 1 || !Array.isArray(doc.createurs) || !Array.isArray(doc.oeuvres)) return reply(400, { erreur: 'forme' });
+    if (doc.canal !== CAT_CHANNEL || !Number.isSafeInteger(doc.numero) || doc.numero < 1 || !Array.isArray(doc.createurs) || !Array.isArray(doc.oeuvres) || (doc.ouvert !== undefined && typeof doc.ouvert !== 'boolean')) return reply(400, { erreur: 'forme' });
     const db = env.RETOURS;
+    // Ouvrir à tous : au moins CAT_OPEN_MIN créations publiées, vérifié ici et dans la console. Le contrôle ne porte que sur le
+    // passage de fermé à ouvert : un retrait qui ramène sous le minimum ne referme pas le Catalogue.
+    const wasOpen = await isOpen(db);
+    if (doc.ouvert === true && !wasOpen && doc.oeuvres.length < CAT_OPEN_MIN) return reply(409, { erreur: 'ouverture', minimum: CAT_OPEN_MIN, creations: doc.oeuvres.length });
     const last = (await db.prepare('SELECT MAX(numero) AS n FROM cat_index WHERE canal = ?1').bind(CAT_CHANNEL).first('n')) ?? 0;
     if (doc.numero <= last) return reply(409, { erreur: 'numero', numero: last });
     const ids = JSON.stringify(doc.oeuvres.map((o) => String(o?.id)));
@@ -879,8 +947,9 @@ export function creatorCatalogue(core) {
       db.prepare('INSERT INTO cat_index (canal, numero, document, signature, at) VALUES (?1, ?2, ?3, ?4, ?5)').bind(CAT_CHANNEL, doc.numero, body.b, body.s, now),
       db.prepare('DELETE FROM cat_index WHERE canal = ?1 AND numero <= ?2').bind(CAT_CHANNEL, doc.numero - INDEX_KEPT),
       journal(db, now, 'index', `${CAT_CHANNEL}/${doc.numero}`, null, body.s),
+      ...((doc.ouvert === true) === wasOpen ? [] : [journal(db, now, wasOpen ? 'fermeture' : 'ouverture', CAT_CHANNEL, null, body.s)]),
     ]);
-    return refused ?? reply(201, { numero: doc.numero });
+    return refused ?? reply(201, { numero: doc.numero, ouvert: doc.ouvert === true });
   }
 
   async function listWorks(db) {
@@ -903,6 +972,25 @@ export function creatorCatalogue(core) {
       ...markSeen(db, 'admin', date, now),
       db.prepare("UPDATE cat_oeuvres SET etat = 'refusee', motif = ?1 WHERE id = ?2").bind(motif, id),
       journal(db, now, 'refus', id, motif),
+    ]);
+    if (!refused) await sweeping(env, now);
+    return refused ?? reply(200, { id });
+  }
+
+  /**
+   * Retrait muet d'une création publiée : elle disparaît du Catalogue, sans motif, sans message au créateur ni trace publique
+   * (son compte la voit « retirée », comme s'il l'avait retirée lui-même). La console republie le sommaire ensuite ; d'ici là
+   * les bornes la masquent par la liste des retraits. Seul le journal de l'administration s'en souvient.
+   */
+  async function silentRemoval(env, id, body, date, now) {
+    if (body.retirer !== true || Object.keys(body).length !== 1) return reply(400, { erreur: 'forme' });
+    const db = env.RETOURS;
+    const row = await db.prepare('SELECT etat FROM cat_oeuvres WHERE id = ?1').bind(id).first();
+    if (!row || row.etat !== 'publiee') return reply(404, { erreur: 'creation' });
+    const refused = await writeOnce(db, 'admin', date, [
+      ...markSeen(db, 'admin', date, now),
+      db.prepare("UPDATE cat_oeuvres SET etat = 'retiree', motif = NULL WHERE id = ?1").bind(id),
+      journal(db, now, 'retrait-equipe', id),
     ]);
     if (!refused) await sweeping(env, now);
     return refused ?? reply(200, { id });
@@ -931,7 +1019,7 @@ export function creatorCatalogue(core) {
     }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return reply(400, { erreur: 'forme' });
     if (comment) return reviews.decide(env, comment[1], body, date, now);
-    if (work) return refuseWork(env, work[1], body, date, now);
+    if (work) return body.retirer === undefined ? refuseWork(env, work[1], body, date, now) : silentRemoval(env, work[1], body, date, now);
     if (one) return revoke(env, one[1], body, date, now);
     if (account) return manageAccount(env, account[1], body, date, now);
     return rest === 'index' ? publishIndex(env, body, date, now) : addInvitation(env, body, date, now);

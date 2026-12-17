@@ -2661,10 +2661,10 @@ function onArena(): boolean {
 /**
  * Le médaillon Catalogue est dans la roue (Tables > Roue > « Médaillons de la roue ») : tant que le Catalogue
  * des créateurs n'est pas ouvert à tous, sur les seuls PC invités à l'avant-première (creator-catalog.ts,
- * access()) ; jamais en mode invité.
+ * access()) ; une fois ouvert (sommaire signé `ouvert`, open()), sur tous les PC ; jamais en mode invité.
  */
 function catalogueShown(): boolean {
-  return mediaSettings.catalogue && Boolean(creatorCatalog.access()) && !guest.active;
+  return mediaSettings.catalogue && (Boolean(creatorCatalog.access()) || creatorCatalog.open()) && !guest.active;
 }
 
 /** Le médaillon Catalogue est choisi dans la roue. */
@@ -3799,6 +3799,8 @@ function playerOnline(): boolean {
 /** Le réseau du joueur actif, puis ce qui l'attend. */
 function startPlayerNetwork(): Promise<void> {
   return socialNet.start().then(() => {
+    // Le Catalogue est-il ouvert à tous ? Une demande signée par lancement, aux seuls PC en ligne (creator-catalog.ts).
+    if (mediaSettings.catalogue) void creatorCatalog.checkOpening().then(() => broadcast());
     levelTracker.start();
     // Les défis : mes notes redites à chaque bonjour, les nouvelles et les échéances (challenge-service.ts).
     challengeService.start();

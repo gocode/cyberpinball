@@ -11,6 +11,7 @@ import * as path from 'node:path';
 import {
   CREATOR_PHONE_PAGE,
   CREATOR_TERMS_VERSION,
+  cleanSupportLink,
   createPhoneToken,
   createRecoveryCodes,
   creatorPhoneDigest,
@@ -120,7 +121,7 @@ interface Saved {
   v: 1;
   /** Clé publique du joueur pour qui ce PC est ouvert : un autre compte repris ici n'en hérite pas. */
   pk: string;
-  /** Absent : ce PC retrouve un compte, et n'est pas encore ouvert. */
+  /** Absent : ce PC retrouve un compte, ou lit un Catalogue ouvert à tous (`index` signé avec `ouvert`), sans invitation. */
   access?: { invitation: { pc: number; doc: SignedBody }; compte?: CatalogAccess['compte'] };
   index?: SignedBody;
   /** Créations retirées depuis ce sommaire : le service les nomme, la borne ne les montre plus. */
@@ -148,7 +149,7 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
   function load(): Saved | undefined {
     try {
       const raw = JSON.parse(fs.readFileSync(file, 'utf8')) as Saved;
-      return raw?.v === 1 && typeof raw.pk === 'string' && (raw.access || raw.pending) ? raw : undefined;
+      return raw?.v === 1 && typeof raw.pk === 'string' && (raw.access || raw.pending || raw.index) ? raw : undefined;
     } catch {
       return undefined;
     }
@@ -169,8 +170,16 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
     return saved && saved.pk === opts.key()?.publicKey ? parseCatalogAccess(saved.access, signKey) : undefined;
   }
 
+  /** Le sommaire signé : à l'invité, ou à tout PC quand le Catalogue est ouvert (`ouvert` est signé avec lui). */
   function signedIndex(): CatalogIndex | undefined {
-    return access() && saved?.index ? readPreviewIndex(saved.index, signKey) : undefined;
+    if (!saved?.index || saved.pk !== opts.key()?.publicKey) return undefined;
+    const read = readPreviewIndex(saved.index, signKey);
+    return read && (read.ouvert || access()) ? read : undefined;
+  }
+
+  /** Le Catalogue est ouvert à tous : lu et installable sans clé d'invitation (sommaire signé, jamais un simple drapeau). */
+  function open(): boolean {
+    return signedIndex()?.ouvert === true;
   }
 
   function index(): CatalogIndex | undefined {
@@ -235,6 +244,40 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
     return true;
   }
 
+  /**
+   * Garde la réponse « ouvert » du service pour un PC sans invitation (ou dont l'invitation n'a plus cours) :
+   * seulement si le sommaire signé le dit. Les créations retirées depuis restent masquées.
+   */
+  function acceptOpen(json: Record<string, unknown>): boolean {
+    const pk = opts.key()?.publicKey;
+    if (!pk || json.ouvert !== true) return false;
+    const known = signedIndex();
+    const fresh = readPreviewIndex(json.index, signKey);
+    const doc = fresh && fresh.numero >= (known?.numero ?? 0) ? (json.index as SignedBody) : known ? saved?.index : undefined;
+    if (!doc || readPreviewIndex(doc, signKey)?.ouvert !== true) return false;
+    const retirees = Array.isArray(json.retirees) ? json.retirees.filter((id): id is string => typeof id === 'string') : saved?.pk === pk ? saved.retirees : undefined;
+    keep({ v: 1, pk, ...(retirees?.length ? { retirees } : {}), index: { b: doc.b, s: doc.s }, ...(saved?.pk === pk && saved.pending?.reprise ? { pending: saved.pending } : {}) });
+    return true;
+  }
+
+  /** Le Catalogue a refermé : ce PC non invité n'en garde rien (une récupération de compte en cours reste). */
+  function closeOpening(): void {
+    if (access() || !saved) return;
+    keep(saved.pending?.reprise ? { v: 1, pk: saved.pk, pending: saved.pending } : undefined);
+  }
+
+  /**
+   * PC sans invitation : le Catalogue est-il ouvert à tous ? Une demande signée, au service seul ; hors réseau,
+   * la borne garde ce qu'elle savait.
+   */
+  async function checkOpening(): Promise<boolean> {
+    if (access() || !opts.key()) return open();
+    const r = await call('avant-premiere', { op: 'cat-etat', n: signedIndex()?.numero ?? 0 });
+    if (r?.status === 200) return acceptOpen(r.json) || (closeOpening(), false);
+    if (r && (r.status === 403 || r.status === 410)) closeOpening();
+    return open();
+  }
+
   /** Ouvre ce PC avec la clé saisie, puis lit le sommaire. */
   async function activate(typed: string): Promise<CatalogResult> {
     const key = normalizeInviteKey(typed);
@@ -251,9 +294,10 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
    * sans réseau, la borne garde ce qu'elle a déjà.
    */
   async function refresh(): Promise<CatalogResult> {
-    if (!access()) return { ok: false, why: 'key' };
+    if (!access()) return (await checkOpening()) ? { ok: true } : { ok: false, why: 'key' };
     const r = await call('avant-premiere', { op: 'cat-etat', n: index()?.numero ?? 0 });
-    if (r?.status === 200) return accept(r.json) ? { ok: true } : { ok: false, why: 'refused' };
+    // Invitation révoquée pendant que le Catalogue est ouvert : ce PC y garde la lecture, plus le dépôt.
+    if (r?.status === 200) return accept(r.json) || acceptOpen(r.json) ? { ok: true } : { ok: false, why: 'refused' };
     const no = refusal(r);
     if ((r?.status === 410 && no.why === 'revoked') || (r?.status === 403 && r.json.erreur === 'invitation')) {
       keep(undefined);
@@ -380,6 +424,19 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
   }
 
   const myWorks = () => works('compte/creations', { op: 'cat-creations' });
+  /** Le lien de soutien du créateur (https) ; `null` l'ôte. Il rejoint le sommaire à sa prochaine publication par l'équipe. */
+  async function setSupport(lien: string | null): Promise<CatalogResult<{ lien: string | null }>> {
+    if (lien !== null && cleanSupportLink(lien) === undefined) return { ok: false, why: 'refused' };
+    const r = await call('compte/soutien', { op: 'cat-soutien', lien });
+    if (r?.status !== 200) return refusal(r);
+    return { ok: true, lien: typeof r.json.soutien === 'string' ? r.json.soutien : null };
+  }
+  /** Le lien de soutien déjà enregistré pour ce compte (le service le rend avec la liste des créations). */
+  async function mySupport(): Promise<CatalogResult<{ lien: string | null }>> {
+    const r = await call('compte/creations', { op: 'cat-creations' });
+    if (!r || r.status !== 200) return refusal(r);
+    return { ok: true, lien: typeof r.json.soutien === 'string' ? r.json.soutien : null };
+  }
   /** Envoie la fiche à contrôler. Renvoyée telle quelle après une réponse perdue : la même création. */
   const deposit = (fiche: WorkSheet) => works('compte/creations/deposer', { op: 'cat-depot', fiche });
   const withdraw = (id: string) => works('compte/creations/retirer', { op: 'cat-retirer', id });
@@ -490,7 +547,7 @@ export function createCreatorCatalog(opts: CreatorCatalogOptions) {
     return compte ? { id: compte.id, nom: compte.nom, here: Boolean(saved?.where) } : undefined;
   }
 
-  return { ownAccount, access, index, activate, refresh, createAccount, resumeAccount, pending, pendingCodes, codesKept, recover, recoverAccount, recoverPhone, recovering, phoneStart, phoneState, phoneConfirm, phoneCancel, keyPlace, myWorks, deposit, withdraw, sendImage, removeImage, readImage, reviews, react, comment, hideComment, reportComment };
+  return { ownAccount, access, index, open, checkOpening, setSupport, mySupport, activate, refresh, createAccount, resumeAccount, pending, pendingCodes, codesKept, recover, recoverAccount, recoverPhone, recovering, phoneStart, phoneState, phoneConfirm, phoneCancel, keyPlace, myWorks, deposit, withdraw, sendImage, removeImage, readImage, reviews, react, comment, hideComment, reportComment };
 }
 
 export type CreatorCatalog = ReturnType<typeof createCreatorCatalog>;

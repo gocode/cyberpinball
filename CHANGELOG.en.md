@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.141 · 2026-12-17
+
+- Creators' Catalog: opening it to everyone is ready. Once the team triggers it (at least five published creations), any PC reads the Catalog and installs creations without an invitation key; submitting a creation stays reserved for invited creators.
+- Creators' Catalog: a creator can give a support link (https, optional) from the account home; it shows in the credits next to their name when the team publishes the index.
+- Creators' Catalog: the team can remove a published creation with no reason and no message; it disappears from the Catalog, and its creator simply sees it as removed.
+
 ### 0.2.7-essai.140 · 2026-12-17
 
 - Publish a creation: an image file (png, jpg, webp...) is its own preview, nothing more to ask for it; other files ask for the link of an image that shows them, on their line ("+ Preview image link") and in the actions. Every warning names the file at fault and the real gesture with its exact label, "Remove the last link" says which page link it removes, and the gallery images (hosted by Cyber Pinball) are told apart from the files' previews (which stay with you).

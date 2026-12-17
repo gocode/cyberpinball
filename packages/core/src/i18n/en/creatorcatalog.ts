@@ -492,4 +492,17 @@ export const messages: Record<string, string> = {
   'La page qui présente ta création : ta page, un fil de forum, au choix. Le lien d’un fichier se donne avec « Lien de téléchargement direct de… ».': 'The page that presents your creation: your page, a forum thread, your choice. A file\'s link is given with "Direct download link for…".',
   'Ce lien se termine comme {file} : c’est peut-être son lien de téléchargement direct.': 'This link ends like {file}: it may be its direct download link.',
   'L’utiliser comme lien de téléchargement direct de {file}': 'Use it as the direct download link of {file}',
+  // Ouvert à tous, lien de soutien
+  'Le Catalogue': 'The Catalog',
+  'Ouvert à tous : les créations des créateurs, installables en un geste.': 'Open to everyone: the creators\' creations, installable in one step.',
+  'Mon lien de soutien…': 'My support link…',
+  'Mon lien de soutien': 'My support link',
+  'Facultatif : un lien https (don, boutique) montré dans les crédits, à côté de ton nom': 'Optional: an https link (donations, shop) shown in the credits next to your name',
+  'Lecture de ton lien…': 'Reading your link…',
+  'Lien https (vide : pas de lien)': 'https link (empty: no link)',
+  'Lien refusé : une adresse https complète, sans identifiant, de 200 caractères au plus': 'Link refused: a full https address, without credentials, 200 characters at most',
+  'Enregistrement…': 'Saving…',
+  'Lien enregistré : il rejoint les crédits à la prochaine publication du Catalogue': 'Link saved: it joins the credits at the next Catalog publication',
+  'Lien retiré': 'Link removed',
+  'Montré dans la page des crédits, à côté de ton nom. Tu peux le retirer à tout moment.': 'Shown on the credits page next to your name. You can remove it at any time.',
 };

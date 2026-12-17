@@ -554,6 +554,13 @@ CREATE TABLE IF NOT EXISTS cat_images_oeuvres (
 );
 CREATE INDEX IF NOT EXISTS cat_images_oeuvres_oeuvre ON cat_images_oeuvres (oeuvre);
 
+-- Lien de soutien d'un créateur (§ 14, point 9) : https de son choix, jamais rendu qu'à la console et à l'index signé. Absent : pas de lien.
+CREATE TABLE IF NOT EXISTS cat_soutiens (
+  compte TEXT PRIMARY KEY,
+  lien TEXT NOT NULL,
+  at INTEGER NOT NULL
+);
+
 -- Votes (réactions) et commentaires d'une création publiée. `borne` : la clé publique du PC, jamais rendue.
 CREATE TABLE IF NOT EXISTS cat_reactions (
   oeuvre TEXT NOT NULL,
