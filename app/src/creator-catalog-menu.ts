@@ -7,7 +7,7 @@
 //
 // Sans electron à l'exécution : les tests du cœur chargent ce module avec un service en mémoire.
 
-import { cleanCreatorName, formatDate, t, tn, type CatalogWork, type PasskeyRegistration } from '@cyberpinball/core';
+import { cleanCreatorName, cleanSupportLink, formatDate, t, tn, type CatalogWork, type PasskeyRegistration } from '@cyberpinball/core';
 import type { CatalogRefusal, CreatorCatalog, PasskeyRequest, PhoneSignup, PhoneStep, RecoveryWay } from './creator-catalog';
 import type { Action, Built, PromptOptions, Row, Section } from './library';
 import type { MediaCard } from './library-medias';
@@ -221,6 +221,12 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
   function openHome(back: () => void): void {
     leave = back;
     flash = undefined;
+    // Catalogue ouvert à tous : pas d'invitation à montrer, on arrive sur les créations.
+    if (!catalog.access() && catalog.open()) {
+      open(buildPreview);
+      void catalog.checkOpening().then(() => host.redraw());
+      return;
+    }
     // Codes pas encore notés (Cyber Pinball s'est arrêté avant) : ils reviennent d'abord.
     const codes = catalog.pending() === 'codes' ? catalog.pendingCodes() : undefined;
     if (codes) return open(() => buildCodes(codes));
@@ -270,6 +276,9 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
           ? [{ label: t('Créer mon compte de créateur…'), detail: t('Ton invitation est périmée : écris à l’équipe pour en recevoir une autre'), icon: 'account' as const, tone: 'quiet' as const, run: () => undefined }]
           : [{ label: t('Créer mon compte de créateur…'), detail: t('Avec ton téléphone, ou Windows Hello sur ce PC · aucun mot de passe'), icon: 'account' as const, tone: 'ok' as const, run: () => askName(invitation.nom) }]),
       ...(publisher()),
+      ...(compte && catalog.ownAccount()?.here && catalog.pending() !== 'send'
+        ? [{ label: t('Mon lien de soutien…'), detail: t('Facultatif : un lien https (don, boutique) montré dans les crédits, à côté de ton nom'), icon: 'link' as const, run: askSupport }]
+        : []),
       { label: t('Voir le Catalogue en avant-première'), detail: previewDetail(), icon: 'tables', run: () => {
         open(buildPreview);
         host.works?.refreshRatings?.();
@@ -323,17 +332,49 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
     const shelf = all.length ? filters.shelf(all, actions.length, (build) => open(build), () => open(buildPreview)) : undefined;
     if (shelf) actions.push(...shelf.actions);
     if (all.length) actions.push({ label: t('Filtrer…'), detail: filters.active() ? t('{n} sur {total}', { n: filters.visible(all).length, total: all.length }) : t('Simulateur, usage, langue, écrans, format, jeu VPS'), icon: 'filter', run: () => open(() => filters.build(all, () => open(buildPreview))) });
-    actions.push({ label: t('Retour'), icon: 'back', run: home(publisher().length) });
+    const toHome = (): void => (catalog.access() ? home(publisher().length)() : leave());
+    actions.push({ label: t('Retour'), icon: 'back', run: toHome });
     return {
-      heading: t('Le Catalogue en avant-première'),
+      heading: catalog.open() ? t('Le Catalogue') : t('Le Catalogue en avant-première'),
       icon: 'tables',
       subheading: filters.active() ? t('{n} sur {total}', { n: filters.visible(all).length, total: all.length }) : previewDetail(),
-      lead: t('Visible des seuls créateurs invités, jusqu’à l’ouverture.'),
+      lead: catalog.open() ? t('Ouvert à tous : les créations des créateurs, installables en un geste.') : t('Visible des seuls créateurs invités, jusqu’à l’ouverture.'),
       ...(cards.length ? { media: { cards } } : {}),
       sections: shelf && (sections.length || cards.length || filters.active()) ? [{ rows: shelf.rows }, ...sections, ...(!sections.length && !cards.length ? [{ rows: [{ text: t('Aucune création ne répond à ces filtres'), detail: t('Règle-les ou efface-les avec Filtrer…'), icon: 'filter' as const }] }] : [])] : sections.length || cards.length ? sections : filters.active() ? [{ rows: [{ text: t('Aucune création ne répond à ces filtres'), detail: t('Règle-les ou efface-les avec Filtrer…'), icon: 'filter' }] }] : [{ rows: [{ text: t('Le Catalogue se remplit'), detail: t('Les créateurs invités y apparaîtront dès que leur compte sera créé'), icon: 'clock' }] }],
       actions,
-      back: home(publisher().length),
+      back: toHome,
     };
+  }
+
+  /** Le lien de soutien du créateur : lu au service, puis saisi ; un champ vide l'ôte. */
+  function askSupport(): void {
+    flash = undefined;
+    waiting(t('Mon lien de soutien'), t('Lecture de ton lien…'), t('Un instant'));
+    void catalog.mySupport().then((r) => {
+      if (!r.ok) {
+        flash = { text: REFUSED[r.why](), tone: 'error' };
+        return open(buildHome);
+      }
+      library.openPrompt(
+        t('Mon lien de soutien'),
+        t('Lien https (vide : pas de lien)'),
+        r.lien ?? '',
+        (typed) => {
+          if (typed === undefined) return open(buildHome);
+          const lien = typed.trim();
+          if (lien && cleanSupportLink(lien) === undefined) {
+            flash = { text: t('Lien refusé : une adresse https complète, sans identifiant, de 200 caractères au plus'), tone: 'error' };
+            return open(buildHome);
+          }
+          waiting(t('Mon lien de soutien'), t('Enregistrement…'), t('Un instant'));
+          void catalog.setSupport(lien || null).then((done) => {
+            flash = done.ok ? { text: done.lien ? t('Lien enregistré : il rejoint les crédits à la prochaine publication du Catalogue') : t('Lien retiré'), tone: 'ok' } : { text: REFUSED[done.why](), tone: 'error' };
+            open(buildHome);
+          });
+        },
+        t('Montré dans la page des crédits, à côté de ton nom. Tu peux le retirer à tout moment.'),
+      );
+    });
   }
 
   function buildWhat(): Built {
@@ -677,12 +718,12 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
     const access = catalog.access();
     const compte = access?.compte;
     return {
-      edition: t('Avant-première'),
+      edition: catalog.open() && !access ? t('Ouvert à tous') : t('Avant-première'),
       label: t('Le rayon des créateurs'),
       title: t('CATALOGUE'),
       stats: previewDetail(),
       empty: false,
-      eyebrow: t('Invité à l’avant-première'),
+      eyebrow: catalog.open() && !access ? t('Ouvert à tous') : t('Invité à l’avant-première'),
       heading: compte ? t('Compte de créateur : {name}', { name: compte.nom }) : access ? t('Invitation pour {name}', { name: access.invitation.nom }) : t('Catalogue des créateurs'),
       tagline: t('Des tables, des disques et des images, faits par des créateurs.'),
       start: t('Valider'),
@@ -690,7 +731,7 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
     };
   }
 
-  return { askKey, askRecovery, openHome, summary, poster, invited: () => Boolean(catalog.access()) };
+  return { askKey, askRecovery, openHome, summary, poster, invited: () => Boolean(catalog.access()) || catalog.open() };
 }
 
 export type CreatorCatalogMenu = ReturnType<typeof createCreatorCatalogMenu>;

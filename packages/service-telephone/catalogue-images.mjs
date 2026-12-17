@@ -116,7 +116,7 @@ export function inspectImage(bytes) {
 
 // ─── Le service ─────────────────────────────────────────────────────────────────────────────────────
 
-export function catalogueImages({ reply, boundedText, verifySigned, signedRequest, seen, markSeen, writeOnce, fromB64, sha256hex, newId, invitationOf, authorOf, HEX64 }) {
+export function catalogueImages({ reply, boundedText, verifySigned, signedRequest, seen, markSeen, writeOnce, fromB64, sha256hex, newId, readerOf, authorOf, HEX64 }) {
   const keys = (id) => [`g/${id}`, `g/${id}.m`];
 
   /** Une image vivante : liée à une création en contrôle ou publiée. */
@@ -219,7 +219,7 @@ export function catalogueImages({ reply, boundedText, verifySigned, signedReques
     const { pk, id, vue } = checked.body;
     if (typeof id !== 'string' || !IMAGE_ID.test(id) || (vue !== 'g' && vue !== 'm')) return reply(400, { erreur: 'forme' });
     const db = env.RETOURS;
-    const invited = await invitationOf(db, pk);
+    const invited = await readerOf(db, pk);
     if (!invited) return reply(403, { erreur: 'invitation' });
     if (invited.revoquee) return reply(410, { erreur: 'revoquee' });
     // Son créateur la voit dans tous les cas ; les autres PC invités, seulement avec une création publiée dont le créateur est toujours invité.

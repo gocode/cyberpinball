@@ -289,7 +289,7 @@ test('catalogue : l’index d’avant-première est signé, croissant, et lu par
   const got = (await s.look(key)).json.index;
   assert.equal(readPreviewIndex(got), undefined);
   const read = readPreviewIndex(got, s.admin.publicKey);
-  assert.deepEqual(read, { numero: 1, createurs: [{ id: 'c_orbitale', nom: 'Orbitale' }], oeuvres: [{ id: 'w_lagon', titre: 'Lagon de verre', createur: 'c_orbitale' }] });
+  assert.deepEqual(read, { numero: 1, ouvert: false, createurs: [{ id: 'c_orbitale', nom: 'Orbitale' }], oeuvres: [{ id: 'w_lagon', titre: 'Lagon de verre', createur: 'c_orbitale' }] });
   // Déjà connu : pas renvoyé ; plus récent : renvoyé.
   assert.equal((await s.look(key, 1)).json.index, undefined);
   await s.adminCall('POST', 'index', index(2));

@@ -11,6 +11,7 @@ import { REPO_ROOT } from './i18n-scan';
 
 const INDEX: CatalogIndex = {
   numero: 3,
+  ouvert: false,
   createurs: [
     { id: 'c_zeta', nom: 'Zeta Pinball', soutien: 'https://ko-fi.com/zeta' },
     { id: 'c_comete', nom: 'Atelier Comète' },
