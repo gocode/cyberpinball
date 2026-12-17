@@ -12,6 +12,7 @@ import {
   catalogUrl,
   deduceFileProps,
   formatSize,
+  ANIM_MAX,
   GALLERY_MAX,
   galleryShots,
   inspectWorkFile,
@@ -37,6 +38,7 @@ import {
   tableBaseName,
   tLater,
   tn,
+  VIDEO_MAX,
   WORK_LINKS_MAX,
   WORK_PARTS_MAX,
   WORK_PREVIEWS_MAX,
@@ -53,6 +55,7 @@ import {
   type WorkProblem,
   type WorkProps,
   type WorkSheet,
+  type WorkVideo,
   type WorkTarget,
 } from '@cyberpinball/core';
 import { buildKindGroups, buildProps, propLabels } from './creator-work-props-menu';
@@ -66,6 +69,8 @@ import type { CreatorRecognition, DownloadsAwaiter, Found } from './creator-reco
 import type { CreatorPreviews } from './creator-previews';
 import type { CreatorGalleryImages } from './creator-gallery-images';
 import { GALLERY_PICK_EXTENSIONS, prepareGalleryImage, type GalleryPrepared } from './creator-gallery';
+import { ANIMATION_PICK_EXTENSIONS, prepareAnimation, type AnimationDeps, type AnimationPrepared } from './creator-animation';
+import type { CreatorVideos, VideoProblem } from './creator-videos';
 import type { MediaCard, MediaThumb } from './library-medias';
 import type { PickRequest } from './file-picker';
 import type { Action, Built, PromptOptions, Row, Section } from './library';
@@ -84,6 +89,10 @@ export interface CreatorWorkMenuHost {
   gallery?: Pick<CreatorGalleryImages, 'thumb' | 'keep'>;
   /** Prépare une image de galerie (creator-gallery.ts) ; essais : une fausse. */
   prepareImage?: (file: string) => GalleryPrepared;
+  /** Les images animées de la galerie : leur première image se prend dans une fenêtre cachée (creator-animation.ts) ; essais : une fausse. */
+  animation?: AnimationDeps;
+  /** Les aperçus vidéo : lus au lien du créateur, vérifiés, gardés sur ce PC (creator-videos.ts) ; sans eux, pas de vidéo. */
+  videos?: Pick<CreatorVideos, 'thumb' | 'probe'>;
   /** Votes et commentaires (creator-reviews-menu.ts). */
   reviews?: CreatorReviews;
   /** Publier un pack : beaucoup de fichiers du même genre (creator-pack-menu.ts) ; sans lui, pas d'entrée « Publier un pack… ». */
@@ -134,6 +143,10 @@ interface Draft {
   liens?: string[];
   /** Les images de la galerie, déjà envoyées au service ; la première est la principale. */
   galerie?: WorkImage[];
+  /** Les images animées de la galerie, hébergées elles aussi ; seulement avec au moins une image fixe. */
+  animes?: WorkImage[];
+  /** Les aperçus vidéo : un lien chez le créateur, jamais hébergés. */
+  videos?: WorkVideo[];
   parties: DraftPart[];
   /** Identifiant de la création déjà déposée que ce brouillon modifie (absent : une création neuve). */
   modifie?: string;
@@ -159,7 +172,27 @@ const PROBLEM: Record<WorkProblem, () => string> = {
   adresse: () => t('Chaque fichier a besoin de son lien de téléchargement direct, en https : appuie sur « Lien de téléchargement direct de… »'),
   apercu: () => t('Chaque fichier qui se voit a besoin d’une image d’aperçu : appuie sur « Lien d’une image d’aperçu de… »'),
   taille: () => t('Fiche trop longue : raccourcis-la avec « Description… »'),
-  galerie: () => t('Il y a trop d’images dans la galerie : dix au plus. Ouvre une image et appuie sur « Retirer cette image »'),
+  galerie: () => t('La galerie ne convient pas : dix images au plus, et une image fixe au moins pour accompagner une animation ou une vidéo. Ouvre une image et appuie sur « Retirer cette image »'),
+  animation: () => t('Une image animée ne convient pas : retire-la, puis ajoute-la de nouveau avec « Ajouter des images… »'),
+  video: () => t('Un aperçu vidéo ne convient pas : retire-le, puis donne son lien de nouveau avec « Lien d’une vidéo d’aperçu… »'),
+};
+
+const ANIMATION_PROBLEM: Record<Extract<AnimationPrepared, { ok: false }>['why'], () => string> = {
+  illisible: () => t('Image animée illisible : choisis un GIF ou un WebP animé'),
+  format: () => t('Ce n’est pas un GIF ni un WebP : choisis une image animée de ce genre'),
+  metadonnees: () => t('Cette animation porte des commentaires ou des métadonnées : refais-la, par exemple en l’exportant de nouveau'),
+  fixe: () => t('Cette image n’est pas animée : ajoute-la comme une image ordinaire'),
+  lourde: () => t('Image animée trop lourde : 1 Mo, 1280 px de côté et 150 images au plus'),
+  longue: () => t('Image animée trop longue : 15 secondes au plus'),
+};
+
+const VIDEO_PROBLEM: Record<VideoProblem, () => string> = {
+  adresse: () => t('Le lien de la vidéo ne convient pas : il doit être en https et mener droit au fichier'),
+  reseau: () => t('La vidéo n’a pas pu être lue : vérifie le lien, puis réessaie dans un moment'),
+  lourde: () => t('Vidéo trop lourde : 12 Mo au plus'),
+  format: () => t('Cette vidéo n’est pas un MP4 ni un WebM lisible : donne le lien direct du fichier'),
+  longue: () => t('Vidéo trop longue : 20 secondes au plus'),
+  empreinte: () => t('La vidéo a changé pendant sa lecture : réessaie'),
 };
 
 const IMAGE_PROBLEM: Record<Extract<GalleryPrepared, { ok: false }>['why'], () => string> = {
@@ -180,7 +213,7 @@ function refusedService(why: CatalogRefusal): string {
   if (why === 'full') return t('Trop de créations en attente de contrôle : attends la réponse de l’équipe');
   if (why === 'gone') return t('Cette création n’existe plus');
   if (why === 'revoked') return t('Cette clé a été retirée : écris à l’équipe pour en recevoir une autre');
-  if (why === 'image') return t('Image refusée ou disparue du service : ouvre-la dans la galerie et appuie sur « Retirer cette image », puis ajoute-la de nouveau avec « Ajouter des images… » (JPEG ou PNG)');
+  if (why === 'image') return t('Image refusée ou disparue du service : ouvre-la dans la galerie et appuie sur « Retirer cette image », puis ajoute-la de nouveau avec « Ajouter des images… » (JPEG, PNG, ou GIF et WebP animés)');
   if (why === 'quota') return t('Tu as atteint le nombre d’images que ton compte peut garder : ouvre une image et appuie sur « Retirer cette image » pour en libérer');
   if (why === 'pack') return t('Le service a refusé la liste des fichiers du pack, ou ton compte a atteint le nombre de packs qu’il peut garder : refais le pack, ou retire un pack déposé');
   return t('Demande refusée par le service : recommence dans un moment');
@@ -305,6 +338,9 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     const actions: Action[] = [];
     const canGallery = Boolean(host.gallery && catalog.sendImage);
     const images = draft.galerie ?? [];
+    const animes = draft.animes ?? [];
+    const videos = draft.videos ?? [];
+    const canMotion = Boolean(canGallery && host.videos && images.length);
     const parts: Row[] = draft.parties.map((p, i) => {
       actions.push({ label: p.nom, key: `partie-${i}`, run: () => open(() => buildPart(i)) });
       return { text: p.nom, detail: partDetail(p), icon: 'folder' as const, action: i, pick: true, ...(p.script ? { note: { text: t('Script : des lignes seront relues par l’équipe'), sign: '!', tone: 'quiet' as const } } : {}) };
@@ -323,6 +359,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
         : []),
       ...(draft.parties.length ? [{ label: t('Propriétés…'), detail: propLabels(draft.proprietes).join(' · ') || t('Simulateur, usage, écrans, format : servent de filtres'), icon: 'sliders' as const, run: () => openProps() }] : []),
       ...(canGallery && images.length < GALLERY_MAX ? [{ label: t('Ajouter des images…'), detail: t('Les images de présentation de ta création, hébergées par Cyber Pinball : jusqu’à {n}, réduites sur ton PC ; la première est l’image principale', { n: GALLERY_MAX }), icon: 'image' as const, run: () => void addImages() }] : []),
+      ...(canMotion && videos.length < VIDEO_MAX ? [{ label: t('Lien d’une vidéo d’aperçu…'), detail: t('Une courte vidéo (MP4 ou WebM, 20 s et 12 Mo au plus) qui reste chez toi : le lien direct en https. Elle se lit en boucle, sans le son'), icon: 'video' as const, run: () => askVideo() }] : []),
       ...draft.parties.flatMap((p, i) => (partsWithoutAddress([p]).length ? [{ label: t('Lien de téléchargement direct de {file}…', { file: p.nom }), detail: t('Télécharge le fichier lui-même : lien direct, en https. Le fichier doit déjà être en ligne'), key: `adresse-${i}`, run: () => askAddress(i) }] : [])),
       ...draft.parties.flatMap((p, i) => (partsWithoutPreview([p], withGallery()).length ? [{ label: t('Lien d’une image d’aperçu de {file}…', { file: p.nom }), detail: t('Une image qui montre ce fichier, hors de la galerie : son lien en https ; elle reste chez toi, comme le fichier'), key: `apercu-${i}`, run: () => askPreview(i) }] : [])),
       ...((draft.liens?.length ?? 0) < WORK_LINKS_MAX ? [{ label: t('Lien de la page de présentation…'), detail: t('Mène à la page qui présente ta création : ta page, un fil de forum, au choix. Ce n’est pas le fichier'), icon: 'link' as const, run: () => addLink() }] : []),
@@ -331,6 +368,21 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
       { label: draft.modifie ? t('Abandonner la modification…') : t('Effacer ce brouillon…'), icon: 'close', run: () => open(buildDrop) },
       { label: t('Retour'), icon: 'back', run: () => home() },
     );
+    const motionCards: MediaCard[] = canGallery
+      ? [
+          ...animes.map((image, i) => ({
+            title: t('Animation {n}', { n: i + 1 }),
+            thumb: { ...host.gallery!.thumb(image.id, 'm'), animated: true },
+            action: actions.push({ label: t('Animation {n}', { n: i + 1 }), key: 'animation-' + i, run: () => open(() => buildMotion('anime', i)) }) - 1,
+          })),
+          ...videos.map((video, i) => ({
+            title: t('Vidéo {n}', { n: i + 1 }),
+            thumb: { ...host.gallery!.thumb(video.affiche, 'm'), animated: true },
+            facts: formatSize(video.taille) + ' · ' + hostOf(video.url),
+            action: actions.push({ label: t('Vidéo {n}', { n: i + 1 }), key: 'video-' + i, run: () => open(() => buildMotion('video', i)) }) - 1,
+          })),
+        ]
+      : [];
     const cards: MediaCard[] = canGallery
       ? images.map((image, i) => ({
           title: t('Image {n}', { n: i + 1 }),
@@ -348,11 +400,11 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
         ...flashSection(),
         { title: tn(draft.parties.length, '{n} fichier', '{n} fichiers'), rows: parts.length ? parts : [{ text: t('Aucun fichier pour l’instant'), tone: 'quiet' }] },
         ...(canGallery
-          ? [{ title: t('Galerie'), rows: images.length ? [{ text: tn(images.length, '{n} image', '{n} images'), detail: t('La première est l’image principale : la miniature de ta création dans la liste'), icon: 'image' as const }] : [{ text: t('Aucune image pour l’instant'), detail: t('Facultative, mais fortement recommandée : une création avec des images est bien plus regardée'), icon: 'image' as const, tone: 'info' as const }] }]
+          ? [{ title: t('Galerie'), rows: images.length ? [{ text: tn(images.length, '{n} image', '{n} images') + (animes.length ? ' · ' + tn(animes.length, '{n} animation', '{n} animations') : '') + (videos.length ? ' · ' + tn(videos.length, '{n} vidéo', '{n} vidéos') : ''), detail: t('La première est l’image principale : la miniature de ta création dans la liste'), icon: 'image' as const }] : [{ text: t('Aucune image pour l’instant'), detail: t('Facultative, mais fortement recommandée : une création avec des images est bien plus regardée'), icon: 'image' as const, tone: 'info' as const }] }]
           : []),
         ...(draft.liens?.length ? [{ title: t('Liens'), rows: draft.liens.map((url) => ({ text: hostOf(url), detail: url, icon: 'link' as const })) }] : []),
       ],
-      ...(cards.length ? { media: { cards } } : {}),
+      ...(cards.length || motionCards.length ? { media: { cards: [...cards, ...motionCards] } } : {}),
       actions,
       back: () => home(),
     };
@@ -421,14 +473,26 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
 
   /** Retire du service les images d'un brouillon abandonné (sans attendre le ménage du service). */
   function releaseGallery(): void {
-    for (const image of draft.galerie ?? []) void catalog.removeImage?.(image.id);
+    for (const image of [...(draft.galerie ?? []), ...(draft.animes ?? [])]) void catalog.removeImage?.(image.id);
+  }
+
+  /** Sans image fixe, plus d'animation ni de vidéo (la fiche ne les montrerait pas) ; une vidéo dont l'affiche est partie prend la première image fixe. */
+  function settleGallery(): void {
+    const stills = draft.galerie ?? [];
+    if (!stills.length) {
+      for (const image of draft.animes ?? []) void catalog.removeImage?.(image.id);
+      draft.animes = undefined;
+      draft.videos = undefined;
+      return;
+    }
+    if (draft.videos) draft.videos = draft.videos.map((v) => (stills.some((i) => i.id === v.affiche) ? v : { ...v, affiche: stills[0]!.id }));
   }
 
   /** Prépare les images choisies (réduites, sans métadonnées) et les envoie : le service rend leur identifiant. */
   async function addImages(): Promise<void> {
     const gallery = host.gallery;
     if (!gallery || !catalog.sendImage) return showDraft();
-    const picked = await library.pick({ title: t('Galerie : choisir des images'), icon: 'image', purpose: tLater('Galerie d’une création'), mode: 'files', filter: { label: t('Images'), extensions: GALLERY_PICK_EXTENSIONS }, start: 'desktop' });
+    const picked = await library.pick({ title: t('Galerie : choisir des images'), icon: 'image', purpose: tLater('Galerie d’une création'), mode: 'files', filter: { label: t('Images'), extensions: [...GALLERY_PICK_EXTENSIONS, ...ANIMATION_PICK_EXTENSIONS] }, start: 'desktop' });
     if (!picked?.length) return showDraft();
     let name = '';
     let sending = false;
@@ -436,12 +500,51 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     const refused: string[] = [];
     let why = '';
     for (const file of picked) {
-      if ((draft.galerie?.length ?? 0) >= GALLERY_MAX) break;
       name = path.basename(file);
       sending = false;
       host.redraw();
       // Laisse l'écran se dessiner avant la lecture de l'image.
       await new Promise((resolve) => setImmediate(resolve));
+      if (/\.(gif|webp)$/i.test(file)) {
+        // Une animation accompagne une image fixe : sans elle, une ancienne borne ne verrait pas la fiche.
+        if (!draft.galerie?.length) {
+          refused.push(name);
+          why = t('Ajoute d’abord une image ordinaire (JPEG ou PNG) : l’animation vient en plus, jamais seule');
+          continue;
+        }
+        if ((draft.animes?.length ?? 0) >= ANIM_MAX) {
+          refused.push(name);
+          why = t('Trois images animées au plus');
+          continue;
+        }
+        let motion: AnimationPrepared;
+        try {
+          motion = await prepareAnimation(file, host.animation);
+        } catch {
+          motion = { ok: false, why: 'illisible' };
+        }
+        if (!motion.ok) {
+          refused.push(name);
+          why = ANIMATION_PROBLEM[motion.why]();
+          continue;
+        }
+        sending = true;
+        host.redraw();
+        const done = await catalog.sendImage(motion.image, motion.mini);
+        if (!done.ok) {
+          refused.push(name);
+          why = refusedService(done.why);
+          if (done.why !== 'image') break;
+          continue;
+        }
+        if (draft.animes?.some((i) => i.id === done.id)) continue;
+        gallery.keep(done.id, 'g', motion.image.data, motion.image.type);
+        gallery.keep(done.id, 'm', motion.mini.data, motion.mini.type);
+        draft.animes = [...(draft.animes ?? []), { id: done.id, sha256: motion.image.sha256, mini: motion.mini.sha256 }];
+        keepDraft();
+        continue;
+      }
+      if ((draft.galerie?.length ?? 0) >= GALLERY_MAX) break;
       let prepared: GalleryPrepared;
       try {
         prepared = (host.prepareImage ?? ((f: string) => prepareGalleryImage(f)))(file);
@@ -491,11 +594,64 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
         ...(i > 0 ? [{ label: t('En faire l’image principale'), detail: t('Sa miniature représente la création dans la liste'), icon: 'star' as const, run: () => move(0) }] : []),
         ...(i > 0 ? [{ label: t('Déplacer avant'), run: () => move(i - 1) }] : []),
         ...(i < list.length - 1 ? [{ label: t('Déplacer après'), run: () => move(i + 1) }] : []),
-        { label: t('Retirer cette image'), icon: 'close', run: () => edit(() => (list.splice(i, 1), (draft.galerie = list.length ? list : undefined), void catalog.removeImage?.(image.id))) },
+        { label: t('Retirer cette image'), icon: 'close', run: () => edit(() => (list.splice(i, 1), (draft.galerie = list.length ? list : undefined), void catalog.removeImage?.(image.id), settleGallery())) },
         { label: t('Retour'), icon: 'back', run: () => showDraft() },
       ],
       back: () => showDraft(),
     };
+  }
+
+  /** Une animation ou une vidéo du brouillon : la voir, la retirer. */
+  function buildMotion(kind: 'anime' | 'video', i: number): Built {
+    const list = kind === 'anime' ? draft.animes : draft.videos;
+    const item = list?.[i];
+    if (!item || !host.gallery) return buildDraft();
+    const id = kind === 'anime' ? (item as WorkImage).id : (item as WorkVideo).affiche;
+    const title = kind === 'anime' ? t('Animation {n}', { n: i + 1 }) : t('Vidéo {n}', { n: i + 1 });
+    const remove = () => {
+      list!.splice(i, 1);
+      if (kind === 'anime') {
+        draft.animes = list!.length ? (list as WorkImage[]) : undefined;
+        void catalog.removeImage?.((item as WorkImage).id);
+      } else draft.videos = list!.length ? (list as WorkVideo[]) : undefined;
+    };
+    const poster = host.gallery.thumb(id, 'g');
+    return {
+      heading: title,
+      icon: 'image',
+      subheading: kind === 'video' ? formatSize((item as WorkVideo).taille) + ' · ' + hostOf((item as WorkVideo).url) : t('Hébergée par Cyber Pinball'),
+      sections: [...flashSection()],
+      media: { cards: [{ title, thumb: kind === 'anime' ? poster : { ...poster, animated: true } }], large: true },
+      actions: [
+        { label: kind === 'anime' ? t('Retirer cette animation') : t('Retirer cette vidéo'), icon: 'close', run: () => edit(remove) },
+        { label: t('Retour'), icon: 'back', run: () => showDraft() },
+      ],
+      back: () => showDraft(),
+    };
+  }
+
+  /** Le lien d'une vidéo d'aperçu : la borne la lit, la vérifie (taille, type, durée) et n'en garde que le lien, l'empreinte et la durée. */
+  function askVideo(): void {
+    const stills = draft.galerie ?? [];
+    const videos = host.videos;
+    if (!videos || !stills.length) return showDraft();
+    ask(t('Publier une création'), t('Lien de la vidéo'), '', (typed) => {
+      const url = catalogUrl(typed);
+      if (!url) {
+        say(t('Lien refusé : il doit commencer par https://'));
+        return showDraft();
+      }
+      const screen = waiting(t('Publier une création'), () => t('Lecture de la vidéo…'));
+      void videos.probe(url).then((r) => {
+        if (!r.ok) say(VIDEO_PROBLEM[r.why]());
+        else {
+          draft.videos = [...(draft.videos ?? []), { url: r.url, taille: r.taille, sha256: r.sha256, duree: r.duree, affiche: stills[0]!.id }];
+          flash = undefined;
+          keepDraft();
+        }
+        if (library.showing(screen)) showDraft();
+      });
+    }, () => showDraft(), t('Le lien direct d’une courte vidéo (MP4 ou WebM, 20 secondes et 12 Mo au plus) : elle reste chez toi. La borne la lit une fois pour en noter l’empreinte, puis la montre en boucle, sans le son, avec la première image fixe de ta galerie en attendant.'));
   }
 
   function addLink(): void {
@@ -963,8 +1119,8 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
       // La galerie d'abord : les images de la création, puis les aperçus des fichiers.
       const shots = host.gallery && s.galerie?.length ? galleryShots(s) : [];
       const galleryCards: MediaCard[] = shots.map((shot, n) => {
-        const card: MediaCard = { title: t('Image {n}', { n: n + 1 }), thumb: shot.url !== undefined ? host.previews.thumb(shot.url) : host.gallery!.thumb(shot.id, 'm') };
-        card.action = actions.push({ label: t('Image {n}', { n: n + 1 }), key: `image-${n}`, run: () => showGallery(shots, n, () => view(card.action)) }) - 1;
+        const card: MediaCard = { title: shotTitle(shot, n), thumb: shotThumb(shot, 'm') };
+        card.action = actions.push({ label: shotTitle(shot, n), key: `image-${n}`, run: () => showGallery(shots, n, () => view(card.action)) }) - 1;
         return card;
       });
       const cards: MediaCard[] = s.parties.map((p, i) => {
@@ -1003,6 +1159,19 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     if (sheet) recognize(sheet);
   }
 
+  type Shot = ReturnType<typeof galleryShots>[number];
+  const shotTitle = (shot: Shot, n: number): string => (shot.video !== undefined ? t('Vidéo {n}', { n: n + 1 }) : shot.anime ? t('Animation {n}', { n: n + 1 }) : t('Image {n}', { n: n + 1 }));
+  /** La vignette d'une image de la galerie : en carte, l'image fixe (marquée animée pour une animation ou une vidéo) ; en grand, l'animation, ou la vidéo qui se télécharge alors. */
+  function shotThumb(shot: Shot, view: 'm' | 'g'): MediaThumb {
+    if (shot.url !== undefined) return host.previews.thumb(shot.url);
+    if (shot.video !== undefined) {
+      const still = host.gallery!.thumb(shot.video.affiche, view);
+      return view === 'g' && host.videos ? host.videos.thumb(shot.video, still) : { ...still, animated: true };
+    }
+    const thumb = host.gallery!.thumb(shot.id!, view);
+    return shot.anime && view === 'm' ? { ...thumb, animated: true } : thumb;
+  }
+
   const noPreview = (part: WorkPart): MediaThumb => ({ kind: 'fallback', rotation: 0, text: KIND(part.sorte) });
 
   /** La vignette d'une création dans la liste : son premier aperçu. */
@@ -1023,7 +1192,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
       icon: 'image',
       subheading: t('Image {n} sur {count}', { n: at + 1, count }),
       sections: [],
-      media: { cards: [{ title: t('Image {n}', { n: at + 1 }), thumb: shot.url !== undefined ? host.previews.thumb(shot.url) : host.gallery!.thumb(shot.id, 'g') }], large: true },
+      media: { cards: [{ title: shotTitle(shot, at), thumb: shotThumb(shot, 'g') }], large: true },
       actions: [
         ...(count > 1 ? [{ label: t('Image suivante'), icon: 'image' as const, run: () => showGallery(shots, (at + 1) % count, back) }, { label: t('Image précédente'), run: () => showGallery(shots, (at + count - 1) % count, back) }] : []),
         { label: t('Retour'), icon: 'back', run: back },

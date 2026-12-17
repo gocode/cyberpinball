@@ -16,15 +16,18 @@ test('aperçu sonore de l’écran des tables : arrêté à chaque état hors de
   const library = read('app', 'renderer', 'library.js');
   const source = library.match(/function silenceLibraryMedia\(\) \{[\s\S]*?\n\}/)?.[0];
   assert.ok(source, 'silenceLibraryMedia absente de library.js');
-  const node = (tagName: string) => ({ tagName, paused: false, pause() { this.paused = true; } });
+  const node = (tagName: string, dataset: Record<string, string> = {}) => ({ tagName, dataset, paused: false, pause() { this.paused = true; } });
   const audio = node('AUDIO');
   const video = node('VIDEO');
-  const sandbox = { mediaNodes: new Map<string, unknown>([['audio a', audio], ['video v', video]]), playingAudio: audio as unknown };
+  const preview = node('VIDEO', { whenVisible: '1' });
+  const sandbox = { mediaNodes: new Map<string, unknown>([['audio a', audio], ['video v', video], ['video p', preview]]), playingAudio: audio as unknown };
   vm.runInNewContext(`${source}\nsilenceLibraryMedia();`, sandbox);
   assert.equal(audio.paused, true);
   assert.equal(sandbox.playingAudio, null);
   // Une vidéo d'aperçu reste telle quelle : muette, elle reprend au retour sur l'écran.
   assert.equal(video.paused, false);
+  // L'aperçu vidéo du Catalogue (jamais pendant une partie) s'arrête aussi.
+  assert.equal(preview.paused, true);
 
   // Branché avec les autres sons du front-end, avant le rendu de la partie (renderGame).
   const frontend = read('app', 'renderer', 'frontend.js');

@@ -10,6 +10,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { isImageFile, isTableKind, readWorkKind, type WorkKind } from './creator-kinds';
 import { readGallery, type WorkImage } from './creator-gallery';
+import { readAnimations, readVideos, type WorkVideo } from './creator-motion';
 import { readWorkProps, type WorkProps } from './creator-props';
 import { isRomZip, romContent } from './romzip';
 import { readVpxScript } from './vpxinfo';
@@ -94,12 +95,16 @@ export interface WorkSheet {
   liens?: string[];
   /** Les images de présentation hébergées par Cyber Pinball (la première est l'image principale). */
   galerie?: WorkImage[];
+  /** Les images animées (GIF, WebP), hébergées comme celles de la galerie ; une borne qui ne les connaît pas les ignore. Exigent une image fixe dans la galerie. */
+  animes?: WorkImage[];
+  /** Les vidéos d'aperçu (mp4, webm), chez leur créateur : lien direct, taille et empreinte. Exigent une image fixe dans la galerie (l'affiche). */
+  videos?: WorkVideo[];
   /** Un pack : beaucoup de fichiers du même genre ; `parties` peut alors être vide. */
   pack?: WorkPack;
   parties: WorkPart[];
 }
 
-export type WorkProblem = 'titre' | 'texte' | 'version' | 'table' | 'parties' | 'fichier' | 'adresse' | 'apercu' | 'lien' | 'taille' | 'galerie' | 'pack';
+export type WorkProblem = 'titre' | 'texte' | 'version' | 'table' | 'parties' | 'fichier' | 'adresse' | 'apercu' | 'lien' | 'taille' | 'galerie' | 'pack' | 'animation' | 'video';
 
 const CONTROL = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f]/;
 const HEX64 = /^[0-9a-f]{64}$/;
@@ -250,6 +255,15 @@ export function readWorkSheet(raw: unknown, lenient = false): { sheet: WorkSheet
   }
   if (galerie === null) return { problem: 'galerie' };
   if (galerie) sheet.galerie = galerie;
+  // Images animées et vidéos : un complément de la galerie, qui garde une image fixe (l'affiche, et ce que voient les bornes qui les ignorent).
+  const hasStill = Boolean(galerie?.length);
+  if (!hasStill && !lenient && (d.animes !== undefined || d.videos !== undefined)) return { problem: 'galerie' };
+  const animes = readAnimations(d.animes, lenient);
+  if (animes === null) return { problem: 'animation' };
+  const videos = readVideos(d.videos, (galerie ?? []).map((i) => i.id), catalogUrl, lenient);
+  if (videos === null) return { problem: 'video' };
+  if (animes && hasStill) sheet.animes = animes;
+  if (videos && hasStill) sheet.videos = videos;
   if (pack) sheet.pack = pack;
   return Buffer.byteLength(JSON.stringify(sheet), 'utf8') > (pack ? PACK_SHEET_MAX : WORK_JSON_MAX) ? { problem: 'taille' } : { sheet };
 }

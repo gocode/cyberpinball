@@ -175,7 +175,28 @@ function diagnosticNonRattaches(nonRattaches, log) {
  * Une série arrêtée au plafond n'est pas refaite (elle prendrait le même temps) : ses fichiers figés sont nommés.
  * Un second passage vert est noté comme instable du lanceur (registre commun), pas comme un échec.
  */
+/** Longueur de ligne de commande que Windows refuse au-delà (32 767 caractères) : les fichiers se lancent alors en plusieurs séries (ENAMETOOLONG, 17/12/2026 : 697 fichiers de test). */
+export const LIGNE_MAX = 28_000;
+
 export async function runSerie({ cwd, files, log, genre = 'rapides', timeoutMs, say = () => {}, concurrence }) {
+  const longueur = files.reduce((n, f) => n + path.relative(cwd, f).length + 1, 0);
+  if (longueur > LIGNE_MAX && files.length > 1) {
+    const moitie = Math.ceil(files.length / 2);
+    const parts = [];
+    for (const [i, part] of [files.slice(0, moitie), files.slice(moitie)].entries()) parts.push(await runSerie({ cwd, files: part, log: log.replace(/\.txt$/, `-partie${i + 1}.txt`), genre, timeoutMs, say, concurrence }));
+    const failed = parts.find((p) => p.code !== 0);
+    return {
+      ...parts[0],
+      code: failed ? failed.code : 0,
+      out: parts.map((p) => p.out).join('\n'),
+      timedOut: parts.some((p) => p.timedOut),
+      hung: parts.flatMap((p) => p.hung ?? []),
+      failing: [...new Set(parts.flatMap((p) => p.failing ?? []))],
+      nonRattaches: parts.flatMap((p) => p.nonRattaches ?? []),
+      illisible: parts.map((p) => p.illisible).find(Boolean),
+      log: (failed ?? parts[0]).log,
+    };
+  }
   let result;
   for (let essai = 1; essai <= 2; essai++) {
     // `concurrence` : fichiers lancés en même temps au plus (1 = un par un, pour confirmer un échec sans charge).

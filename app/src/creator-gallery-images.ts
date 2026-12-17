@@ -36,7 +36,7 @@ export function createCreatorGalleryImages(host: CreatorGalleryImagesHost) {
 
   const key = (id: string, view: GalleryView) => `${id}.${view}`;
   const fileOf = (id: string, view: GalleryView, ext: string) => path.join(dir, `${key(id, view)}.${ext}`);
-  const cached = (id: string, view: GalleryView) => ['jpg', 'png'].map((ext) => fileOf(id, view, ext)).find((file) => fs.existsSync(file));
+  const cached = (id: string, view: GalleryView) => ['jpg', 'png', 'gif', 'webp'].map((ext) => fileOf(id, view, ext)).find((file) => fs.existsSync(file));
 
   function show(id: string, view: GalleryView, file: string): void {
     host.allow(file);
@@ -44,10 +44,10 @@ export function createCreatorGalleryImages(host: CreatorGalleryImagesHost) {
   }
 
   /** Garde une image déjà en main (juste préparée par le créateur, ou reçue). */
-  function keep(id: string, view: GalleryView, data: Buffer, type: 'jpeg' | 'png'): void {
+  function keep(id: string, view: GalleryView, data: Buffer, type: 'jpeg' | 'png' | 'gif' | 'webp'): void {
     if (!GALLERY_ID.test(id)) return;
     fs.mkdirSync(dir, { recursive: true });
-    const file = fileOf(id, view, type === 'png' ? 'png' : 'jpg');
+    const file = fileOf(id, view, type === 'jpeg' ? 'jpg' : type);
     writeFileAtomic(file, data);
     show(id, view, file);
   }
@@ -59,7 +59,7 @@ export function createCreatorGalleryImages(host: CreatorGalleryImagesHost) {
     if (known) return show(id, view, known);
     const r = await host.read(id, view);
     if (!r.ok) throw new Error(r.why);
-    keep(id, view, r.bytes, r.type === 'image/png' ? 'png' : 'jpeg');
+    keep(id, view, r.bytes, r.type === 'image/png' ? 'png' : r.type === 'image/gif' ? 'gif' : r.type === 'image/webp' ? 'webp' : 'jpeg');
   }
 
   function next(): void {

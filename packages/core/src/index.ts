@@ -420,6 +420,7 @@ export * from './creator-catalog';
 export * from './creator-fit';
 export * from './creator-update-fit';
 export * from './creator-gallery';
+export * from './creator-motion';
 export * from './creator-kinds';
 export * from './creator-pack';
 export * from './creator-props';

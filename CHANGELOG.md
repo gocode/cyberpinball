@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.149 · 2026-12-18
+
+- Catalogue des créateurs : la galerie d'une création accepte des images animées (GIF ou WebP animé, 1 Mo, 1280 px de côté, 150 images et 15 secondes au plus, trois au plus) hébergées par Cyber Pinball comme les autres images de présentation ; la carte garde une image fixe marquée d'un repère de lecture.
+- Catalogue des créateurs : une création peut montrer jusqu'à trois courtes vidéos d'aperçu (MP4 ou WebM, 12 Mo et 20 secondes au plus) qui restent chez le créateur : il donne le lien direct en https, la borne en relève la taille, l'empreinte et la durée au dépôt, puis la lit en boucle, sans le son, seulement quand elle est à l'écran et jamais pendant une partie.
+- Catalogue des créateurs : une vidéo n'est gardée sur le PC qu'après vérification de son empreinte ; tant qu'elle n'est pas lue, ou si elle échoue, l'image fixe de la galerie reste affichée. Les bornes d'avant ignorent ces ajouts et gardent la galerie d'images fixes.
+
 ### 0.2.7-essai.148 · 2026-12-17
 
 - Catalogue des créateurs : tu peux modifier une création déjà déposée depuis Mon espace créateur (« Mes créations », « Modifier cette création »), même pendant le contrôle ; une création publiée reste en ligne, telle quelle, jusqu'à ce que l'équipe ait contrôlé ta modification.
