@@ -678,6 +678,7 @@ import { createCreatorRecognition } from './creator-recognition';
 import { createCreatorPreviews } from './creator-previews';
 import { createCreatorGalleryImages } from './creator-gallery-images';
 import { createCreatorFit } from './creator-fit-menu';
+import { createCreatorUpdateFit } from './creator-update-fit-menu';
 import { createCreatorWorkMenu } from './creator-work-menu';
 import { createCreatorPackMenu } from './creator-pack-menu';
 import { createCreatorPackInstall } from './creator-pack-install';
@@ -4447,6 +4448,7 @@ const creatorInstaller = player.service('creator-install', () => createCreatorIn
   ...(catalogTrial?.sources ? { address: (url: string) => catalogTrial.sources + new URL(url).pathname } : {}),
   log: (line) => console.log(line),
 }));
+const creatorRecognition = player.service('creator-recognition', () => createCreatorRecognition({ dataDir: player.dir(), downloadsDir: () => app.getPath('downloads'), canWatch: () => state.phase !== 'loading' && state.phase !== 'playing' }));
 const creatorWorkMenu = player.service('creator-work-menu', () => createCreatorWorkMenu({
   library,
   reviews: createCreatorReviews({ library, catalog: creatorCatalog, redraw: () => broadcast() }),
@@ -4471,7 +4473,7 @@ const creatorWorkMenu = player.service('creator-work-menu', () => createCreatorW
     dataDir: player.dir(),
     redraw: () => broadcast(),
   }),
-  recognition: createCreatorRecognition({ dataDir: player.dir(), downloadsDir: () => app.getPath('downloads'), canWatch: () => state.phase !== 'loading' && state.phase !== 'playing' }),
+  recognition: creatorRecognition,
   tables: () => tables.map((table) => ({ file: table.file, title: table.title, ...fitIdentityOf(table.info) })),
   vpsGames: () => library.vpsGames(),
   vpsCached: () => library.vpsCached(),
@@ -4482,7 +4484,10 @@ const creatorWorkMenu = player.service('creator-work-menu', () => createCreatorW
   redraw: () => broadcast(),
 }));
 // Le Catalogue là où le joueur en a besoin : plan d'ajout, Parties du jeu, « Va avec » de la fiche (creator-fit-menu.ts).
-library.provideCreations(createCreatorFit({ library, catalog: creatorCatalog, works: creatorWorkMenu, vpsCached: () => library.vpsCached() }));
+const creatorFit = createCreatorFit({ library, catalog: creatorCatalog, works: creatorWorkMenu, vpsCached: () => library.vpsCached() });
+library.provideCreations(creatorFit);
+// Les compléments d'une table qui change de version, depuis son écran de mise à jour (creator-update-fit-menu.ts).
+library.provideUpdateFit(createCreatorUpdateFit({ library, catalog: creatorCatalog, fit: creatorFit, recognition: creatorRecognition, tableFiles: () => tables.map((table) => table.file), canRead: () => state.phase !== 'loading' && state.phase !== 'playing' }));
 const creatorCatalogMenu = createCreatorCatalogMenu({
   library,
   catalog: creatorCatalog,

@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.147 · 2026-12-17
+
+- Creator Catalog: when a table has an update, its update screen offers "Compléments pour cette version" (add-ons for this version): creations made for the new version first (PuP-Packs, media, sounds, colors, pack files), three up front then "See all". Add-ons you already have that no longer fit the new version are flagged, with their replacement from the same creator if there is one. Nothing installs by itself, and nothing is read during a game.
+
 ### 0.2.7-essai.146 · 2026-12-17
 
 - Guest mode: the main profile chooses whether the guest can shut down the cabinet, restart it or quit Cyber Pinball ("Guest mode" screen, "What the guest can do" section). By default, shutting down and restarting are allowed, since they come back to the same guest mode and avoid cutting the power; quitting is not, since it leads to the Windows desktop, where everything is open.

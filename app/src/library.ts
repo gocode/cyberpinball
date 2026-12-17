@@ -257,6 +257,7 @@ import { repairMojibake,
   type ZenGameKey,
   type ZenTable,
   type TableEntry,
+  type TableUpdate,
   type TablePlan,
   type VersionChoice,
   type VpsDb,
@@ -653,6 +654,11 @@ export function createLibrary(host: LibraryHost) {
 
   /** Le Catalogue des créateurs dans la bibliothèque (creator-fit-menu.ts), fourni par frontend.ts ; sans lui, ou sans index, rien n'en paraît. */
   let creations: CreatorFit | undefined;
+  /** Les compléments d'une table qui change de version (creator-update-fit-menu.ts) : la ligne de l'écran de mise à jour. */
+  let updateFit: { row(table: TableEntry, update: TableUpdate, back: () => void): Action | undefined } | undefined;
+  function provideUpdateFit(fit: typeof updateFit): void {
+    updateFit = fit;
+  }
   function provideCreations(fit: CreatorFit): void {
     creations = fit;
   }
@@ -1620,6 +1626,7 @@ export function createLibrary(host: LibraryHost) {
       openSheet(table);
     },
     home: () => openSystem(),
+    complements: (table, update, back) => updateFit?.row(table, update, back),
   });
   if (layout()) tableUpdates.start();
   // Les pages des sites reprennent par le navigateur intégré, dans la même session de cookies.
@@ -8017,6 +8024,7 @@ export function createLibrary(host: LibraryHost) {
     teamThreadsMenu,
     provideSystemItem,
     provideCreations,
+    provideUpdateFit,
     withdrawSystemItem,
     /** Relevé automatique des tables pour les fiches de règles ; undefined sans service. */
     sheetSurvey,
