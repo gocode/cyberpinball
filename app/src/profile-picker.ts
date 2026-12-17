@@ -21,8 +21,10 @@ export interface ProfilePickerHost {
   endGuest(): void;
   /** Le focus change de tuile : son son. */
   moved(): void;
-  /** Menu système > « Quitter ou éteindre ». */
+  /** Menu système > « Quitter ou éteindre » ; en mode invité, l'écran des sorties que le profil principal lui laisse (guest-exits.ts). */
   quitMenu(): void;
+  /** Mode invité : le profil principal lui laisse au moins une sortie (quitter, redémarrer, éteindre). */
+  guestExits?(): boolean;
   /** L'écran de création d'un profil : réservé au maître, ou à un adulte qui donne le PIN du profil principal (profile-rights.ts). */
   addProfile(): void;
 }
@@ -102,6 +104,8 @@ export function createProfilePicker(host: ProfilePickerHost) {
    * s'il a été ouvert à la demande : sans réponse au démarrage, le dernier joueur ne passe pas.
    */
   const cancellable = () => manual && (host.guest() || !profiles()!.ask);
+  /** L'invité a des sorties permises : Retour les ouvre au lieu d'annuler (leur écran ramène à la roue, toujours verrouillée). */
+  const guestExits = () => host.guest() && host.guestExits?.() === true;
 
   function done(keepGuest = false): void {
     if (!keepGuest && host.guest()) host.endGuest();
@@ -181,7 +185,7 @@ export function createProfilePicker(host: ProfilePickerHost) {
       hints: [
         [t('Flippers : choisir')],
         [tile.kind === 'profile' ? t('Valider : jouer avec {name}', { name: tile.name }) : t('Valider : choisir'), host.keys().confirm[0]],
-        [cancellable() ? t('Retour : annuler') : t('Retour : éteindre ou quitter'), host.keys().exit[0]],
+        [cancellable() && !guestExits() ? t('Retour : annuler') : t('Retour : éteindre ou quitter'), host.keys().exit[0]],
       ],
     };
   }
@@ -214,7 +218,11 @@ export function createProfilePicker(host: ProfilePickerHost) {
       else if (!repeated && keys.exit.includes(code)) {
         // Sans réponse à « Qui joue ? », le dernier joueur ne passe pas : on ne peut qu'éteindre ou quitter.
         // Annuler ne choisit personne : le mode invité reste (il s'arrêtait, et Retour deux fois contournait le PIN ; 12/12/2026).
-        if (cancellable()) done(true);
+        // L'invité : « Qui joue ? » se referme d'abord (sinon il reviendrait sur l'écran des sorties), le mode invité reste.
+        if (guestExits()) {
+          done(true);
+          host.quitMenu();
+        } else if (cancellable()) done(true);
         else host.quitMenu();
       }
       host.changed();

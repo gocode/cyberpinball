@@ -102,8 +102,19 @@ export function createPowerMenu(host: PowerMenuHost) {
     return control.run(action);
   }
 
-  function confirm(action: PowerAction): void {
-    const back = () => host.library.openSystem();
+  /**
+   * L'écran de confirmation. Depuis le Menu système, sans options ; depuis l'écran des sorties de l'invité (guest-exits.ts) :
+   * son `back`, ouvert à l'invité (`guestOpen`), et `may` revérifié au moment d'agir (le réglage a pu changer entre-temps).
+   */
+  function confirm(action: PowerAction, from?: { back: () => void; guestOpen: true; may: () => boolean }): void {
+    const back = from?.back ?? (() => host.library.openSystem());
+    const run = () => {
+      if (from && !from.may()) {
+        host.log(`Alimentation : ${action} refusé à l'invité (réglage du profil principal).`); // i18n-ignore : journal
+        return back();
+      }
+      void act(action).then((outcome) => host.finish(action, outcome));
+    };
     host.clearNotice();
     host.library.openCustom(() => {
       const texts = powerTexts(action);
@@ -116,6 +127,7 @@ export function createPowerMenu(host: PowerMenuHost) {
           sections: [],
           actions: [{ label: t('Retour'), icon: 'back', run: back }],
           back,
+          ...(from ? { guestOpen: true } : {}),
         };
       }
       return {
@@ -123,11 +135,12 @@ export function createPowerMenu(host: PowerMenuHost) {
         icon: ICONS[action],
         sections: [{ title: t('Ce qui va se passer'), rows: texts.steps.map((text) => ({ text })) }],
         actions: [
-          { label: texts.label, icon: ICONS[action], run: () => void act(action).then((outcome) => host.finish(action, outcome)) },
+          { label: texts.label, icon: ICONS[action], run },
           { label: t('Annuler'), icon: 'close', run: back },
         ],
         hint: texts.hint,
         back,
+        ...(from ? { guestOpen: true } : {}),
       };
     });
   }
@@ -146,6 +159,8 @@ export function createPowerMenu(host: PowerMenuHost) {
     capabilities,
     /** L'action tout de suite, sans confirmation, avec l'attente de Windows après un arrêt. */
     run: act,
+    /** La confirmation, ouverte d'ailleurs que du Menu système (les sorties de l'invité, guest-exits.ts). */
+    confirm,
     /** Entrées du menu système, rangées par l'arbre (packages/core/src/systemmenu.ts, rubrique Cyber Pinball). */
     items: { shutdown: item('shutdown'), sleep: item('sleep'), restart: item('restart') } satisfies Record<PowerAction, ProvidedSystemItem>,
   };

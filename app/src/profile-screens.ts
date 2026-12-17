@@ -29,6 +29,8 @@ export interface ProfileScreensHost {
   isMain(): boolean;
   /** « Restrictions » d'un profil Enfant (profile-child-menu.ts). */
   restrictions(profileId: string, name: string, back: () => void): void;
+  /** Les sorties que le profil principal laisse à l'invité (guest-exits.ts) : Retour dans « Qui joue ? » les ouvre. */
+  guestExits?: { available(): boolean; open(): boolean };
 }
 
 /** D'où le contrôle parental a été ouvert : son « Retour » y ramène. */
@@ -75,7 +77,11 @@ export function createProfileScreens(host: ProfileScreensHost) {
       host.guest.remindExit();
     },
     moved: host.moved,
-    quitMenu: () => library.openSystemGroupFrom('quitter', () => library.leave()),
+    quitMenu: () => {
+      if (host.guest.active && host.guestExits?.open()) return;
+      library.openSystemGroupFrom('quitter', () => library.leave());
+    },
+    guestExits: () => host.guestExits?.available() === true,
     addProfile: () => host.create(() => admin.create(() => library.leave())),
   });
 

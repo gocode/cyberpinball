@@ -174,6 +174,8 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('photos-rapport/'),
   machine('conditions.json', SETTINGS),
   machine('mode-invite.json', SETTINGS),
+  // Les sorties laissées à l'invité : quitter, éteindre, redémarrer (guest-exits.ts).
+  machine('invite-sorties.json', SETTINGS),
   machine('controle-parental.json', SETTINGS),
   machine('language.json', SETTINGS),
   machine('format-heure.json', SETTINGS),

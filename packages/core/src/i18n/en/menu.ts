@@ -559,7 +559,7 @@ export const messages: Record<string, string> = {
   'Maintenir les quatre boutons pendant {n} secondes': 'Hold all four buttons for {n} seconds',
   'Depuis le front-end, hors partie : l’anneau du cadenas se remplit.': 'From the menu, outside a game: the ring around the padlock fills up.',
   'Fermé en mode invité': 'Closed in guest mode',
-  'Menu système, réglages de VPX, Bureau Windows, quitter, fichiers glissés': 'System menu, VPX settings, Windows desktop, quitting, dragged files',
+  'Menu système, réglages de VPX, Bureau Windows, fichiers glissés': 'System menu, VPX settings, Windows desktop, dragged files',
   'Dans la fiche : modifier, médias, fichiers, réglages, diagnostic, supprimer': 'On the game page: edit, media, files, settings, diagnosis, delete',
   'Activer le mode invité': 'Turn on guest mode',
   'Ouvre l’écran des tables, verrouillé': 'Opens the table menu, locked',

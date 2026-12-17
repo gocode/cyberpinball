@@ -278,6 +278,7 @@ export * from './systemmenu';
 export * from './systemsearch';
 export * from './systemsearch-places';
 export * from './guestmode';
+export * from './guest-exits';
 export * from './parental';
 export * from './pin-refusal';
 export * from './health';

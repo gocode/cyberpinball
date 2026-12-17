@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.146 · 2026-12-17
+
+- Guest mode: the main profile chooses whether the guest can shut down the cabinet, restart it or quit Cyber Pinball ("Guest mode" screen, "What the guest can do" section). By default, shutting down and restarting are allowed, since they come back to the same guest mode and avoid cutting the power; quitting is not, since it leads to the Windows desktop, where everything is open.
+- In guest mode, Back from "Who's playing?" (or from the table screen when profiles are off) opens "Shut down or quit", with only what the main profile allowed. Each exit is checked again at the moment it runs.
+
 ### 0.2.7-essai.145 · 2026-12-17
 
 - Friends' scores during the game: new "Hidden" choice. Nothing is shown during the game, neither the strip nor the scores on the DMD; everyone's scores arrive at the end, with the results.

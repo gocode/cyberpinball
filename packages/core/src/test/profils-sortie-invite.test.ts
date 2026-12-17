@@ -74,6 +74,7 @@ async function cabinet(t: TestContext, opts: { pin?: boolean; others?: number; p
   });
   const menu = load<{ createGuestMenu(host: object): { run(): void } }>('guest-menu.js').createGuestMenu({
     library, guest, buttons: () => undefined, collections: () => ({ choices: [], active: 'all' }), exitByProfile: () => screens.guestExit(),
+    exits: () => [],
   });
   return {
     guest, screens, left, dataDir,
