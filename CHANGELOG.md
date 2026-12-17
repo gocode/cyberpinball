@@ -15,6 +15,16 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.148 · 2026-12-17
+
+- Catalogue des créateurs : tu peux modifier une création déjà déposée depuis Mon espace créateur (« Mes créations », « Modifier cette création »), même pendant le contrôle ; une création publiée reste en ligne, telle quelle, jusqu'à ce que l'équipe ait contrôlé ta modification.
+- Catalogue des créateurs : l'équipe peut corriger une création (titre, description, catégorie, langues, tables visées, liens, galerie, fichiers) depuis la console de gestion ; tu vois seulement dans Mon espace créateur que l'équipe l'a modifiée, rien n'est public.
+- Fiches de règles : les tables d'usine n'attendent plus un site qui refuse les robots. L'atelier lit seulement quelques sites autorisés (liste blanche, robots.txt respecté, aucune requête interdite) et ne garde que les faits confirmés par au moins deux sources indépendantes.
+- Fiches de règles : pour une table sans aucune autre source, la fiche est écrite d'après la connaissance de deux modèles, en ne gardant que les faits sur lesquels ils concordent ; elle porte alors la mention "À confirmer".
+- Fiches de règles : une ligne discrète sous la fiche dit d'où viennent les faits (table, sources publiques recoupées, ou à confirmer).
+- Fiches de règles : deux nouvelles actions dans le livret, "Signaler une erreur dans la fiche" et "Compléter la fiche" ; ton message part sans aucune donnée personnelle et sert à réécrire la fiche, qui est ensuite remise à jour sur toutes les bornes.
+- Console, onglet Règles : le bloc Suivi compte les fiches par niveau de confiance, par source, les tables bloquées et pourquoi, les signalements reçus et traités, le taux de faits retenus et le coût.
+
 ### 0.2.7-essai.147 · 2026-12-17
 
 - Catalogue des créateurs : quand une table a une mise à jour, son écran de mise à jour propose « Compléments pour cette version » : les créations faites pour la nouvelle version d'abord (PuP-Packs, médias, sons, couleurs, fichiers d'un pack), trois d'office puis « Voir tout ». Les compléments que tu as déjà et qui ne vont plus avec la nouvelle version sont signalés, avec leur remplaçant du même créateur s'il existe. Rien ne s'installe tout seul, et rien n'est lu pendant une partie.

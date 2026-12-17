@@ -12,6 +12,8 @@
 //   /api/catalogue/compte/creations            op « cat-creations » : les créations du compte
 //   /api/catalogue/compte/creations/deposer    op « cat-depot »     : une création à contrôler (sa fiche, aucun fichier)
 //   /api/catalogue/compte/creations/retirer    op « cat-retirer »
+//   /api/catalogue/compte/creations/lire       op « cat-creation »  : la fiche en cours d'une de ses créations (catalogue-modifs.mjs)
+//   /api/catalogue/compte/creations/modifier   op « cat-modifier »  : la remplacer, même pendant le contrôle ou une fois publiée
 //   /api/catalogue/compte/soutien              op « cat-soutien »       : le lien de soutien du créateur (https), ou rien pour l'ôter
 //   /api/catalogue/compte/images/envoyer       op « cat-image-envoi »   : une image de la galerie et sa miniature (R2, catalogue-images.mjs)
 //   /api/catalogue/compte/images/retirer       op « cat-image-retirer » : une image pas encore dans une création
@@ -36,6 +38,7 @@
 //   GET  /api/admin/catalogue/packs/<création>   le détail du pack d'une création, quel que soit son état
 //   POST /api/admin/catalogue/creations/<id>     { refuser: true, motif } ; publier = un index qui la contient ;
 //                                                { retirer: true } : retrait muet d'une création publiée (aucun motif)
+//                                                { modifier: <fiche> }, { vu: true }, { adopter: true } : voir catalogue-modifs.mjs
 //   POST /api/admin/catalogue/index              l'index d'avant-première, signé, de numéro croissant ; `ouvert: true`
 //                                                dans le document signé ouvre la lecture à tout le monde (voir isOpen)
 //
@@ -49,6 +52,7 @@
 import { catalogueImages } from './catalogue-images.mjs';
 import { cataloguePacks } from './catalogue-packs.mjs';
 import { catalogueReviews } from './catalogue-avis.mjs';
+import { catalogueModifs } from './catalogue-modifs.mjs';
 
 /** Documents signés par l'administration : ce préfixe, puis le texte du document. Les mêmes que creator-catalog.ts. */
 export const CAT_INVITATION_PREFIX = 'cyberpinball:catalogue-invitation:v1\n';
@@ -322,10 +326,11 @@ export function creatorCatalogue(core) {
   }
 
   const ownWorks = async (db, compte) => {
-    const { results } = await db.prepare('SELECT id, etat, fiche, motif, depose FROM cat_oeuvres WHERE compte = ?1 ORDER BY depose DESC, id LIMIT ?2').bind(compte, CAT_WORKS_MAX).all();
+    const { results } = await db.prepare('SELECT o.id, o.etat, o.fiche, o.motif, o.depose, m.equipe, m.motif_modif, (r.oeuvre IS NOT NULL) AS modification FROM cat_oeuvres o LEFT JOIN cat_modifs m ON m.oeuvre = o.id LEFT JOIN cat_revisions r ON r.oeuvre = o.id WHERE o.compte = ?1 ORDER BY o.depose DESC, o.id LIMIT ?2').bind(compte, CAT_WORKS_MAX).all();
     return results.map((r) => {
       const fiche = JSON.parse(r.fiche);
-      return { id: r.id, titre: fiche.titre, version: fiche.version, etat: r.etat, ...(r.motif ? { motif: r.motif } : {}), depose: r.depose };
+      // Champs ajoutés pour la modification : une borne qui ne les connaît pas les ignore.
+      return { id: r.id, titre: fiche.titre, version: fiche.version, etat: r.etat, ...(r.motif ? { motif: r.motif } : {}), depose: r.depose, ...(r.modification ? { modification: true } : {}), ...(r.motif_modif ? { motifModification: r.motif_modif } : {}), ...(r.equipe ? { equipe: r.equipe } : {}) };
     });
   };
 
@@ -848,8 +853,9 @@ export function creatorCatalogue(core) {
   const packs = cataloguePacks({ reply, boundedText, verifySigned, signedRequest, seen, markSeen, writeOnce, sha256hex, readerOf, authorOf, HEX64 });
   /** Les images et les packs d'une création refusée, retirée ou d'un compte effacé : effacés sans attendre le ménage horaire (qui reprend un échec). */
   const sweeping = (env, now) => Promise.all([images.sweep(env, now).catch((e) => console.error('images', e)), packs.sweep(env, now).catch((e) => console.error('packs', e))]);
+  const mods = catalogueModifs({ reply, signedRequest, seen, markSeen, writeOnce, journal, goodSheet, authorOf, images, packs, ownWorks, sweeping, depotMax: DEPOT_BODY_MAX, awaitingMax: CAT_AWAITING_MAX });
   const reviews = catalogueReviews({ reply, signedRequest, seen, markSeen, writeOnce, cleanText, cleanWho, newId, invitationOf: readerOf, journal, LANGS });
-  const CABINET_ROUTES = { ...reviews.routes, ...images.routes, ...packs.routes, invitation: activate, 'avant-premiere': preview, 'compte/defi': challenge, compte: createAccount, 'compte/creations': works, 'compte/creations/deposer': submit, 'compte/creations/retirer': withdraw, 'compte/soutien': support, 'compte/recuperer': recover, 'compte/recuperer/defi': recoverChallenge, 'compte/recuperer/cle': recoverKey, 'compte/recuperer/telephone': recoverPhone, 'compte/telephone': openPhone, 'compte/telephone/etat': phoneState, 'compte/telephone/valider': confirmPhone, 'compte/telephone/annuler': cancelPhone };
+  const CABINET_ROUTES = { ...reviews.routes, ...mods.routes, ...images.routes, ...packs.routes, invitation: activate, 'avant-premiere': preview, 'compte/defi': challenge, compte: createAccount, 'compte/creations': works, 'compte/creations/deposer': submit, 'compte/creations/retirer': withdraw, 'compte/soutien': support, 'compte/recuperer': recover, 'compte/recuperer/defi': recoverChallenge, 'compte/recuperer/cle': recoverKey, 'compte/recuperer/telephone': recoverPhone, 'compte/telephone': openPhone, 'compte/telephone/etat': phoneState, 'compte/telephone/valider': confirmPhone, 'compte/telephone/annuler': cancelPhone };
 
   /** Les routes des bornes et des téléphones (/api/catalogue/…). */
   async function routes(request, env, url, now) {
@@ -926,6 +932,8 @@ export function creatorCatalogue(core) {
     ...images.releasing(db, compte),
     // Leurs packs sont effacés avec eux.
     ...packs.releasing(db, compte),
+    // Leurs modifications en attente et ce que la console en a vu : avant que les créations ne soient vidées.
+    ...mods.releasing(db, compte),
     db.prepare('DELETE FROM cat_telephones WHERE borne IN (SELECT p.borne FROM cat_invitations_pc p JOIN cat_invitations i ON i.id = p.invitation WHERE i.compte = ?1)').bind(compte),
     // Les créations restent, vidées, le temps que les bornes les masquent.
     db.prepare("UPDATE cat_oeuvres SET etat = 'retiree', fiche = '{}', motif = NULL, compte = NULL WHERE compte = ?1").bind(compte),
@@ -987,10 +995,11 @@ export function creatorCatalogue(core) {
 
   async function listWorks(db) {
     const { results } = await db.prepare("SELECT o.*, c.nom AS createur, i.nom AS invite, i.profil, i.revoquee FROM cat_oeuvres o JOIN cat_comptes c ON c.id = o.compte LEFT JOIN cat_invitations i ON i.compte = o.compte WHERE o.etat <> 'retiree' ORDER BY o.depose DESC, o.id").all();
+    const extras = await mods.extras(db);
     return reply(200, {
       creations: results
         .filter((r) => r.invite !== null && !r.revoquee)
-        .map((r) => ({ id: r.id, etat: r.etat, compte: r.compte, createur: r.createur, invite: r.invite, profil: r.profil ?? '', ...(r.motif ? { motif: r.motif } : {}), depose: r.depose, fiche: JSON.parse(r.fiche) })),
+        .map((r) => ({ ...extras.get(r.id), id: r.id, etat: r.etat, compte: r.compte, createur: r.createur, invite: r.invite, profil: r.profil ?? '', ...(r.motif ? { motif: r.motif } : {}), depose: r.depose, fiche: JSON.parse(r.fiche) })),
     });
   }
 
@@ -1054,7 +1063,11 @@ export function creatorCatalogue(core) {
     }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return reply(400, { erreur: 'forme' });
     if (comment) return reviews.decide(env, comment[1], body, date, now);
-    if (work) return body.retirer === undefined ? refuseWork(env, work[1], body, date, now) : silentRemoval(env, work[1], body, date, now);
+    if (work) {
+      const edited = await mods.admin(env, work[1], body, date, now);
+      if (edited) return edited;
+      return body.retirer === undefined ? refuseWork(env, work[1], body, date, now) : silentRemoval(env, work[1], body, date, now);
+    }
     if (one) return revoke(env, one[1], body, date, now);
     if (account) return manageAccount(env, account[1], body, date, now);
     return rest === 'index' ? publishIndex(env, body, date, now) : addInvitation(env, body, date, now);

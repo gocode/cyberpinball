@@ -157,6 +157,20 @@ CREATE TABLE IF NOT EXISTS fiches_bornes (
   PRIMARY KEY (jour, seau)
 ) WITHOUT ROWID;
 
+-- Remarques des joueurs sur les fiches de règles (rejouable : CREATE ... IF NOT EXISTS seulement). Anonyme : ni auteur, ni adresse.
+-- `text` est effacé dès que la remarque est traitée (state = 'traitee').
+CREATE TABLE IF NOT EXISTS fiches_remarques (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  vps TEXT NOT NULL,
+  lang TEXT NOT NULL,
+  rev INTEGER NOT NULL,
+  kind TEXT NOT NULL,
+  text TEXT NOT NULL,
+  state TEXT NOT NULL DEFAULT 'recue',
+  at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS fiches_remarques_etat ON fiches_remarques (state, at);
+
 -- Signatures déjà reçues (clé publique ou « admin », date signée), gardées vingt minutes : un rejeu est refusé.
 CREATE TABLE IF NOT EXISTS signatures (
   pk TEXT NOT NULL,
@@ -575,6 +589,24 @@ CREATE TABLE IF NOT EXISTS cat_packs_oeuvres (
   PRIMARY KEY (empreinte, oeuvre)
 );
 CREATE INDEX IF NOT EXISTS cat_packs_oeuvres_oeuvre ON cat_packs_oeuvres (oeuvre);
+
+-- Modifier une création (catalogue-modifs.mjs). `cat_revisions` : la modification qu'un créateur a faite d'une création déjà
+-- publiée ; elle attend le contrôle pendant que la fiche en ligne reste lue par les bornes, puis la remplace (« adopter »).
+CREATE TABLE IF NOT EXISTS cat_revisions (
+  oeuvre TEXT PRIMARY KEY,
+  fiche TEXT NOT NULL,
+  depose INTEGER NOT NULL
+);
+-- `cat_modifs` : par création, la fiche que la console a vue en dernier (`vue`) pour montrer ce qui a changé depuis, la date de
+-- la dernière modification du créateur (`modifie`) et de l'équipe (`equipe`), et le motif d'une modification refusée.
+CREATE TABLE IF NOT EXISTS cat_modifs (
+  oeuvre TEXT PRIMARY KEY,
+  vue TEXT,
+  vue_at INTEGER,
+  modifie INTEGER,
+  equipe INTEGER,
+  motif_modif TEXT
+);
 
 -- Lien de soutien d'un créateur (§ 14, point 9) : https de son choix, jamais rendu qu'à la console et à l'index signé. Absent : pas de lien.
 CREATE TABLE IF NOT EXISTS cat_soutiens (

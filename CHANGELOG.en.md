@@ -13,6 +13,16 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.148 · 2026-12-17
+
+- Creators' Catalogue: you can edit an already submitted creation from My creator space ("My creations", "Edit this creation"), even while it is under review; a published creation stays online as it is until the team has reviewed your edit.
+- Creators' Catalogue: the team can fix a creation (title, description, category, languages, target tables, links, gallery, files) from the management console; you only see in My creator space that the team edited it, nothing is public.
+- Rule sheets: factory tables no longer wait on a site that refuses robots. The workshop reads only a few allowed sites (whitelist, robots.txt respected, no forbidden request) and keeps only facts confirmed by at least two independent sources.
+- Rule sheets: for a table with no other source at all, the sheet is written from the knowledge of two models, keeping only the facts they agree on; it then carries a "To be confirmed" note.
+- Rule sheets: a discreet line under the sheet tells where the facts come from (the table itself, cross-checked public sources, or to be confirmed).
+- Rule sheets: two new actions in the booklet, "Report an error in the sheet" and "Complete the sheet"; your message is sent with no personal data and is used to rewrite the sheet, which is then updated on every cabinet.
+- Console, Rules tab: the Follow-up block counts sheets by confidence level and by source, blocked tables and why, reports received and handled, the share of facts kept and the cost.
+
 ### 0.2.7-essai.147 · 2026-12-17
 
 - Creator Catalog: when a table has an update, its update screen offers "Compléments pour cette version" (add-ons for this version): creations made for the new version first (PuP-Packs, media, sounds, colors, pack files), three up front then "See all". Add-ons you already have that no longer fit the new version are flagged, with their replacement from the same creator if there is one. Nothing installs by itself, and nothing is read during a game.
