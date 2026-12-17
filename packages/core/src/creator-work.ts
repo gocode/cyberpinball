@@ -8,7 +8,7 @@
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { readWorkKind, type WorkKind } from './creator-kinds';
+import { isImageFile, readWorkKind, type WorkKind } from './creator-kinds';
 import { readGallery, type WorkImage } from './creator-gallery';
 import { readWorkProps, type WorkProps } from './creator-props';
 import { isRomZip, romContent } from './romzip';
@@ -189,6 +189,18 @@ export function readWorkSheet(raw: unknown, lenient = false): { sheet: WorkSheet
 /** Les fichiers de la liste qui n'ont pas encore d'adresse de téléchargement valide. */
 export function partsWithoutAddress<T extends { nom: string; url: string }>(parts: readonly T[]): T[] {
   return parts.filter((p) => !catalogUrl(p.url));
+}
+
+/** Les aperçus d'une partie : un fichier image est son propre aperçu (son lien de téléchargement direct), les autres montrent les images que le créateur a données. */
+export function partPreviews(part: { nom: string; url: string; apercus: readonly string[] }): string[] {
+  if (!isImageFile(part.nom)) return [...part.apercus];
+  const own = catalogUrl(part.url);
+  return own ? [own] : [];
+}
+
+/** Les fichiers qui se voient mais n'ont pas d'aperçu : un fichier image n'en manque jamais, son lien de téléchargement direct suffit. */
+export function partsWithoutPreview<T extends { sorte: WorkKind; nom: string; apercus: readonly string[] }>(parts: readonly T[]): T[] {
+  return parts.filter((p) => PREVIEWED_KINDS.has(p.sorte) && !isImageFile(p.nom) && !p.apercus.length);
 }
 
 /** Extensions de pages : un lien qui s'y termine est une page, jamais un fichier de la création. */

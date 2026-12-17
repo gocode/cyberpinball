@@ -11,7 +11,8 @@ import * as path from 'node:path';
 import { test, type TestContext } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { CATALOG_PREVIEW_CHANNEL, createInvitation, signPreviewIndex, type CatalogAccess, type CatalogIndex, type CatalogWork, type OwnWork, type PasskeyRegistration, type ReviewsAnswer, type WorkReaction } from '../creator-catalog';
-import { linkIsPage, type WorkPart, type WorkSheet } from '../creator-work';
+import { galleryShots } from '../creator-gallery';
+import { linkIsPage, partPreviews, type WorkPart, type WorkSheet } from '../creator-work';
 import { signFeedbackAdmin } from '../feedback';
 import { createPlayerKey } from '../sharing';
 import { fakePasskey } from './fausse-cle-acces';
@@ -205,7 +206,8 @@ async function world(t: TestContext) {
     };
     const detailOf = (label: string) => build().actions.find((x) => x.label === label)?.detail;
     const has = (label: string) => build().actions.some((x) => x.label === label);
-    return { menu, until, texts, choose, type, prompting, cancel, detailOf, has, installed, opened, installer, heading: () => build().heading, pick: (...files: string[]) => void (picked = files) };
+    const labels = () => build().actions.map((x) => x.label);
+    return { menu, until, texts, choose, type, prompting, cancel, detailOf, has, labels, installed, opened, installer, heading: () => build().heading, pick: (...files: string[]) => void (picked = files) };
   }
 
   return { admin, appel, web, pc, creator, tool, works, screens, db: env.RETOURS };
@@ -247,7 +249,7 @@ test('du dépôt à l’installation sur un second PC', async (t) => {
   assert.ok(s.texts().some((x) => x.startsWith('Ce lien mène à une page')), s.texts().join('|'));
   s.choose('Lien de téléchargement direct…');
   s.type('https://fichiers.example.com/Comete.directb2s');
-  s.choose('Ajouter un aperçu…');
+  s.choose('Lien d’une image d’aperçu…');
   s.type('https://fichiers.example.com/apercu.png');
   s.choose('Retour');
   s.choose('Titre…');
@@ -504,7 +506,7 @@ test('tables compatibles : recherche dans la base VPS, version précise ; retrou
   s.choose('Comete.directb2s');
   s.choose('Lien de téléchargement direct…');
   s.type('https://fichiers.example.com/Comete.directb2s');
-  s.choose('Ajouter un aperçu…');
+  s.choose('Lien d’une image d’aperçu…');
   s.type('https://fichiers.example.com/apercu.png');
   s.choose('Retour');
   s.choose('Titre…');
@@ -606,11 +608,12 @@ test('adresses des fichiers : l’alerte nomme les fichiers, chacun a son action
   assert.ok(s.has('L’utiliser comme lien de téléchargement direct de Cadre.directb2s') && s.has('La garder comme lien de page'));
   s.choose('L’utiliser comme lien de téléchargement direct de Cadre.directb2s');
   assert.ok(!s.has('Lien de téléchargement direct de Cadre.directb2s…'));
-  assert.ok(!s.has('Retirer le dernier lien'), 'le lien du fichier n’est pas devenu un lien de page');
+  assert.ok(!s.labels().some((l) => l.startsWith('Retirer le lien de page')), 'le lien du fichier n’est pas devenu un lien de page');
   // Une vraie page de vidéo reste un lien de page, sans question.
   s.choose('Lien de la page de présentation…');
   s.type('https://videos.example.com/comete');
-  assert.ok(s.has('Retirer le dernier lien'));
+  assert.ok(s.has('Retirer le lien de page videos.example.com'), 'le geste dit quel lien il retire');
+  assert.ok(!s.has('Retirer le dernier lien'));
 });
 
 test('service : une catégorie inconnue ou une fiche mal formée est refusée au dépôt, les anciennes catégories passent', async (t) => {
@@ -651,4 +654,93 @@ test('l\'écran « Publier une création » : un message qui renvoie à un geste
   // Les deux liens se distinguent à leur libellé et à leur aide, et le lien du fichier précède celui de la page.
   assert.ok(source.indexOf("t('Lien de téléchargement direct de {file}…'") < source.indexOf("t('Lien de la page de présentation…'"), 'le lien du fichier est juste avant celui de la page');
   assert.ok(source.includes('n’héberge que les images de présentation de la galerie'), 'l’hébergement est dit sur l’écran');
+});
+
+/** Les libellés entre « » d'un message : chacun doit être une action de l'écran (« Lien … de… » : le nom du fichier s'y glisse). */
+const quotedLabels = (texts: string[]): string[] => texts.flatMap((x) => [...x.matchAll(/« ([^»]+?) »/g)].map((m) => m[1]!));
+const isAction = (labels: string[], quoted: string): boolean => (quoted.endsWith(' de…') ? labels.some((l) => l.startsWith(quoted.slice(0, -1) + ' ') && l.endsWith('…')) : labels.includes(quoted));
+
+test('l’aperçu d’un fichier : un fichier image est son propre aperçu, les autres demandent une image, et chaque avertissement renvoie à une action de l’écran', async (t) => {
+  const w = await world(t);
+  const author = await w.creator('Atelier Comète');
+  const s = w.screens(author, [{ file: 'C:/tables/Comète.vpx', title: 'Comète' }]);
+  const files = tmp('cat-apercu-');
+  fs.writeFileSync(path.join(files, 'Logo.png'), 'image inventée');
+  fs.writeFileSync(path.join(files, 'Cadre.directb2s'), '<DirectB2SData>b</DirectB2SData>');
+  const noted = () => {
+    const quoted = quotedLabels(s.texts());
+    assert.ok(quoted.length, `l'avertissement nomme un geste : ${s.texts().join('|')}`);
+    for (const q of quoted) assert.ok(isAction(s.labels(), q), `« ${q} » n'est pas une action de l'écran : ${s.labels().join(', ')}`);
+  };
+  s.menu.entries(() => undefined)[0]!.run();
+  // Rien n'est encore au brouillon : le titre manque, et l'avertissement nomme le geste.
+  s.choose('Envoyer au contrôle');
+  assert.ok(s.texts().some((x) => x.startsWith('Il manque le titre')), s.texts().join('|'));
+  noted();
+  s.choose('Titre…');
+  s.type('Comète de cuivre');
+  s.choose('Envoyer au contrôle');
+  assert.ok(s.texts().some((x) => x.startsWith('Il manque un fichier')), s.texts().join('|'));
+  noted();
+  s.pick(path.join(files, 'Logo.png'), path.join(files, 'Cadre.directb2s'));
+  s.choose('Ajouter un fichier…');
+  await s.until(() => s.prompting(), 'premier lien demandé');
+  s.type('https://fichiers.example.com/Logo.png');
+  assert.ok(s.prompting());
+  s.type('https://fichiers.example.com/Cadre.directb2s');
+  await s.until(() => s.texts().includes('Cadre.directb2s'), 'fichiers ajoutés');
+  // L'image n'a rien à demander ; l'autre fichier porte son geste sur sa ligne et dans les actions.
+  assert.ok(!s.has('Lien d’une image d’aperçu de Logo.png…') && s.has('Lien d’une image d’aperçu de Cadre.directb2s…'));
+  assert.ok(s.texts().some((x) => x.includes('+ Lien d’une image d’aperçu')), s.texts().join('|'));
+  assert.ok(!s.texts().some((x) => x.includes('Logo.png') && x.includes('+ Lien d’une image')));
+  s.choose('Envoyer au contrôle');
+  const alert = s.texts().find((x) => x.startsWith('Il manque l’image d’aperçu de :'))!;
+  assert.ok(alert && alert.includes('Cadre.directb2s') && !alert.includes('Logo.png'), s.texts().join('|'));
+  noted();
+  // Le geste annoncé donne l'aperçu ; la ligne et l'écran du fichier le disent.
+  s.choose('Lien d’une image d’aperçu de Cadre.directb2s…');
+  s.type('https://fichiers.example.com/cadre-apercu.png');
+  s.choose('Logo.png');
+  assert.ok(s.texts().includes('Aperçu : le fichier lui-même'), s.texts().join('|'));
+  assert.ok(!s.has('Lien d’une image d’aperçu…'), 'un fichier image ne demande pas d’image');
+  s.choose('Retour');
+  s.choose('Cadre.directb2s');
+  assert.ok(s.has('Retirer l’aperçu 1 (fichiers.example.com)'), s.labels().join(', '));
+  s.choose('Retour');
+  s.choose('Envoyer au contrôle');
+  assert.ok(s.texts().some((x) => x.startsWith('Il manque la table')), s.texts().join('|'));
+  noted();
+  s.choose('Tables compatibles…');
+  s.choose('Comète');
+  s.choose('Terminé');
+  s.choose('Envoyer au contrôle');
+  await s.until(() => s.heading() === 'Mes créations', 'envoi');
+  const sent = (await w.works.lister()).find((x) => x.fiche?.titre === 'Comète de cuivre')!;
+  const byName = Object.fromEntries(sent.fiche!.parties.map((p) => [p.nom, p]));
+  assert.deepEqual(byName['Logo.png']!.apercus, ['https://fichiers.example.com/Logo.png'], 'le fichier image est son propre aperçu');
+  assert.deepEqual(byName['Cadre.directb2s']!.apercus, ['https://fichiers.example.com/cadre-apercu.png']);
+});
+
+test('les aperçus d’un fichier : l’image est le sien, avec une galerie elle n’y repasse pas', () => {
+  const logo = { nom: 'Logo.PNG', url: 'https://fichiers.example.com/Logo.PNG', apercus: [] as string[] };
+  assert.deepEqual(partPreviews(logo), [logo.url]);
+  assert.deepEqual(partPreviews({ ...logo, url: '' }), []);
+  assert.deepEqual(partPreviews({ nom: 'a.directb2s', url: 'https://fichiers.example.com/a.directb2s', apercus: ['https://fichiers.example.com/p.png'] }), ['https://fichiers.example.com/p.png']);
+  const sheet = { parties: [{ ...logo, apercus: [logo.url] }, { nom: 'a.directb2s', url: 'https://fichiers.example.com/a.directb2s', apercus: ['https://fichiers.example.com/p.png'] }] };
+  assert.deepEqual(galleryShots(sheet), [{ url: logo.url }, { url: 'https://fichiers.example.com/p.png' }], 'sans galerie, le fichier image se voit');
+  const image = { id: 'a'.repeat(32), sha256: 'a'.repeat(64), mini: 'b'.repeat(64) };
+  assert.deepEqual(galleryShots({ ...sheet, galerie: [image] }), [{ id: image.id }, { url: 'https://fichiers.example.com/p.png' }], 'avec une galerie, pas de doublon');
+});
+
+test('l’écran « Publier une création » : chaque message qui nomme un geste le nomme comme l’action, sans vocabulaire interne', () => {
+  const source = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'creator-work-menu.ts'), 'utf8').replace(/\r\n/g, '\n');
+  const strings = [...source.matchAll(/\bt\('((?:[^'\\]|\\.)*)'/g)].map((m) => m[1]!.replace(/\\'/g, "'"));
+  const known = new Set(strings);
+  const quoted = strings.flatMap((x) => quotedLabels([x]));
+  assert.ok(quoted.length > 10, 'des messages nomment des gestes');
+  for (const q of new Set(quoted)) {
+    const found = q.endsWith(' de…') ? strings.some((x) => x.startsWith(q.slice(0, -1) + ' {file}')) : known.has(q);
+    assert.ok(found, `« ${q} » n'est le libellé d'aucune action de l'écran`);
+  }
+  for (const dead of ['élément visible', 'Aperçu à ajouter', 'Ajouter un aperçu', 'Retirer le dernier lien', 'Adresse refusée']) assert.ok(!source.includes(dead), dead);
 });

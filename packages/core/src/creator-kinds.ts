@@ -81,6 +81,10 @@ export function mediaTypeOfKind(kind: WorkKind): MediaType | undefined {
 export const isTableKind = (kind: WorkKind): boolean => WORK_KIND_GROUP[kind] === 'tables';
 
 /** Parties qui se voient : au moins un aperçu chacune. */
+/** Les fichiers image : leur lien de téléchargement direct les montre, ils sont leur propre aperçu. */
+const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp', '.gif', '.bmp', '.avif']);
+export const isImageFile = (nom: string): boolean => IMAGE_EXTENSIONS.has(path.extname(nom).toLowerCase());
+
 export const PREVIEWED_KINDS: ReadonlySet<WorkKind> = new Set<WorkKind>(WORK_KINDS.filter((k) => k !== 'media-audio' && k !== 'media-audiolaunch' && k !== 'altsound' && k !== 'pov' && k !== 'dof' && k !== 'music'));
 
 export function workGroupLabel(group: WorkGroup): string {

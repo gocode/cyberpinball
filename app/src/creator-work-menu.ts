@@ -15,6 +15,7 @@ import {
   GALLERY_MAX,
   galleryShots,
   inspectWorkFile,
+  isImageFile,
   isTableKind,
   mediaKind,
   mediaTargetName,
@@ -23,8 +24,9 @@ import {
   needsBrowser,
   partOfFileLink,
   linkIsPage,
+  partPreviews,
   partsWithoutAddress,
-  PREVIEWED_KINDS,
+  partsWithoutPreview,
   readWorkKind,
   readWorkProps,
   readWorkSheet,
@@ -132,17 +134,17 @@ type Flash = { text: string; detail?: string; tone: 'ok' | 'error' };
 const KIND = (kind: WorkKind): string => workKindLabel(kind);
 
 const PROBLEM: Record<WorkProblem, () => string> = {
-  titre: () => t('Donne un titre à ta création'),
-  texte: () => t('Description trop longue'),
-  version: () => t('Donne un numéro de version'),
-  table: () => t('Choisis les tables compatibles'),
-  lien: () => t('Un lien ne convient pas : il doit commencer par https://'),
-  parties: () => t('Ajoute au moins un fichier'),
-  fichier: () => t('Deux fichiers portent le même nom, ou un nom ne convient pas'),
+  titre: () => t('Il manque le titre : appuie sur « Titre… »'),
+  texte: () => t('Description trop longue : raccourcis-la avec « Description… »'),
+  version: () => t('Il manque le numéro de version : appuie sur « Version… »'),
+  table: () => t('Il manque la table à laquelle va ta création : appuie sur « Tables compatibles… »'),
+  lien: () => t('Un lien de page ne convient pas : il doit commencer par https://. Retire-le, puis donne-le de nouveau avec « Lien de la page de présentation… »'),
+  parties: () => t('Il manque un fichier : appuie sur « Ajouter un fichier… »'),
+  fichier: () => t('Deux fichiers portent le même nom, ou un nom ne convient pas : ouvre le fichier en cause et appuie sur « Retirer ce fichier »'),
   adresse: () => t('Chaque fichier a besoin de son lien de téléchargement direct, en https : appuie sur « Lien de téléchargement direct de… »'),
-  apercu: () => t('Chaque élément visible a besoin d’au moins un aperçu'),
-  taille: () => t('Fiche trop longue : raccourcis la description ou les adresses'),
-  galerie: () => t('La galerie ne convient pas : dix images au plus'),
+  apercu: () => t('Chaque fichier qui se voit a besoin d’une image d’aperçu : appuie sur « Lien d’une image d’aperçu de… »'),
+  taille: () => t('Fiche trop longue : raccourcis-la avec « Description… »'),
+  galerie: () => t('Il y a trop d’images dans la galerie : dix au plus. Ouvre une image et appuie sur « Retirer cette image »'),
 };
 
 const IMAGE_PROBLEM: Record<Extract<GalleryPrepared, { ok: false }>['why'], () => string> = {
@@ -163,8 +165,8 @@ function refusedService(why: CatalogRefusal): string {
   if (why === 'full') return t('Trop de créations en attente de contrôle : attends la réponse de l’équipe');
   if (why === 'gone') return t('Cette création n’existe plus');
   if (why === 'revoked') return t('Cette clé a été retirée : écris à l’équipe pour en recevoir une autre');
-  if (why === 'image') return t('Image refusée ou disparue du service : retire-la de la galerie, puis ajoute-la de nouveau (JPEG ou PNG)');
-  if (why === 'quota') return t('Tu as atteint le nombre d’images que ton compte peut garder : retire des images de tes créations');
+  if (why === 'image') return t('Image refusée ou disparue du service : ouvre-la dans la galerie et appuie sur « Retirer cette image », puis ajoute-la de nouveau avec « Ajouter des images… » (JPEG ou PNG)');
+  if (why === 'quota') return t('Tu as atteint le nombre d’images que ton compte peut garder : ouvre une image et appuie sur « Retirer cette image » pour en libérer');
   return t('Demande refusée par le service : recommence dans un moment');
 }
 
@@ -229,7 +231,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     fs.rmSync(draftFile, { force: true });
   }
 
-  const sheetOfDraft = () => readWorkSheet({ ...draft, parties: draft.parties.map(({ script, ...p }) => p) });
+  const sheetOfDraft = () => readWorkSheet({ ...draft, parties: draft.parties.map(({ script, ...p }) => ({ ...p, apercus: partPreviews(p) })) });
 
   const showDraft = (at = 0) => open(buildDraft, at);
 
@@ -277,7 +279,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
   }
 
   function partDetail(p: DraftPart): string {
-    const missing = !p.url ? t('+ Lien de téléchargement direct') : !p.apercus.length && PREVIEWED_KINDS.has(p.sorte) ? t('Aperçu à ajouter') : hostOf(p.url);
+    const missing = !p.url ? t('+ Lien de téléchargement direct') : partsWithoutPreview([p]).length ? t('+ Lien d’une image d’aperçu') : hostOf(p.url);
     return `${KIND(p.sorte)} · ${formatSize(p.taille)} · ${missing}`;
   }
 
@@ -302,10 +304,11 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
         ? [{ label: hasOwnTable() ? t('Jeu de ta table…') : t('Tables compatibles…'), detail: draft.tables?.map((x) => x.titre).join(' · ') || (hasOwnTable() ? t('Facultatif : le jeu de la base VPS') : t('À choisir parmi tes tables ou la base VPS')), icon: 'tables' as const, run: openTargets }]
         : []),
       ...(draft.parties.length ? [{ label: t('Propriétés…'), detail: propLabels(draft.proprietes).join(' · ') || t('Simulateur, usage, écrans, format : servent de filtres'), icon: 'sliders' as const, run: () => openProps() }] : []),
-      ...(canGallery && images.length < GALLERY_MAX ? [{ label: t('Ajouter des images…'), detail: t('Jusqu’à {n} images, réduites sur ton PC ; la première est l’image principale', { n: GALLERY_MAX }), icon: 'image' as const, run: () => void addImages() }] : []),
+      ...(canGallery && images.length < GALLERY_MAX ? [{ label: t('Ajouter des images…'), detail: t('Les images de présentation de ta création, hébergées par Cyber Pinball : jusqu’à {n}, réduites sur ton PC ; la première est l’image principale', { n: GALLERY_MAX }), icon: 'image' as const, run: () => void addImages() }] : []),
       ...draft.parties.flatMap((p, i) => (partsWithoutAddress([p]).length ? [{ label: t('Lien de téléchargement direct de {file}…', { file: p.nom }), detail: t('Télécharge le fichier lui-même : lien direct, en https. Le fichier doit déjà être en ligne'), key: `adresse-${i}`, run: () => askAddress(i) }] : [])),
+      ...draft.parties.flatMap((p, i) => (partsWithoutPreview([p]).length ? [{ label: t('Lien d’une image d’aperçu de {file}…', { file: p.nom }), detail: t('Une image qui montre ce fichier, hors de la galerie : son lien en https ; elle reste chez toi, comme le fichier'), key: `apercu-${i}`, run: () => askPreview(i) }] : [])),
       ...((draft.liens?.length ?? 0) < WORK_LINKS_MAX ? [{ label: t('Lien de la page de présentation…'), detail: t('Mène à la page qui présente ta création : ta page, un fil de forum, au choix. Ce n’est pas le fichier'), icon: 'link' as const, run: () => addLink() }] : []),
-      ...(draft.liens?.length ? [{ label: t('Retirer le dernier lien'), icon: 'eye-off' as const, run: () => edit(() => draft.liens!.pop()) }] : []),
+      ...(draft.liens?.length ? [{ label: t('Retirer le lien de page {host}', { host: hostOf(draft.liens.at(-1) ?? '') }), icon: 'eye-off' as const, run: () => edit(() => draft.liens!.pop()) }] : []),
       { label: t('Envoyer au contrôle'), detail: t('L’équipe vérifie tes fichiers avant de publier'), icon: 'upload', tone: 'ok', sends: true, run: () => send() },
       { label: t('Effacer ce brouillon…'), icon: 'close', run: () => open(buildDrop) },
       { label: t('Retour'), icon: 'back', run: () => home() },
@@ -527,19 +530,26 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     }, back, later ? `${lead} ${t('Pour le donner plus tard, reviens en arrière : la ligne du fichier garde « + Lien de téléchargement direct ».')}` : lead);
   }
 
+  /** Le lien d'une image qui montre un fichier (hors galerie) : elle reste chez le créateur, comme le fichier. */
+  function askPreview(i: number, back: () => void = () => showDraft()): void {
+    const part = draft.parties[i];
+    if (!part) return showDraft();
+    ask(part.nom, t('Lien d’une image d’aperçu'), '', (typed) => {
+      const url = catalogUrl(typed);
+      if (url) return edit(() => part.apercus.push(url), back);
+      say(t('Lien refusé : il doit commencer par https://'));
+      back();
+    }, back, t('Le lien (en https) d’une image qui montre ce fichier : elle reste chez toi, comme le fichier. Les images de la galerie se donnent à part, avec « Ajouter des images… ».'));
+  }
+
   // ---------- Une partie du brouillon ----------
 
   function buildPart(i: number): Built {
     const part = draft.parties[i];
     if (!part) return buildDraft();
     const here = () => open(() => buildPart(i));
-    const address = (heading: string, label: string, value: string, done: (url: string) => void) =>
-      ask(heading, label, value, (typed) => {
-        const url = catalogUrl(typed);
-        if (url) return edit(() => done(url), here);
-        say(t('Adresse refusée : elle doit commencer par https://'));
-        here();
-      }, here, t('Tu peux coller l’adresse copiée.'));
+    const own = isImageFile(part.nom);
+    const previews = partPreviews(part);
     return {
       heading: part.nom,
       icon: 'folder',
@@ -549,17 +559,19 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
         {
           rows: [
             { text: part.url || t('Lien de téléchargement direct à donner'), detail: t('Où le fichier se télécharge'), icon: 'link' },
+            ...(own && part.url ? [{ text: t('Aperçu : le fichier lui-même'), detail: t('Un fichier image est son propre aperçu : rien à ajouter'), icon: 'check' as const }] : []),
+            ...(partsWithoutPreview([part]).length ? [{ text: t('Image d’aperçu à donner'), detail: t('Une image qui montre ce fichier'), icon: 'image' as const }] : []),
             { text: part.permission === 'telechargement' ? t('Téléchargement autorisé') : t('Ma page seulement'), detail: part.permission === 'telechargement' ? t('Cyber Pinball peut le télécharger pour le joueur') : t('Le joueur passe par ta page et choisit le fichier reçu'), icon: 'check' },
           ],
         },
       ],
-      ...(part.apercus.length ? { media: { cards: part.apercus.map((url, n) => ({ title: t('Aperçu {n}', { n: n + 1 }), thumb: host.previews.thumb(url), facts: hostOf(url) })) } } : {}),
+      ...(previews.length ? { media: { cards: previews.map((url, n) => ({ title: own ? t('Le fichier lui-même') : t('Aperçu {n}', { n: n + 1 }), thumb: host.previews.thumb(url), facts: hostOf(url) })) } } : {}),
       actions: [
         { label: t('Lien de téléchargement direct…'), detail: t('Télécharge le fichier lui-même : lien direct, en https. Le fichier doit déjà être en ligne'), icon: 'link', run: () => askAddress(i, here, here) },
         { label: t('Changer de catégorie…'), detail: KIND(part.sorte), icon: 'layers', run: () => open(() => buildKindGroups(part.sorte, part.nom, (kind) => edit(() => (part.sorte = kind), here), here, open)) },
         { label: part.permission === 'telechargement' ? t('Réserver à ma page') : t('Autoriser le téléchargement'), icon: 'lock', run: () => edit(() => (part.permission = part.permission === 'telechargement' ? 'reference' : 'telechargement'), here) },
-        ...(part.apercus.length < WORK_PREVIEWS_MAX ? [{ label: t('Ajouter un aperçu…'), detail: t('L’adresse d’une image'), icon: 'image' as const, run: () => address(part.nom, t('Adresse d’une image'), '', (url) => part.apercus.push(url)) }] : []),
-        ...(part.apercus.length ? [{ label: t('Retirer le dernier aperçu'), icon: 'eye-off' as const, run: () => edit(() => part.apercus.pop(), here) }] : []),
+        ...(!own && part.apercus.length < WORK_PREVIEWS_MAX ? [{ label: t('Lien d’une image d’aperçu…'), detail: t('Une image qui montre ce fichier, hors de la galerie : son lien en https ; elle reste chez toi'), icon: 'image' as const, run: () => askPreview(i, here) }] : []),
+        ...(!own && part.apercus.length ? [{ label: t('Retirer l’aperçu {n} ({host})', { n: part.apercus.length, host: hostOf(part.apercus.at(-1) ?? '') }), icon: 'eye-off' as const, run: () => edit(() => part.apercus.pop(), here) }] : []),
         { label: t('Retirer ce fichier'), icon: 'close', run: () => edit(() => draft.parties.splice(i, 1)) },
         { label: t('Retour'), icon: 'back', run: () => edit(() => undefined) },
       ],
@@ -570,13 +582,20 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
   function send(): void {
     const read = sheetOfDraft();
     if ('problem' in read) {
-      // Les adresses d'abord : un aperçu manquant ne cache pas un fichier sans adresse.
+      // Les liens d'abord : un aperçu manquant ne cache pas un fichier sans lien. Chaque avertissement nomme les fichiers en cause et le geste réel.
       const missing = read.problem === 'adresse' || read.problem === 'apercu' ? withoutAddress() : [];
+      const unseen = read.problem === 'apercu' ? partsWithoutPreview(draft.parties) : [];
+      if (!missing.length && unseen.length) {
+        say(t('Il manque l’image d’aperçu de : {files}', { files: unseen.map((p) => p.nom).join(' · ') }), 'error', t('Appuie sur « Lien d’une image d’aperçu de… » dans les actions : donne le lien en https d’une image qui montre le fichier ; elle reste chez toi, comme le fichier. Un fichier image (png, jpg, webp…) est son propre aperçu : il n’en demande pas.'));
+        return showDraft(Math.max(0, buildDraft().actions.findIndex((a) => a.key?.startsWith('apercu-'))));
+      }
       if (missing.length) {
         say(t('Il manque le lien de téléchargement direct de : {files}', { files: missing.map((p) => p.nom).join(' · ') }), 'error', t('Appuie sur « Lien de téléchargement direct de… » dans les actions : il télécharge le fichier lui-même (la page de présentation se donne à part). Le fichier doit déjà être en ligne : ta page VPUniverse, une release GitHub, Google Drive ou Dropbox.'));
         return showDraft(Math.max(0, buildDraft().actions.findIndex((a) => a.key?.startsWith('adresse-'))));
       }
-      say(PROBLEM[read.problem]());
+      const names = draft.parties.map((p) => p.nom.toLowerCase());
+      const twins = read.problem === 'fichier' ? draft.parties.filter((p) => names.filter((n) => n === p.nom.toLowerCase()).length > 1).map((p) => p.nom) : [];
+      say(PROBLEM[read.problem](), 'error', twins.length ? twins.join(' · ') : undefined);
       return showDraft();
     }
     const screen = waiting(t('Publier une création'), () => t('Envoi de la fiche…'));

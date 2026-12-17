@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.140 · 2026-12-17
+
+- Publier une création : un fichier image (png, jpg, webp...) est son propre aperçu, plus rien à lui demander ; les autres fichiers demandent le lien d'une image qui les montre, sur leur ligne ("+ Lien d'une image d'aperçu") et dans les actions. Chaque avertissement nomme le fichier en cause et le geste réel avec son libellé exact, "Retirer le dernier lien" dit quel lien de page il retire, et les images de la galerie (hébergées par Cyber Pinball) se distinguent des aperçus des fichiers (qui restent chez toi).
+
 ### 0.2.7-essai.139 · 2026-12-16
 
 - La ligue (Arène › Ligue) a sa ligne dans les Nouveautés.

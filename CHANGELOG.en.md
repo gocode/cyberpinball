@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.140 · 2026-12-17
+
+- Publish a creation: an image file (png, jpg, webp...) is its own preview, nothing more to ask for it; other files ask for the link of an image that shows them, on their line ("+ Preview image link") and in the actions. Every warning names the file at fault and the real gesture with its exact label, "Remove the last link" says which page link it removes, and the gallery images (hosted by Cyber Pinball) are told apart from the files' previews (which stay with you).
+
 ### 0.2.7-essai.139 · 2026-12-16
 
 - The league (Arena › League) now has its entry in What's new.
