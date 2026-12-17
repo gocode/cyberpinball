@@ -115,7 +115,8 @@ export function needsBrowser(part: Pick<WorkPart, 'url' | 'permission'>): boolea
   return PAGE_HOSTS.some((h) => host === h || host.endsWith(`.${h}`));
 }
 
-function partOf(raw: unknown, lenient: boolean): { part: WorkPart } | { problem: WorkProblem } {
+/** `gallery` : la création a au moins une image de galerie ; elle montre alors ses fichiers, aucun n'a besoin de son propre aperçu. */
+function partOf(raw: unknown, lenient: boolean, gallery: boolean): { part: WorkPart } | { problem: WorkProblem } {
   const p = raw as Partial<WorkPart> | null;
   const sorte = readWorkKind(p?.sorte, lenient);
   if (!p || !sorte) return { problem: 'parties' };
@@ -126,7 +127,7 @@ function partOf(raw: unknown, lenient: boolean): { part: WorkPart } | { problem:
   if (!url || (p.permission !== 'telechargement' && p.permission !== 'reference')) return { problem: 'adresse' };
   if (!Array.isArray(p.apercus) || p.apercus.length > WORK_PREVIEWS_MAX) return { problem: 'apercu' };
   const apercus = p.apercus.map(catalogUrl);
-  if (apercus.some((a) => !a) || (!apercus.length && PREVIEWED_KINDS.has(sorte))) return { problem: 'apercu' };
+  if (apercus.some((a) => !a) || (!apercus.length && PREVIEWED_KINDS.has(sorte) && !gallery)) return { problem: 'apercu' };
   return { part: { sorte, nom, taille: p.taille!, sha256: p.sha256, url, permission: p.permission, apercus: apercus as string[] } };
 }
 
@@ -145,8 +146,10 @@ export function readWorkSheet(raw: unknown, lenient = false): { sheet: WorkSheet
   if (!version) return { problem: 'version' };
   if (!Array.isArray(d.parties) || !d.parties.length || d.parties.length > WORK_PARTS_MAX) return { problem: 'parties' };
   const parties: WorkPart[] = [];
+  // La galerie se lit d'abord : une création qui en a une n'exige pas d'aperçu à chaque fichier (son refus ne passe qu'après les fichiers).
+  const galerie = readGallery(d.galerie, lenient);
   for (const raw of d.parties) {
-    const read = partOf(raw, lenient);
+    const read = partOf(raw, lenient, Boolean(galerie?.length));
     if ('problem' in read) return read;
     // Deux parties du même nom s'écraseraient à l'arrivée.
     if (parties.some((p) => p.nom.toLowerCase() === read.part.nom.toLowerCase())) return { problem: 'fichier' };
@@ -176,7 +179,6 @@ export function readWorkSheet(raw: unknown, lenient = false): { sheet: WorkSheet
     if (liens.some((l) => !l)) return { problem: 'lien' };
     if (liens.length) sheet.liens = [...new Set(liens as string[])];
   }
-  const galerie = readGallery(d.galerie, lenient);
   if (galerie === null) return { problem: 'galerie' };
   if (galerie) sheet.galerie = galerie;
   return Buffer.byteLength(JSON.stringify(sheet), 'utf8') > WORK_JSON_MAX ? { problem: 'taille' } : { sheet };
@@ -198,8 +200,9 @@ export function partPreviews(part: { nom: string; url: string; apercus: readonly
   return own ? [own] : [];
 }
 
-/** Les fichiers qui se voient mais n'ont pas d'aperçu : un fichier image n'en manque jamais, son lien de téléchargement direct suffit. */
-export function partsWithoutPreview<T extends { sorte: WorkKind; nom: string; apercus: readonly string[] }>(parts: readonly T[]): T[] {
+/** Les fichiers qui se voient mais n'ont pas d'aperçu : un fichier image n'en manque jamais (son lien suffit), et une création qui a une image de galerie (`gallery`) n'en demande à aucun. */
+export function partsWithoutPreview<T extends { sorte: WorkKind; nom: string; apercus: readonly string[] }>(parts: readonly T[], gallery = false): T[] {
+  if (gallery) return [];
   return parts.filter((p) => PREVIEWED_KINDS.has(p.sorte) && !isImageFile(p.nom) && !p.apercus.length);
 }
 

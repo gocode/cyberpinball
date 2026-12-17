@@ -245,6 +245,8 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     after();
   }
 
+  /** Une image de galerie montre la création : ses fichiers n'ont plus besoin de leur propre aperçu. */
+  const withGallery = () => Boolean(draft.galerie?.length);
   const hasOwnTable = () => draft.parties.some((p) => isTableKind(p.sorte));
 
   const targets = createCreatorTargets({ library, tables: () => host.tables(), vpsGames: () => host.vpsGames() });
@@ -282,7 +284,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
   }
 
   function partDetail(p: DraftPart): string {
-    const missing = !p.url ? t('+ Lien de téléchargement direct') : partsWithoutPreview([p]).length ? t('+ Lien d’une image d’aperçu') : hostOf(p.url);
+    const missing = !p.url ? t('+ Lien de téléchargement direct') : partsWithoutPreview([p], withGallery()).length ? t('+ Lien d’une image d’aperçu') : hostOf(p.url);
     return `${KIND(p.sorte)} · ${formatSize(p.taille)} · ${missing}`;
   }
 
@@ -309,7 +311,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
       ...(draft.parties.length ? [{ label: t('Propriétés…'), detail: propLabels(draft.proprietes).join(' · ') || t('Simulateur, usage, écrans, format : servent de filtres'), icon: 'sliders' as const, run: () => openProps() }] : []),
       ...(canGallery && images.length < GALLERY_MAX ? [{ label: t('Ajouter des images…'), detail: t('Les images de présentation de ta création, hébergées par Cyber Pinball : jusqu’à {n}, réduites sur ton PC ; la première est l’image principale', { n: GALLERY_MAX }), icon: 'image' as const, run: () => void addImages() }] : []),
       ...draft.parties.flatMap((p, i) => (partsWithoutAddress([p]).length ? [{ label: t('Lien de téléchargement direct de {file}…', { file: p.nom }), detail: t('Télécharge le fichier lui-même : lien direct, en https. Le fichier doit déjà être en ligne'), key: `adresse-${i}`, run: () => askAddress(i) }] : [])),
-      ...draft.parties.flatMap((p, i) => (partsWithoutPreview([p]).length ? [{ label: t('Lien d’une image d’aperçu de {file}…', { file: p.nom }), detail: t('Une image qui montre ce fichier, hors de la galerie : son lien en https ; elle reste chez toi, comme le fichier'), key: `apercu-${i}`, run: () => askPreview(i) }] : [])),
+      ...draft.parties.flatMap((p, i) => (partsWithoutPreview([p], withGallery()).length ? [{ label: t('Lien d’une image d’aperçu de {file}…', { file: p.nom }), detail: t('Une image qui montre ce fichier, hors de la galerie : son lien en https ; elle reste chez toi, comme le fichier'), key: `apercu-${i}`, run: () => askPreview(i) }] : [])),
       ...((draft.liens?.length ?? 0) < WORK_LINKS_MAX ? [{ label: t('Lien de la page de présentation…'), detail: t('Mène à la page qui présente ta création : ta page, un fil de forum, au choix. Ce n’est pas le fichier'), icon: 'link' as const, run: () => addLink() }] : []),
       ...(draft.liens?.length ? [{ label: t('Retirer le lien de page {host}', { host: hostOf(draft.liens.at(-1) ?? '') }), icon: 'eye-off' as const, run: () => edit(() => draft.liens!.pop()) }] : []),
       { label: t('Envoyer au contrôle'), detail: t('L’équipe vérifie tes fichiers avant de publier'), icon: 'upload', tone: 'ok', sends: true, run: () => send() },
@@ -563,7 +565,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
           rows: [
             { text: part.url || t('Lien de téléchargement direct à donner'), detail: t('Où le fichier se télécharge'), icon: 'link' },
             ...(own && part.url ? [{ text: t('Aperçu : le fichier lui-même'), detail: t('Un fichier image est son propre aperçu : rien à ajouter'), icon: 'check' as const }] : []),
-            ...(partsWithoutPreview([part]).length ? [{ text: t('Image d’aperçu à donner'), detail: t('Une image qui montre ce fichier'), icon: 'image' as const }] : []),
+            ...(partsWithoutPreview([part], withGallery()).length ? [{ text: t('Image d’aperçu à donner'), detail: t('Une image qui montre ce fichier'), icon: 'image' as const }] : []),
             { text: part.permission === 'telechargement' ? t('Téléchargement autorisé') : t('Ma page seulement'), detail: part.permission === 'telechargement' ? t('Cyber Pinball peut le télécharger pour le joueur') : t('Le joueur passe par ta page et choisit le fichier reçu'), icon: 'check' },
           ],
         },
@@ -587,9 +589,9 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     if ('problem' in read) {
       // Les liens d'abord : un aperçu manquant ne cache pas un fichier sans lien. Chaque avertissement nomme les fichiers en cause et le geste réel.
       const missing = read.problem === 'adresse' || read.problem === 'apercu' ? withoutAddress() : [];
-      const unseen = read.problem === 'apercu' ? partsWithoutPreview(draft.parties) : [];
+      const unseen = read.problem === 'apercu' ? partsWithoutPreview(draft.parties, withGallery()) : [];
       if (!missing.length && unseen.length) {
-        say(t('Il manque l’image d’aperçu de : {files}', { files: unseen.map((p) => p.nom).join(' · ') }), 'error', t('Appuie sur « Lien d’une image d’aperçu de… » dans les actions : donne le lien en https d’une image qui montre le fichier ; elle reste chez toi, comme le fichier. Un fichier image (png, jpg, webp…) est son propre aperçu : il n’en demande pas.'));
+        say(t('Il manque l’image d’aperçu de : {files}', { files: unseen.map((p) => p.nom).join(' · ') }), 'error', t('Appuie sur « Lien d’une image d’aperçu de… » dans les actions : donne le lien en https d’une image qui montre le fichier ; elle reste chez toi, comme le fichier. Un fichier image (png, jpg, webp…) est son propre aperçu : il n’en demande pas.') + (host.gallery && catalog.sendImage ? ' ' + t('Une image dans la galerie (« Ajouter des images… ») en tient lieu pour tous tes fichiers.') : ''));
         return showDraft(Math.max(0, buildDraft().actions.findIndex((a) => a.key?.startsWith('apercu-'))));
       }
       if (missing.length) {

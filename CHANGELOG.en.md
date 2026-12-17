@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.143 · 2026-12-17
+
+- Publish a creation: as soon as an image is in the gallery, your files no longer ask for their own preview (not on their line, not in the actions, not on send); the sheet is read without a per-file preview. The service is untouched: it only read the shape of the sheet
+
 ### 0.2.7-essai.142 · 2026-12-17
 
 - Creators' Catalog (early preview, invited PCs): the table add plan now suggests the Catalog creations that go with it (backglass, PuP-Pack, colors, sounds, point of view…), the same table version first, then newer versions. Three suggestions up front, then "See all".

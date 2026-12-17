@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.143 · 2026-12-17
+
+- Publier une création : dès qu'une image est dans la galerie, tes fichiers ne demandent plus leur propre aperçu (ni sur leur ligne, ni dans les actions, ni à l'envoi) ; la fiche est lue sans aperçu par fichier. Le service n'est pas touché : il ne lisait que la forme de la fiche
+
 ### 0.2.7-essai.142 · 2026-12-17
 
 - Catalogue des créateurs (avant-première, PC invités) : le plan d'ajout d'une table propose maintenant les créations du Catalogue qui vont avec (fronton, PuP-Pack, couleurs, sons, point de vue…), la même version de la table d'abord, puis les versions plus récentes. Trois propositions d'office, puis "Voir tout".
