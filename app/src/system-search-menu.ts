@@ -6,7 +6,7 @@
 // Ce que la recherche trouve et comment elle classe : packages/core/src/systemsearch.ts. Ce module ne fait
 // que les écrans et l'ouverture d'un résultat (une rubrique, une entrée, ou un réglage dans un sous-écran).
 
-import { placeNames, placeTargets, searchKey, searchPathText, searchSystem, SYSTEM_ITEMS, t, tn, type SearchResult, type SystemEntryId, type SystemGroupId, type SystemItemId } from '@cyberpinball/core';
+import { placeNames, placeTargets, searchKey, searchPathText, searchSystem, SYSTEM_ITEMS, t, tn, type ScreenRow, type SearchResult, type SystemEntryId, type SystemGroupId, type SystemItemId } from '@cyberpinball/core';
 import type { Input } from 'electron';
 import type { Action, Built, PromptLive, PromptOptions, ProvidedSystemItem } from './library-types';
 
@@ -14,6 +14,8 @@ import type { Action, Built, PromptLive, PromptOptions, ProvidedSystemItem } fro
 export const LIVE_RESULTS = 5;
 /** Résultats de la liste complète : au-delà, il vaut mieux préciser la recherche. */
 export const MAX_RESULTS = 40;
+/** L'index vivant sert tel quel pendant ce temps (une saisie), puis se relève. */
+export const INDEX_FRESH_MS = 2000;
 
 export interface SystemSearchHost {
   library: {
@@ -25,6 +27,9 @@ export interface SystemSearchHost {
     openSystemGroupFrom(group: SystemGroupId, back: () => void): void;
     runSystemItem(id: SystemItemId, back: () => void): void;
     reachSystemPlace(parent: SystemItemId, steps: readonly (readonly string[])[], targets: readonly string[], back: () => void): Promise<boolean>;
+    /** L'index vivant : les lignes des écrans du Menu système (system-index.ts). */
+    exploreSystem(): ScreenRow[];
+    reachSystemRow(row: ScreenRow, back: () => void): Promise<boolean>;
     openPrompt(heading: string, label: string, value: string, done: (value: string | undefined) => void, lead?: string, options?: PromptOptions): void;
     openCustom(build: () => Built, at?: number): void;
     typedChar(input: Input): string | undefined;
@@ -34,8 +39,17 @@ export interface SystemSearchHost {
 export function createSystemSearch(host: SystemSearchHost) {
   const { library } = host;
 
+  // L'index vivant, relevé sur les écrans : une fois par recherche, pas à chaque lettre (quelques
+  // centaines d'écrans construits). Relu au bout de INDEX_FRESH_MS : un réglage changé entre-temps
+  // (un résultat ouvert, modifié, puis « Retour ») se retrouve avec sa nouvelle valeur.
+  let index: { rows: ScreenRow[]; at: number } | undefined;
+  const rows = (): ScreenRow[] => {
+    if (!index || Date.now() - index.at > INDEX_FRESH_MS) index = { rows: library.exploreSystem(), at: Date.now() };
+    return index.rows;
+  };
+
   /** Les résultats pour ce texte, seulement ce que le menu montre sur cette borne. */
-  const find = (query: string): SearchResult[] => searchSystem(query, (id) => library.systemShown(id)).slice(0, MAX_RESULTS);
+  const find = (query: string): SearchResult[] => searchSystem(query, (id) => library.systemShown(id), rows()).slice(0, MAX_RESULTS);
 
   /** Ouvre un résultat ; son « Retour » ramène à la liste des résultats de `query`. */
   function choose(result: SearchResult, query: string, back: () => void): void {
@@ -43,6 +57,7 @@ export function createSystemSearch(host: SystemSearchHost) {
     const target = result.target;
     if (target.kind === 'group') return library.openSystemGroupFrom(target.id, again);
     if (target.kind === 'item') return library.runSystemItem(target.id, again);
+    if (target.kind === 'row') return void library.reachSystemRow(target.row, again);
     const place = target.place;
     void library.reachSystemPlace(
       place.parent,

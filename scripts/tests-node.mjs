@@ -10,6 +10,33 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 
 export const NODE_TEST_ARGS = ['--import', pathToFileURL(path.join(here, 'console-sur-stderr.mjs')).href, '--test'];
 
+/** Longueur d'une ligne de commande de Windows au plus (CreateProcess), en caractères. */
+export const LIGNE_DE_COMMANDE_MAX = 32_767;
+
+/**
+ * Les fichiers de test en arguments de node --test, regroupés par dossier en motifs à accolades
+ * (`dossier/{a,b}.test.js`, que node --test développe) : chaque fichier n'y coûte que son nom. Le
+ * 18/12/2026, 699 chemins complets ont dépassé la ligne de commande de Windows (spawn ENAMETOOLONG) et
+ * arrêté toutes les fusions. Un nom qui contient un caractère de motif est passé tel quel.
+ */
+export function argumentsDeTests(files, cwd) {
+  const groupes = new Map();
+  const seuls = [];
+  for (const f of files) {
+    const rel = path.relative(cwd, f).replace(/\\/g, '/');
+    const m = /^((?:[\w.-]+\/)*)([\w.-]+)(\.test\.[cm]?js)$/.exec(rel);
+    if (!m) {
+      seuls.push(rel);
+      continue;
+    }
+    const cle = `${m[1]}|${m[3]}`;
+    if (!groupes.has(cle)) groupes.set(cle, { dossier: m[1], fin: m[3], noms: [] });
+    if (!groupes.get(cle).noms.includes(m[2])) groupes.get(cle).noms.push(m[2]);
+  }
+  const motifs = [...groupes.values()].map(({ dossier, fin, noms }) => (noms.length === 1 ? `${dossier}${noms[0]}${fin}` : `${dossier}{${noms.join(',')}}${fin}`));
+  return [...motifs, ...seuls];
+}
+
 /** Le binaire d'Electron du dossier `cwd`. */
 export const electronExe = (cwd) => path.join(cwd, 'node_modules', 'electron', 'dist', 'electron.exe');
 

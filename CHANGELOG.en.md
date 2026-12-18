@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.151 · 2026-12-18
+
+- System Menu search: settings are now read straight from the screens instead of a hand-kept list. "score" finds "Table scores" (Wheel), and every choice in its sub-screens can be found too, with its current value.
+
 ### 0.2.7-essai.149 · 2026-12-18
 
 - Creators' Catalogue: a creation's gallery accepts animated images (GIF or animated WebP, 1 MB, 1280 px on a side, 150 frames and 15 seconds at most, three at most) hosted by Cyber Pinball like the other presentation images; the card keeps a still image marked with a play badge.

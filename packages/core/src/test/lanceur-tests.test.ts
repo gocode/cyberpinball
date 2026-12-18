@@ -54,6 +54,48 @@ test('bancs lancés par les tests : toute capture passe par capture() (nouvel es
   assert.deepEqual(bare, [], 'capture directe, sans nouvel essai');
 });
 
+// Le 18/12/2026, 699 chemins de test complets ont dépassé la ligne de commande de Windows (spawn
+// ENAMETOOLONG) : plus aucune fusion ne passait. Les fichiers partent regroupés en motifs à accolades.
+type ArgumentsDeTests = (files: string[], cwd: string) => string[];
+const testsNode = () => import(pathToFileURL(path.join(REPO_ROOT, 'scripts', 'tests-node.mjs')).href) as Promise<{ argumentsDeTests: ArgumentsDeTests; LIGNE_DE_COMMANDE_MAX: number; NODE_TEST_ARGS: string[] }>;
+
+test('fichiers de test en arguments : un motif à accolades par dossier, que node --test développe', async () => {
+  const { argumentsDeTests, NODE_TEST_ARGS } = await testsNode();
+  fs.mkdirSync(path.join(REPO_ROOT, 'tmp'), { recursive: true });
+  const dir = fs.mkdtempSync(path.join(REPO_ROOT, 'tmp', 'motifs-'));
+  try {
+    const sub = path.join(dir, 'a', 'b');
+    fs.mkdirSync(sub, { recursive: true });
+    for (const n of ['un', 'deux.trois']) fs.writeFileSync(path.join(sub, `${n}.test.js`), `require('node:test').test('${n}', () => {});\n`);
+    fs.writeFileSync(path.join(dir, 'seul.test.js'), "require('node:test').test('seul', () => {});\n");
+    const files = [path.join(sub, 'un.test.js'), path.join(sub, 'deux.trois.test.js'), path.join(dir, 'seul.test.js'), path.join(sub, 'un.test.js')];
+    const args = argumentsDeTests(files, dir);
+    assert.deepEqual(args, ['a/b/{un,deux.trois}.test.js', 'seul.test.js']);
+    assert.deepEqual(argumentsDeTests([path.join(dir, 'drôle (1).test.js')], dir), ['drôle (1).test.js'], 'caractère de motif : tel quel');
+    // Sans NODE_TEST_CONTEXT : sinon ce node --test imbriqué rend ses résultats au lanceur parent, pas sur sa sortie.
+    const env = { ...process.env };
+    delete env.NODE_TEST_CONTEXT;
+    const run = spawnSync(process.execPath, [...NODE_TEST_ARGS, '--test-reporter=tap', ...args], { cwd: dir, encoding: 'utf8', windowsHide: true, env });
+    assert.equal(run.status, 0, run.stdout + run.stderr);
+    assert.match(run.stdout, /# tests 3\b/, 'les trois fichiers, chacun une fois');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('fichiers de test en arguments : tous les tests du dépôt tiennent largement sur une ligne de commande de Windows', async () => {
+  const { argumentsDeTests, LIGNE_DE_COMMANDE_MAX } = await testsNode();
+  const dist = path.join(REPO_ROOT, 'packages', 'core', 'dist', 'test');
+  const files = fs.readdirSync(path.join(REPO_ROOT, 'packages', 'core', 'src', 'test')).filter((n) => n.endsWith('.test.ts')).map((n) => path.join(dist, n.replace(/\.ts$/, '.js')));
+  const longueur = argumentsDeTests(files, REPO_ROOT).join(' ').length;
+  // Marge pour l'exécutable, les options et la croissance : une alerte bien avant la panne.
+  assert.ok(longueur < LIGNE_DE_COMMANDE_MAX / 2, `${files.length} fichiers : ${longueur} caractères`);
+  const scripts = path.join(REPO_ROOT, 'scripts');
+  for (const f of ['controles.mjs', 'verifier.mjs']) {
+    assert.doesNotMatch(fs.readFileSync(path.join(scripts, f), 'utf8'), /NODE_TEST_ARGS[^\n]*\.map\(\(?\w+\)? => path\.relative\(/, `${f} : chemins complets en arguments`);
+  }
+});
+
 test('console-sur-stderr.mjs : console.log, info et debug partent sur la sortie d’erreur, la sortie standard reste aux résultats', () => {
   const run = spawnSync(process.execPath, ['--import', pathToFileURL(preload).href, '-e', "console.log('un'); console.info('deux'); console.debug('trois é')"], { encoding: 'utf8', windowsHide: true });
   assert.equal(run.status, 0, run.stderr);

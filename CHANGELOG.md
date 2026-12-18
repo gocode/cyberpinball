@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.151 · 2026-12-18
+
+- Recherche du Menu système : elle relève maintenant les réglages directement sur les écrans, au lieu d'une liste tenue à la main. « score » trouve « Scores de la table » (Roue), et chaque choix de ses sous-écrans se trouve aussi, avec sa valeur du moment.
+
 ### 0.2.7-essai.149 · 2026-12-18
 
 - Catalogue des créateurs : la galerie d'une création accepte des images animées (GIF ou WebP animé, 1 Mo, 1280 px de côté, 150 images et 15 secondes au plus, trois au plus) hébergées par Cyber Pinball comme les autres images de présentation ; la carte garde une image fixe marquée d'un repère de lecture.
