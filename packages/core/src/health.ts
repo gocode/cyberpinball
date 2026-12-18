@@ -16,6 +16,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { compareVersions } from './acquisition';
+import { vpxAudioSettings } from './audio';
 import { twinJoysticks, twinJoysticksAdvice, twinJoysticksInUse } from './buttons';
 import { activeConfiguration, chooseConfiguration, chosenId, scoreConfiguration, type CabinetSet } from './configurations';
 import type { DefenderHealthFacts } from './defender';
@@ -27,7 +28,7 @@ import { orientationFacts, orientationVerdict, type OrientationFacts } from './g
 import { formatDate, formatList, language, t, tn, type Language } from './i18n';
 import type { IconName } from './icons';
 import { matchScreens } from './match';
-import { ROLES, type Cabinet, type ObservedDisplay, type RoleId } from './model';
+import { ROLES, type Cabinet, type CabinetAudio, type ObservedAudioOutput, type ObservedDisplay, type RoleId } from './model';
 import { playBlockers } from './playable';
 import { systemPathOf, type SystemItemId } from './systemmenu';
 import { taskbarMomentLabel, type TaskbarFacts } from './taskbarguard';
@@ -40,7 +41,7 @@ import { nvidia3dVisionIssues, nvidia3dVisionReadyText, type Nvidia3dVisionFacts
 export type HealthState = 'ok' | 'check' | 'blocking';
 
 /** Les contrôles, dans l'ordre de la page. */
-export const HEALTH_CHECKS = ['disk', 'pc', 'tables', 'pup', 'media', 'screens', 'buttons', 'dmd', 'dof', 'remote', 'vr', 'glasses3d', 'vpx', 'firewall'] as const;
+export const HEALTH_CHECKS = ['disk', 'pc', 'tables', 'pup', 'media', 'screens', 'sound', 'buttons', 'dmd', 'dof', 'remote', 'vr', 'glasses3d', 'vpx', 'firewall'] as const;
 export type HealthCheckId = (typeof HEALTH_CHECKS)[number];
 
 /** Où mène une ligne. */
@@ -188,6 +189,21 @@ export interface DofFacts {
   problems: string[];
 }
 
+/**
+ * Son de la borne : les points « à vérifier » que la synchronisation de VPinballX.ini trouve
+ * (vpxAudioSettings, sévérité warning), qu'elle ne fait sinon qu'écrire au journal au démarrage.
+ * Ainsi un surround en 7.1, qui coupe les sons sans place, se voit aussi d'une ancienne configuration.
+ */
+export interface SoundHealthFacts {
+  problems: string[];
+}
+
+/** Les points du son à vérifier, d'après le plan de synchronisation de la borne ; undefined sans son configuré. */
+export function soundHealthFacts(audio: CabinetAudio | undefined, observed: ObservedAudioOutput[] | undefined, frontRear = false): SoundHealthFacts | undefined {
+  if (!audio || !observed) return undefined;
+  return { problems: vpxAudioSettings(audio, observed, frontRear).findings.filter((f) => f.severity === 'warning').map((f) => f.message) };
+}
+
 export interface HealthFacts {
   /** Fin du relevé (ISO). */
   at: string;
@@ -202,6 +218,8 @@ export interface HealthFacts {
   pup?: PupFacts;
   media?: MediaFacts;
   screens?: ScreensFacts;
+  /** Son de la borne ; absent d'un relevé plus ancien ou sans son configuré. */
+  sound?: SoundHealthFacts;
   /** Boutons de la borne : cartes identiques ; absent tant que les joysticks n'ont pas été lus. */
   buttons?: ButtonsHealthFacts;
   /** DMD réels (dmd.ts) : reconnus ou en wifi, et leurs pilotes ; absent sans DMD réel. */
@@ -697,6 +715,13 @@ export function dofLines(facts: DofFacts): HealthLine[] {
   ];
 }
 
+/** Son de la borne : une ligne par point à vérifier, chacune vers la configuration de la borne (étape Son) ; rien sinon. */
+export function soundLines(facts: SoundHealthFacts): HealthLine[] {
+  const go = t('Ouvrir la configuration de la borne');
+  const target = SYSTEM('cabinet');
+  return facts.problems.map((title) => ({ check: 'sound', state: 'check', title, go, target }));
+}
+
 /**
  * Casque : Air Link alors que le PC est lui-même en Wi-Fi (deux sauts sans fil : le casque perd des images,
  * diagnostic du 11 novembre 2026), à vérifier ; sinon une ligne « prêt » ; rien tant que Link n'a rien relevé.
@@ -852,6 +877,7 @@ export function healthLines(facts: HealthFacts): HealthLine[] {
     ...(facts.pup ? pupLines(facts.pup) : []),
     ...(facts.media ? mediaLines(facts.media) : []),
     ...(facts.screens ? screensLines(facts.screens) : []),
+    ...(facts.sound ? soundLines(facts.sound) : []),
     ...(facts.buttons ? buttonsLines(facts.buttons) : []),
     ...(facts.hardwareDmd ? hardwareDmdLines(facts.hardwareDmd) : []),
     ...(facts.dof ? dofLines(facts.dof) : []),
@@ -882,6 +908,8 @@ export function healthCheckInfo(check: HealthCheckId): { title: string; icon: Ic
       return { title: t('Médias'), icon: 'image' };
     case 'screens':
       return { title: t('Écrans'), icon: 'screens' };
+    case 'sound':
+      return { title: t('Son de la borne'), icon: 'sound' };
     case 'buttons':
       return { title: t('Boutons de la borne'), icon: 'gamepad' };
     case 'dmd':

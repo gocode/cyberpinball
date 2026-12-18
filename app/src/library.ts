@@ -152,6 +152,7 @@ import { repairMojibake,
   pupPlacesFor,
   pupVideosDir,
   buttonsHealthFacts,
+  soundHealthFacts,
   loadVpsDb,
   mediaTypeInfo,
   missingRoms,
@@ -360,7 +361,7 @@ import { dofDir, knownLegacyDof, dofSources, readDof, scanLegacyDof, vpxWorkDir 
 import { dmdHints } from './dmd-hints';
 import { backupDir, locations } from './paths';
 import { vpxCorrigeInPlace } from './vpx-corrige';
-import { activeVpxIni, usbDevices } from './vpx-ini';
+import { activeVpxIni, audioOutputs, usbDevices, vpxFrontRearSound } from './vpx-ini';
 import { cachedScript, holdScriptCache, readScript, rememberScript, type ScriptResult } from './vbs';
 import { registeredUnspike } from './unspike';
 import { createSpikeScreens, spikeOriginal, spikeServices, spikeCopyOf, spikeTargetOf } from './unspike-menu';
@@ -1901,6 +1902,10 @@ export function createLibrary(host: LibraryHost) {
       if (!setup) return undefined;
       const devices = usbDevices() ?? [];
       return dofHealthFacts(setup, detectDofControllers(devices, cabinetJoystickHids(loadCabinet(host.dataDir))), devices);
+    },
+    sound: () => {
+      const audio = loadCabinet(host.dataDir)?.audio;
+      return audio ? soundHealthFacts(audio, audioOutputs(), vpxFrontRearSound(locations())) : undefined;
     },
     buttons: () => {
       const joysticks = joystickStatus();

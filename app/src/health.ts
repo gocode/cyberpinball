@@ -30,6 +30,7 @@ import {
   tablesFacts,
   tn,
   type ButtonsHealthFacts,
+  type SoundHealthFacts,
   type DofFacts,
   type HardwareDmdFacts,
   type VrNetworkFacts,
@@ -71,6 +72,8 @@ export interface HealthContext {
   survey?(): Promise<SurveyResult | undefined>;
   /** Ce que VPinMediaDB ajouterait aux tables, hors ligne (media-download.ts, offlineSurvey). */
   media(pause: () => Promise<void>): Promise<MediaFacts | undefined>;
+  /** Son de la borne : les points à vérifier de la synchronisation ; undefined sans son configuré. */
+  sound?(): SoundHealthFacts | undefined;
   /** Boutons de la borne : cartes identiques ; undefined tant que les joysticks ne sont pas lus. */
   buttons?(): ButtonsHealthFacts | undefined;
   /** LED et retours (DOF) : contrôleurs et constats ; undefined sans VPX. */
@@ -190,6 +193,12 @@ export function createHealth(ctx: HealthContext) {
     } catch (error) {
       console.error(`Santé de la borne, DOF : ${(error as Error).message}`); // i18n-ignore : journal
     }
+    let sound: SoundHealthFacts | undefined;
+    try {
+      sound = ctx.sound?.();
+    } catch (error) {
+      console.error(`Santé de la borne, son : ${(error as Error).message}`); // i18n-ignore : journal
+    }
     let buttons: ButtonsHealthFacts | undefined;
     try {
       buttons = ctx.buttons?.();
@@ -223,7 +232,7 @@ export function createHealth(ctx: HealthContext) {
     } catch (error) {
       console.error(`Santé de la borne, pare-feu : ${(error as Error).message}`); // i18n-ignore : journal
     }
-    return { at: new Date().toISOString(), disks, ...(pc ? { pc } : {}), ...(defender ? { defender } : {}), ...(firewall ? { firewall } : {}), tables, pup, media, screens, ...(buttons ? { buttons } : {}), ...(hardwareDmd ? { hardwareDmd } : {}), ...(dof ? { dof } : {}), ...(vr ? { vr } : {}), ...(glasses3d ? { glasses3d } : {}), ...(remote ? { remote } : {}), vpx };
+    return { at: new Date().toISOString(), disks, ...(pc ? { pc } : {}), ...(defender ? { defender } : {}), ...(firewall ? { firewall } : {}), tables, pup, media, screens, ...(sound ? { sound } : {}), ...(buttons ? { buttons } : {}), ...(hardwareDmd ? { hardwareDmd } : {}), ...(dof ? { dof } : {}), ...(vr ? { vr } : {}), ...(glasses3d ? { glasses3d } : {}), ...(remote ? { remote } : {}), vpx };
   }
 
   /** Relève tout en arrière-plan ; un relevé en cours n'est pas doublé. */

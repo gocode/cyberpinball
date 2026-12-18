@@ -330,6 +330,83 @@ export function schemaWithFrontRear(schema: VpxSettingsSchema): VpxSettingsSchem
   };
 }
 
+/**
+ * Gain de chaque canal de la sortie plateau pour un son de table au centre gauche-droite, tel que
+ * VPX 10.8.1 le mixe (SoundPlayer.cpp : Play, puis vpx_node_process_pcm_frames). `fade` est la place
+ * avant-arrière que la table donne au son, de -1 à 1 : 0 pour un son joué sans place (`PlaySound`
+ * sans son dernier argument), le cas de beaucoup de bumpers, cibles et slingshots.
+ *
+ * Le piège que ce modèle rend visible : en 7.1, les modes 0 à 3 passent par le mixage « 6 voies »,
+ * où l'avant reçoit max(0, f), la paire BL/BR |f| et la paire SL/SR max(0, -f). Un son sans place
+ * (f = 0) n'y reçoit rien sur aucun canal : il est muet (rapport du 18/12/2026, surround en 7.1).
+ */
+export function vpxPlayfieldGains(sound3D: number, channels: number, fade: number): number[] {
+  const out = new Array<number>(Math.max(channels, 0)).fill(0);
+  if (channels <= 0) return out;
+  // Avant-arrière du VPX corrigé (Sound3D 6 et 7) : les deux canaux avant, le fondu les partage.
+  if (sound3D >= 6) {
+    out[0] = 0.5;
+    if (channels > 1) out[1] = 0.5;
+    return out;
+  }
+  const clamped = Math.max(-1, Math.min(1, fade));
+  let f = clamped < 0 ? -Math.pow(-clamped, 0.1) : Math.pow(clamped, 0.1);
+  if (sound3D === 0) f = 0;
+  else if (sound3D === 1) f = 1;
+  else if (sound3D === 3) f = -f;
+  const noFront = sound3D === 4 || sound3D === 5;
+  // Son au centre : volume × 0,5 × (1 ∓ pan) de chaque côté.
+  const side = 0.5;
+  if (channels === 1) {
+    out[0] = 1;
+  } else if (channels < 4 || (noFront && channels < 8)) {
+    const l = channels < 4 ? 0 : channels - 2;
+    out[l] = side;
+    out[l + 1] = side;
+  } else if (channels < 8 || (noFront && channels === 8)) {
+    const front = 0.5 * (1 + f);
+    const rear = 1 - front;
+    const fl = channels === 8 ? 4 : 0;
+    const rl = channels === 8 ? 6 : channels - 2;
+    // Sous 8 canaux, fl et rl sont 0 et channels - 2 : distincts dès 4 canaux.
+    out[fl] = front * side;
+    out[fl + 1] = front * side;
+    out[rl] = rear * side;
+    out[rl + 1] = rear * side;
+  } else if (channels === 8) {
+    const front = Math.max(0, f);
+    const center = Math.abs(f);
+    const rear = Math.max(0, -f);
+    out[0] = front * side;
+    out[1] = front * side;
+    out[4] = center * side;
+    out[5] = center * side;
+    out[6] = rear * side;
+    out[7] = rear * side;
+  }
+  // Plus de 8 canaux : VPX n'écrit rien (aucune branche ne les prend).
+  return out;
+}
+
+/** Un son que la table joue sans place sur le plateau sort-il quelque part avec ce Sound3D ? */
+export function unplacedSoundsMuted(sound3D: number, channels: number): boolean {
+  return channels > 0 && vpxPlayfieldGains(sound3D, channels, 0).every((g) => g === 0);
+}
+
+/**
+ * Sound3D et sortie qui coupent les sons sans place : le constat à montrer (synchronisation de
+ * VPinballX.ini, santé de la borne). Le surround en 7.1 est le cas courant ; le message dit aussi la
+ * sortie d'un SSF pris pour du surround au test des canaux (paire avant répondue « côté fronton »).
+ */
+export function unplacedSoundsProblem(audio: Pick<CabinetAudio, 'playfieldMode' | 'lockbarPair' | 'lockbarChannel'>, channels: number, name: string, frontRear = false): string | undefined {
+  const sound3D = vpxSound3D(audio, channels, frontRear);
+  if (!unplacedSoundsMuted(sound3D, channels)) return undefined;
+  if (audio.playfieldMode === 'surround') {
+    return t('Son du plateau : en surround, « {name} » réglée en 7.1 coupe les sons que beaucoup de tables jouent sans place (bumpers, cibles, slingshots). Quatre haut-parleurs sur l’avant et l’arrière : règle la carte en 5.1 dans Windows. Des exciters sur l’arrière et les côtés (SSF) : refais l’étape Son et réponds « fronton » pour la paire avant.', { name });
+  }
+  return t('Son du plateau : avec ce mixage, « {name} » réglée en {channels} coupe les sons que beaucoup de tables jouent sans place (bumpers, cibles, slingshots). Refais l’étape Son de l’assistant.', { name, channels: channelsLabel(channels) });
+}
+
 /** Canaux que Windows doit annoncer pour qu'un Sound3D ne retombe pas en stéréo. */
 export function channelsNeeded(sound3D: number): number {
   // 6 et 7 : les deux canaux avant, comme la stéréo.
@@ -365,11 +442,25 @@ export interface ChannelTestResult {
  * - l'avant au fronton (ou muet) et une autre paire sur le plateau : SSF ;
  * - l'avant et une autre paire sur le plateau : surround, dans le sens entendu ;
  * - sinon : stéréo.
+ *
+ * En 7.1 (`channels` 8), le surround de VPX coupe les sons joués sans place (vpxPlayfieldGains) :
+ * - les trois paires sur le plateau : SSF, qui répartit le plateau sur l'arrière et les côtés sans
+ *   rien couper. C'est la borne SSF dont la paire avant (le fronton) a été répondue « côté fronton »
+ *   (rapport du 18/12/2026) ; l'avant garde alors le fronton ;
+ * - l'avant et une seule autre paire : surround, avec la consigne de passer la carte en 5.1.
  */
-export function playfieldModeFromTest(places: Partial<Record<SpeakerPair, SpeakerPlace>>): ChannelTestResult {
+export function playfieldModeFromTest(places: Partial<Record<SpeakerPair, SpeakerPlace>>, channels = 0): ChannelTestResult {
   const onPlayfield = (p: SpeakerPair) => places[p] === 'lockbar' || places[p] === 'top';
   const notices: string[] = [];
   const back = onPlayfield('rear') || onPlayfield('side');
+
+  if (channels >= 8 && onPlayfield('front') && onPlayfield('rear') && onPlayfield('side')) {
+    notices.push(t('Trois paires entendues sur le plateau : VPX en pilote deux en 7.1, l’arrière et les côtés (SSF). La paire avant joue le fronton ; si c’étaient des haut-parleurs du fronton, tout est en ordre.'));
+    if (places.rear === 'top' && places.side === 'lockbar') {
+      notices.push(t('Haut-parleurs arrière près du fronton et latéraux côté joueur : en SSF, VPX les attend dans l’autre sens. Échange les prises « arrière » et « côté » de la carte son.'));
+    }
+    return { playfieldMode: 'ssf', notices };
+  }
 
   if (!onPlayfield('front') && back) {
     // Guide Pinscape : exciters côté joueur sur la prise arrière, côté fronton sur la prise latérale.
@@ -389,6 +480,13 @@ export function playfieldModeFromTest(places: Partial<Record<SpeakerPair, Speake
   }
   if (onPlayfield('front') && back) {
     const lockbarPair = places.front === 'lockbar' ? 'front' : 'rear';
+    if (channels >= 8) {
+      notices.push(
+        onPlayfield('rear')
+          ? t('En 7.1, le surround de VPX coupe les sons que beaucoup de tables jouent sans place (bumpers, cibles) : règle la carte en 5.1 dans Windows, tes prises restent les mêmes. Si la paire avant est celle du fronton, réponds « fronton » pour elle.')
+          : t('En 7.1, le surround de VPX coupe les sons que beaucoup de tables jouent sans place (bumpers, cibles) : branche la paire des côtés sur la prise arrière et règle la carte en 5.1 dans Windows. Si la paire avant est celle du fronton, réponds « fronton » pour elle.'),
+      );
+    }
     return { playfieldMode: 'surround', lockbarPair, notices };
   }
   return { playfieldMode: 'stereo', notices };
@@ -471,7 +569,10 @@ export function vpxAudioSettings(audio: CabinetAudio, observed: ObservedAudioOut
     const sound3D = vpxSound3D(audio, channels, frontRear);
     put('Sound3D', String(sound3D));
     const needed = channelsNeeded(sound3D);
-    if (audio.playfieldMode === 'frontrear' && !frontRear) {
+    const muted = playfield ? unplacedSoundsProblem(audio, channels, playfield.friendlyName, frontRear) : undefined;
+    if (muted) {
+      findings.push({ severity: 'warning', message: muted });
+    } else if (audio.playfieldMode === 'frontrear' && !frontRear) {
       // VPX officiel ou autre VPX : Sound3D 6 et 7 y rendraient le plateau muet (vpxSound3D).
       findings.push({
         severity: 'info',

@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.7 · 2026-12-19
+
+- Cabinet sound: on a sound card set to 7.1, VPX's surround muted the sounds many tables play without a position (bumpers, targets, slingshots). The speaker test now recognizes an SSF cabinet even when the backbox pair was heard on the backbox side, and the cabinet health page flags a mix that mutes these sounds, with what to do.
+
 ### 0.3.1-essai.6 · 2026-12-19
 
 - Table scores on the wheel: by default they now show as a strip, a single compact line above the wheel. The tile window and the full table are still available in the wheel settings.

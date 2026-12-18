@@ -3516,7 +3516,7 @@ function handleChannelKey(is: (group: string[]) => boolean): boolean {
   sound.places[pair.pair] = place!;
   if (sound.pairIndex + 1 < pairs.length) sound.pairIndex++;
   else {
-    sound.test = { endpointId: output.endpointId, result: playfieldModeFromTest(sound.places) };
+    sound.test = { endpointId: output.endpointId, result: playfieldModeFromTest(sound.places, output.channels) };
     soundDone();
   }
   return true;
