@@ -506,3 +506,101 @@ export async function checkPackLinks(fichiers: readonly PackFile[], base: string
   }
   return check;
 }
+
+// ---------- Montrer le contenu d'un pack (console de gestion) ----------
+
+/** Une ligne du tableau : un fichier du pack, son lien calculé et ce qui doit se voir. */
+export interface PackRow {
+  nom: string;
+  taille: number;
+  /** Identifiants VPS reconnus ; vide : le fichier n'est proposé avec aucune table. */
+  jeux: string[];
+  /** Le lien tel qu'il sera ouvert (le sien, ou l'adresse du dossier et le nom encodé). */
+  lien: string;
+  https: boolean;
+  sansJeu: boolean;
+}
+
+export interface PackContent {
+  /** Défini : le détail est refusé en clair. Sans ligne si c'est l'empreinte qui diffère (contenu non fiable). */
+  problem?: PackDetailProblem;
+  lignes: PackRow[];
+  nombre: number;
+  octets: number;
+  base?: string;
+  sorte: WorkKind;
+  sansJeu: number;
+  horsHttps: number;
+}
+
+/**
+ * Le détail d'un pack en tableau, vérifié contre la fiche (readPackDetail). Quand seul un défaut de forme, de nom ou de lien
+ * le fait refuser alors que l'empreinte est bonne, les lignes restent montrées pour que le défaut se voie ; les liens
+ * qui ne sont pas en https y sont signalés. Quand l'empreinte diffère, rien du contenu n'est montré.
+ */
+export function packContent(text: unknown, pack: WorkPack): PackContent {
+  const table: PackContent = { lignes: [], nombre: pack.nombre, octets: pack.octets, ...(pack.base ? { base: pack.base } : {}), sorte: pack.sorte, sansJeu: 0, horsHttps: 0 };
+  const lu = readPackDetail(text, pack);
+  if ('problem' in lu) {
+    table.problem = lu.problem;
+    if (lu.problem === 'empreinte' || lu.problem === 'taille' || typeof text !== 'string') return table;
+  }
+  let fichiers: Partial<PackFile>[];
+  if ('detail' in lu) fichiers = lu.detail.fichiers;
+  else {
+    try {
+      const raw = JSON.parse(text as string) as { fichiers?: unknown };
+      if (!Array.isArray(raw.fichiers)) return table;
+      fichiers = raw.fichiers.slice(0, PACK_FILES_MAX) as Partial<PackFile>[];
+    } catch {
+      return table;
+    }
+  }
+  for (const f of fichiers) {
+    if (!f || typeof f !== 'object' || typeof f.nom !== 'string') continue;
+    const jeux = Array.isArray(f.jeux) ? f.jeux.filter((id): id is string => typeof id === 'string') : [];
+    const lien = typeof f.url === 'string' ? f.url : `${(pack.base ?? '').replace(/\/?$/, '/')}${enc(f.nom)}`;
+    const https = /^https:\/\//i.test(lien) && catalogUrl(lien) !== undefined;
+    table.lignes.push({ nom: f.nom, taille: Number.isSafeInteger(f.taille) ? f.taille! : 0, jeux, lien, https, sansJeu: jeux.length === 0 });
+  }
+  table.sansJeu = table.lignes.filter((l) => l.sansJeu).length;
+  table.horsHttps = table.lignes.filter((l) => !l.https).length;
+  return table;
+}
+
+export interface LinkLine {
+  nom: string;
+  lien: string;
+  annonce: number;
+  /** Absent : le serveur n'annonce pas de taille. */
+  recu?: number;
+  status?: number;
+  etat: 'ok' | 'taille' | 'absent' | 'erreur' | 'navigateur' | 'non-https';
+}
+
+/**
+ * Contrôle de quelques liens pris au hasard, ligne par ligne. Ni HEAD ni plage ne sont faits ici : `probe` s'en charge,
+ * sans jamais télécharger un fichier entier. Les liens qui ne vont pas en https ou qui passent par le navigateur ne sont pas sondés.
+ */
+export async function probePackRows(lignes: readonly PackRow[], probe: (url: string) => Promise<LinkProbe>, n = PACK_SAMPLE, random: () => number = Math.random): Promise<LinkLine[]> {
+  const out: LinkLine[] = [];
+  const pool = lignes.filter((l) => l.https && !needsBrowser({ url: l.lien, permission: 'telechargement' }));
+  const copy = [...pool];
+  const picked: PackRow[] = [];
+  while (picked.length < n && copy.length) picked.push(copy.splice(Math.min(copy.length - 1, Math.floor(random() * copy.length)), 1)[0]!);
+  for (const l of lignes.filter((x) => !x.https).slice(0, n)) out.push({ nom: l.nom, lien: l.lien, annonce: l.taille, etat: 'non-https' });
+  for (const l of picked) {
+    let res: LinkProbe;
+    try {
+      res = await probe(l.lien);
+    } catch {
+      res = { status: 0 };
+    }
+    const line: LinkLine = { nom: l.nom, lien: l.lien, annonce: l.taille, status: res.status, ...(res.taille !== undefined ? { recu: res.taille } : {}), etat: 'ok' };
+    if (res.status === 0 || res.status >= 500) line.etat = 'erreur';
+    else if (res.status >= 400 || res.status < 200) line.etat = 'absent';
+    else if (res.taille !== undefined && res.taille !== l.taille) line.etat = 'taille';
+    out.push(line);
+  }
+  return out;
+}
