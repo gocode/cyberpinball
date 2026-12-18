@@ -29,12 +29,12 @@ test('logos animés : seulement la table choisie par défaut, « tous » gardé,
   assert.equal(normalizeMenuMediaSettings({ wheelMotion: 'jamais' }).wheelMotion, 'selected');
 });
 
-test('scores de la table : fenêtre par défaut, quatre choix, une valeur inconnue revient au défaut', () => {
+test('scores de la table : bande (version minimisée) par défaut, quatre choix, une valeur inconnue revient au défaut', () => {
   assert.deepEqual(WHEEL_SCORES, ['window', 'full', 'band', 'off']);
-  assert.equal(S.wheelScores, 'window');
-  assert.equal(normalizeMenuMediaSettings({}).wheelScores, 'window', 'une borne d’avant ce réglage montre la fenêtre');
+  assert.equal(S.wheelScores, 'band');
+  assert.equal(normalizeMenuMediaSettings({}).wheelScores, 'band', 'une borne sans ce réglage montre la bande');
   for (const mode of WHEEL_SCORES) assert.equal(normalizeMenuMediaSettings({ wheelScores: mode }).wheelScores, mode);
-  assert.equal(normalizeMenuMediaSettings({ wheelScores: 'tout' as never }).wheelScores, 'window');
+  assert.equal(normalizeMenuMediaSettings({ wheelScores: 'tout' as never }).wheelScores, 'band');
 });
 
 test('menu système : « Roue » est dans Tables, à côté des Collections', () => {

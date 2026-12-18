@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.6 · 2026-12-19
+
+- Scores de la table sur la roue : par défaut, ils s'affichent maintenant en bande, une seule ligne compacte au-dessus de la roue. La fenêtre en tuiles et le tableau complet restent au choix dans les réglages de la roue.
+
 ### 0.3.1-essai.5 · 2026-12-18
 
 - FullDMD : les cadres de DMD déjà mémorisés par une ancienne version de Cyber Pinball sont refaits au prochain affichage. Sans cela, une table dont le média avait été analysé avant la correction (Masters of the Universe) gardait le cadre faux : les points débordaient encore sur l'illustration. Désormais, chaque amélioration de la recherche du cadre invalide d'elle-même les cadres mémorisés.
