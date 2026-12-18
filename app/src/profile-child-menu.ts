@@ -40,6 +40,7 @@ export function createChildMenu(host: ChildMenuHost) {
           label: t('Tables'),
           detail: tn(s.collections.length + s.tables.length, '{n} permise (liste blanche)', '{n} permises (liste blanche)') + t(' · aucune autre n’apparaît'),
           icon: 'edit',
+          opens: false, // liste des tables permises : données
           run: () => openTables(profileId, name, () => openRestrictions(profileId, name, back, 0)),
         },
         {

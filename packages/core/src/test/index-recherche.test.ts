@@ -184,3 +184,69 @@ test('index vivant : les ouvertures d’écran non déclarées ne font que baiss
   const less = Object.entries(before).filter(([f, n]) => (now[f] ?? 0) < n).map(([f, n]) => `${f} : ${now[f] ?? 0} (relevé : ${n})`);
   assert.deepEqual(less, [], 'migration faite : abaisser le relevé (INDEX_RECHERCHE_RELEVER=1 npm run verifier -- index-recherche)');
 });
+
+// ---------- Zone communauté et profils : les réglages du compte sont dans des sous-écrans ----------
+
+/** Le menu du compte, avec un hôte hors ligne et sans compte : il note tout ce qui s'enregistre, s'ouvre ou part sur le réseau. */
+function account() {
+  const { createAccountMenu } = require(path.join(DIST, 'account-menu.js')) as { createAccountMenu(host: unknown): { items: Record<string, { screen?: () => BuiltLike; run(): void }> } };
+  const { systemIndex } = require(path.join(DIST, 'system-index.js')) as { systemIndex(host: unknown): ScreenRow[] };
+  const calls: string[] = [];
+  const noisy = (name: string) => (...args: unknown[]) => void calls.push(`${name}(${args.length})`);
+  const me = { name: 'Joueur', key: { publicKey: 'k'.repeat(64) }, publicProfile: true, shareScores: true, publicPresence: true, friendsVisibility: 'public' };
+  const menu = createAccountMenu({
+    library: { openCustom: noisy('openCustom'), openSystem: noisy('openSystem'), openPrompt: noisy('openPrompt'), runSystemItem: noisy('runSystemItem') },
+    net: {
+      state: () => me,
+      country: () => undefined,
+      avatarFile: () => undefined,
+      rename: noisy('rename'),
+      setCountry: noisy('setCountry'),
+      setPublicProfile: noisy('setPublicProfile'),
+      setShareScores: noisy('setShareScores'),
+      setPublicPresence: noisy('setPublicPresence'),
+      setFriendsVisibility: noisy('setFriendsVisibility'),
+    },
+    service: {
+      protection: () => ({}),
+      online: () => false,
+      vaultState: () => 'off',
+      copies: () => [],
+      words: () => [],
+      setVault: noisy('setVault'),
+      removePassword: noisy('removePassword'),
+    },
+    level: () => ({ level: 1, xp: 0 }),
+    openDelete: noisy('openDelete'),
+    apply: noisy('apply'),
+  });
+  const rows = () =>
+    systemIndex({
+      item: (id: SystemItemId) => menu.items[id],
+      shown: (id: SystemItemId) => id in menu.items,
+      visible: (b: BuiltLike) => b.actions,
+    });
+  return { rows, calls };
+}
+
+const builtAccount = built && fs.existsSync(path.join(DIST, 'account-menu.js'));
+
+test('index vivant : les réglages du compte se trouvent dans leurs sous-écrans', { skip: !builtAccount && 'app/dist pas compilé' }, () => {
+  setLanguage('fr');
+  const { rows } = account();
+  // Un réglage de confidentialité, rangé dans « Ce que voient les autres ».
+  assert.ok(rows().some((r) => r.parent === 'account-privacy' && r.label === 'Mes amis : publics'), 'le réglage « Mes amis » de la confidentialité est relevé');
+  assert.ok(searchSystem('publier mes scores', everything, rows()).some((r) => r.label === 'Ne plus publier mes scores'), 'et se trouve en tapant « publier mes scores »');
+  // Un choix du sous-écran « Reprendre un compte », lui-même ouvert depuis la protection du compte.
+  const copy = searchSystem('copie de secours', everything, rows()).find((r) => r.target.kind === 'row' && r.target.row.headings.includes('Reprendre un compte'));
+  assert.ok(copy, 'le choix du sous-écran « Reprendre un compte »');
+  // L'écran du code de récupération, lui, n'est jamais exploré : ses mots ne vont pas dans l'index.
+  assert.ok(!rows().some((r) => r.headings.includes('Ton code de récupération')));
+});
+
+test('index vivant : explorer le compte n’enregistre rien, n’ouvre rien et n’appelle aucun service', { skip: !builtAccount && 'app/dist pas compilé' }, () => {
+  setLanguage('fr');
+  const { rows, calls } = account();
+  assert.ok(rows().length > 5);
+  assert.deepEqual(calls, [], 'aucun appel (écriture, ouverture, réseau)');
+});

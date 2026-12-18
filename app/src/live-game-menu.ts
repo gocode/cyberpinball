@@ -312,7 +312,7 @@ export function createLiveMenu(host: LiveMenuHost): LiveMenu {
     const base = { label: t('Jouer avec un ami'), icon: 'gamepad' as const };
     if (!friends.length) return { ...base, detail: t('Pas encore d’ami : Menu système > Communauté > Joueurs > Trouver un joueur'), tone: 'quiet', run: () => undefined };
     if (!online) return { ...base, detail: searching() ? t('Recherche des amis…') : t('Aucun ami en ligne pour l’instant'), tone: 'quiet', run: () => undefined };
-    return { ...base, detail: tn(online, '{n} ami en ligne : chacun sur sa borne, au même moment', '{n} amis en ligne : chacun sur sa borne, au même moment'), tone: 'ok', run: () => host.library.openCustom(() => buildChooseFriend(table, back)) };
+    return { ...base, detail: tn(online, '{n} ami en ligne : chacun sur sa borne, au même moment', '{n} amis en ligne : chacun sur sa borne, au même moment'), tone: 'ok', opens: false, run: () => host.library.openCustom(() => buildChooseFriend(table, back)) };
   }
 
   /**
@@ -493,7 +493,7 @@ export function createLiveMenu(host: LiveMenuHost): LiveMenu {
         },
       });
       const others = host.net.state().friends.filter((f) => host.net.online(f.key) && !game.players.some((p) => p.key === f.key && ['invited', 'accepted'].includes(p.state)));
-      if (seats < LIVE_MAX_PLAYERS && others.length) actions.push({ label: t('Inviter un autre ami'), detail: tn(others.length, '{n} ami en ligne', '{n} amis en ligne'), icon: 'friend-add', run: () => openAddFriend() });
+      if (seats < LIVE_MAX_PLAYERS && others.length) actions.push({ label: t('Inviter un autre ami'), detail: tn(others.length, '{n} ami en ligne', '{n} amis en ligne'), icon: 'friend-add', opens: false, run: () => openAddFriend() });
       // Une autre table pour les mêmes invités : celles qu'ils ont tous dans la même version en tête.
       const guests = game.players.filter((p) => !p.host && ['invited', 'accepted', 'declined'].includes(p.state) && host.net.online(p.key)).map((p) => p.key);
       if (guests.length) actions.push({ label: t('Changer de table'), detail: t('Les tables qu’ils ont aussi dans la même version en tête ; ils reçoivent une nouvelle invitation'), icon: 'tables', run: () => inviteFriends(guests, () => openGame()) });
@@ -759,7 +759,7 @@ export function createLiveMenu(host: LiveMenuHost): LiveMenu {
     const r = end && end.why !== 'answered' ? said[end.why]! : { text: t('Cette invitation n’est plus valable'), detail: t('Annulée, expirée (deux minutes), ou déjà répondue') };
     const next = end?.next && games.invites().some((i) => i.id === end.next) ? end.next : undefined;
     const actions: Action[] = [
-      ...(next ? [{ label: t('Voir la nouvelle invitation'), icon: 'gamepad' as const, tone: 'ok' as const, run: () => openInvite(next, back) }] : []),
+      ...(next ? [{ label: t('Voir la nouvelle invitation'), icon: 'gamepad' as const, tone: 'ok' as const, opens: false as const, run: () => openInvite(next, back) }] : []),
       { label: t('Retour'), icon: 'back', run: back },
     ];
     return {
@@ -892,7 +892,7 @@ export function createLiveMenu(host: LiveMenuHost): LiveMenu {
         return { label: `${lead} : ${game.title}`, icon: 'gamepad', attention: game.phase === 'finished' || game.phase === 'countdown', run: () => { gameBack = back; openGame(); } };
       }
       const invite = games.invites()[0];
-      return invite ? { label: t('Invitation de {name} : {table}', { name: invite.host.name, table: invite.title }), icon: 'gamepad', attention: true, run: () => openInvite(invite.id, back) } : undefined;
+      return invite ? { label: t('Invitation de {name} : {table}', { name: invite.host.name, table: invite.title }), icon: 'gamepad', attention: true, opens: false, run: () => openInvite(invite.id, back) } : undefined;
     },
     attention: () => games.invites().length > 0 || games.current()?.phase === 'finished',
     onScreen: () => host.library.isShowing?.(buildGame) ?? false,

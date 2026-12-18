@@ -27,6 +27,8 @@ import {
   type TableEntry,
 } from '@cyberpinball/core';
 import type { Action, Built, ProvidedSystemItem, Row, Section } from './library';
+import { backScreens } from './back-screens';
+import { opening } from './system-index';
 import { qrRows } from './remote-qr';
 
 /** Ce que la borne lit d'une table : rien du disque (« quick »), la table seule (« table »), ou tout (« full »). */
@@ -108,7 +110,7 @@ export function createCreditsMenu(host: CreditsMenuHost) {
       // est choisie ; sans page (plus de quatre auteurs), tous ses auteurs.
       ...picks.map((row, i): Action => {
         const detail = () => openRow(table, row, () => open(table, i));
-        if (!row.url) return { label: row.role, door: 'sheet.credits', run: detail };
+        if (!row.url) return { label: row.role, door: 'sheet.credits', opens: false /* une page par ligne de crédit : des données */, run: detail };
         const url = row.url;
         const site = siteName(url);
         return {
@@ -120,7 +122,7 @@ export function createCreditsMenu(host: CreditsMenuHost) {
           },
         };
       }),
-      { label: t('La communauté'), detail: t('Tous les auteurs de la borne, les logiciels, les sites'), icon: 'friends', door: 'sheet.credits', run: () => openCommunity(() => open(table, picks.length)) },
+      { label: t('La communauté'), detail: t('Tous les auteurs de la borne, les logiciels, les sites'), icon: 'friends', door: 'sheet.credits', ...opening((screen, at) => host.library.openCustom(screen, at), communityScreen(() => open(table, picks.length)), () => 0) },
       { label: t('Retour à la fiche'), icon: 'back', door: 'sheet.credits', run: back },
     ];
     return {
@@ -208,8 +210,11 @@ export function createCreditsMenu(host: CreditsMenuHost) {
   }
 
   function openCommunity(back: () => void, at = 0): void {
-    host.library.openCustom(() => communityPage(back), at);
+    host.library.openCustom(communityScreen(back), at);
   }
+
+  const communityScreen = backScreens((back) => communityPage(back));
+  const toSystem = () => host.library.openSystem();
 
   function communityPage(back: () => void): Built {
     const list = community();
@@ -251,8 +256,8 @@ export function createCreditsMenu(host: CreditsMenuHost) {
       variant: 'credits',
       sections,
       actions: [
-        ...shown.map((a, i): Action => ({ label: a.name, run: () => openAuthor(a, () => openCommunity(back, i)) })),
-        ...supported.map((m, i): Action => ({ label: m.nom, run: () => openSupport(m, () => openCommunity(back, shown.length + i)) })),
+        ...shown.map((a, i): Action => ({ label: a.name, opens: false /* une ligne par auteur : des données */, run: () => openAuthor(a, () => openCommunity(back, i)) })),
+        ...supported.map((m, i): Action => ({ label: m.nom, opens: false /* une ligne par soutien : des données */, run: () => openSupport(m, () => openCommunity(back, shown.length + i)) })),
         { label: t('Retour'), icon: 'back', run: back },
       ],
       back,
@@ -303,7 +308,8 @@ export function createCreditsMenu(host: CreditsMenuHost) {
       get detail() {
         return t('Les auteurs de tes tables, les logiciels, les sites');
       },
-      run: () => openCommunity(() => host.library.openSystem()),
+      screen: communityScreen(toSystem),
+      run: () => openCommunity(toSystem),
     } satisfies ProvidedSystemItem,
   };
 }

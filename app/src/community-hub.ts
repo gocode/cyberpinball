@@ -239,7 +239,7 @@ export function createCommunityHub(host: CommunityHubHost): CommunityHub {
       ...(lv ? { level: lv } : {}),
       detail: doing(p),
       ...(p.status === 'playing' ? { tone: 'signal' as const } : {}),
-      run: () => host.profile.open(p.key, here),
+      opens: false, run: () => host.profile.open(p.key, here),
     };
   }
 
@@ -278,7 +278,7 @@ export function createCommunityHub(host: CommunityHubHost): CommunityHub {
     const shared = sharedStrip(p.key);
     const friends = mutualStrip(p.key);
     const base = { key: `suggest:${p.key}`, avatar: face(p.key, p.name), ring: 'suggested' as const, title: p.name, ...(lv ? { level: lv } : {}), ...friends, ...shared };
-    if (sent) return { ...base, detail: t('Demande envoyée'), run: () => host.profile.open(p.key, here) };
+    if (sent) return { ...base, detail: t('Demande envoyée'), opens: false, run: () => host.profile.open(p.key, here) };
     // Les tables en commun se voient à leurs médaillons : la raison dit autre chose (en ligne, pays…).
     // Les amis en commun aussi se voient à leurs pastilles.
     const shown = (reason === 'tables' && shared.tables) || (reason === 'mutual' && friends.mutual);
@@ -288,7 +288,7 @@ export function createCommunityHub(host: CommunityHubHost): CommunityHub {
       ...(why ? { detail: why } : {}),
       // Voir qui c'est avant de l'ajouter : le premier arrêt ouvre son profil, le second envoie la demande.
       buttons: [
-        { label: t('Voir le profil'), key: 'profile', icon: 'friend-list', run: () => host.profile.open(p.key, here) },
+        { label: t('Voir le profil'), key: 'profile', icon: 'friend-list', opens: false, run: () => host.profile.open(p.key, here) },
         {
           label: t('Ajouter en ami'),
           key: 'add',
@@ -325,7 +325,7 @@ export function createCommunityHub(host: CommunityHubHost): CommunityHub {
         icon: 'friends',
         title: t('Tous les joueurs'),
         detail: crowd ? tn(crowd, '{n} joueur en ligne', '{n} joueurs en ligne') : t('La liste complète'),
-        run: () => host.players.open(here, 'all'),
+        opens: false, run: () => host.players.open(here, 'all'),
       });
     }
     if (!cards.length) return undefined;
@@ -339,7 +339,7 @@ export function createCommunityHub(host: CommunityHubHost): CommunityHub {
   function threadCard(x: CommunityThread, here: () => void): HubCardSpec {
     const lv = x.key ? levelChip(levelOf(x.key)) : undefined;
     const icon: IconName = x.kind === 'group' ? 'group' : 'globe';
-    const open = { label: x.kind === 'room' ? t('Ouvrir le salon') : t('Ouvrir'), key: 'open', run: () => x.open(here) };
+    const open = { label: x.kind === 'room' ? t('Ouvrir le salon') : t('Ouvrir'), key: 'open', opens: false as const, run: () => x.open(here) };
     const replies = x.reply
       ? quickReplies().map((text, i) => ({
           label: text,
@@ -380,7 +380,7 @@ export function createCommunityHub(host: CommunityHubHost): CommunityHub {
     const problem = host.room.problem();
     const peek = problem ? undefined : host.room.peek();
     const name = peek?.name ?? t('Salon');
-    const open = { label: t('Ouvrir le salon'), key: 'open', run: () => host.room.open(here) };
+    const open = { label: t('Ouvrir le salon'), key: 'open', opens: false as const, run: () => host.room.open(here) };
     if (!peek) return { title: name, layout: 'list', column: 'right', cards: [{ key: 'room:off', icon: 'globe', title: t('Salon de ton pays'), detail: problem!, quiet: true }] };
     const phrases = peek.blocked
       ? []
@@ -519,7 +519,7 @@ export function createCommunityHub(host: CommunityHubHost): CommunityHub {
           icon: 'friend-add',
           title: n ? tn(n, '{n} personne invitée', '{n} personnes invitées') : t('Invite un ami à installer Cyber Pinball'),
           detail: t('{xp} par personne invitée, à sa première partie', { xp: xpText(XP.invited) }),
-          buttons: [{ label: t('Inviter quelqu’un'), key: 'open', primary: true, run: () => openInvite(here) }],
+          buttons: [{ label: t('Inviter quelqu’un'), key: 'open', primary: true, opens: false, run: () => openInvite(here) }],
         },
       ],
     };
@@ -536,7 +536,7 @@ export function createCommunityHub(host: CommunityHubHost): CommunityHub {
     if (waiting) return waiting;
     const recent = host.messages.recent(max);
     if (recent.length) return { title: t('Conversations récentes'), layout: 'list', column: 'left', cards: recent.map((x) => recentCard(x, here)) };
-    return { title: t('Messages'), layout: 'list', column: 'left', cards: [{ key: 'messages:none', icon: 'message', title: t('Aucun message en attente'), detail: host.messages.detail(), run: () => host.messages.open(here) }] };
+    return { title: t('Messages'), layout: 'list', column: 'left', cards: [{ key: 'messages:none', icon: 'message', title: t('Aucun message en attente'), detail: host.messages.detail(), opens: false, run: () => host.messages.open(here) }] };
   }
 
   function recentCard(x: CommunityThread, here: () => void): HubCardSpec {
@@ -548,7 +548,7 @@ export function createCommunityHub(host: CommunityHubHost): CommunityHub {
       ...(lv ? { level: lv } : {}),
       ...(x.last ? { detail: `${x.last.who ? `<${x.last.who}> ` : ''}${x.last.text}` } : {}),
       ...(x.last ? { aside: socialAgo(new Date(x.last.at).toISOString(), now()) } : {}),
-      run: () => x.open(here),
+      opens: false, run: () => x.open(here),
     };
   }
 
@@ -556,7 +556,7 @@ export function createCommunityHub(host: CommunityHubHost): CommunityHub {
   function groupsBand(max: number, here: () => void): HubSectionSpec {
     const mine = host.groups.mine();
     const door = host.groups.door();
-    if (!mine.length) return { title: t('Mes groupes'), layout: 'list', column: 'left', cards: [{ key: 'groups:none', icon: 'group', title: t('Aucun groupe pour l’instant'), detail: door.detail, ...(door.quiet ? { quiet: true } : {}), run: () => host.groups.open(here) }] };
+    if (!mine.length) return { title: t('Mes groupes'), layout: 'list', column: 'left', cards: [{ key: 'groups:none', icon: 'group', title: t('Aucun groupe pour l’instant'), detail: door.detail, ...(door.quiet ? { quiet: true } : {}), opens: false, run: () => host.groups.open(here) }] };
     return {
       title: t('Mes groupes'),
       layout: 'cards',
@@ -568,7 +568,7 @@ export function createCommunityHub(host: CommunityHubHost): CommunityHub {
         ...(x.unread ? { count: x.unread } : {}),
         ...(x.last ? { bubble: { text: x.last.text, ...(x.last.who ? { who: x.last.who } : {}), group: true } } : {}),
         ...(x.detail ? { detail: x.detail } : {}),
-        run: () => x.open(here),
+        opens: false, run: () => x.open(here),
       })),
     };
   }
@@ -577,7 +577,7 @@ export function createCommunityHub(host: CommunityHubHost): CommunityHub {
   function profileBand(here: () => void): HubSectionSpec {
     const s = net.state();
     const lv = levelChip(host.myLevel());
-    return { title: t('Mon profil'), layout: 'cards', column: 'right', cards: [{ key: 'mine', avatar: face(me(), s.name), title: s.name, ...(lv ? { level: lv } : {}), detail: t('Ce que voient les autres joueurs, et qui a aimé ton activité'), run: () => host.profile.openMine(here) }] };
+    return { title: t('Mon profil'), layout: 'cards', column: 'right', cards: [{ key: 'mine', avatar: face(me(), s.name), title: s.name, ...(lv ? { level: lv } : {}), detail: t('Ce que voient les autres joueurs, et qui a aimé ton activité'), opens: false, run: () => host.profile.openMine(here) }] };
   }
 
   /** L'accueil : la bande de chaque onglet en récapitulatif, puis ce qui bouge. */
@@ -599,7 +599,7 @@ export function createCommunityHub(host: CommunityHubHost): CommunityHub {
     const shown = new Set(out[0]!.cards.map((c) => c.key.replace(/^(thread|recent):/, '')));
     const recent = host.messages.recent(6).filter((x) => !shown.has(`${x.kind}:${x.id}`));
     if (recent.length) out.push({ title: t('Conversations récentes'), layout: 'list', column: 'right', cards: recent.map((x) => recentCard(x, here)) });
-    out.push({ title: t('Tout voir'), layout: 'list', column: 'right', cards: [], choices: [{ key: 'all', icon: 'message', title: t('Toutes les conversations'), detail: host.messages.detail(), run: () => host.messages.open(here) }] });
+    out.push({ title: t('Tout voir'), layout: 'list', column: 'right', cards: [], choices: [{ key: 'all', icon: 'message', title: t('Toutes les conversations'), detail: host.messages.detail(), opens: false, run: () => host.messages.open(here) }] });
     return out;
   }
 
@@ -616,7 +616,7 @@ export function createCommunityHub(host: CommunityHubHost): CommunityHub {
       layout: 'people',
       column: 'left',
       cards: online.slice(0, CONNECTED_SHOWN).map((p) => (p.friend ? friendTile(p, here) : suggestedTile(p, 'online', here, 'people'))),
-      choices: [{ key: 'connected', icon: 'globe', title: t('Tous les connectés'), detail: online.length > CONNECTED_SHOWN ? tn(online.length - CONNECTED_SHOWN, 'Et {n} autre', 'Et {n} autres') : t('La liste complète, par pays et par tables en commun'), run: () => host.players.open(here, 'all') }],
+      choices: [{ key: 'connected', icon: 'globe', title: t('Tous les connectés'), detail: online.length > CONNECTED_SHOWN ? tn(online.length - CONNECTED_SHOWN, 'Et {n} autre', 'Et {n} autres') : t('La liste complète, par pays et par tables en commun'), opens: false, run: () => host.players.open(here, 'all') }],
     });
     if (people) out.push(people);
     if (s.incoming.length)
@@ -637,7 +637,7 @@ export function createCommunityHub(host: CommunityHubHost): CommunityHub {
             ...sharedStrip(r.key),
             buttons: [
               { label: t('Accepter'), key: 'accept', xp: xpText(XP.friend), primary: true, run: () => { net.accept(r.key); said = { section: 'requests', text: t('{name} est maintenant ton ami', { name: r.name }) }; here(); } },
-              { label: t('Son profil'), key: 'profile', run: () => host.profile.open(r.key, here) },
+              { label: t('Son profil'), key: 'profile', opens: false, run: () => host.profile.open(r.key, here) },
               { label: t('Refuser'), key: 'decline', run: () => { net.decline(r.key); said = { section: 'requests', text: t('Demande de {name} refusée', { name: r.name }) }; here(); } },
             ],
           };
@@ -650,7 +650,7 @@ export function createCommunityHub(host: CommunityHubHost): CommunityHub {
       column: 'right',
       cards: [],
       choices: [
-        { key: 'friends', icon: 'friend-list', title: t('Mes amis'), detail: tn(s.friends.length, '{n} ami', '{n} amis'), run: () => host.players.open(here, 'friends') },
+        { key: 'friends', icon: 'friend-list', title: t('Mes amis'), detail: tn(s.friends.length, '{n} ami', '{n} amis'), opens: false, run: () => host.players.open(here, 'friends') },
         { key: 'find', icon: 'search', title: t('Trouver un joueur'), detail: t('Chercher un nom, voir les bornes à proximité'), run: () => host.friends.find() },
         { key: 'requests', icon: 'friend-request', title: t('Demandes d’amis'), detail: t('Reçues et envoyées'), run: () => host.friends.requests(here) },
       ],
@@ -662,7 +662,7 @@ export function createCommunityHub(host: CommunityHubHost): CommunityHub {
     const door = host.groups.door();
     return [
       groupsBand(6, here),
-      { title: t('Tout voir'), layout: 'list', column: 'right', cards: [], choices: [{ key: 'all', icon: 'group', title: t('Groupes'), detail: door.detail, ...(door.quiet ? { quiet: true } : {}), run: () => host.groups.open(here) }] },
+      { title: t('Tout voir'), layout: 'list', column: 'right', cards: [], choices: [{ key: 'all', icon: 'group', title: t('Groupes'), detail: door.detail, ...(door.quiet ? { quiet: true } : {}), opens: false, run: () => host.groups.open(here) }] },
     ];
   }
 
@@ -675,7 +675,7 @@ export function createCommunityHub(host: CommunityHubHost): CommunityHub {
         layout: 'list',
         column: 'right',
         cards: [],
-        choices: peek.others.map((r) => ({ key: `room-other:${r.id}`, icon: 'globe' as const, title: r.name, ...(r.present ? { detail: tn(r.present, '{n} présent', '{n} présents') } : {}), run: () => host.room.openRoom(r.id, here) })),
+        choices: peek.others.map((r) => ({ key: `room-other:${r.id}`, icon: 'globe' as const, title: r.name, ...(r.present ? { detail: tn(r.present, '{n} présent', '{n} présents') } : {}), opens: false, run: () => host.room.openRoom(r.id, here) })),
       });
     return out;
   }
@@ -690,9 +690,9 @@ export function createCommunityHub(host: CommunityHubHost): CommunityHub {
         column: 'right',
         cards: [],
         choices: [
-          { key: 'edit', icon: 'edit', title: t('Modifier mon profil'), detail: t('Pseudo, avatar, pays'), run: () => host.library.openSystemGroupFrom('modifier-profil', here) },
+          { key: 'edit', icon: 'edit', title: t('Modifier mon profil'), detail: t('Pseudo, avatar, pays'), opens: false, run: () => host.library.openSystemGroupFrom('modifier-profil', here) },
           { key: 'privacy', icon: 'eye', title: t('Confidentialité'), detail: t('Profil public, ce que voient les autres'), run: () => host.library.openSystemGroupFrom('confidentialite', here) },
-          { key: 'account', icon: 'account', title: t('Mon compte'), detail: t('Protéger, transférer ou supprimer mon compte'), run: () => host.library.openSystemGroupFrom('compte', here) },
+          { key: 'account', icon: 'account', title: t('Mon compte'), detail: t('Protéger, transférer ou supprimer mon compte'), opens: false, run: () => host.library.openSystemGroupFrom('compte', here) },
           ...(creator ? [{ key: 'creator', icon: 'layout' as const, title: t('Mon espace créateur'), detail: t('Déposer et suivre mes créations du Catalogue'), run: () => creator.open(here) }] : []),
         ],
       },

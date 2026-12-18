@@ -54,7 +54,7 @@ interface Screen { heading: string; sections: { rows: { text: string; detail?: s
 interface Console {
   tool: { lister(): Promise<unknown>; publierSommaire(): Promise<unknown>; appel: unknown };
   works: {
-    lister(): Promise<{ fiche?: WorkSheet; id: string; etat: string; invite: string; profil: string; createur: string; pret: boolean; parties: { nom: string; controle?: { etat: string; fichier?: string; script: { what: string }[] } }[] }[]>;
+    lister(): Promise<{ fiche?: WorkSheet; id: string; etat: string; invite: string; profil: string; createur: string; pret: boolean; parties: { nom: string; permission?: string; url?: string; page?: boolean; controle?: { etat: string; fichier?: string; script: { what: string }[] } }[] }[]>;
     controler(id: string): Promise<Record<string, { etat: string }>>;
     publier(id: string): Promise<unknown>;
     refuser(id: string, motif: string): Promise<unknown>;
@@ -805,4 +805,69 @@ test('l’écran « Publier une création » : chaque message qui nomme un geste
     assert.ok(found, `« ${q} » n'est le libellé d'aucune action de l'écran`);
   }
   for (const dead of ['élément visible', 'Aperçu à ajouter', 'Ajouter un aperçu', 'Retirer le dernier lien', 'Adresse refusée']) assert.ok(!source.includes(dead), dead);
+});
+
+test('« par ma page uniquement » : une page à la place du lien direct, déposée, contrôlée sur le fichier choisi, montrée au joueur sans installation en un geste', async (t) => {
+  const w = await world(t);
+  const author = await w.creator('Atelier Pagode');
+  const s = w.screens(author, [{ file: 'C:/tables/Pagode.vpx', title: 'Pagode' }]);
+  const files = tmp('cat-page-');
+  const roue = Buffer.from('<DirectB2SData>fronton de la pagode</DirectB2SData>');
+  fs.writeFileSync(path.join(files, 'Pagode.directb2s'), roue);
+  s.menu.entries(() => undefined)[0]!.run();
+  s.pick(path.join(files, 'Pagode.directb2s'));
+  s.choose('Ajouter un fichier…');
+  await s.until(() => s.prompting(), 'lien demandé');
+  s.cancel();
+  await s.until(() => s.texts().includes('Pagode.directb2s'), 'fichier ajouté');
+  s.choose('Pagode.directb2s');
+  // Deux choix distincts, le lien direct par défaut ; le texte dit ce que « par ma page » change pour le joueur.
+  s.choose('Mode de téléchargement…');
+  assert.ok(s.has('Lien de téléchargement direct') && s.has('Par ma page uniquement'), s.labels().join('|'));
+  assert.ok(s.texts().some((x) => x.includes('pas d’installation en un geste')), s.texts().join('|'));
+  s.choose('Par ma page uniquement');
+  // Une page est attendue : aucun refus « ce lien mène à une page », mais https obligatoire.
+  s.type('http://pagode.example.com/telecharger');
+  assert.ok(s.texts().some((x) => x.startsWith('Lien refusé')), s.texts().join('|'));
+  s.choose('Adresse de ta page…');
+  s.type('https://pagode.example.com/telecharger.html');
+  assert.ok(!s.texts().some((x) => x.startsWith('Ce lien mène à une page')), 'une page est acceptée en mode page');
+  assert.ok(s.texts().some((x) => x.includes('pagode.example.com')));
+  s.choose('Lien d’une image d’aperçu…');
+  s.type('https://pagode.example.com/apercu.png');
+  s.choose('Retour');
+  s.choose('Titre…');
+  s.type('Pagode de jade');
+  s.choose('Tables compatibles…');
+  s.choose('Pagode');
+  s.choose('Terminé');
+  s.choose('Envoyer au contrôle');
+  await s.until(() => s.heading() === 'Mes créations', 'envoi');
+
+  // La console montre le mode ; la page ne se télécharge pas, le fichier se choisit puis se vérifie (taille, empreinte).
+  let [work] = await w.works.lister();
+  const sent = work!.parties[0]!;
+  assert.equal(sent.permission, 'reference');
+  assert.equal(sent.url, 'https://pagode.example.com/telecharger.html');
+  assert.equal(sent.page, true);
+  assert.equal((await w.works.controler(work!.id))['Pagode.directb2s']!.etat, 'manquant');
+  const wrong = path.join(files, 'autre', 'Pagode.directb2s');
+  fs.mkdirSync(path.dirname(wrong));
+  fs.writeFileSync(wrong, '<DirectB2SData>un autre fronton</DirectB2SData>');
+  assert.match((await w.works.choisir(work!.id, 'Pagode.directb2s', wrong)).etat, /taille|empreinte/);
+  assert.equal((await w.works.choisir(work!.id, 'Pagode.directb2s', path.join(files, 'Pagode.directb2s'))).etat, 'ok');
+  await w.works.publier(work!.id);
+
+  // Le joueur : la fiche dit « par la page », le bouton ouvre la page du créateur ; rien ne se télécharge de lui-même.
+  const guest = await w.pc('Invité Jade');
+  assert.ok((await guest.catalog.refresh()).ok);
+  const seen = guest.catalog.index()!.oeuvres[0]!;
+  const g = w.screens(guest, [{ file: 'C:/tables/Pagode.vpx', title: 'Pagode' }]);
+  g.menu.openWork(seen, 'Atelier Pagode', () => undefined);
+  assert.ok(g.has('Ouvrir la page du créateur'), g.labels().join('|'));
+  assert.ok(!g.has('Installer'), 'aucune installation en un geste');
+  assert.match(g.detailOf('Ouvrir la page du créateur') ?? '', /Pagode\.directb2s/);
+  g.choose('Ouvrir la page du créateur');
+  assert.deepEqual(g.opened, ['https://pagode.example.com/telecharger.html']);
+  assert.equal(g.installed.length, 0);
 });

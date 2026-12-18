@@ -231,7 +231,7 @@ export function createGroupsMenu(host: GroupsMenuHost): GroupsMenu {
     const problem = blocked();
     if (problem) sections.push({ rows: [{ text: problem, detail: t('Le réactiver : Partage et réseau'), tone: 'warning', icon: 'network' }] });
     const rows: Row[] = mine.map(({ entry, view }) => {
-      const index = actions.push({ label: view.name, key: `group:${view.id}`, icon: groupIcon(view), run: () => openGroup(view.id, () => here(index)) }) - 1;
+      const index = actions.push({ label: view.name, key: `group:${view.id}`, icon: groupIcon(view), opens: false, run: () => openGroup(view.id, () => here(index)) }) - 1;
       const others = view.members.filter((m) => m.key !== myKey());
       const top = ranking(view)[0];
       const badges = [...(entry.unread ? [tn(entry.unread, '{n} nouveau', '{n} nouveaux')] : []), ...(top && top.key !== myKey() && Date.now() - Date.parse(top.at) < 86_400_000 ? [t('Record')] : [])];
@@ -253,7 +253,7 @@ export function createGroupsMenu(host: GroupsMenuHost): GroupsMenu {
       sections.push({
         title: t('Groupes publics'),
         rows: open.map(({ view }) => {
-          const index = actions.push({ label: view.name, key: `public:${view.id}`, icon: 'group', run: () => openPublic(view.id, () => here(index)) }) - 1;
+          const index = actions.push({ label: view.name, key: `public:${view.id}`, icon: 'group', opens: false, run: () => openPublic(view.id, () => here(index)) }) - 1;
           const creator = view.members.find((m) => m.key === view.creator)?.name;
           const facts = [tn(view.members.length, '{n} membre', '{n} membres'), ...(creator ? [t('créé par {name}', { name: creator })] : []), ...(view.week ? [t('Table de la semaine : {table}', { table: view.week.table.title })] : [])];
           return { text: shownName(view.name), detail: facts.join(' · '), avatars: view.members.slice(0, AVATARS_SHOWN).map((m) => avatar(m.key, m.name)), icon: 'group', action: index, pick: true } satisfies Row;
@@ -263,9 +263,9 @@ export function createGroupsMenu(host: GroupsMenuHost): GroupsMenu {
     actions.push(
       problem
         ? { label: t('Créer un groupe'), icon: 'plus', tone: 'quiet', detail: t('Indisponible : {reason}', { reason: problem }), run: () => undefined }
-        : { label: t('Créer un groupe'), icon: 'plus', detail: t('Public ou privé, un nom, des amis à inviter'), run: () => openCreate(() => here(Number.MAX_SAFE_INTEGER)) },
+        : { label: t('Créer un groupe'), icon: 'plus', detail: t('Public ou privé, un nom, des amis à inviter'), opens: false, run: () => openCreate(() => here(Number.MAX_SAFE_INTEGER)) },
       invites.length
-        ? { label: t('Invitations reçues'), icon: 'friend-request', attention: true, detail: invites.length === 1 ? t('1 invitation : {group}, de {name}', { group: invites[0]!.view.name, name: inviterName(invites[0]!.invitation.from, invites[0]!.view) }) : tn(invites.length, '{n} invitation', '{n} invitations'), run: () => openInvitations(() => here(Number.MAX_SAFE_INTEGER)) }
+        ? { label: t('Invitations reçues'), icon: 'friend-request', attention: true, detail: invites.length === 1 ? t('1 invitation : {group}, de {name}', { group: invites[0]!.view.name, name: inviterName(invites[0]!.invitation.from, invites[0]!.view) }) : tn(invites.length, '{n} invitation', '{n} invitations'), opens: false, run: () => openInvitations(() => here(Number.MAX_SAFE_INTEGER)) }
         : { label: t('Invitations reçues'), icon: 'friend-request', tone: 'quiet', detail: t('Aucune invitation en attente'), run: () => undefined },
     );
     if (problem && host.openSharing) actions.push({ label: t('Partage et réseau'), icon: 'network', run: () => host.openSharing!(() => here()) });
@@ -559,7 +559,7 @@ export function createGroupsMenu(host: GroupsMenuHost): GroupsMenu {
     if (v.week) {
       const ranks = ranking(v);
       const rows: Row[] = ranks.map((r, i) => {
-        const index = actions.push({ label: r.name, key: `rank:${r.key}`, icon: 'trophy', run: () => openPlayer(r.key, here) }) - 1;
+        const index = actions.push({ label: r.name, key: `rank:${r.key}`, icon: 'trophy', opens: false, run: () => openPlayer(r.key, here) }) - 1;
         return { text: `${i + 1}. ${r.key === myKey() ? t('Toi') : r.name}`, detail: `${formatNumber(r.score)} · ${socialAgo(r.at, now())}`, avatar: avatar(r.key, r.name), flag: flag(r.country), ...(i === 0 ? { badges: [t('Record du groupe')] } : {}), ...(r.key === myKey() ? { tone: 'info' as const } : {}), action: index, pick: true };
       });
       sections.push({ title: t('Classement du groupe'), kind: 'players', rows: rows.length ? rows : [{ text: t('Pas encore de score depuis le choix de la table'), detail: t('Les scores publiés aux classements par les membres comptent d’eux-mêmes'), icon: 'trophy', tone: 'quiet' }] });
@@ -569,12 +569,12 @@ export function createGroupsMenu(host: GroupsMenuHost): GroupsMenu {
     const invite = inviteState(v);
     const unavailable = (label: string, icon: Action['icon'], reason: string): Action => ({ label, icon, tone: 'quiet', detail: t('Indisponible : {reason}', { reason }), run: () => undefined });
     actions.push(
-      problem ? unavailable(t('Écrire au groupe'), 'message', problem) : { label: t('Écrire au groupe'), icon: 'message', detail: t('Phrases prêtes ou clavier à l’écran'), run: () => openReply(g) },
-      problem ? unavailable(t('Choisir la table de la semaine'), 'play', problem) : { label: t('Choisir la table de la semaine'), icon: 'play', detail: v.week ? t('Remplace {table} pour tous', { table: v.week.table.title }) : t('Jusqu’à dimanche 23:59, pour tous les membres'), run: () => openChooseTable(g) },
+      problem ? unavailable(t('Écrire au groupe'), 'message', problem) : { label: t('Écrire au groupe'), icon: 'message', detail: t('Phrases prêtes ou clavier à l’écran'), opens: false, run: () => openReply(g) },
+      problem ? unavailable(t('Choisir la table de la semaine'), 'play', problem) : { label: t('Choisir la table de la semaine'), icon: 'play', detail: v.week ? t('Remplace {table} pour tous', { table: v.week.table.title }) : t('Jusqu’à dimanche 23:59, pour tous les membres'), opens: false, run: () => openChooseTable(g) },
       invite.reason
         ? unavailable(t('Inviter des amis'), 'friend-add', invite.reason)
-        : { label: t('Inviter des amis'), icon: 'friend-add', detail: listNames(invite.candidates.map((f) => f.name), (names) => t('{names} ne sont pas encore membres', { names }), (name) => t('{name} n’est pas encore membre', { name })), run: () => openInvite(g) },
-      { label: t('Membres'), icon: 'friends', detail: others.length ? t('{names} et toi', { names: others.map((m) => m.name).join(', ') }) : v.invited.length ? tn(v.invited.length, '{n} invitation en attente', '{n} invitations en attente') : t('Toi seul pour l’instant'), run: () => openMembers(g) },
+        : { label: t('Inviter des amis'), icon: 'friend-add', detail: listNames(invite.candidates.map((f) => f.name), (names) => t('{names} ne sont pas encore membres', { names }), (name) => t('{name} n’est pas encore membre', { name })), opens: false, run: () => openInvite(g) },
+      { label: t('Membres'), icon: 'friends', detail: others.length ? t('{names} et toi', { names: others.map((m) => m.name).join(', ') }) : v.invited.length ? tn(v.invited.length, '{n} invitation en attente', '{n} invitations en attente') : t('Toi seul pour l’instant'), opens: false, run: () => openMembers(g) },
       { label: t('Quitter le groupe'), icon: 'exit', detail: leaveDetail(v), run: () => confirmLeave(g) },
       { label: t('Retour'), icon: 'back', run: up },
     );
@@ -692,7 +692,7 @@ export function createGroupsMenu(host: GroupsMenuHost): GroupsMenu {
     const others = v ? v.members.filter((m) => m.key !== myKey()) : [];
     actions.push(
       others.length
-        ? { label: t('Mentionner un membre…'), icon: 'friends', detail: t('Il reçoit une notification, même groupe en sourdine'), run: () => openMention(g, reply) }
+        ? { label: t('Mentionner un membre…'), icon: 'friends', detail: t('Il reçoit une notification, même groupe en sourdine'), opens: false, run: () => openMention(g, reply) }
         : { label: t('Mentionner un membre…'), icon: 'friends', tone: 'quiet', detail: t('Indisponible : personne d’autre dans ce groupe'), run: () => undefined },
     );
     // Le message cité par celui-ci : y aller (aux flippers, la citation est aussi un arrêt dans le fil).
@@ -712,7 +712,7 @@ export function createGroupsMenu(host: GroupsMenuHost): GroupsMenu {
           }, () => openReply(g, target)),
       });
     }
-    if (line && line.body.k === 'msg' && line.by !== myKey()) actions.push({ label: t('Signaler ce message…'), icon: 'alert', detail: t('Aux modérateurs de Cyber Pinball, chiffré pour eux seuls'), run: () => openReport(g, line) });
+    if (line && line.body.k === 'msg' && line.by !== myKey()) actions.push({ label: t('Signaler ce message…'), icon: 'alert', detail: t('Aux modérateurs de Cyber Pinball, chiffré pour eux seuls'), opens: false, run: () => openReport(g, line) });
     actions.push({ label: t('Annuler'), icon: 'back', run: back });
     return { heading: line ? t('Répondre à {name}', { name: line.name }) : t('Écrire au groupe'), icon: 'message', subheading: v?.name, sections, actions, back, listStart: t('envoyer') };
   }
@@ -877,7 +877,7 @@ export function createGroupsMenu(host: GroupsMenuHost): GroupsMenu {
       const i = v?.invited.find((x) => x.key === key);
       const name = m?.name ?? i?.name ?? '?';
       const actions: Action[] = [
-        { label: t('Voir son profil'), icon: 'account', run: () => openPlayer(key, () => openMember(g, key, back)) },
+        { label: t('Voir son profil'), icon: 'account', opens: false, run: () => openPlayer(key, () => openMember(g, key, back)) },
         {
           label: m ? t('Retirer {name} du groupe…', { name }) : t('Annuler l’invitation de {name}…', { name }),
           icon: 'close',
@@ -905,7 +905,7 @@ export function createGroupsMenu(host: GroupsMenuHost): GroupsMenu {
       const here = () => openInvitations(back);
       const rows: Row[] = groups.invitations().map(({ invitation, view }) => {
         const from = inviterName(invitation.from, view);
-        const index = actions.push({ label: view.name, key: `inv:${view.id}`, icon: groupIcon(view), run: () => openInvitation(view.id, here) }) - 1;
+        const index = actions.push({ label: view.name, key: `inv:${view.id}`, icon: groupIcon(view), opens: false, run: () => openInvitation(view.id, here) }) - 1;
         return { text: view.name, avatar: avatar(invitation.from, from), detail: t('De {name} · {n} membres · {ago}', { name: from, n: view.members.length, ago: socialAgo(invitation.arrived, now()) }), action: index, pick: true };
       });
       actions.push({ label: t('Retour'), icon: 'back', run: back });

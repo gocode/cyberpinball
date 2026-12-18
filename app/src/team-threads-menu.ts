@@ -65,7 +65,7 @@ export function createTeamThreadsMenu(host: TeamThreadsMenuHost) {
       const list = host.threads.visible();
       const actions: Action[] = [];
       const rows: Row[] = list.map((x) => {
-        const index = actions.push({ label: x.title || originText(x.origin), key: `team-thread:${x.fil}`, icon: ORIGIN_ICON[x.origin], run: () => openThread(x.fil, () => self(index)) }) - 1;
+        const index = actions.push({ label: x.title || originText(x.origin), key: `team-thread:${x.fil}`, icon: ORIGIN_ICON[x.origin], opens: false, run: () => openThread(x.fil, () => self(index)) }) - 1;
         const last = x.lines[x.lines.length - 1];
         return {
           action: index,
@@ -195,7 +195,7 @@ export function createTeamThreadsMenu(host: TeamThreadsMenuHost) {
         icon: 'message',
         ...(unread ? { attention: true, tone: 'ok' as const } : {}),
         key: 'feedback:threads',
-        run: () => openList(back),
+        opens: false, run: () => openList(back),
       };
     },
     anonymousAction,

@@ -12,7 +12,7 @@
 // Vocabulaire : installer, jamais « partager ».
 
 // Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
-import { fitIdentityOf, firstSuggestions, suggestionsFor, t, tn, workKindLabel, type FitEntry, type FitSubject, type GamePart, type TableInfoFile, type VpsDb, type VpsGame, type VpsTableFile } from '@cyberpinball/core';
+import { fitIdentityOf, firstSuggestions, pagePartsOf, suggestionsFor, t, tn, workKindLabel, type FitEntry, type FitSubject, type GamePart, type TableInfoFile, type VpsDb, type VpsGame, type VpsTableFile } from '@cyberpinball/core';
 import type { CreatorCatalog } from './creator-catalog';
 import type { CreatorWorkMenu } from './creator-work-menu';
 import { fitLabel, fitSubjectOf, otherGameWarning, type InstalledTable } from './creator-work-targets';
@@ -56,7 +56,13 @@ export function createCreatorFit(host: CreatorFitHost) {
   /** Combien de créations vont avec la table (son jeu) : « Autre jeu » ne compte pas, il n'est proposé qu'à qui le demande. */
   const count = (subject: FitSubject, part?: GamePart): number => entries(subject, part).filter((e) => e.fit.level !== 'autre-jeu').length;
 
-  const kindsText = (e: FitEntry): string => e.kinds.map((k) => workKindLabel(k)).join(' · ');
+  /** Les fichiers que le créateur donne par sa page seulement : pas d'installation en un geste, rien n'est installé d'office. */
+  const pageNote = (e: FitEntry): string => {
+    const n = pagePartsOf(e.work.fiche?.parties ?? []).length;
+    if (!n) return '';
+    return n === e.work.fiche!.parties.length ? t('Par la page du créateur') : tn(n, '{n} fichier par la page du créateur', '{n} fichiers par la page du créateur');
+  };
+  const kindsText = (e: FitEntry): string => [e.kinds.map((k) => workKindLabel(k)).join(' · '), pageNote(e)].filter(Boolean).join(' · ');
 
   function cardOf(e: FitEntry, groupLabel?: string): MediaCard {
     const label = fitLabel(e.fit.level);
@@ -74,7 +80,7 @@ export function createCreatorFit(host: CreatorFitHost) {
 
   const actionOf = (e: FitEntry, back: () => void, table?: InstalledTable): Action => ({
     label: t('Catalogue : {title}', { title: e.work.titre }),
-    detail: [e.creator, fitLabel(e.fit.level).label].filter(Boolean).join(' · '),
+    detail: [e.creator, fitLabel(e.fit.level).label, pageNote(e)].filter(Boolean).join(' · '),
     opens: false as const, run: () => host.works.openWork(e.work, e.creator, back, table ? { table } : {}),
   });
 

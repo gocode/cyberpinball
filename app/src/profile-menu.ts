@@ -358,9 +358,9 @@ export function createProfileMenu(host: ProfileMenuHost): ProfileMenu {
     const sys = host.system;
     if (!sys) return [];
     return [
-      { label: t('Modifier mon profil'), key: 'edit', icon: 'edit', primary: true, run: () => sys.open('modifier-profil', reopen) },
-      { label: t('Confidentialité'), key: 'privacy', icon: 'eye', run: () => sys.open('confidentialite', reopen) },
-      { label: t('Mon compte'), key: 'account', icon: 'account', run: () => sys.open('compte', reopen) },
+      { label: t('Modifier mon profil'), key: 'edit', icon: 'edit', primary: true, opens: false /* entrée du Menu système, indexée par elle-même */, run: () => sys.open('modifier-profil', reopen) },
+      { label: t('Confidentialité'), key: 'privacy', icon: 'eye', opens: false /* entrée du Menu système, indexée par elle-même */, run: () => sys.open('confidentialite', reopen) },
+      { label: t('Mon compte'), key: 'account', icon: 'account', opens: false /* entrée du Menu système, indexée par elle-même */, run: () => sys.open('compte', reopen) },
     ];
   }
 
@@ -427,7 +427,7 @@ export function createProfileMenu(host: ProfileMenuHost): ProfileMenu {
       if (!likable || !card) return { ...base, detail: socialAgo(e.at, now()) };
       const n = card.likes[e.id] ?? 0;
       if (mine)
-        return { ...base, detail: n ? socialAgo(e.at, now()) : t('{ago} · pas encore de « J’aime »', { ago: socialAgo(e.at, now()) }), aside: String(n), asideIcon: n ? 'thumb-up-filled' : 'thumb-up', run: () => openLikers(e as PublicEvent, reopen) };
+        return { ...base, detail: n ? socialAgo(e.at, now()) : t('{ago} · pas encore de « J’aime »', { ago: socialAgo(e.at, now()) }), aside: String(n), asideIcon: n ? 'thumb-up-filled' : 'thumb-up', opens: false /* qui a aimé : donnée */, run: () => openLikers(e as PublicEvent, reopen) };
       const liked = net.likedByMe(key, e.id);
       return { ...base, detail: liked ? t('{ago} · tu aimes', { ago: socialAgo(e.at, now()) }) : socialAgo(e.at, now()), aside: String(n), asideIcon: liked ? 'thumb-up-filled' : 'thumb-up', run: () => { net.like(key, e.id, !liked); flash = { text: liked ? t('Tu n’aimes plus cette publication') : t('Tu aimes cette publication'), tone: 'ok' }; reopen(); } };
     });
@@ -460,7 +460,7 @@ export function createProfileMenu(host: ProfileMenuHost): ProfileMenu {
         brief.push({ key: 'level', icon: 'gauge', title: t('{tier} · niveau {level}', { tier: tierLabel(v.tier), level: v.level }), detail: t('{into} / {need} XP', { into: fmt(v.into), need: fmt(v.need) }), progress: v.progress });
       } else if (level === '?') brief.push({ key: 'level', icon: 'gauge', title: levelChecking(), detail: levelCheckingWhy(), quiet: true });
       const medals = medalsOf(card);
-      if (medals.length) brief.push({ key: 'badges', icon: 'medal', title: t('{n} badges sur {total}', { n: card.badges.length, total: BADGES.length }), detail: t('Les plus rares'), medals: medals.slice(0, 3), run: () => show('badges') });
+      if (medals.length) brief.push({ key: 'badges', icon: 'medal', title: t('{n} badges sur {total}', { n: card.badges.length, total: BADGES.length }), detail: t('Les plus rares'), medals: medals.slice(0, 3), opens: false /* change d'onglet du même profil */, run: () => show('badges') });
       if (brief.length) out.push({ title: t('En bref'), layout: 'list', column: 'right', cards: brief });
     }
     return out;
@@ -627,7 +627,7 @@ export function createProfileMenu(host: ProfileMenuHost): ProfileMenu {
       const likers = net.likers(e.id);
       const actions: Action[] = [];
       const rows: Row[] = likers.map((l) => {
-        const index = actions.push({ label: l.name, key: `liker:${l.from}`, icon: 'friend-list', run: () => openProfile(l.from, () => openLikers(e, back)) }) - 1;
+        const index = actions.push({ label: l.name, key: `liker:${l.from}`, icon: 'friend-list', opens: false /* une ligne par joueur : donnée */, run: () => openProfile(l.from, () => openLikers(e, back)) }) - 1;
         return { text: l.name, avatar: avatarView(l.from, l.name, net.avatarFile(l.from)), detail: [socialAgo(l.at, now()), isFriend(l.from) ? t('ami') : t('pas ton ami')].join(' · '), action: index, pick: true };
       });
       actions.push({ label: t('Retour'), icon: 'back', run: back });
@@ -657,6 +657,7 @@ export function createProfileMenu(host: ProfileMenuHost): ProfileMenu {
         const likes = Object.values(card?.likes ?? {}).reduce((a, b) => a + b, 0);
         return likes ? tn(likes, 'Activé · {n} « J’aime » sur ton activité', 'Activé · {n} « J’aime » sur ton activité') : t('Activé · ce que voient les joueurs qui ne sont pas tes amis');
       },
+      // screen: aucun (page sociale à onglets : des données ; ses réglages sont les entrées Modifier mon profil, Confidentialité, Mon compte)
       run: () => openMine(() => lib.openSystem()),
     },
   };

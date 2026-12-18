@@ -163,7 +163,7 @@ export function createNewsMenu(host: NewsMenuHost): NewsMenu {
         },
       };
     });
-    const actions: Action[] = shown.map((n, i) => ({ label: n.title, key: `news:${n.id}`, run: () => openPage(start + i) }));
+    const actions: Action[] = shown.map((n, i) => ({ label: n.title, key: `news:${n.id}`, opens: false /* une ligne par nouveauté : donnée */, run: () => openPage(start + i) }));
     const back = () => leave();
     if (listPage < pages - 1) actions.push({ label: t('Page suivante ›'), icon: 'chevron-right', key: 'news:older', run: () => turnTo(listPage + 1) });
     if (listPage > 0) actions.push({ label: t('‹ Page précédente'), icon: 'chevron-left', key: 'news:newer', run: () => turnTo(listPage - 1) });
@@ -253,8 +253,8 @@ export function createNewsMenu(host: NewsMenuHost): NewsMenu {
         ...(reach.gone ? { tone: 'quiet' as const, detail: reach.gone } : {}),
         run: () => reach.run?.(),
       },
-      ...(i > 0 ? [{ label: t('‹ Précédente'), icon: 'chevron-left' as const, key: 'news:previous', run: () => openPage(i - 1, false) }] : []),
-      ...(i < items.length - 1 ? [{ label: t('Suivante ›'), icon: 'chevron-right' as const, key: 'news:next', run: () => openPage(i + 1, false) }] : []),
+      ...(i > 0 ? [{ label: t('‹ Précédente'), icon: 'chevron-left' as const, key: 'news:previous', opens: false as const /* page précédente : un geste */, run: () => openPage(i - 1, false) }] : []),
+      ...(i < items.length - 1 ? [{ label: t('Suivante ›'), icon: 'chevron-right' as const, key: 'news:next', opens: false as const /* page suivante : un geste */, run: () => openPage(i + 1, false) }] : []),
       { label: t('Retour à la liste'), icon: 'back', key: 'news:list', run: back },
     );
     return {
@@ -298,6 +298,7 @@ export function createNewsMenu(host: NewsMenuHost): NewsMenu {
       get attention() {
         return unreadNews(state, items).length > 0;
       },
+      // screen: aucun (les nouveautés sont des données ; ouvrir les marque lues)
       run: () => open(),
     },
   };

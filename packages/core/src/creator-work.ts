@@ -138,8 +138,19 @@ export function catalogUrl(value: unknown): string | undefined {
 /** Sites dont le téléchargement ne s'automatise pas : leur page s'ouvre dans le navigateur. */
 const PAGE_HOSTS = ['vpuniverse.com', 'vpforums.org', 'mega.nz', 'mega.io', 'drive.google.com', 'docs.google.com', 'dropbox.com', 'patreon.com'];
 
+/**
+ * Un fichier « par la page » : son créateur veut que le joueur passe par sa page (visites, dons, compte chez lui).
+ * Son `url` est alors l'adresse de cette page, pas du fichier ; taille et empreinte restent celles du fichier, relevées
+ * sur le PC du créateur, et la borne du joueur vérifie ce qui arrive dans Téléchargements. Une borne d'avant ce mode le
+ * lisait déjà (permission « reference ») : elle ouvre la page, sans rien télécharger.
+ */
+export const isPagePart = (part: Pick<WorkPart, 'permission'>): boolean => part.permission === 'reference';
+
+/** Les fichiers d'une création qui ne s'installent pas en un geste : ceux qui passent par la page de leur créateur. */
+export const pagePartsOf = <T extends Pick<WorkPart, 'permission'>>(parts: readonly T[]): T[] => parts.filter(isPagePart);
+
 export function needsBrowser(part: Pick<WorkPart, 'url' | 'permission'>): boolean {
-  if (part.permission === 'reference') return true;
+  if (isPagePart(part)) return true;
   let host: string;
   try {
     host = new URL(part.url).hostname.toLowerCase();

@@ -130,8 +130,8 @@ export function createAccountMenu(host: AccountMenuHost): AccountMenu {
     const p = svc.protection();
     const actions: Action[] = [
       p.codeNotedAt
-        ? { label: t('Revoir mon code de récupération…'), detail: t('Affiché à l’abri des regards'), icon: 'lock', key: 'code', run: () => openCode() }
-        : { label: t('Noter mon code de récupération…'), detail: t('24 mots et leur QR, à l’abri des regards'), icon: 'lock', tone: 'ok', key: 'code', run: () => openCode() },
+        ? { label: t('Revoir mon code de récupération…'), detail: t('Affiché à l’abri des regards'), icon: 'lock', key: 'code', opens: false /* le code s'affiche : jamais dans l'index */, run: () => openCode() }
+        : { label: t('Noter mon code de récupération…'), detail: t('24 mots et leur QR, à l’abri des regards'), icon: 'lock', tone: 'ok', key: 'code', opens: false /* le code s'affiche : jamais dans l'index */, run: () => openCode() },
       p.password
         ? { label: t('Changer de mot de passe…'), detail: t('Identifiant {name}', { name: p.password.name }), icon: 'unlock', key: 'password', run: () => askPassword() }
         : { label: t('Créer un mot de passe…'), detail: svc.online() ? t('Ton pseudo devient ton identifiant') : t('Indisponible : service du compte injoignable'), icon: 'unlock', key: 'password', ...(svc.online() ? {} : { tone: 'quiet' as const }), run: () => (svc.online() ? askPassword() : undefined) },
@@ -145,7 +145,7 @@ export function createAccountMenu(host: AccountMenuHost): AccountMenu {
       );
     }
     actions.push(
-      { label: t('Reprendre un compte sur cette borne…'), detail: t('Code, mot de passe, copie de ce PC ou sauvegarde'), icon: 'restore', key: 'restore', run: () => openRestore(reopenProtect) },
+      { label: t('Reprendre un compte sur cette borne…'), detail: t('Code, mot de passe, copie de ce PC ou sauvegarde'), icon: 'restore', key: 'restore', opens: buildRestore, run: () => openRestore(reopenProtect) },
       { label: t('Sauvegardes'), detail: t('« Réglages et scores » contient aussi ton compte'), icon: 'drive', key: 'backups', run: () => host.library.runSystemItem('backups', reopenProtect) },
       backAction(protectBack),
     );
@@ -360,7 +360,7 @@ export function createAccountMenu(host: AccountMenuHost): AccountMenu {
       { label: t('Avec mon pseudo et mon mot de passe…'), detail: svc.online() ? t('Il faut Internet') : t('Indisponible : service du compte injoignable'), icon: 'unlock', ...(svc.online() ? {} : { tone: 'quiet' as const }), run: () => (svc.online() ? askLogin() : undefined) },
       { label: t('Depuis une sauvegarde…'), detail: t('Clé USB, disque ou lecteur réseau : « Restaurer une sauvegarde »'), icon: 'usb', run: () => host.library.runSystemItem('backups', () => reopenRestore(2)) },
       ...(copies.length
-        ? copies.map((c) => ({ label: t('Copie de ce PC : {name}', { name: c.summary.name }), detail: copyDetail(c.summary), icon: 'drive' as const, key: `copy-${c.summary.key}`, run: () => openCopy(c, () => reopenRestore()) }))
+        ? copies.map((c) => ({ label: t('Copie de ce PC : {name}', { name: c.summary.name }), detail: copyDetail(c.summary), icon: 'drive' as const, key: `copy-${c.summary.key}`, opens: false as const /* une ligne par copie : donnée, puis confirmation */, run: () => openCopy(c, () => reopenRestore()) }))
         : [{ label: t('Copie de secours de ce PC'), detail: t('Indisponible : aucun autre compte sur ce PC'), icon: 'drive' as const, tone: 'quiet' as const, run: () => undefined }]),
       backAction(toRestoreBack),
     ];
@@ -621,6 +621,7 @@ export function createAccountMenu(host: AccountMenuHost): AccountMenu {
         get attention() {
           return attention();
         },
+        screen: buildProtect,
         run: () => openProtect(() => host.library.openSystem()),
       },
       'player-name': {
@@ -634,6 +635,7 @@ export function createAccountMenu(host: AccountMenuHost): AccountMenu {
           const code = host.net.country();
           return code ? countryName(code, locale()) : t('Pas choisi');
         },
+        // screen: aucun (une ligne par pays : une donnée, pas un réglage ; l'entrée elle-même se trouve)
         run: () => openCountry(() => itemBack()),
       },
       'account-privacy': {
@@ -642,10 +644,12 @@ export function createAccountMenu(host: AccountMenuHost): AccountMenu {
           const hidden = [s.publicProfile === false, s.shareScores === false, s.publicPresence === false, s.friendsVisibility === 'private'].filter(Boolean).length;
           return hidden ? tn(hidden, '{n} élément réservé aux amis', '{n} éléments réservés aux amis') : t('Profil public, scores publiés, présence en ligne');
         },
+        screen: buildPrivacy,
         run: () => host.library.openCustom(buildPrivacy, 0),
       },
       'account-delete': {
         detail: t('Ton nom, tes amis, tes messages, tes scores publiés : effacés ici et chez les autres'),
+        // screen: aucun (écran de confirmation de la suppression du compte)
         run: () => host.openDelete(() => itemBack()),
       },
     },

@@ -23,8 +23,17 @@ export interface FollowMenuHost {
 
 export function createFollowMenu(host: FollowMenuHost) {
   function open(back: () => void, at = 0): void {
-    host.library.openCustom(() => page(back), at);
+    host.library.openCustom(screen(back), at);
   }
+
+  /** L'écran, stable par retour : l'index de recherche le parcourt, et openCustom compare l'identité. */
+  const screens = new WeakMap<() => void, () => Built>();
+  function screen(back: () => void): () => Built {
+    let build = screens.get(back);
+    if (!build) screens.set(back, (build = () => page(back)));
+    return build;
+  }
+  const toSystem = () => host.library.openSystem();
 
   function page(back: () => void): Built {
     const actions: Action[] = followLinks().map((link, i) => ({
@@ -78,6 +87,7 @@ export function createFollowMenu(host: FollowMenuHost) {
         icon: 'globe',
         tone: 'quiet',
         key: 'follow',
+        opens: screen(back),
         run: () => open(back),
       };
     },
@@ -86,7 +96,8 @@ export function createFollowMenu(host: FollowMenuHost) {
       get detail() {
         return t('Tutoriels vidéo, nouveautés, questions');
       },
-      run: () => open(() => host.library.openSystem()),
+      screen: screen(toSystem),
+      run: () => open(toSystem),
     } satisfies ProvidedSystemItem,
   };
 }

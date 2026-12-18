@@ -416,7 +416,7 @@ export function createArenaMenu(host: ArenaMenuHost): ArenaMenu {
           detail: t('{n} sur {max} joueurs · départ dès qu’elle est complète', { n: m.game.seats.length, max: m.game.max }),
           buttons: [
             { label: t('Rejoindre'), xp: xpText(XP.live), primary: true, key: 'join', run: o.join },
-            { label: t('Toutes les parties'), key: 'all', run: () => host.instant.open(here) },
+            { label: t('Toutes les parties'), key: 'all', opens: false, run: () => host.instant.open(here) },
           ],
         };
       }
@@ -434,7 +434,7 @@ export function createArenaMenu(host: ArenaMenuHost): ArenaMenu {
           detail: t('{ago} · {their} contre tes {mine} · tu es {rank}ᵉ sur {n}', { ago: cap(ago(r.rival.at)), their: fmt(r.rival.score), mine: fmt(r.mine.score), rank: r.mine.rank, n: r.players }),
           buttons: [
             ...(go ? [{ label: t('Aller à la table'), xp: xpText(XP.personalBest), primary: true, key: 'table', run: go }] : []),
-            { label: t('Classements'), key: 'rankings', run: () => host.rankings.open(here) },
+            { label: t('Classements'), key: 'rankings', opens: false, run: () => host.rankings.open(here) },
           ],
         };
       }
@@ -538,12 +538,12 @@ export function createArenaMenu(host: ArenaMenuHost): ArenaMenu {
     if (door.quiet) play.push({ key: 'instant:off', icon: 'network', title: t('Parties en direct'), detail: door.detail, quiet: true });
     // Les entrées, sous les parties : des choix, comme dans les autres menus (21/11/2026).
     const playChoices: HubCardSpec[] = [];
-    if (!door.quiet && !games.mine) playChoices.push({ key: 'new', icon: 'plus', title: t('Ouvrir une partie en direct'), detail: t('La table et le nombre de joueurs : elle part dès qu’elle est complète'), run: () => host.instant.openNew(here) });
+    if (!door.quiet && !games.mine) playChoices.push({ key: 'new', icon: 'plus', title: t('Ouvrir une partie en direct'), detail: t('La table et le nombre de joueurs : elle part dès qu’elle est complète'), opens: false, run: () => host.instant.openNew(here) });
     if (host.daily) {
       const daily = host.daily;
-      playChoices.push({ key: 'daily', icon: 'sparkle', title: t('Les tables du jour'), detail: daily.detail(), run: () => daily.open(here, t('Retour : Arène')) });
+      playChoices.push({ key: 'daily', icon: 'sparkle', title: t('Les tables du jour'), detail: daily.detail(), opens: false, run: () => daily.open(here, t('Retour : Arène')) });
     }
-    if (!door.quiet) playChoices.push({ key: 'all-games', icon: 'gamepad', title: t('Toutes les parties en direct'), detail: door.detail, run: () => host.instant.open(here) });
+    if (!door.quiet) playChoices.push({ key: 'all-games', icon: 'gamepad', title: t('Toutes les parties en direct'), detail: door.detail, opens: false, run: () => host.instant.open(here) });
     out.push({ title: t('À jouer maintenant'), ...(open.length ? { note: tn(open.length, '{n} partie ouverte sur tes tables', '{n} parties ouvertes sur tes tables') } : {}), layout: 'list', cards: play, choices: playChoices });
 
     // Classements : mes places, les joueurs juste devant moi (celui de la carte du moment mis à part), tous les classements.
@@ -554,15 +554,15 @@ export function createArenaMenu(host: ArenaMenuHost): ArenaMenu {
     if (st?.country) ranks.push({ key: 'country', icon: 'language', title: t('{country} : {n}ᵉ', { country: st.country.name, n: fmt(st.country.rank) }), detail: tn(st.country.players, 'sur {n} joueur', 'sur {n} joueurs', { n: fmt(st.country.players) }), run: openBoard(here, 'country') });
     const heroRival = moment?.key.startsWith('moment:rival:') ? moment.key.slice('moment:rival:'.length) : undefined;
     ranks.push(...published().rivals.filter((r) => r.board !== heroRival).slice(0, 3).map(rivalRow));
-    out.push({ title: t('Tes classements'), ...(st ? { note: t('Selon tes XP, de tout temps') } : {}), layout: 'list', cards: ranks, choices: [{ key: 'all-rankings', icon: 'list', title: t('Tous les classements'), detail: t('Chaque table, par portée et par période'), run: () => host.rankings.open(here) }] });
+    out.push({ title: t('Tes classements'), ...(st ? { note: t('Selon tes XP, de tout temps') } : {}), layout: 'list', cards: ranks, choices: [{ key: 'all-rankings', icon: 'list', title: t('Tous les classements'), detail: t('Chaque table, par portée et par période'), opens: false, run: () => host.rankings.open(here) }] });
 
     // Progression : le niveau, le badge le plus proche, les derniers records, mes badges.
     const b = band();
-    const progress: HubCardSpec[] = [{ key: 'level', icon: 'gauge', title: t('Niveau {n} · {tier}', { n: b.level, tier: b.tierLabel }), detail: levelBandLines(b)[0]!, aside: t('{n} XP', { n: fmt(b.missing) }), progress: b.progress, run: () => host.level.open(here) }];
+    const progress: HubCardSpec[] = [{ key: 'level', icon: 'gauge', title: t('Niveau {n} · {tier}', { n: b.level, tier: b.tierLabel }), detail: levelBandLines(b)[0]!, aside: t('{n} XP', { n: fmt(b.missing) }), progress: b.progress, opens: false, run: () => host.level.open(here) }];
     const near = nearestBadges(net.state().badges, facts(), 1)[0];
-    if (near) progress.push({ key: `badge:${near.badge.id}`, icon: near.badge.icon, title: near.badge.label, detail: near.badge.detail, aside: `${fmt(near.value)} / ${fmt(near.badge.target)}`, progress: near.progress, run: () => host.level.openBadges(here) });
+    if (near) progress.push({ key: `badge:${near.badge.id}`, icon: near.badge.icon, title: near.badge.label, detail: near.badge.detail, aside: `${fmt(near.value)} / ${fmt(near.badge.target)}`, progress: near.progress, opens: false, run: () => host.level.openBadges(here) });
     for (const r of published().records.slice(0, 2)) progress.push({ key: `record:${r.table.title}:${r.at}`, icon: 'star', title: r.table.title, detail: t('{rank}ᵉ sur {n} · {ago}', { rank: r.rank, n: r.players, ago: ago(r.at) }), aside: fmt(r.score), ...(reachable(r.table) ? { run: reachable(r.table)! } : {}) });
-    out.push({ title: t('Ta progression'), layout: 'list', cards: progress, choices: [{ key: 'badges', icon: 'medal', title: t('Mes badges'), detail: t('{n} reçus', { n: net.state().badges.length }), run: () => host.level.openBadges(here) }] });
+    out.push({ title: t('Ta progression'), layout: 'list', cards: progress, choices: [{ key: 'badges', icon: 'medal', title: t('Mes badges'), detail: t('{n} reçus', { n: net.state().badges.length }), opens: false, run: () => host.level.openBadges(here) }] });
 
     out.push({ title: t('Ce que rapportent les XP'), note: t('Le barème du niveau'), layout: 'chips', cards: arenaXpRules().map((r) => ({ key: `rule:${r.text}`, icon: r.icon, title: r.text, aside: xpText(r.xp) })) });
     return out;
@@ -580,7 +580,7 @@ export function createArenaMenu(host: ArenaMenuHost): ArenaMenu {
       layout: 'list',
       cards: [],
       choices: [
-        ...(games.mine ? [] : [{ key: 'new', icon: 'plus' as const, title: t('Ouvrir une partie en direct'), detail: t('La table et le nombre de joueurs : elle part dès qu’elle est complète'), run: () => host.instant.openNew(here) }]),
+        ...(games.mine ? [] : [{ key: 'new', icon: 'plus' as const, title: t('Ouvrir une partie en direct'), detail: t('La table et le nombre de joueurs : elle part dès qu’elle est complète'), opens: false as const, run: () => host.instant.openNew(here) }]),
         { key: 'all', icon: 'list', title: t('Toutes les parties en direct'), detail: door.detail, run: () => host.instant.open(here) },
       ],
     });
@@ -625,7 +625,7 @@ export function createArenaMenu(host: ArenaMenuHost): ArenaMenu {
       out.push({
         title: t('Badges les plus proches'),
         layout: 'cards',
-        cards: near.map((n) => ({ key: `badge:${n.badge.id}`, icon: n.badge.icon, eyebrow: t('Badge'), tone: 'meta', title: n.badge.label, detail: n.badge.detail, aside: `${fmt(n.value)} / ${fmt(n.badge.target)}`, progress: n.progress, run: () => host.level.openBadges(here) })),
+        cards: near.map((n) => ({ key: `badge:${n.badge.id}`, icon: n.badge.icon, eyebrow: t('Badge'), tone: 'meta', title: n.badge.label, detail: n.badge.detail, aside: `${fmt(n.value)} / ${fmt(n.badge.target)}`, progress: n.progress, opens: false, run: () => host.level.openBadges(here) })),
       });
     const { records } = published();
     if (records.length)
@@ -640,11 +640,11 @@ export function createArenaMenu(host: ArenaMenuHost): ArenaMenu {
       layout: 'list',
       cards: [],
       choices: [
-        { key: 'level', icon: 'gauge', title: t('Mon niveau'), detail: t('Barre, gains de la semaine, classements à venir'), run: () => host.level.open(here) },
+        { key: 'level', icon: 'gauge', title: t('Mon niveau'), detail: t('Barre, gains de la semaine, classements à venir'), opens: false, run: () => host.level.open(here) },
         { key: 'rankings', icon: 'list', title: t('Tous les classements'), detail: t('Chaque table, par portée et par période'), run: () => host.rankings.open(here) },
-        { key: 'badges', icon: 'medal', title: t('Mes badges'), detail: t('{n} reçus', { n: net.state().badges.length }), run: () => host.level.openBadges(here) },
+        { key: 'badges', icon: 'medal', title: t('Mes badges'), detail: t('{n} reçus', { n: net.state().badges.length }), opens: false, run: () => host.level.openBadges(here) },
         { key: 'history', icon: 'clock', title: t('Historique des parties'), detail: t('Tes parties en ligne et leurs résultats'), run: () => host.history.open(here) },
-        { key: 'rules', icon: 'info', title: t('Comment gagner des XP'), detail: t('Le barème : parties, progrès, classements, badges, vie sociale'), run: () => host.level.openRules(here) },
+        { key: 'rules', icon: 'info', title: t('Comment gagner des XP'), detail: t('Le barème : parties, progrès, classements, badges, vie sociale'), opens: false, run: () => host.level.openRules(here) },
       ],
     });
     return out;
@@ -683,7 +683,7 @@ export function createArenaMenu(host: ArenaMenuHost): ArenaMenu {
         return {
           ...spec,
           list: true,
-          sections: [{ title: t('Les tables du jour'), layout: 'list', cards: [], choices: [{ key: 'daily', icon: 'sparkle', title: t('Les plus jouées aujourd’hui'), detail: daily.detail(), run: () => daily.open(reopen, t('Retour : Arène')) }] }],
+          sections: [{ title: t('Les tables du jour'), layout: 'list', cards: [], choices: [{ key: 'daily', icon: 'sparkle', title: t('Les plus jouées aujourd’hui'), detail: daily.detail(), opens: false, run: () => daily.open(reopen, t('Retour : Arène')) }] }],
         };
       }
       default:

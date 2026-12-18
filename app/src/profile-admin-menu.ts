@@ -157,6 +157,7 @@ export function createProfileAdminMenu(host: ProfileAdminHost) {
     const actions: Action[] = view.list.map((p) => ({
       label: profileName(p),
       key: `profil-${p.id}`,
+      opens: false, // une ligne par profil : donnée
       run: () => openEdit(p.id),
     }));
     const profiles: Row[] = view.list.map((p, i) => ({
@@ -167,7 +168,7 @@ export function createProfileAdminMenu(host: ProfileAdminHost) {
       action: i,
       pick: true,
     }));
-    const addProfile: Action = { label: t('Ajouter un profil'), detail: t('Reprend l’apparence de la borne, démarre au niveau 1'), icon: 'plus', run: () => openCreate(() => openHome()) };
+    const addProfile: Action = { label: t('Ajouter un profil'), detail: t('Reprend l’apparence de la borne, démarre au niveau 1'), icon: 'plus', opens: false /* formulaire de création : un geste, pas un réglage */, run: () => openCreate(() => openHome()) };
     actions.push(
       { label: t('Changer de profil'), detail: t('Retour à « Qui joue ? »'), icon: 'account', key: 'switch-player', run: () => host.switchPlayer() },
       addProfile,
@@ -523,7 +524,7 @@ export function createProfileAdminMenu(host: ProfileAdminHost) {
    * principal (ses réglages sont ceux de la borne : pseudo et avatar en ligne, PIN du contrôle parental), ni pour l'Invité.
    * Ce que le principal n'a pas autorisé est grisé, avec la même mention que la fiche du profil ; le pont le refuse de toute façon.
    */
-  function personal(kind: 'name' | 'avatar' | 'pin' | 'online', back: () => void): { detail: string; tone?: 'quiet'; run: () => void } | undefined {
+  function personal(kind: 'name' | 'avatar' | 'pin' | 'online', back: () => void): { detail: string; tone?: 'quiet'; opens?: false; run: () => void } | undefined {
     const view = host.bridge.view();
     const p = view?.list.find((c) => c.id === view.active);
     if (!p || p.id === MAIN_PROFILE_ID) return undefined;
@@ -535,6 +536,7 @@ export function createProfileAdminMenu(host: ProfileAdminHost) {
       case 'name':
         return {
           detail: profileName(p),
+          opens: false, // invite de saisie du pseudo : un geste
           run: () => host.library.openPrompt(t('Mon pseudo'), t('Pseudo'), p.nom, (value) => (value === undefined ? back() : void apply('rename', [id, value], t('Nom enregistré.'), back)), t('Il sert aussi de pseudo en ligne, si ton profil est en ligne.')),
         };
       case 'avatar':

@@ -15,6 +15,13 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.154 · 2026-12-18
+
+- La recherche du Menu système trouve maintenant les réglages de la communauté et du profil rangés dans des sous-écrans : confidentialité, protection du compte, messagerie, salons, amis, classements, niveau et badges.
+- Catalogue des créateurs : quand tu publies une création, chaque fichier a deux modes au choix, « Lien de téléchargement direct » (le joueur installe en un geste) ou « Par ma page uniquement » (le joueur passe par ta page : visites, dons, compte chez toi). En mode page, tu donnes l'adresse de ta page ; la borne relève toujours la taille et l'empreinte du fichier sur ton PC.
+- Côté joueur, un fichier « par la page du créateur » propose « Ouvrir la page du créateur » (jamais pendant une partie) et dit quel fichier télécharger ; dès qu'il arrive dans Téléchargements, il est vérifié (taille et empreinte) puis installé. Un fichier qui n'est pas le bon est refusé en clair.
+- Le plan d'ajout, « Va avec » et les compléments d'une mise à jour signalent les fichiers « Par la page du créateur » sans les installer d'office. La console de l'équipe montre le mode de chaque fichier, et le service refuse une partie sans taille, sans empreinte ou sans adresse https.
+
 ### 0.2.7-essai.152 · 2026-12-18
 
 - Recherche du Menu système : la Fiche technique et la Santé de la borne sont désormais explorées, tu y retrouves leurs lignes en cherchant. Les écrans de tables, du catalogue, des téléchargements et des créateurs déclarent qu'ils n'ont rien à indexer (un écran par table, par fichier ou par créateur).

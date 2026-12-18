@@ -190,7 +190,7 @@ export function createAvatarMenu(host: AvatarMenuHost): AvatarMenu {
       { label: t('Choisir une image sur ce PC…'), detail: t('Une photo ou une image : {formats}', { formats: AVATAR_PICK_EXTENSIONS.map((e) => `.${e}`).join(', ') }), icon: 'image', tone: has ? undefined : 'ok', run: () => void pickFile() },
       { label: t('Chercher une image sur le web…'), detail: t('Navigateur intégré : clic droit sur une image, « Télécharger cette image »'), icon: 'image-download', run: () => browseWeb() },
       saved
-        ? { label: t('Recadrer mon avatar'), detail: t('Reprend la dernière image choisie et son cadrage'), icon: 'crop', run: () => openCrop(0) }
+        ? { label: t('Recadrer mon avatar'), detail: t('Reprend la dernière image choisie et son cadrage'), icon: 'crop', opens: false /* recadrage : un geste en cours */, run: () => openCrop(0) }
         : { label: t('Recadrer mon avatar'), detail: t('Indisponible : choisis d’abord une image'), icon: 'crop', tone: 'quiet', run: () => undefined },
     ];
     if (local) actions.push({ label: t('Une couleur et son initiale'), detail: t('Valider : la couleur suivante'), icon: 'palette', key: 'colour', run: () => (local.nextColour(), openMain()) });

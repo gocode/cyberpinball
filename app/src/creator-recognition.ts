@@ -130,6 +130,9 @@ export function placesOf(part: Pick<WorkPart, 'sorte' | 'nom'>, table: string): 
 
 const cleanName = (file: string): string => path.basename(file).toLowerCase().replace(/^\d{6,}_/, '');
 
+/** Le fichier reçu porte le nom de la partie, au « (1) » près que le navigateur ajoute à un second téléchargement. */
+const sameName = (file: string, name: string): boolean => cleanName(file).replace(/ \(\d+\)(?=\.[^.]*$|$)/, '') === name.toLowerCase();
+
 export interface Found {
   presence: Presence;
   /** Où le fichier se trouve (sa table, pour une partie qui la porte). */
@@ -209,6 +212,8 @@ export interface AwaitOptions {
   wanted(): { key: number; part: WorkPart }[];
   /** Un fichier fini qui est bien celui d'une partie attendue. */
   found(key: number, file: string): void;
+  /** Un fichier arrivé qui a la taille d'une partie attendue mais pas son empreinte, ou son nom mais pas sa taille : refusé, jamais installé. */
+  refused?(key: number, file: string): void;
   /** Faux en partie : l'attente s'arrête. */
   allowed(): boolean;
   prints: Fingerprints;
@@ -243,11 +248,20 @@ export function awaitDownloads(opts: AwaitOptions): DownloadsAwaiter {
     }
     // La taille d'abord : un fichier qui n'a la taille d'aucune partie attendue n'est jamais lu.
     const sized = opts.wanted().filter((w) => w.part.taille === size);
-    if (!sized.length) return;
+    if (!sized.length) {
+      // Mais un fichier qui porte le nom d'une partie attendue sans en avoir la taille est le mauvais : le dire au joueur, sans le lire.
+      const named = opts.wanted().find((w) => sameName(file, w.part.nom));
+      if (named) opts.refused?.(named.key, file);
+      return;
+    }
     const sha = await opts.prints.of(file);
     if (stopped || !sha) return;
     const hit = opts.wanted().find((w) => w.part.taille === size && w.part.sha256 === sha);
-    if (!hit) return;
+    if (!hit) {
+      // La bonne taille et un autre contenu : ce n'est pas le fichier publié.
+      opts.refused?.(sized[0]!.key, file);
+      return;
+    }
     opts.found(hit.key, file);
     opts.prints.flush();
     if (!opts.wanted().length) stop();
@@ -273,8 +287,8 @@ export function createCreatorRecognition(opts: CreatorRecognitionOptions) {
     /** Ce que le joueur a déjà : voir recognizeInstalled. */
     installed: (sheet: WorkSheet, tables: string[], targets: string[]) => recognizeInstalled(sheet, tables, targets, prints),
     /** Attend, dans Téléchargements, les parties que le joueur prend sur leur page. */
-    receive: (wanted: AwaitOptions['wanted'], found: AwaitOptions['found']): DownloadsAwaiter =>
-      awaitDownloads({ dir: opts.downloadsDir(), wanted, found, allowed: opts.canWatch, prints, ...(opts.watch ? { watch: opts.watch } : {}), ...(opts.settleMs !== undefined ? { settleMs: opts.settleMs } : {}) }),
+    receive: (wanted: AwaitOptions['wanted'], found: AwaitOptions['found'], refused?: AwaitOptions['refused']): DownloadsAwaiter =>
+      awaitDownloads({ dir: opts.downloadsDir(), wanted, found, ...(refused ? { refused } : {}), allowed: opts.canWatch, prints, ...(opts.watch ? { watch: opts.watch } : {}), ...(opts.settleMs !== undefined ? { settleMs: opts.settleMs } : {}) }),
   };
 }
 

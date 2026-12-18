@@ -367,7 +367,7 @@ export function createRoomsMenu(host: RoomsMenuHost): RoomsMenu {
         return { text: m.join ? t('→ {name} arrive', { name: m.name }) : t('← {name} part', { name: m.name }), log: { time: time(m.at), text: m.join ? t('→ {name} arrive', { name: m.name }) : t('← {name} part', { name: m.name }), kind: 'sys' } } satisfies Row;
       }
       const l = (it as { line: RoomLine }).line;
-      const index = actions.push({ label: t('Ligne de {name} à {time}', { name: l.name, time: time(l.at) }), key: `line:${l.id}`, run: () => openLine(l) }) - 1;
+      const index = actions.push({ label: t('Ligne de {name} à {time}', { name: l.name, time: time(l.at) }), key: `line:${l.id}`, opens: false, run: () => openLine(l) }) - 1;
       return { ...logRow(l, acts, reacts), action: index, pick: true } satisfies Row;
     });
     const typing = typingRow(room);
@@ -391,7 +391,7 @@ export function createRoomsMenu(host: RoomsMenuHost): RoomsMenu {
         : [{ text: t('Personne pour l’instant'), tone: 'quiet' }],
     });
     // Un salon de pays vide : Monde en un geste.
-    if (room !== WORLD_ROOM && present.length <= 1) actions.push({ label: t('Aller au salon Monde'), detail: t('Tous les pays, en anglais de préférence'), icon: 'globe', run: () => openRoom(WORLD_ROOM, back) });
+    if (room !== WORLD_ROOM && present.length <= 1) actions.push({ label: t('Aller au salon Monde'), detail: t('Tous les pays, en anglais de préférence'), icon: 'globe', opens: false, run: () => openRoom(WORLD_ROOM, back) });
     const problem = writeProblem(room);
     actions.push({
       label: t('Écrire dans le salon'),
@@ -404,10 +404,10 @@ export function createRoomsMenu(host: RoomsMenuHost): RoomsMenu {
     if (net.amModerator()) {
       const pending = pendingReports(net.moderation()).length;
       actions.push({ label: t('Sujet du salon…'), detail: topic ? topic.text! : t('Aucun sujet · modération'), icon: 'pin', run: () => askTopic(room) });
-      actions.push({ label: t('Signalements ({n})', { n: pending }), detail: t('Modération : les lignes signalées, à traiter'), icon: 'alert', ...(pending ? { attention: true } : {}), run: () => openModeration(() => openRoom(room, back)) });
+      actions.push({ label: t('Signalements ({n})', { n: pending }), detail: t('Modération : les lignes signalées, à traiter'), icon: 'alert', ...(pending ? { attention: true } : {}), opens: false, run: () => openModeration(() => openRoom(room, back)) });
     }
-    actions.push({ label: t('Autres salons…'), detail: t('Monde, et les salons des autres pays'), icon: 'list', run: () => openList(() => openRoom(room, back)) });
-    actions.push({ label: t('Règles des salons'), icon: 'rules', run: () => openRules(() => openRoom(room, back)) });
+    actions.push({ label: t('Autres salons…'), detail: t('Monde, et les salons des autres pays'), icon: 'list', opens: false, run: () => openList(() => openRoom(room, back)) });
+    actions.push({ label: t('Règles des salons'), icon: 'rules', opens: false, run: () => openRules(() => openRoom(room, back)) });
     actions.push({ label: t('Retour'), icon: 'back', run: () => leave(back) });
     return {
       heading: roomName(room),
@@ -460,7 +460,7 @@ export function createRoomsMenu(host: RoomsMenuHost): RoomsMenu {
       const chips: Row[] = phrases.map((p, i) => ({ text: p, action: actions.push({ label: p, key: `phrase:${i}`, run: () => send(p) }) - 1, pick: true }));
       if (!chips.length) chips.push({ text: t('Aucune phrase préparée'), tone: 'quiet' });
       // Juste après les phrases : les gérer (Réglages de la communauté > Phrases préparées), retour sur ce bouton.
-      actions.push({ label: t('Gérer les phrases…'), detail: t('Ajouter, modifier, ranger, supprimer'), icon: 'edit', key: 'phrases', run: () => openPhrases(() => openWrite(room, readyPhrases().length)) });
+      actions.push({ label: t('Gérer les phrases…'), detail: t('Ajouter, modifier, ranger, supprimer'), icon: 'edit', key: 'phrases', opens: false, run: () => openPhrases(() => openWrite(room, readyPhrases().length)) });
       if (mention) actions.push({ label: t('Répondre à @{name}', { name: mention.name }), detail: t('Il t’a cité à {time}', { time: time(mention.at) }), icon: 'message', run: () => askText(room, `@${mention.name} `, send) });
       // « Écrire » dit ce qu'on fait ; le clavier à l'écran n'est que le moyen (16/11/2026). /me : une
       // action à la troisième personne, comme sur IRC (« /me arrive » s'affiche « <Pseudo> arrive », en italique).
@@ -548,7 +548,7 @@ export function createRoomsMenu(host: RoomsMenuHost): RoomsMenu {
       }
       if (!self) {
         actions.push({ label: t('Répondre à {name}', { name: l.name }), detail: t('Ta ligne commencera par @{name}', { name: l.name }), icon: 'message', run: () => (net.rooms().rulesAt ? askText(room, `@${l.name} `, (text) => { const why = write(room, text); if (why) notice = { text: why, tone: 'warning' }; backToRoom(); }) : openRules(here)) });
-        actions.push({ label: t('Voir son profil'), detail: rel === 'friend' ? t('Sa présence, sa bibliothèque, son activité récente') : t('Pays, badges, records et activité récente'), icon: 'account', run: () => host.openProfile(l.key, here) });
+        actions.push({ label: t('Voir son profil'), detail: rel === 'friend' ? t('Sa présence, sa bibliothèque, son activité récente') : t('Pays, badges, records et activité récente'), icon: 'account', opens: false, run: () => host.openProfile(l.key, here) });
         if (rel === 'none') actions.push({ label: t('Envoyer une demande d’ami'), sends: true, detail: t('Il la verra dans « Demandes d’amis »'), icon: 'friend-add', run: () => { net.request({ key: l.key, name: l.name }); notice = { text: t('Demande envoyée à {name}', { name: l.name }), tone: 'ok' }; backToRoom(); } });
         actions.push(isIgnored
           ? { label: t('Ne plus ignorer {name}', { name: l.name }), icon: 'eye', run: () => { setIgnored(l.key, false); backToRoom(); } }
@@ -665,12 +665,20 @@ export function createRoomsMenu(host: RoomsMenuHost): RoomsMenu {
 
   /** La file des signalements : une ligne par message signalé, les plus signalés d'abord. */
   function openModeration(back: () => void): void {
+    lib.openCustom(moderationScreen(back));
+  }
+
+  const moderationBuilds = new WeakMap<() => void, () => Built>();
+  /** La file des signalements, stable par retour (l'index de recherche la parcourt). */
+  function moderationScreen(back: () => void): () => Built {
+    const kept = moderationBuilds.get(back);
+    if (kept) return kept;
     const here = () => openModeration(back);
-    lib.openCustom(() => {
+    const build = (): Built => {
       const queue = pendingReports(net.moderation());
       const actions: Action[] = [];
       const rows: Row[] = queue.map((q) => {
-        const index = actions.push({ label: t('Signalement de la ligne de {name}', { name: q.line.name }), key: `report:${q.line.id}`, run: () => openReport(q.line.id, here) }) - 1;
+        const index = actions.push({ label: t('Signalement de la ligne de {name}', { name: q.line.name }), key: `report:${q.line.id}`, opens: false, run: () => openReport(q.line.id, here) }) - 1;
         const reasons = [...new Set(q.reports.map((r) => reasonLabel(r.reason)))].join(', ');
         return {
           text: `${q.line.name} : ${shownText(q.line.text)}`,
@@ -691,7 +699,9 @@ export function createRoomsMenu(host: RoomsMenuHost): RoomsMenu {
         actions,
         back,
       };
-    });
+    };
+    moderationBuilds.set(back, build);
+    return build;
   }
 
   /** Un message signalé : le contexte (les lignes autour), qui l'a signalé et pourquoi, les décisions. */
@@ -726,8 +736,17 @@ export function createRoomsMenu(host: RoomsMenuHost): RoomsMenu {
   // ---------- Règles ----------
 
   function openRules(after: () => void): void {
+    lib.openCustom(rulesScreen(after));
+  }
+
+  /** L'écran des règles, stable par « après » (l'index de recherche le parcourt). */
+  const rulesBuilds = new WeakMap<() => void, () => Built>();
+  function rulesScreen(after: () => void): () => Built {
+    const kept = rulesBuilds.get(after);
+    if (kept) return kept;
+    const build = (): Built => {
     const accepted = net.rooms().rulesAt;
-    lib.openCustom(() => ({
+    return {
       heading: t('Règles des salons'),
       icon: 'rules',
       lead: accepted ? t('Acceptées le {date}.', { date: new Date(accepted).toLocaleDateString(locale()) }) : t('Avant ton premier message, une seule fois. Lire reste possible sans les accepter.'),
@@ -749,7 +768,10 @@ export function createRoomsMenu(host: RoomsMenuHost): RoomsMenu {
             { label: t('Lire seulement'), detail: t('Le salon reste ouvert, sans écrire'), icon: 'eye', run: () => (current ? openRoom(current.room, current.back) : after()) },
           ],
       back: () => (current ? openRoom(current.room, current.back) : after()),
-    }));
+    };
+    };
+    rulesBuilds.set(after, build);
+    return build;
   }
 
   // ---------- La liste des salons ----------
@@ -761,13 +783,13 @@ export function createRoomsMenu(host: RoomsMenuHost): RoomsMenu {
       const entry = (room: RoomId, detail: string): Action => {
         const c = roomCountry(room);
         const n = net.roomPresent(room).length;
-        return { label: roomName(room), detail: [shownCrowd(n) ? tn(n, '{n} présent', '{n} présents') : undefined, detail].filter(Boolean).join(' · '), ...(c ? { flag: flagView(c, locale()) } : { icon: 'globe' as const }), key: `room:${room}`, run: () => openRoom(room, () => openList(back)) };
+        return { label: roomName(room), detail: [shownCrowd(n) ? tn(n, '{n} présent', '{n} présents') : undefined, detail].filter(Boolean).join(' · '), ...(c ? { flag: flagView(c, locale()) } : { icon: 'globe' as const }), key: `room:${room}`, opens: false, run: () => openRoom(room, () => openList(back)) };
       };
       const actions: Action[] = [
         ...(mine ? [entry(mine, t('le salon de ton pays'))] : []),
         entry(WORLD_ROOM, t('tous les pays, en anglais de préférence')),
         ...active.map((r) => entry(r.room, t('dernière ligne à {time}', { time: time(r.last.at) }))),
-        { label: t('Autres pays…'), detail: t('Tous les pays, par leur nom'), icon: 'search', run: () => openCountries(() => openList(back)) },
+        { label: t('Autres pays…'), detail: t('Tous les pays, par leur nom'), icon: 'search', opens: false, run: () => openCountries(() => openList(back)) },
         { label: t('Retour'), icon: 'back', run: back },
       ];
       return { heading: t('Salons'), icon: 'globe', lead: t('Des salons publics, sans serveur : tout le monde lit ; pour écrire, on accepte une fois les règles. Les lignes vivent sur les bornes, 7 jours au plus.'), sections: [], actions, back };
@@ -840,11 +862,19 @@ export function createRoomsMenu(host: RoomsMenuHost): RoomsMenu {
    * l'avis du geste qui vient d'être fait, en tête.
    */
   function openPhrases(back: () => void, at?: number, notice?: PhraseNotice): void {
+    lib.openCustom(phrasesScreen(back, notice), at);
+  }
+
+  /** La construction de l'écran des phrases, stable par retour (l'index de recherche la parcourt) ; avec un avis, elle est faite pour l'occasion. */
+  const phrasesBuilds = new WeakMap<() => void, () => Built>();
+  function phrasesScreen(back: () => void, notice?: PhraseNotice): () => Built {
+    const kept = notice ? undefined : phrasesBuilds.get(back);
+    if (kept) return kept;
     const here = (n: number, next?: PhraseNotice) => openPhrases(back, n, next);
     const build = (): Built => {
       const list = roomPhrases(net.rooms());
       const actions: Action[] = [];
-      const rows: Row[] = list.map((p) => ({ ...phraseRow(p), action: actions.push({ label: phraseText(p), key: `phrase:${p}`, run: () => openPhrase(p, here) }) - 1, pick: true }));
+      const rows: Row[] = list.map((p) => ({ ...phraseRow(p), action: actions.push({ label: phraseText(p), key: `phrase:${p}`, opens: false, run: () => openPhrase(p, here) }) - 1, pick: true }));
       // Les actions après la liste, dans l'ordre de l'affichage ; après chacune, le curseur y revient.
       const addAt = list.length;
       const full = list.length >= PHRASES_MAX;
@@ -881,7 +911,8 @@ export function createRoomsMenu(host: RoomsMenuHost): RoomsMenu {
         listHint: t('Flippers : parcourir · Valider : modifier, ranger ou supprimer la phrase · Retour : sortir de la liste'),
       };
     };
-    lib.openCustom(build, at);
+    if (!notice) phrasesBuilds.set(back, build);
+    return build;
   }
 
   /** « Rétablir celles d'origine ? » : `after` reçoit l'avis quand c'est fait, rien quand c'est annulé. */
@@ -980,7 +1011,7 @@ export function createRoomsMenu(host: RoomsMenuHost): RoomsMenu {
                 toList(Math.max(0, i), { text: t('Phrase supprimée'), tone: 'ok' });
               },
             },
-            { label: t('Annuler'), icon: 'back', run: () => lib.openCustom(build, 3) },
+            { label: t('Annuler'), icon: 'back', opens: false, run: () => lib.openCustom(build, 3) },
           ],
           back: () => lib.openCustom(build, 3),
         }),
@@ -992,7 +1023,17 @@ export function createRoomsMenu(host: RoomsMenuHost): RoomsMenu {
   // ---------- Réglages de la communauté ----------
 
   function openSettings(back: () => void, at?: number): void {
+    lib.openCustom(settingsScreen(back), at);
+  }
+
+  /** L'écran des réglages, stable par retour (l'index de recherche le parcourt). */
+  const settingsBuilds = new WeakMap<() => void, () => Built>();
+  function settingsScreen(back: () => void): () => Built {
+    const kept = settingsBuilds.get(back);
+    if (kept) return kept;
     const here = (n?: number) => openSettings(back, n);
+    const toPhrases = () => here(6);
+    const toRules = () => here(8);
     const build = (): Built => {
       const s = net.rooms();
       const social = me();
@@ -1003,14 +1044,15 @@ export function createRoomsMenu(host: RoomsMenuHost): RoomsMenu {
         { label: s.filter ? t('Filtre de mots : activé') : t('Filtre de mots : désactivé'), detail: t('Masque les mots grossiers par des étoiles'), icon: 'filter', run: () => { net.setRooms({ filter: !s.filter }); here(3); } },
         { label: s.mentionsInGame ? t('Mentions pendant les parties : carte et son') : t('Mentions pendant les parties : rien'), detail: t('Quand on te cite dans un salon, en haut du plateau'), icon: 'bell', run: () => { net.setRooms({ mentionsInGame: !s.mentionsInGame }); here(4); } },
         { label: s.lineNotices !== false ? t('Nouveaux messages de mes salons : notification') : t('Nouveaux messages de mes salons : rien'), detail: t('Ton salon et ceux où tu as écrit depuis hier · dans le front-end, deux minutes au plus'), icon: 'inbox', run: () => { net.setRooms({ lineNotices: s.lineNotices === false ? undefined : false }); here(5); } },
-        { label: t('Phrases préparées'), detail: tn(roomPhrases(s).length, '{n} phrase, en badges dans « Écrire dans le salon » et au téléphone', '{n} phrases, en badges dans « Écrire dans le salon » et au téléphone'), icon: 'message', run: () => openPhrases(() => here(6)) },
+        { label: t('Phrases préparées'), detail: tn(roomPhrases(s).length, '{n} phrase, en badges dans « Écrire dans le salon » et au téléphone', '{n} phrases, en badges dans « Écrire dans le salon » et au téléphone'), icon: 'message', opens: phrasesScreen(toPhrases), run: () => openPhrases(toPhrases) },
         { label: tn(s.ignored.length, '{n} joueur ignoré', '{n} joueurs ignorés'), detail: s.ignored.length ? t('Valider : ne plus les ignorer') : t('Leurs lignes disparaissent de tes salons'), icon: 'eye', ...(s.ignored.length ? {} : { tone: 'quiet' as const }), run: () => (s.ignored.length ? openIgnored(() => here(7)) : here(7)) },
-        { label: t('Règles des salons'), detail: s.rulesAt ? t('Acceptées le {date}', { date: new Date(s.rulesAt).toLocaleDateString(locale()) }) : t('Pas encore acceptées'), icon: 'rules', run: () => openRules(() => here(8)) },
+        { label: t('Règles des salons'), detail: s.rulesAt ? t('Acceptées le {date}', { date: new Date(s.rulesAt).toLocaleDateString(locale()) }) : t('Pas encore acceptées'), icon: 'rules', opens: rulesScreen(toRules), run: () => openRules(toRules) },
         { label: t('Retour'), icon: 'back', run: back },
       ];
       return { heading: t('Présence et salons'), icon: 'sliders', subheading: t('Réglages de la communauté'), lead: t('En mode invité, la communauté est fermée : le menu système l’est aussi.'), sections: [], actions, back };
     };
-    lib.openCustom(build, at);
+    settingsBuilds.set(back, build);
+    return build;
   }
 
   function openIgnored(back: () => void): void {
@@ -1027,6 +1069,9 @@ export function createRoomsMenu(host: RoomsMenuHost): RoomsMenu {
       };
     });
   }
+
+  /** Le retour des entrées du Menu système : une seule fonction, pour que leurs écrans restent les mêmes. */
+  const toSystem = () => lib.openSystem();
 
   return {
     openDefault: (back) => openRoom(defaultRoom(), back),
@@ -1058,7 +1103,8 @@ export function createRoomsMenu(host: RoomsMenuHost): RoomsMenu {
       get detail() {
         return t('Présence, salons, filtre de mots, phrases préparées, joueurs ignorés, règles');
       },
-      run: () => openSettings(() => lib.openSystem()),
+      screen: settingsScreen(toSystem),
+      run: () => openSettings(toSystem),
     },
     roomName,
     defaultRoom,
@@ -1082,7 +1128,8 @@ export function createRoomsMenu(host: RoomsMenuHost): RoomsMenu {
       get attention() {
         return pendingReports(net.moderation()).length > 0;
       },
-      run: () => openModeration(() => lib.openSystem()),
+      screen: moderationScreen(toSystem),
+      run: () => openModeration(toSystem),
     },
     openModeration,
     remote(asked) {
