@@ -34,6 +34,8 @@ export interface GameHistoryMenuHost {
 
 export interface GameHistoryMenu {
   open(at?: number): void;
+  /** La construction de la liste, pour l'index de recherche (system-index.ts). */
+  screen(): Built;
   /** Le détail d'une partie, ouvert d'ailleurs (Activité récente) : son « Retour » vers `back`. */
   openGame(id: string, back: () => void): void;
   /** Ce que dit l'entrée du menu système. */
@@ -150,6 +152,7 @@ export function createGameHistoryMenu(host: GameHistoryMenuHost): GameHistoryMen
 
   return {
     open,
+    screen: buildList,
     openGame: (id, back) => openGame(id, back),
     detail() {
       const last = host.history()[0];

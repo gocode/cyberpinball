@@ -219,9 +219,9 @@ test('la création sur sa page : le fichier reçu reprend l’installation, le f
   menu.openWork(work, 'Atelier', () => undefined);
   await settle(() => build().media?.cards[0]?.state?.label === 'Déjà installé');
   const states = () => build().media!.cards.map((c) => c.state?.label);
-  assert.deepEqual(states(), ['Déjà installé', 'À prendre sur sa page']);
+  assert.deepEqual(states(), ['Déjà installé', 'Par la page du créateur']);
   // Ouvrir la page lance l'attente ; le fichier arrive dans Téléchargements.
-  build().actions.find((a) => a.label === 'Ouvrir la page de Pack.pov')!.run();
+  build().actions.find((a) => a.label === 'Ouvrir la page du créateur')!.run();
   assert.deepEqual(opened, [page.url]);
   dl.arrive('Pack (2).pov', 'point de vue inventé');
   await settle(() => installed.length > 0);

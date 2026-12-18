@@ -13,6 +13,13 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.154 · 2026-12-18
+
+- The System menu search now finds the community and profile settings tucked inside sub-screens: privacy, account protection, messaging, rooms, friends, rankings, level and badges.
+- Creator catalogue: when you publish a creation, each file has two modes to choose from, "Direct download link" (the player installs in one tap) or "Through my page only" (the player goes through your page: visits, donations, an account with you). In page mode you give your page's address; the cabinet still takes the file's size and fingerprint on your PC.
+- On the player's side, a file "through the creator's page" offers "Open the creator's page" (never during a game) and says which file to download; as soon as it lands in Downloads, it is checked (size and fingerprint) then installed. A wrong file is refused in plain words.
+- The add plan, "Goes with" and update extras flag files "Through the creator's page" without installing them straight away. The team console shows each file's mode, and the service refuses a part without size, fingerprint or https address.
+
 ### 0.2.7-essai.152 · 2026-12-18
 
 - System menu search: the Tech sheet and the cabinet's Health page are now explored, so you can find their rows by searching. The table, catalogue, download and creator screens declare that they have nothing to index (one screen per table, file or creator).

@@ -285,7 +285,7 @@ export function createFriendsMenu(host: FriendsMenuHost): FriendsMenu {
       list.map((f) => {
         const online = net.online(f.key);
         const p = net.presenceOf(f.key);
-        const index = actions.push({ label: f.name, key: `friend:${f.key}`, icon: 'friend-list', run: () => openFriend(f.key) }) - 1;
+        const index = actions.push({ label: f.name, key: `friend:${f.key}`, icon: 'friend-list', opens: false, run: () => openFriend(f.key) }) - 1;
         return {
           text: f.name,
           avatar: avatar(f.key, f.name),
@@ -310,8 +310,8 @@ export function createFriendsMenu(host: FriendsMenuHost): FriendsMenu {
     if (!s.friends.length) sections.push({ rows: [{ text: t('Pas encore d’ami'), detail: t('« Trouver un joueur » : cherche un nom dans l’annuaire, ou une borne de ton réseau local'), tone: 'info' }] });
     if (online.length) sections.push({ title: t('En ligne ({n})', { n: online.length }), rows: rows(online) });
     if (offline.length) sections.push({ title: blocked ? t('Injoignables ({n})', { n: offline.length }) : t('Hors ligne ({n})', { n: offline.length }), rows: rows(offline) });
-    if (s.incoming.length) actions.push({ label: t('Demandes reçues ({n})', { n: s.incoming.length }), detail: tn(s.incoming.length, '{n} à valider', '{n} à valider'), icon: 'friend-request', attention: true, run: () => openRequests() });
-    actions.push({ label: t('Trouver un joueur'), detail: t('Chercher un nom, voir les bornes à proximité'), icon: 'friend-add', run: () => openFind() });
+    if (s.incoming.length) actions.push({ label: t('Demandes reçues ({n})', { n: s.incoming.length }), detail: tn(s.incoming.length, '{n} à valider', '{n} à valider'), icon: 'friend-request', attention: true, opens: buildRequests, run: () => openRequests() });
+    actions.push({ label: t('Trouver un joueur'), detail: t('Chercher un nom, voir les bornes à proximité'), icon: 'friend-add', opens: buildFind, run: () => openFind() });
     if (blocked) actions.push(allowAction(() => openFriends()));
     actions.push(backAction());
     return { heading: t('Mes amis'), icon: 'friend-list', subheading: sharingSubheading(), sections, actions, back };
@@ -355,13 +355,13 @@ export function createFriendsMenu(host: FriendsMenuHost): FriendsMenu {
         const index = actions.push({ label, key: `add-friend:${f.key}`, icon: 'friend-list', tone: 'quiet', detail: t('Indisponible : {reason}', { reason }), run: () => undefined }) - 1;
         return { text: label, avatar: avatar(f.key, f.name), detail: reason, tone: 'quiet', badges: [blocked ? t('Injoignable') : t('Hors ligne')], action: index, pick: true } satisfies Row;
       }
-      const index = actions.push({ label, key: `add-friend:${f.key}`, icon: 'friend-list', detail: lib.detail, run: () => libraryMenu.open(f.key, here, true) }) - 1;
+      const index = actions.push({ label, key: `add-friend:${f.key}`, icon: 'friend-list', detail: lib.detail, opens: false, run: () => libraryMenu.open(f.key, here, true) }) - 1;
       return { text: label, avatar: avatar(f.key, f.name), detail: lib.detail, tone: lib.absent ? 'ok' : undefined, badges: lib.absent ? [tn(lib.absent, '{n} à prendre', '{n} à prendre')] : [t('En ligne')], action: index, pick: true } satisfies Row;
     });
     const sections: Section[] = [...(offRows().length ? [{ rows: offRows() }] : [])];
     if (rows.length) sections.push({ rows });
     else sections.push({ rows: [{ text: t('Pas encore d’ami'), detail: t('« Trouver un joueur » : cherche un nom dans l’annuaire, ou une borne de ton réseau local'), tone: 'info' }] });
-    if (!rows.length) actions.push({ label: t('Trouver un joueur'), detail: t('Chercher un nom, voir les bornes à proximité'), icon: 'friend-add', run: () => openFind() });
+    if (!rows.length) actions.push({ label: t('Trouver un joueur'), detail: t('Chercher un nom, voir les bornes à proximité'), icon: 'friend-add', opens: buildFind, run: () => openFind() });
     if (blocked) actions.push(allowAction(here));
     actions.push(backAction(back));
     return {
@@ -425,7 +425,7 @@ export function createFriendsMenu(host: FriendsMenuHost): FriendsMenu {
         actions: [
           // Toujours là : grisée hors ligne ; en partie, l'ami la reçoit en notification sur sa table.
           { ...live.friendAction(key, () => ctx.here()), key: 'invite' },
-          { label: t('Voir sa bibliothèque'), key: 'library', detail: libraryMenu.detail(key), icon: 'tables', run: () => libraryMenu.open(key, () => ctx.here()) },
+          { label: t('Voir sa bibliothèque'), key: 'library', detail: libraryMenu.detail(key), icon: 'tables', opens: false, run: () => libraryMenu.open(key, () => ctx.here()) },
         ],
         tail: [
           {
@@ -502,7 +502,7 @@ export function createFriendsMenu(host: FriendsMenuHost): FriendsMenu {
     const s = net.state();
     return list.map((d) => {
       const rel = relationOf(s, d.profile.key);
-      const index = actions.push({ label: d.profile.name, key: `player:${d.profile.key}`, icon: 'friend-add', run: () => openPlayer(d.profile.key, from) }) - 1;
+      const index = actions.push({ label: d.profile.name, key: `player:${d.profile.key}`, icon: 'friend-add', opens: false, run: () => openPlayer(d.profile.key, from) }) - 1;
       return {
         text: d.profile.name,
         avatar: avatar(d.profile.key, d.profile.name),
@@ -589,7 +589,7 @@ export function createFriendsMenu(host: FriendsMenuHost): FriendsMenu {
     const s = net.state();
     const actions: Action[] = [];
     const row = (r: FriendRequest, incoming: boolean): Row => {
-      const index = actions.push({ label: r.name, key: `request:${r.key}`, icon: incoming ? 'friend-request' : 'friend-add', run: () => openPlayer(r.key, () => openRequests(requestsBack)) }) - 1;
+      const index = actions.push({ label: r.name, key: `request:${r.key}`, icon: incoming ? 'friend-request' : 'friend-add', opens: false, run: () => openPlayer(r.key, () => openRequests(requestsBack)) }) - 1;
       return {
         text: r.name,
         avatar: avatar(r.key, r.name),
@@ -610,7 +610,7 @@ export function createFriendsMenu(host: FriendsMenuHost): FriendsMenu {
     sections.push({ title: t('Reçues'), rows: s.incoming.length ? s.incoming.map((r) => row(r, true)) : [{ text: t('Aucune demande reçue'), tone: 'quiet' }] });
     if (s.outgoing.length) sections.push({ title: t('Envoyées'), rows: s.outgoing.map((r) => row(r, false)) });
     const up = requestsBack ?? back;
-    actions.push({ label: t('Trouver un joueur'), icon: 'search', run: () => openFind() }, backAction(up));
+    actions.push({ label: t('Trouver un joueur'), icon: 'search', opens: buildFind, run: () => openFind() }, backAction(up));
     return { heading: t('Demandes d’amis'), icon: 'friend-request', sections, actions, back: up };
   }
 
@@ -721,13 +721,13 @@ export function createFriendsMenu(host: FriendsMenuHost): FriendsMenu {
     // Pseudo, avatar, pays, ce que voient les autres et la suppression du compte : Menu système > Communauté > Mon profil > Mon compte (account-menu.ts).
     const actions: Action[] = [];
     if (firewallToAllow()) actions.push(allowAction(() => host.library.openCustom(buildSharing, Number.MAX_SAFE_INTEGER)));
-    if (s.blocked.length) actions.push({ label: tn(s.blocked.length, '{n} joueur bloqué', '{n} joueurs bloqués'), icon: 'eye', run: () => openBlocked() });
+    if (s.blocked.length) actions.push({ label: tn(s.blocked.length, '{n} joueur bloqué', '{n} joueurs bloqués'), icon: 'eye', opens: buildBlocked, run: () => openBlocked() });
     actions.push(
       s.shareLibrary
         ? { label: t('Ne plus partager ma bibliothèque'), detail: t('Tes amis ne voient plus tes tables ni tes médias'), icon: 'tables', run: () => { net.setShareLibrary(false); flash = { text: t('Bibliothèque plus partagée'), tone: 'ok' }; host.library.openCustom(buildSharing, Number.MAX_SAFE_INTEGER); } }
         : { label: t('Partager ma bibliothèque avec mes amis'), sends: true as const, detail: t('Tes tables, leurs parties et leurs médias, entre amis seulement'), icon: 'tables', run: () => { net.setShareLibrary(true); flash = { text: t('Bibliothèque partagée avec tes amis'), tone: 'ok' }; host.library.openCustom(buildSharing, Number.MAX_SAFE_INTEGER); } },
     );
-    actions.push({ label: t('Limiter le débit des téléchargements…'), detail: t('Actuellement : {rate}', { rate: rateLabel(s.downloadRate ?? 0) }), icon: 'gauge', run: () => openDownloadRate() });
+    actions.push({ label: t('Limiter le débit des téléchargements…'), detail: t('Actuellement : {rate}', { rate: rateLabel(s.downloadRate ?? 0) }), icon: 'gauge', opens: buildDownloadRate, run: () => openDownloadRate() });
     actions.push({ label: s.lan ? t('Désactiver le réseau local') : t('Activer le réseau local'), icon: 'monitor', run: async () => { await net.setLan(!s.lan); host.library.openCustom(buildSharing, Number.MAX_SAFE_INTEGER); } });
     // La coupure en dernier, juste avant « Retour » (sélection d'office).
     actions.push(
@@ -880,10 +880,14 @@ export function createFriendsMenu(host: FriendsMenuHost): FriendsMenu {
 
   /** Limite du débit des téléchargements depuis les amis (ratelimit.ts), choisie dans une liste. */
   function openDownloadRate(): void {
+    host.library.openCustom(buildDownloadRate, Math.max(0, DOWNLOAD_RATE_CHOICES.indexOf(net.state().downloadRate ?? 0)));
+  }
+
+  /** L'écran du débit : construction stable (l'index de recherche la parcourt, system-index.ts). */
+  function buildDownloadRate(): Built {
     const current = () => net.state().downloadRate ?? 0;
     const done = () => host.library.openCustom(buildSharing, Number.MAX_SAFE_INTEGER);
-    host.library.openCustom(
-      () => ({
+    return {
         heading: t('Débit des téléchargements'),
         icon: 'gauge',
         lead: t('Ce que tes amis t’envoient (tables, parties, médias) ne dépasse pas ce débit, tous envois confondus : la connexion reste libre pour le reste de la maison. Un ami dont la borne n’est pas à jour envoie encore à pleine vitesse.'),
@@ -902,9 +906,7 @@ export function createFriendsMenu(host: FriendsMenuHost): FriendsMenu {
           { label: t('Retour'), icon: 'back', run: done },
         ],
         back: done,
-      }),
-      Math.max(0, DOWNLOAD_RATE_CHOICES.indexOf(current())),
-    );
+    };
   }
 
   async function allowFirewall(after: () => void): Promise<void> {
@@ -950,13 +952,18 @@ export function createFriendsMenu(host: FriendsMenuHost): FriendsMenu {
   }
 
   function openBlocked(): void {
-    host.library.openCustom(() => {
+    host.library.openCustom(buildBlocked);
+  }
+
+  /** La liste des joueurs bloqués : construction stable (l'index de recherche la parcourt). */
+  function buildBlocked(): Built {
+    {
       const s = net.state();
       const up = () => host.library.openCustom(buildSharing, Number.MAX_SAFE_INTEGER);
       const actions: Action[] = s.blocked.map((key) => ({ label: t('Débloquer {name}', { name: knownPlain(key) }), key: `blocked:${key}`, icon: 'unlock', run: () => { net.unblock(key); host.library.openCustom(buildSharing, Number.MAX_SAFE_INTEGER); } }));
       actions.push(backAction(up));
       return { heading: t('Joueurs bloqués'), icon: 'lock', sections: [], actions, back: up };
-    });
+    }
   }
 
   const knownPlain = (key: string) => net.state().friends.find((f) => f.key === key)?.name ?? net.state().directory.find((d) => d.profile.key === key)?.profile.name ?? key.slice(0, 8);
@@ -995,18 +1002,21 @@ export function createFriendsMenu(host: FriendsMenuHost): FriendsMenu {
         get attention() {
           return live.attention();
         },
+        ...(host.players ? {} : { screen: buildFriends }),
         run: () => openFriends(),
       },
       'game-history': {
         get detail() {
           return historyMenu.detail();
         },
+        screen: historyMenu.screen,
         run: () => historyMenu.open(),
       },
       'find-player': {
         get detail() {
           return t('Joueurs connus et à proximité');
         },
+        screen: buildFind,
         run: () => openFind(),
       },
       'friend-requests': {
@@ -1017,18 +1027,21 @@ export function createFriendsMenu(host: FriendsMenuHost): FriendsMenu {
         get attention() {
           return net.state().incoming.length > 0;
         },
+        screen: buildRequests,
         run: () => openRequests(),
       },
       badges: {
         get detail() {
           return t('{n} sur {total}', { n: net.state().badges.length, total: BADGES.length });
         },
+        screen: buildBadges,
         run: () => host.library.openCustom(buildBadges),
       },
       sharing: {
         get detail() {
           return net.state().enabled ? t('Activé · {name}', { name: net.state().name }) : t('Désactivé');
         },
+        screen: buildSharing,
         run: () => openSharing(),
       },
     },

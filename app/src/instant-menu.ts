@@ -191,14 +191,14 @@ export function createInstantMenu(host: InstantMenuHost): InstantMenu {
     const mine = myInstant();
     if (problem) {
       sections.push({ rows: [{ text: problem, icon: 'network', tone: 'quiet' }] });
-      if (!host.net.state().enabled) actions.push({ label: t('Partage et réseau'), icon: 'network', run: () => host.openSharing(here) });
+      if (!host.net.state().enabled) actions.push({ label: t('Partage et réseau'), icon: 'network', opens: false, run: () => host.openSharing(here) });
     } else {
       // En tête : ma partie en cours (hôte ou joueur), sinon de quoi en ouvrir une.
       if (mine) {
         const seats = mine.players.filter((p) => p.state === 'accepted').length;
-        actions.push({ label: t('Ta partie : {title}', { title: mine.title }), detail: t('{n} sur {max} joueurs · départ dès qu’elle est complète', { n: seats, max: mine.instant!.max }), icon: 'gamepad', tone: 'ok', attention: true, run: () => host.live.open(here) });
+        actions.push({ label: t('Ta partie : {title}', { title: mine.title }), detail: t('{n} sur {max} joueurs · départ dès qu’elle est complète', { n: seats, max: mine.instant!.max }), icon: 'gamepad', tone: 'ok', attention: true, opens: false, run: () => host.live.open(here) });
       } else {
-        actions.push({ label: t('Ouvrir une partie en direct'), detail: t('Choisis la table et le nombre de joueurs : elle s’affiche chez tous les joueurs en ligne'), icon: 'plus', tone: 'ok', run: () => openChooseTable(here) });
+        actions.push({ label: t('Ouvrir une partie en direct'), detail: t('Choisis la table et le nombre de joueurs : elle s’affiche chez tous les joueurs en ligne'), icon: 'plus', tone: 'ok', opens: false, run: () => openChooseTable(here) });
       }
       const open = games.instantGames();
       if (open.length) sections.push({ title: t('Ouvertes en ce moment ({n})', { n: open.length }), kind: 'players', rows: open.map((g) => gameRow(g, actions)) });
@@ -244,7 +244,7 @@ export function createInstantMenu(host: InstantMenuHost): InstantMenu {
     const list = [...playable()].sort((a, b) => a.title.localeCompare(b.title));
     const reopen = () => openChooseTable(from);
     const rows: Row[] = list.map((table) => {
-      const index = actions.push({ label: table.title, key: `table:${table.file}`, icon: 'play', run: () => openChooseCount(table, reopen) }) - 1;
+      const index = actions.push({ label: table.title, key: `table:${table.file}`, icon: 'play', opens: false, run: () => openChooseCount(table, reopen) }) - 1;
       return { text: fullTitle(table), ...(table.version ? { detail: table.version } : {}), action: index, pick: true };
     });
     actions.push({ label: t('Retour'), icon: 'back', run: from });
@@ -268,7 +268,7 @@ export function createInstantMenu(host: InstantMenuHost): InstantMenu {
     const rows: Row[] = [];
     for (let n = INSTANT_MIN_PLAYERS; n <= INSTANT_MAX_PLAYERS; n++) {
       const count = n;
-      const index = actions.push({ label: t('{n} joueurs', { n: count }), key: `count:${count}`, run: () => openGame(table, count) }) - 1;
+      const index = actions.push({ label: t('{n} joueurs', { n: count }), key: `count:${count}`, opens: false, run: () => openGame(table, count) }) - 1;
       rows.push({ text: t('{n} joueurs', { n: count }), detail: tn(count - 1, 'Toi et {n} autre joueur', 'Toi et {n} autres joueurs'), action: index, pick: true });
     }
     actions.push({ label: t('Retour'), icon: 'back', run: from });

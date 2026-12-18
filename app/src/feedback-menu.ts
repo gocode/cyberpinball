@@ -265,7 +265,7 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
         },
       ],
       actions: [
-        { label: kept ? t('Reprendre ton rapport') : t('Écrire le rapport'), detail: kept ? draftDetail(kept) : t('Elles y seront jointes d’elles-mêmes'), icon: 'alert', tone: 'ok', key: 'captures:report', run: () => openReport(back) },
+        { label: kept ? t('Reprendre ton rapport') : t('Écrire le rapport'), detail: kept ? draftDetail(kept) : t('Elles y seront jointes d’elles-mêmes'), icon: 'alert', tone: 'ok', key: 'captures:report', opens: false /* formulaire du rapport : un geste */, run: () => openReport(back) },
         { label: t('Plus tard'), detail: t('Elles t’attendent dans Retours et propositions › Signaler un problème'), icon: 'clock', key: 'captures:later', run: back },
       ],
       back,
@@ -623,7 +623,7 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
       // Comparées dans la langue du joueur : une idée déjà proposée dans une autre langue est retrouvée.
       const near = draft.title.trim() ? similarProposals(`${draft.title} ${draft.text}`, viewed()) : [];
       const nearRows: Row[] = near.map((p) => {
-        actions.push({ label: p.title, key: `feedback-near:${p.id}`, run: () => openProposal(p.id, self) });
+        actions.push({ label: p.title, key: `feedback-near:${p.id}`, opens: false /* une ligne par proposition : donnée */, run: () => openProposal(p.id, self) });
         return proposalRow(p, actions.length - 1);
       });
       actions.push({
@@ -779,7 +779,7 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
       subheading: t('Retours et propositions'),
       sections: [{ rows }],
       actions: [
-        ...(id ? [{ label: t('Voir ma proposition'), icon: 'eye' as const, tone: 'ok' as const, run: () => openProposal(id, home) }] : []),
+        ...(id ? [{ label: t('Voir ma proposition'), icon: 'eye' as const, tone: 'ok' as const, opens: false as const /* ma proposition : donnée */, run: () => openProposal(id, home) }] : []),
         { label: t('Toutes les propositions'), icon: 'inbox', ...(id ? {} : { tone: 'ok' as const }), run: home },
         // En attendant la réponse : les tutoriels et les questions, ailleurs que sur la borne.
         ...(ctx.follow ? [ctx.follow(() => show(thanks))] : []),
@@ -944,7 +944,7 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
         { label: t('Oui, à chaque plantage'), icon: 'check', tone: 'ok', key: 'consent:yes', run: () => answer('yes') },
         { label: t('Non'), icon: 'close', key: 'consent:no', run: () => answer('no') },
         // Le retour du formulaire ramène à la question, encore sans réponse.
-        { label: t('Décrire ce qui s’est passé'), detail: t('Le formulaire, avec ce plantage déjà rappelé'), icon: 'edit', key: 'consent:describe', run: () => openForm({ kind: 'bug', title: '', text: '', attach: true, context: { about, table, signature, attach: true }, files: [] }, () => askConsent(signature, table, about, then)) },
+        { label: t('Décrire ce qui s’est passé'), detail: t('Le formulaire, avec ce plantage déjà rappelé'), icon: 'edit', key: 'consent:describe', opens: false /* formulaire avec contexte : un geste */, run: () => openForm({ kind: 'bug', title: '', text: '', attach: true, context: { about, table, signature, attach: true }, files: [] }, () => askConsent(signature, table, about, then)) },
         ...(ctx.openReportContents ? [{ label: t('Voir le contenu du rapport'), icon: 'eye' as const, key: 'consent:contents', run: () => ctx.openReportContents!(() => askConsent(signature, table, about, then)) }] : []),
       ],
       back: then,

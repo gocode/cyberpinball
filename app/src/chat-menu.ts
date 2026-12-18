@@ -224,7 +224,7 @@ export function createChatMenu(host: ChatMenuHost): ChatMenu {
     else if (!chat.state().enabled) sections.push({ rows: [{ text: t('Messagerie désactivée sur cette borne'), detail: t('Tes amis voient « N’accepte pas de messages ». Réglages de la messagerie : « Messagerie »'), tone: 'warning', badges: [t('Désactivée')] }] });
     // Les conversations, la plus récente d'abord ; puis les amis sans message, en ligne d'abord ; puis les anciens amis.
     const row = (key: string, plain: string): Row => {
-      const index = actions.push({ label: name(key, plain), key: `conv:${key}`, icon: 'message', run: () => openThread(key, () => openList(index)) }) - 1;
+      const index = actions.push({ label: name(key, plain), key: `conv:${key}`, icon: 'message', opens: false, run: () => openThread(key, () => openList(index)) }) - 1;
       const f = convFacts(key);
       return {
         text: name(key, plain),
@@ -243,7 +243,7 @@ export function createChatMenu(host: ChatMenuHost): ChatMenu {
     if (rows.length) sections.push({ rows });
     else sections.push({ rows: [{ text: t('Pas encore d’ami à qui écrire'), detail: t('« Trouver un joueur » : cherche un nom dans l’annuaire, ou une borne de ton réseau local'), tone: 'info', icon: 'friend-add' }] });
     if (!rows.length && host.openFind) actions.push({ label: t('Trouver un joueur'), detail: t('Chercher un nom, voir les bornes à proximité'), icon: 'friend-add', run: () => host.openFind!() });
-    actions.push({ label: t('Réglages de la messagerie'), detail: settingsDetail(), icon: 'sliders', run: () => openSettings(() => openList(Number.MAX_SAFE_INTEGER)) });
+    actions.push({ label: t('Réglages de la messagerie'), detail: settingsDetail(), icon: 'sliders', opens: buildSettings, run: () => openSettings(() => openList(Number.MAX_SAFE_INTEGER)) });
     actions.push({ label: t('Retour'), icon: 'back', run: () => lib.openSystem() });
     return {
       heading: t('Messages'),
@@ -417,8 +417,8 @@ export function createChatMenu(host: ChatMenuHost): ChatMenu {
         : { label: t('Écrire un message…'), key: 'compose', icon: 'keyboard', detail: t('Clavier à l’écran, ou ton téléphone appairé'), run: () => compose(key) },
       blocked
         ? { label: t('Réponse rapide…'), icon: 'star', tone: 'quiet', detail: t('Indisponible : {reason}', { reason: blocked }), run: () => undefined }
-        : { label: t('Réponse rapide…'), icon: 'star', detail: t('Une phrase toute prête, d’un appui'), run: () => openReply(key) },
-      { label: t('Options de la conversation'), icon: 'sliders', detail: c.muted ? t('Notifications coupées pour {name}', { name: plain }) : t('Couper ses notifications, effacer, bloquer'), run: () => openOptions(key) },
+        : { label: t('Réponse rapide…'), icon: 'star', detail: t('Une phrase toute prête, d’un appui'), opens: false, run: () => openReply(key) },
+      { label: t('Options de la conversation'), icon: 'sliders', detail: c.muted ? t('Notifications coupées pour {name}', { name: plain }) : t('Couper ses notifications, effacer, bloquer'), opens: false, run: () => openOptions(key) },
       ...(host.openProfile && f ? [{ label: t('Voir son profil'), detail: t('Sa présence, sa bibliothèque, son activité récente'), icon: 'friend-list' as IconName, run: () => host.openProfile!(key, () => openThread(key)) }] : []),
       { label: t('Retour'), icon: 'back', run: up },
     );
@@ -608,6 +608,7 @@ export function createChatMenu(host: ChatMenuHost): ChatMenu {
       get tone() {
         return !net.state().enabled ? ('quiet' as const) : undefined;
       },
+      screen: buildList,
       run: () => (net.state().enabled ? openList() : host.openSharing ? host.openSharing() : openList()),
     },
     openThread,

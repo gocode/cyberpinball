@@ -24,6 +24,7 @@ import {
   mediaTypeOfKind,
   mergeDeduced,
   needsBrowser,
+  isPagePart,
   partOfFileLink,
   linkIsPage,
   partPreviews,
@@ -170,7 +171,7 @@ const PROBLEM: Record<WorkProblem, () => string> = {
   parties: () => t('Il manque un fichier : appuie sur « Ajouter un fichier… »'),
   pack: () => t('Le pack ne convient pas : refais-le avec « Publier un pack… »'),
   fichier: () => t('Deux fichiers portent le même nom, ou un nom ne convient pas : ouvre le fichier en cause et appuie sur « Retirer ce fichier »'),
-  adresse: () => t('Chaque fichier a besoin de son lien de téléchargement direct, en https : appuie sur « Lien de téléchargement direct de… »'),
+  adresse: () => t('Chaque fichier a besoin de son lien de téléchargement direct, ou de l’adresse de ta page s’il passe par elle, en https : appuie sur « Lien de téléchargement direct de… » ou « Adresse de la page de… »'),
   apercu: () => t('Chaque fichier qui se voit a besoin d’une image d’aperçu : appuie sur « Lien d’une image d’aperçu de… »'),
   taille: () => t('Fiche trop longue : raccourcis-la avec « Description… »'),
   galerie: () => t('La galerie ne convient pas : dix images au plus, et une image fixe au moins pour accompagner une animation ou une vidéo. Ouvre une image et appuie sur « Retirer cette image »'),
@@ -331,8 +332,9 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
   }
 
   function partDetail(p: DraftPart): string {
-    const missing = !p.url ? t('+ Lien de téléchargement direct') : partsWithoutPreview([p], withGallery()).length ? t('+ Lien d’une image d’aperçu') : hostOf(p.url);
-    return `${KIND(p.sorte)} · ${formatSize(p.taille)} · ${missing}`;
+    const page = isPagePart(p);
+    const missing = !p.url ? (page ? t('+ Adresse de ta page') : t('+ Lien de téléchargement direct')) : partsWithoutPreview([p], withGallery()).length ? t('+ Lien d’une image d’aperçu') : hostOf(p.url);
+    return `${KIND(p.sorte)} · ${formatSize(p.taille)} · ${page ? `${t('Par ma page')} · ` : ''}${missing}`;
   }
 
   function buildDraft(): Built {
@@ -361,7 +363,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
       ...(draft.parties.length ? [{ label: t('Propriétés…'), detail: propLabels(draft.proprietes).join(' · ') || t('Simulateur, usage, écrans, format : servent de filtres'), icon: 'sliders' as const, opens: false as const, run: () => openProps() }] : []),
       ...(canGallery && images.length < GALLERY_MAX ? [{ label: t('Ajouter des images…'), detail: t('Les images de présentation de ta création, hébergées par Cyber Pinball : jusqu’à {n}, réduites sur ton PC ; la première est l’image principale', { n: GALLERY_MAX }), icon: 'image' as const, run: () => void addImages() }] : []),
       ...(canMotion && videos.length < VIDEO_MAX ? [{ label: t('Lien d’une vidéo d’aperçu…'), detail: t('Une courte vidéo (MP4 ou WebM, 20 s et 12 Mo au plus) qui reste chez toi : le lien direct en https. Elle se lit en boucle, sans le son'), icon: 'video' as const, run: () => askVideo() }] : []),
-      ...draft.parties.flatMap((p, i) => (partsWithoutAddress([p]).length ? [{ label: t('Lien de téléchargement direct de {file}…', { file: p.nom }), detail: t('Télécharge le fichier lui-même : lien direct, en https. Le fichier doit déjà être en ligne'), key: `adresse-${i}`, run: () => askAddress(i) }] : [])),
+      ...draft.parties.flatMap((p, i) => (partsWithoutAddress([p]).length ? [{ label: isPagePart(p) ? t('Adresse de la page de {file}…', { file: p.nom }) : t('Lien de téléchargement direct de {file}…', { file: p.nom }), detail: isPagePart(p) ? t('La page où le joueur prend le fichier, en https') : t('Télécharge le fichier lui-même : lien direct, en https. Le fichier doit déjà être en ligne'), key: `adresse-${i}`, run: () => askAddress(i) }] : [])),
       ...draft.parties.flatMap((p, i) => (partsWithoutPreview([p], withGallery()).length ? [{ label: t('Lien d’une image d’aperçu de {file}…', { file: p.nom }), detail: t('Une image qui montre ce fichier, hors de la galerie : son lien en https ; elle reste chez toi, comme le fichier'), key: `apercu-${i}`, run: () => askPreview(i) }] : [])),
       ...((draft.liens?.length ?? 0) < WORK_LINKS_MAX ? [{ label: t('Lien de la page de présentation…'), detail: t('Mène à la page qui présente ta création : ta page, un fil de forum, au choix. Ce n’est pas le fichier'), icon: 'link' as const, run: () => addLink() }] : []),
       ...(draft.liens?.length ? [{ label: t('Retirer le lien de page {host}', { host: hostOf(draft.liens.at(-1) ?? '') }), icon: 'eye-off' as const, run: () => edit(() => draft.liens!.pop()) }] : []),
@@ -692,6 +694,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
   function askAddress(i: number, back: () => void = () => showDraft(), done: () => void = () => showDraft(), later = false): void {
     const part = draft.parties[i];
     if (!part) return showDraft();
+    if (isPagePart(part)) return askPage(i, back, done, later);
     const lead = t('Le fichier doit déjà être en ligne : ta page VPUniverse, une release GitHub, Google Drive ou Dropbox. Colle ici le lien direct qui télécharge le fichier lui-même, en https, par exemple https://exemple.com/{file}. Ce n’est pas la page qui présente ta création : elle se donne à part, avec « Lien de la page de présentation… ». Le Catalogue ne garde que ce lien.', { file: part.nom });
     ask(part.nom, t('Lien de téléchargement direct'), part.url, (typed) => {
       const url = catalogUrl(typed);
@@ -703,6 +706,57 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
       say(t('Lien refusé : il doit commencer par https://'));
       back();
     }, back, later ? `${lead} ${t('Pour le donner plus tard, reviens en arrière : la ligne du fichier garde « + Lien de téléchargement direct ».')}` : lead);
+  }
+
+  /** Mode « par ma page » : l'adresse de la page où le joueur prend le fichier. Une page est attendue : aucun refus de lien de page. */
+  function askPage(i: number, back: () => void, done: () => void, later: boolean): void {
+    const part = draft.parties[i];
+    if (!part) return showDraft();
+    const lead = t('Colle ici l’adresse, en https, de la page où le joueur prend {file} : ta page VPUniverse, ton site, ta page de dons… Cyber Pinball l’ouvre dans son navigateur, puis installe le fichier dès qu’il arrive dans Téléchargements, après l’avoir vérifié (taille et empreinte relevées sur ton PC). Le joueur ne l’installe pas en un geste.', { file: part.nom });
+    ask(part.nom, t('Adresse de ta page'), part.url, (typed) => {
+      const url = catalogUrl(typed);
+      if (url) return edit(() => (part.url = url), done);
+      say(t('Lien refusé : il doit commencer par https://'));
+      back();
+    }, back, later ? `${lead} ${t('Pour la donner plus tard, reviens en arrière : la ligne du fichier garde « + Adresse de ta page ».')}` : lead);
+  }
+
+  /**
+   * Comment le joueur reçoit ce fichier : par un lien direct (la borne le télécharge et l'installe en un geste), ou par ta
+   * page uniquement (visites, dons, compte chez toi). Un changement de mode efface l'adresse : elle ne désigne plus la même chose.
+   */
+  function buildMode(i: number): Built {
+    const part = draft.parties[i];
+    if (!part) return buildDraft();
+    const here = () => open(() => buildPart(i));
+    const page = isPagePart(part);
+    const choose = (to: WorkPart['permission']) => (): void => {
+      if (part.permission === to) return here();
+      edit(() => {
+        part.permission = to;
+        part.url = '';
+      }, () => askAddress(i, here, here));
+    };
+    return {
+      heading: part.nom,
+      icon: 'lock',
+      subheading: t('Comment le joueur reçoit ce fichier'),
+      lead: t('Dans les deux cas, ton fichier reste chez toi : Cyber Pinball relève seulement sa taille et son empreinte, et vérifie que le joueur reçoit bien le même.'),
+      sections: [
+        {
+          rows: [
+            { text: t('Lien de téléchargement direct'), detail: t('Le joueur installe en un geste : la borne télécharge ton fichier, le vérifie et le range. Le fichier doit déjà être en ligne'), icon: 'import', ...(page ? {} : { tone: 'ok' as const, badges: [t('Choisi')] }), action: 0, pick: true },
+            { text: t('Par ma page uniquement'), detail: t('Le joueur passe par ta page (visites, dons, compte chez toi) : pas d’installation en un geste. La borne ouvre ta page ; dès que le fichier arrive dans Téléchargements, elle le vérifie et l’installe'), icon: 'globe', ...(page ? { tone: 'ok' as const, badges: [t('Choisi')] } : {}), action: 1, pick: true },
+          ],
+        },
+      ],
+      actions: [
+        { label: t('Lien de téléchargement direct'), detail: t('Installation en un geste pour le joueur'), icon: 'import', run: choose('telechargement') },
+        { label: t('Par ma page uniquement'), detail: t('Le joueur télécharge sur ta page, la borne l’installe à l’arrivée'), icon: 'globe', run: choose('reference') },
+        { label: t('Retour'), icon: 'back', run: here },
+      ],
+      back: here,
+    };
   }
 
   /** Le lien d'une image qui montre un fichier (hors galerie) : elle reste chez le créateur, comme le fichier. */
@@ -733,18 +787,22 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
         ...flashSection(),
         {
           rows: [
-            { text: part.url || t('Lien de téléchargement direct à donner'), detail: t('Où le fichier se télécharge'), icon: 'link' },
+            isPagePart(part)
+              ? { text: part.url || t('Adresse de ta page à donner'), detail: t('La page où le joueur prend le fichier'), icon: 'globe' as const }
+              : { text: part.url || t('Lien de téléchargement direct à donner'), detail: t('Où le fichier se télécharge'), icon: 'link' as const },
             ...(own && part.url ? [{ text: t('Aperçu : le fichier lui-même'), detail: t('Un fichier image est son propre aperçu : rien à ajouter'), icon: 'check' as const }] : []),
             ...(partsWithoutPreview([part], withGallery()).length ? [{ text: t('Image d’aperçu à donner'), detail: t('Une image qui montre ce fichier'), icon: 'image' as const }] : []),
-            { text: part.permission === 'telechargement' ? t('Téléchargement autorisé') : t('Ma page seulement'), detail: part.permission === 'telechargement' ? t('Cyber Pinball peut le télécharger pour le joueur') : t('Le joueur passe par ta page et choisit le fichier reçu'), icon: 'check' },
+            { text: isPagePart(part) ? t('Par ma page uniquement') : t('Lien de téléchargement direct'), detail: isPagePart(part) ? t('Pas d’installation en un geste : le joueur prend le fichier sur ta page, la borne le vérifie à son arrivée') : t('Cyber Pinball peut le télécharger pour le joueur, qui l’installe en un geste'), icon: 'check' },
           ],
         },
       ],
       ...(previews.length ? { media: { cards: previews.map((url, n) => ({ title: own ? t('Le fichier lui-même') : t('Aperçu {n}', { n: n + 1 }), thumb: host.previews.thumb(url), facts: hostOf(url) })) } } : {}),
       actions: [
-        { label: t('Lien de téléchargement direct…'), detail: t('Télécharge le fichier lui-même : lien direct, en https. Le fichier doit déjà être en ligne'), icon: 'link', run: () => askAddress(i, here, here) },
+        isPagePart(part)
+          ? { label: t('Adresse de ta page…'), detail: t('La page où le joueur prend le fichier, en https'), icon: 'globe', run: () => askAddress(i, here, here) }
+          : { label: t('Lien de téléchargement direct…'), detail: t('Télécharge le fichier lui-même : lien direct, en https. Le fichier doit déjà être en ligne'), icon: 'link', run: () => askAddress(i, here, here) },
+        { label: t('Mode de téléchargement…'), detail: isPagePart(part) ? t('Par ma page uniquement : le joueur passe par ta page') : t('Lien de téléchargement direct : le joueur installe en un geste'), icon: 'lock', opens: false as const, run: () => open(() => buildMode(i)) },
         { label: t('Changer de catégorie…'), detail: KIND(part.sorte), icon: 'layers', opens: false as const, run: () => open(() => buildKindGroups(part.sorte, part.nom, (kind) => edit(() => (part.sorte = kind), here), here, open)) },
-        { label: part.permission === 'telechargement' ? t('Réserver à ma page') : t('Autoriser le téléchargement'), icon: 'lock', run: () => edit(() => (part.permission = part.permission === 'telechargement' ? 'reference' : 'telechargement'), here) },
         ...(!own && part.apercus.length < WORK_PREVIEWS_MAX ? [{ label: t('Lien d’une image d’aperçu…'), detail: t('Une image qui montre ce fichier, hors de la galerie : son lien en https ; elle reste chez toi'), icon: 'image' as const, run: () => askPreview(i, here) }] : []),
         ...(!own && part.apercus.length ? [{ label: t('Retirer l’aperçu {n} ({host})', { n: part.apercus.length, host: hostOf(part.apercus.at(-1) ?? '') }), icon: 'eye-off' as const, run: () => edit(() => part.apercus.pop(), here) }] : []),
         { label: t('Retirer ce fichier'), icon: 'close', run: () => edit(() => draft.parties.splice(i, 1)) },
@@ -765,7 +823,12 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
         return showDraft(Math.max(0, buildDraft().actions.findIndex((a) => a.key?.startsWith('apercu-'))));
       }
       if (missing.length) {
-        say(t('Il manque le lien de téléchargement direct de : {files}', { files: missing.map((p) => p.nom).join(' · ') }), 'error', t('Appuie sur « Lien de téléchargement direct de… » dans les actions : il télécharge le fichier lui-même (la page de présentation se donne à part). Le fichier doit déjà être en ligne : ta page VPUniverse, une release GitHub, Google Drive ou Dropbox.'));
+        const files = missing.map((p) => p.nom).join(' · ');
+        if (missing.some((p) => isPagePart(p))) {
+          say(t('L’adresse de la page manque pour : {files}', { files }), 'error', t('Appuie sur « Adresse de la page de… » dans les actions : la page où le joueur prend le fichier. Les fichiers qui passent par un lien direct demandent « Lien de téléchargement direct de… ».'));
+        } else {
+          say(t('Il manque le lien de téléchargement direct de : {files}', { files }), 'error', t('Appuie sur « Lien de téléchargement direct de… » dans les actions : il télécharge le fichier lui-même (la page de présentation se donne à part). Le fichier doit déjà être en ligne : ta page VPUniverse, une release GitHub, Google Drive ou Dropbox.'));
+        }
         return showDraft(Math.max(0, buildDraft().actions.findIndex((a) => a.key?.startsWith('adresse-'))));
       }
       const names = draft.parties.map((p) => p.nom.toLowerCase());
@@ -1008,6 +1071,11 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
       receiving = host.recognition.receive(
         () => s.parties.flatMap((part, i) => (needsBrowser(part) && !ready.has(i) && !identical(i) ? [{ key: i, part }] : [])),
         (i, file) => void arrived(s, i, file),
+        // Ce qui arrive sous le nom ou à la taille du fichier, sans en être : refusé en clair, jamais installé.
+        (i) => {
+          say(t('Ce n’est pas le fichier publié : le fichier reçu n’a pas la bonne empreinte, il n’est pas installé'), 'error', s.parties[i]?.nom);
+          if (library.showing(build)) host.redraw();
+        },
       );
     }
 
@@ -1107,7 +1175,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
         // Une création qui complète une table : au joueur de dire laquelle de ses tables (les siennes d'abord, les autres jeux en dernier).
         ...(complement && host.tables().length ? [{ label: t('Ajouter à une de mes tables…'), detail: forced ? t('Choisie : {table}', { table: forced.title }) : t('Celle de ton choix : les tables qui conviennent d’abord'), icon: 'tables' as const, key: 'mes-tables', run: (): void => chooseMine(s) }] : []),
         ...toOpen.flatMap(({ part, i }) => [
-          { label: t('Ouvrir la page de {file}', { file: part.nom }), detail: hostOf(part.url), ...(toOpen.length === 1 ? { icon: 'globe' as const } : {}), key: `page-${i}`, link: part.url, run: (): void => {
+          { label: isPagePart(part) ? t('Ouvrir la page du créateur') : t('Ouvrir la page de {file}', { file: part.nom }), detail: isPagePart(part) ? t('Télécharge {file} sur sa page : il s’installe dès qu’il arrive dans Téléchargements', { file: part.nom }) : hostOf(part.url), ...(toOpen.length === 1 ? { icon: 'globe' as const } : {}), key: `page-${i}`, link: part.url, run: (): void => {
             host.openExternal(part.url);
             receive(s);
           } },
@@ -1130,7 +1198,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
           code: KIND(p.sorte),
           thumb: p.apercus.length ? host.previews.thumb(p.apercus[0]!) : noPreview(p),
           facts: `${formatSize(p.taille)} · ${hostOf(p.url)}`,
-          ...(ready.has(i) ? { state: { label: t('Vérifié'), tone: 'ok' as const } } : present.has(i) ? { state: identical(i) ? { label: t('Déjà installé'), tone: 'ok' as const } : { label: t('Version différente installée'), tone: 'info' as const } } : needsBrowser(p) ? { state: { label: t('À prendre sur sa page'), tone: 'info' as const } } : {}),
+          ...(ready.has(i) ? { state: { label: t('Vérifié'), tone: 'ok' as const } } : present.has(i) ? { state: identical(i) ? { label: t('Déjà installé'), tone: 'ok' as const } : { label: t('Version différente installée'), tone: 'info' as const } } : isPagePart(p) ? { state: { label: t('Par la page du créateur'), tone: 'info' as const } } : needsBrowser(p) ? { state: { label: t('À prendre sur sa page'), tone: 'info' as const } } : {}),
         };
         if (p.apercus.length) card.action = actions.push({ label: p.nom, key: `apercu-${i}`, opens: false as const, run: () => showPreviews(p, 0, () => view(card.action)) }) - 1;
         return card;

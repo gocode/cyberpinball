@@ -176,6 +176,8 @@ function timesText(e: ActivityEntry): string {
 /** Ce que Start fait sur une ligne, maintenant : l'ouvrir (`run`, et ce qu'il ouvre), ou pourquoi plus rien. */
 interface Reach {
   run?: () => void;
+  /** Une ligne par notification : une donnée, jamais indexée (même déclaration que Action.opens). */
+  opens?: false;
   /** « Start : voir son profil ». */
   label?: string;
   /** Pourquoi plus rien : « Invitation expirée ». */
@@ -255,14 +257,14 @@ export function createActivityMenu(host: ActivityMenuHost): ActivityMenu {
       case 'friend': {
         if (!host.friends.isFriend(act.key)) return { gone: t('N’est plus dans tes amis') };
         const status = host.friends.playing(act.key) ? t('En partie') : host.friends.online(act.key) ? t('En ligne') : t('Hors ligne');
-        return { run: () => host.friends.openFriend(act.key, back), label: t('voir son profil'), status };
+        return { opens: false /* une ligne par notification : donnée */, run: () => host.friends.openFriend(act.key, back), label: t('voir son profil'), status };
       }
       case 'friend-request':
-        if (host.friends.incoming(act.key)) return { run: () => host.friends.openRequests(back), label: t('répondre à la demande') };
-        if (host.friends.isFriend(act.key)) return { run: () => host.friends.openFriend(act.key, back), label: t('voir son profil'), status: t('Ami') };
+        if (host.friends.incoming(act.key)) return { opens: false /* une ligne par notification : donnée */, run: () => host.friends.openRequests(back), label: t('répondre à la demande') };
+        if (host.friends.isFriend(act.key)) return { opens: false /* une ligne par notification : donnée */, run: () => host.friends.openFriend(act.key, back), label: t('voir son profil'), status: t('Ami') };
         return { gone: t('Demande déjà traitée ou retirée') };
       case 'invite': {
-        if (host.live.hasInvite(act.id)) return { run: () => host.live.openInvite(act.id, back), label: t('répondre à l’invitation') };
+        if (host.live.hasInvite(act.id)) return { opens: false /* une ligne par notification : donnée */, run: () => host.live.openInvite(act.id, back), label: t('répondre à l’invitation') };
         const why = host.live.inviteEnd(act.id)?.why;
         const gone: Record<string, string> = {
           answered: t('Invitation déjà répondue'),
@@ -277,11 +279,11 @@ export function createActivityMenu(host: ActivityMenuHost): ActivityMenu {
         return { gone: (why && gone[why]) ?? t('Invitation expirée') };
       }
       case 'live-game':
-        if (host.live.current()?.id === act.id) return { run: () => host.live.open(back), label: e.kind === 'live-finished' ? t('voir les résultats') : t('voir la partie') };
-        if (host.live.inHistory(act.id)) return { run: () => host.live.openHistory(act.id, back), label: t('revoir les résultats') };
+        if (host.live.current()?.id === act.id) return { opens: false /* une ligne par notification : donnée */, run: () => host.live.open(back), label: e.kind === 'live-finished' ? t('voir les résultats') : t('voir la partie') };
+        if (host.live.inHistory(act.id)) return { opens: false /* une ligne par notification : donnée */, run: () => host.live.openHistory(act.id, back), label: t('revoir les résultats') };
         return { gone: e.kind === 'live-cancelled' ? t('Partie annulée') : t('Partie terminée') };
       case 'download':
-        if (host.hasDownload(act.id)) return { run: () => host.library.openDownloads(act.id), label: t('ouvrir les téléchargements') };
+        if (host.hasDownload(act.id)) return { opens: false /* une ligne par notification : donnée */, run: () => host.library.openDownloads(act.id), label: t('ouvrir les téléchargements') };
         return { gone: t('Retiré de la liste des téléchargements') };
       case 'chat':
       case 'group':
@@ -293,7 +295,7 @@ export function createActivityMenu(host: ActivityMenuHost): ActivityMenu {
         const waiting = threads.pending(kind, thread);
         if (waiting === undefined) return { gone: act.type === 'chat' ? t('N’est plus dans tes amis') : act.type === 'group' ? t('Tu n’es plus dans ce groupe') : t('Salon fermé') };
         const label = act.type === 'chat' ? t('lire la conversation') : act.type === 'group' ? t('ouvrir la discussion du groupe') : t('ouvrir le salon');
-        return { run: () => threads.open(kind, thread, back), label, ...(waiting ? { status: tn(waiting, '{n} en attente', '{n} en attente') } : {}) };
+        return { opens: false /* une ligne par notification : donnée */, run: () => threads.open(kind, thread, back), label, ...(waiting ? { status: tn(waiting, '{n} en attente', '{n} en attente') } : {}) };
       }
       case 'place': {
         const r = host.places?.reach(act.key);
@@ -307,7 +309,7 @@ export function createActivityMenu(host: ActivityMenuHost): ActivityMenu {
         if (!c) return {};
         const off = c.gone(act.id);
         if (off) return { gone: off };
-        return { run: () => c.open(act.id, back), label: t('voir le défi') };
+        return { opens: false /* une ligne par notification : donnée */, run: () => c.open(act.id, back), label: t('voir le défi') };
       }
       case 'system':
         if (!host.library.hasSystemItem(act.item)) return {};
@@ -510,6 +512,7 @@ export function createActivityMenu(host: ActivityMenuHost): ActivityMenu {
         const title = activityText(latest).title;
         return n ? t('{count} · {latest}', { count: tn(n, '{n} non lue', '{n} non lues'), latest: title }) : t('Dernière : {latest}', { latest: title });
       },
+      // screen: aucun (le journal d'activité : une ligne par notification, des données)
       run: () => open(),
     },
   };

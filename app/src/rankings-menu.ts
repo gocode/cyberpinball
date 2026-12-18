@@ -93,6 +93,8 @@ export interface RankingsMenuHost {
 
 export interface RankingsMenu {
   open(back: () => void): void;
+  /** L'accueil des classements, construction stable et sans effet (index de recherche, system-index.ts). */
+  screen(): Built;
   /** Ce que dit la porte de l'accueil. */
   detail(): string;
   /** Ma place chez les joueurs (affiche du médaillon Communauté) ; absente sans réseau ou partage coupé. */
@@ -407,7 +409,7 @@ export function createRankingsMenu(host: RankingsMenuHost): RankingsMenu {
     }
     if (board.unavailable) {
       sections.push({ rows: [{ text: board.unavailable, icon: 'info', tone: 'quiet' }] });
-      if (scope !== 'cabinet') actions.push({ label: t('Partage et réseau'), icon: 'network', run: () => host.openSharing(here) });
+      if (scope !== 'cabinet') actions.push({ label: t('Partage et réseau'), icon: 'network', opens: false, run: () => host.openSharing(here) });
     } else if (!shown.length) {
       sections.push({ rows: [{ text: !tables.length ? t('Aucune table installée') : ranked.length ? t('Aucune table ne répond à « {query} »', { query }) : pending ? t('Empreinte de la table en calcul…') : t('Aucun score {period}', { period: periodLabel(period).toLowerCase() }), icon: 'info', tone: 'quiet' }] });
     } else {
@@ -420,7 +422,7 @@ export function createRankingsMenu(host: RankingsMenuHost): RankingsMenu {
             .slice(0, RECENT_TABLES);
       const rest = shown.filter((x) => !recent.includes(x)).sort((a, b) => a.title.localeCompare(b.title, locale()));
       const rowOf = (x: TableEntry, isRecent: boolean) => {
-        const action = actions.push({ label: x.title, key: `table:${x.file}`, icon: 'trophy', run: () => host.library.openScores(x, scope, period, here) }) - 1;
+        const action = actions.push({ label: x.title, key: `table:${x.file}`, icon: 'trophy', opens: false, run: () => host.library.openScores(x, scope, period, here) }) - 1;
         return tableRow(x, board.states.get(x.file) as Ranked, action, isRecent);
       };
       if (recent.length) sections.push({ title: t('Jouées récemment'), rows: recent.map((x) => rowOf(x, true)) });
@@ -680,6 +682,7 @@ export function createRankingsMenu(host: RankingsMenuHost): RankingsMenu {
       windowAt = 0;
       home(0);
     },
+    screen: buildHome,
     detail: () => t('Joueurs par XP, et les scores de chaque table'),
     standing,
     playersTop,

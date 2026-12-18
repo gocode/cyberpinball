@@ -96,6 +96,7 @@ export function createLiveScoresMenu(host: LiveScoresMenuHost): ProvidedSystemIt
       const place = liveScoresChoices(host.cabinet()).find((c) => c.place === current.place)?.label ?? t('Automatique');
       return current.dmd && !liveScoresDmdUnavailable(host.cabinet(), current.place) ? t('{place} · et sur le DMD', { place }) : place;
     },
+    screen: build,
     run: () => host.library.openCustom(build, Math.max(0, liveScoresChoices(host.cabinet()).findIndex((c) => c.place === host.get().place))),
   };
 }

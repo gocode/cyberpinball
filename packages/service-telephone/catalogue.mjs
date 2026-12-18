@@ -414,6 +414,26 @@ export function creatorCatalogue(core) {
     return animes && videos;
   };
 
+  /**
+   * Un fichier : taille et empreinte du fichier toujours, une adresse https, et son mode. `telechargement` : l'adresse est
+   * celle du fichier, la borne le télécharge ; `reference` (« par ma page ») : c'est celle de la page de son créateur, le
+   * joueur y prend le fichier. Une borne d'avant ce contrôle lit les deux de la même façon (readWorkSheet).
+   */
+  const goodPart = (p) =>
+    plain(p) &&
+    CAT_KINDS.has(p.sorte) &&
+    typeof p.nom === 'string' &&
+    p.nom.length >= 1 &&
+    p.nom.length <= 180 &&
+    Number.isSafeInteger(p.taille) &&
+    p.taille >= 1 &&
+    typeof p.sha256 === 'string' &&
+    HEX64.test(p.sha256) &&
+    typeof p.url === 'string' &&
+    p.url.length <= 500 &&
+    p.url.startsWith('https://') &&
+    (p.permission === 'telechargement' || p.permission === 'reference');
+
   /** La forme d'une fiche ; la console et les bornes revérifient chaque champ (readWorkSheet). */
   const goodSheet = (f) =>
     plain(f) &&
@@ -421,7 +441,7 @@ export function creatorCatalogue(core) {
     Array.isArray(f.parties) &&
     (f.parties.length >= 1 || goodPack(f.pack)) &&
     f.parties.length <= 12 &&
-    f.parties.every((p) => plain(p) && CAT_KINDS.has(p.sorte)) &&
+    f.parties.every(goodPart) &&
     (f.pack === undefined || goodPack(f.pack)) &&
     (f.tables === undefined || (Array.isArray(f.tables) && f.tables.length <= 8 && f.tables.every((x) => plain(x) && typeof x.titre === 'string'))) &&
     (f.proprietes === undefined || plain(f.proprietes)) &&

@@ -55,6 +55,8 @@ export interface HubButtonSpec {
   quick?: boolean;
   key: string;
   run: () => void;
+  /** Déclaration pour l'index de recherche (system-index.ts) : le hub n'est pas parcouru, `false` dit que la ligne n'ouvre rien à y chercher. */
+  opens?: (() => Built) | false;
   /** Pas encore possible (« Bientôt », « Entre amis seulement ») : grisé avec sa raison, sauté par les flippers. */
   off?: string;
 }
@@ -104,6 +106,8 @@ export interface HubCardSpec {
   mutual?: { avatars: AvatarView[]; note: string };
   /** Ce que Start fait sur la carte ; absent avec des boutons (chacun est un arrêt des flippers), ou pour une carte à lire. */
   run?: () => void;
+  /** Idem HubButtonSpec.opens. */
+  opens?: (() => Built) | false;
   buttons?: HubButtonSpec[];
   /** Indisponible : grisée, son détail dit pourquoi. */
   quiet?: boolean;
@@ -541,14 +545,14 @@ export function createHubScreen(host: HubScreenHost, describe: (tab: string, reo
           ...(s.choices?.length
             ? {
                 choices: s.choices.map((c): HubCardView => {
-                  const { key, run: _run, buttons: _buttons, ...shown } = c;
+                  const { key, run: _run, opens: _opens, buttons: _buttons, ...shown } = c;
                   const own = blockAction.get(`choice:${i}:${key}`);
                   return { ...shown, ...(own !== undefined ? { action: own } : {}) };
                 }),
               }
             : {}),
           cards: s.cards.map((c): HubCardView => {
-            const { key, run: _run, buttons, ...shown } = c;
+            const { key, run: _run, opens: _opens, buttons, ...shown } = c;
             const out: HubCardView = { ...shown, ...(spec.readableCards && !c.run && !buttons?.length ? { readOnly: true as const } : {}) };
             // Dans le bloc où l'on est entré, ou, dans un onglet en liste, l'arrêt de l'élément lui-même.
             const own = (k: string) => itemAction.get(k) ?? blockAction.get(`item:${i}:${k}`);

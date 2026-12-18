@@ -94,7 +94,7 @@ export function createInboxMenu(host: InboxMenuHost): InboxMenu {
     const sections: Section[] = [];
     const here = (at: number) => () => host.library.openCustom(build, at);
     const rows: Row[] = threads.map((x) => {
-      const index: number = actions.push({ label: x.name, key: `inbox:${x.kind}:${x.id}`, icon: ICONS[x.kind], run: () => host.open(x.kind, x.id, here(index)) }) - 1;
+      const index: number = actions.push({ label: x.name, key: `inbox:${x.kind}:${x.id}`, icon: ICONS[x.kind], opens: false, run: () => host.open(x.kind, x.id, here(index)) }) - 1;
       const said = x.last ? (x.last.who ? t('{name} : {text}', { name: x.last.who, text: x.last.text }) : x.last.text) : undefined;
       const kindText = x.kind === 'friend-message' ? t('Message privé') : x.kind === 'group-message' ? t('Groupe') : x.kind === 'team-message' ? t('Réponse de l’équipe') : t('Salon');
       return {
@@ -119,7 +119,7 @@ export function createInboxMenu(host: InboxMenuHost): InboxMenu {
       sections.push({
         title: t('Communauté'),
         rows: links.map((l) => {
-          const index: number = actions.push({ label: l.label, icon: l.icon, run: () => l.open(here(index)) }) - 1;
+          const index: number = actions.push({ label: l.label, icon: l.icon, opens: false, run: () => l.open(here(index)) }) - 1;
           return { text: l.label, ...(l.detail ? { detail: l.detail } : {}), icon: l.icon, ...(l.attention ? { unread: true } : {}), action: index, pick: true };
         }),
       });

@@ -151,6 +151,7 @@ export function createProfileWelcome(host: ProfileWelcomeHost): ProfileWelcome {
         icon: 'image',
         ...(hasName && !pictured ? { tone: 'ok' as const } : {}),
         // Revenu sans avatar : la sélection reste dessus, pas sur « Continuer ».
+        opens: false, // assistant d'accueil : un geste
         run: () => host.avatarMenu.open(() => show(me().avatar ? CONTINUE_AT_() : AVATAR_AT)),
       },
       ...(host.account

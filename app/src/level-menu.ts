@@ -36,6 +36,8 @@ import {
   type XpGain,
 } from '@cyberpinball/core';
 import type { Action, Built, ProvidedSystemItem, Row, Section } from './library';
+import { backScreens } from './back-screens';
+import { opening } from './system-index';
 import { remotePage, type RemotePageView } from './phone-pages';
 import type { LevelTracker } from './level-tracker';
 import type { SocialNet } from './social-net';
@@ -57,6 +59,8 @@ export interface LevelMenu {
   open(back: () => void): void;
   /** « Mes badges », son « Retour » vers `back`. */
   openBadges(back: () => void): void;
+  /** L'écran « Mon niveau » pour ce retour : stable (le même pour un même retour), sans effet à la construction (index de recherche). */
+  screen(back: () => void): () => Built;
   /** « Comment gagner des XP » (le barème), son « Retour » vers `back`. */
   openRules(back: () => void): void;
   /** Menu système > Arène > Progression > Mes badges. */
@@ -109,6 +113,7 @@ export function createLevelMenu(host: LevelMenuHost): LevelMenu {
   const lib = host.library;
   const me = () => host.net.state().key.publicKey;
   const fmt = (n: number) => n.toLocaleString();
+  const toSystem = () => lib.openSystem();
 
   function detail(): string {
     const v = levelOf(host.levels.state().xp);
@@ -118,8 +123,12 @@ export function createLevelMenu(host: LevelMenuHost): LevelMenu {
   // ---------- Mon niveau ----------
 
   function open(back: () => void, at?: number): void {
-    lib.openCustom(() => build(back), at);
+    lib.openCustom(levelScreen(back), at);
   }
+
+  const levelScreen = backScreens((back) => build(back));
+  const badgesScreen = backScreens((back) => buildBadges(back));
+  const rulesScreen = backScreens((back) => buildRules(back));
 
   function build(back: () => void): Built {
     const state = host.levels.state();
@@ -170,9 +179,9 @@ export function createLevelMenu(host: LevelMenuHost): LevelMenu {
         rows: near.map((n) => ({ icon: n.badge.icon, medal: { icon: n.badge.icon, rarity: n.badge.rarity, earned: false }, text: n.badge.label, detail: n.badge.detail, aside: `${fmt(n.value)} / ${fmt(n.badge.target)}`, progress: { value: n.progress, tone: 'info' as const }, badges: [rarityLabel(n.badge.rarity)] })),
       });
     const actions: Action[] = [
-      { label: t('Mes badges'), icon: 'medal', detail: t('{n} sur {total}', { n: s.badges.length, total: BADGES.length }), run: () => openBadges(here) },
-      { label: t('Comment gagner des XP'), icon: 'info', detail: t('Le barème : parties, progrès, classements, badges, vie sociale'), run: () => openRules(here) },
-      { label: t('Mon profil public'), icon: 'eye', detail: t('Ce que voient les autres joueurs'), run: () => host.openProfile(here) },
+      { label: t('Mes badges'), icon: 'medal', detail: t('{n} sur {total}', { n: s.badges.length, total: BADGES.length }), ...opening((screen, at) => lib.openCustom(screen, at), badgesScreen(here)) },
+      { label: t('Comment gagner des XP'), icon: 'info', detail: t('Le barème : parties, progrès, classements, badges, vie sociale'), ...opening((screen, at) => lib.openCustom(screen, at), rulesScreen(here)) },
+      { label: t('Mon profil public'), icon: 'eye', detail: t('Ce que voient les autres joueurs'), opens: false, /* le profil public est un autre menu (profile-menu.ts), construit avec ses données */ run: () => host.openProfile(here) },
       { label: t('Retour'), icon: 'back', run: back },
     ];
     return {
@@ -189,7 +198,7 @@ export function createLevelMenu(host: LevelMenuHost): LevelMenu {
   // ---------- Mes badges ----------
 
   function openBadges(back: () => void): void {
-    lib.openCustom(() => buildBadges(back));
+    lib.openCustom(badgesScreen(back));
   }
 
   function buildBadges(back: () => void): Built {
@@ -224,7 +233,7 @@ export function createLevelMenu(host: LevelMenuHost): LevelMenu {
   // ---------- Comment gagner des XP ----------
 
   function openRules(back: () => void): void {
-    lib.openCustom(() => buildRules(back));
+    lib.openCustom(rulesScreen(back));
   }
 
   function buildRules(back: () => void): Built {
@@ -283,6 +292,7 @@ export function createLevelMenu(host: LevelMenuHost): LevelMenu {
     open: (back) => open(back),
     openBadges,
     openRules,
+    screen: levelScreen,
     detail,
     remoteSummary() {
       const state = host.levels.state();
@@ -305,7 +315,8 @@ export function createLevelMenu(host: LevelMenuHost): LevelMenu {
       get detail() {
         return t('{n} sur {total}', { n: host.net.state().badges.length, total: BADGES.length });
       },
-      run: () => openBadges(() => lib.openSystem()),
+      screen: badgesScreen(toSystem),
+      run: () => openBadges(toSystem),
     },
   };
 }

@@ -400,7 +400,7 @@ export function createFriendLibraryMenu(host: FriendLibraryMenuHost): FriendLibr
         actions.push(
           job.state === 'done'
             ? { label: whole ? t('Installer dans ma bibliothèque') : t('Vérifier les médias reçus'), detail: whole ? t('Reçue, pas encore installée : le plan d’ajout montre tout avant d’installer') : t('Reçus et vérifiés : le brouillon de « Médias du jeu »'), icon: 'check', tone: 'ok', run: () => downloads.deliver(job) }
-            : { label: whole ? t('Voir la réception de la table') : t('Voir la réception des médias'), detail: receptionDetail(job), icon: whole ? 'table-add' : 'image-download', tone: 'info', run: () => showTransfer(job.id, here) },
+            : { label: whole ? t('Voir la réception de la table') : t('Voir la réception des médias'), detail: receptionDetail(job), icon: whole ? 'table-add' : 'image-download', tone: 'info', opens: false, run: () => showTransfer(job.id, here) },
         ) - 1;
       sections.push({ rows: [{ text: whole ? t('Table : {state}', { state: receptionWord(job) }) : t('Médias : {state}', { state: receptionWord(job) }), detail: receptionDetail(job), tone: receptionTone(job), icon: job.state === 'done' ? 'check' : 'download', progress: receptionBar(job), action: index }] });
       return true;
@@ -409,8 +409,8 @@ export function createFriendLibraryMenu(host: FriendLibraryMenuHost): FriendLibr
     if (!reception(tableReception(key, tableId, owned), true))
       actions.push(
         owned
-          ? { label: t('Choisir les parties de sa table'), detail: t('Fronton, PuP-Pack, sons… : les siennes ou les tiennes'), icon: 'layers', run: () => openParts(key, tableId, here) }
-          : { label: t('Récupérer toute la table'), detail: t('Table, fronton, sons et médias ; la ROM et le PuP-Pack au choix'), icon: 'table-add', tone: 'ok', run: () => openParts(key, tableId, here) },
+          ? { label: t('Choisir les parties de sa table'), detail: t('Fronton, PuP-Pack, sons… : les siennes ou les tiennes'), icon: 'layers', opens: false, run: () => openParts(key, tableId, here) }
+          : { label: t('Récupérer toute la table'), detail: t('Table, fronton, sons et médias ; la ROM et le PuP-Pack au choix'), icon: 'table-add', tone: 'ok', opens: false, run: () => openParts(key, tableId, here) },
       );
     if (owned) {
       const missing = missingMedias(entry, has!);

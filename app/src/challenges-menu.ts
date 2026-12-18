@@ -162,7 +162,7 @@ export function createChallengesMenu(host: ChallengesMenuHost): ChallengesMenu {
       ...(toPlay ? { asideTone: 'warning' as const } : {}),
       progress: challengeElapsed(c, now()),
       detail: [openDetail(c), playable(c, back).fetch ? t('Autre version que la tienne : récupère-la chez {name}', { name: playable(c, back).fetch!.name }) : undefined].filter(Boolean).join(' · '),
-      ...(toPlay ? { buttons: playButtons(c, back, after) } : { run: () => openChallenge(c.id, back) }),
+      ...(toPlay ? { buttons: playButtons(c, back, after) } : { run: () => openChallenge(c.id, back) }), // opens: false : carte d'un défi (donnée), pas un réglage
     };
   }
 
@@ -201,7 +201,7 @@ export function createChallengesMenu(host: ChallengesMenuHost): ChallengesMenu {
       title: c.table.title,
       detail: resultDetail(c),
       ...(c.state === 'won' ? { aside: xpText(XP.challengeWin) } : {}),
-      ...(c.state === 'declined' ? { run: () => openChallenge(c.id, back) } : { buttons: [rematch(c, after)] }),
+      ...(c.state === 'declined' ? { run: () => openChallenge(c.id, back) } : { buttons: [rematch(c, after)] }), // opens: false : carte d'un défi (donnée)
     };
   }
 
@@ -213,7 +213,7 @@ export function createChallengesMenu(host: ChallengesMenuHost): ChallengesMenu {
       icon: 'trophy',
       title: t('Choisir une table, puis un joueur'),
       detail: t('48 h pour battre ton score, chacun quand il veut'),
-      buttons: [{ label: t('Lancer un défi'), icon: 'trophy', xp: xpText(XP.challengeWin), primary: true, key: 'launch', run: () => host.library.openCustom(() => buildTables(here)), ...(reason ? { off: reason } : {}) }],
+      buttons: [{ label: t('Lancer un défi'), icon: 'trophy', xp: xpText(XP.challengeWin), primary: true, key: 'launch', run: () => host.library.openCustom(() => buildTables(here)), ...(reason ? { off: reason } : {}) }], // opens: false : bouton de la carte du hub : l'écran se construit pour la table choisie
     };
   }
 
@@ -361,7 +361,7 @@ export function createChallengesMenu(host: ChallengesMenuHost): ChallengesMenu {
 
   function sheetAction(entry: TableEntry, back: () => void): Action {
     const reason = sheetReason(entry);
-    return { label: t('Défier un joueur…'), detail: reason ?? t('48 h pour battre ton score, chacun quand il veut'), icon: 'trophy', ...(reason ? { tone: 'quiet' as const } : {}), run: () => host.library.openCustom(() => buildPick(entry, back)) };
+    return { label: t('Défier un joueur…'), detail: reason ?? t('48 h pour battre ton score, chacun quand il veut'), icon: 'trophy', ...(reason ? { tone: 'quiet' as const } : {}), opens: false, run: () => host.library.openCustom(() => buildPick(entry, back)) };
   }
 
   // ---------- Lancer un défi depuis l'Arène : le choix de la table ----------
@@ -383,7 +383,7 @@ export function createChallengesMenu(host: ChallengesMenuHost): ChallengesMenu {
     const actions: Action[] = [];
     const rows: Row[] = [];
     for (const { entry, best } of tablesToChallenge()) {
-      const action = actions.push({ label: entry.title, key: `table:${entry.id}`, icon: 'trophy', run: () => host.library.openCustom(() => buildPick(entry, () => host.library.openCustom(() => buildTables(back)))) }) - 1;
+      const action = actions.push({ label: entry.title, key: `table:${entry.id}`, icon: 'trophy', opens: false, run: () => host.library.openCustom(() => buildPick(entry, () => host.library.openCustom(() => buildTables(back)))) }) - 1;
       rows.push({ text: entry.title, detail: t('Ton meilleur : {score}', { score: fmt(best) }), icon: 'trophy', action, pick: true });
     }
     if (!rows.length) rows.push({ text: t('Aucune table à proposer'), detail: t('Joue d’abord une partie : ton meilleur score sera celui à battre'), icon: 'info', tone: 'quiet' });

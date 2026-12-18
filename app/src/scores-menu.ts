@@ -486,7 +486,7 @@ export function createScoresMenu(host: ScoresMenuHost): ScoresMenu {
         layout: 'list',
         cards: [],
         choices: [
-          { key: 'tables', icon: 'trophy' as const, title: t('Toutes les tables'), detail: t('Chercher une table et voir son premier'), run: () => host.openTables(here, t('Retour à l’Arène')) },
+          { key: 'tables', icon: 'trophy' as const, title: t('Toutes les tables'), detail: t('Chercher une table et voir son premier'), opens: false, run: () => host.openTables(here, t('Retour à l’Arène')) },
           ...(!state.enabled && host.openSharing ? [{ key: 'sharing', icon: 'globe' as const, title: t('Partage et réseau'), detail: t('Comparer mes scores aux autres joueurs'), run: () => host.openSharing!(here) }] : []),
         ],
       });

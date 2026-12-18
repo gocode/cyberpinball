@@ -78,17 +78,17 @@ export interface CommunityMenuHost {
   /** La messagerie (chat-menu.ts) : son état en une ligne et sa liste, « Retour » vers `back`. */
   messages: { detail(): string; attention(): boolean; quiet(): boolean; open(back: () => void): void; waiting?(): CommunityThread[] };
   /** Les groupes (groups-menu.ts) : ce que dit leur porte, mes groupes, et les ouvrir. */
-  groups?: { door(): { detail: string; attention: boolean; quiet: boolean }; open(back: () => void): void; mine?(): CommunityThread[] };
+  groups?: { door(): { detail: string; attention: boolean; quiet: boolean }; open(back: () => void): void; screen?(back: () => void): () => Built; mine?(): CommunityThread[] };
   /** Le salon de mon pays (rooms-menu.ts) : ce que dit sa porte, ses dernières lignes, et l'ouvrir. */
   rooms?: { door(): { label: string; detail: string; attention: boolean; quiet: boolean }; glance?(): RoomGlance; peek?(): CommunityRoomPeek; problem?(): string | undefined; open(back: () => void): void };
   /** Mon niveau : le rapprochement avec les joueurs suggérés. */
   myLevel?(): number;
   /** Les parties en direct, ouvertes à tous (instant-menu.ts) : ce que dit la porte, et les ouvrir. */
-  instant?: { door(): { label: string; detail: string; quiet: boolean }; open(back: () => void): void };
+  instant?: { door(): { label: string; detail: string; quiet: boolean }; open(back: () => void): void; screen?(back: () => void): () => Built };
   /** Les classements de toutes mes tables (rankings-menu.ts) : ce que dit la porte, et les ouvrir. */
-  rankings: { detail(): string; open(back: () => void): void; standing?(): PlayerStanding | undefined };
+  rankings: { detail(): string; open(back: () => void): void; screen?(): Built; standing?(): PlayerStanding | undefined };
   /** Mon niveau (level-menu.ts) : ce que dit l'entrée, et l'ouvrir. En tête de l'accueil, avec mon avatar. */
-  level?: { detail(): string; avatar(): AvatarView; open(back: () => void): void; view?(): LevelView & { week: number } };
+  level?: { detail(): string; avatar(): AvatarView; open(back: () => void): void; screen?(back: () => void): () => Built; view?(): LevelView & { week: number } };
   /** Partage et réseau (activer le partage, le réseau local, la présence publique). */
   openSharing(back: () => void): void;
   now?(): Date;
@@ -402,7 +402,7 @@ export function createCommunityMenu(host: CommunityMenuHost): CommunityMenu {
     const s = net.state();
     const sections: Section[] = [];
     const row = (p: OnlinePlayer, group: OnlineGroup['id']): Row => {
-      const index = actions.push({ label: p.name, key: `player:${p.key}`, icon: 'friend-list', run: () => host.openProfile(p.key, here) }) - 1;
+      const index = actions.push({ label: p.name, key: `player:${p.key}`, icon: 'friend-list', opens: false, run: () => host.openProfile(p.key, here) }) - 1;
       return { text: p.name, avatar: avatar(p.key, p.name), flag: playerFlag(p.country, locale()), detail: personDetail(p, group, tables, 'friends'), ...(p.status === 'offline' ? {} : { tone: 'ok' as const }), action: index, pick: true };
     };
     if (s.incoming.length)
@@ -410,7 +410,7 @@ export function createCommunityMenu(host: CommunityMenuHost): CommunityMenu {
         title: t('Demandes reçues ({n})', { n: s.incoming.length }),
         kind: 'players',
         rows: s.incoming.map((r) => {
-          const index = actions.push({ label: r.name, key: `request:${r.key}`, icon: 'friend-request', attention: true, run: () => host.openProfile(r.key, here) }) - 1;
+          const index = actions.push({ label: r.name, key: `request:${r.key}`, icon: 'friend-request', attention: true, opens: false, run: () => host.openProfile(r.key, here) }) - 1;
           const country = net.publicCard(r.key)?.country;
           return { text: r.name, avatar: avatar(r.key, r.name), flag: playerFlag(country, locale()), detail: t('Demande reçue {ago} · Valider : accepter ou refuser', { ago: socialAgo(r.at, now()) }), tone: 'ok', action: index, pick: true } satisfies Row;
         }),
@@ -464,7 +464,7 @@ export function createCommunityMenu(host: CommunityMenuHost): CommunityMenu {
           title: groupTitle(g),
           kind: 'players',
           rows: g.players.map((p) => {
-            const index = actions.push({ label: p.name, key: `player:${p.key}`, icon: p.friend ? 'friend-list' : 'account', run: () => host.openProfile(p.key, here) }) - 1;
+            const index = actions.push({ label: p.name, key: `player:${p.key}`, icon: p.friend ? 'friend-list' : 'account', opens: false, run: () => host.openProfile(p.key, here) }) - 1;
             // Son drapeau devant le nom ; sans pays, le drapeau Cyber Pinball (13/11/2026).
             const flag = playerFlag(p.country, locale());
             return {
@@ -490,11 +490,11 @@ export function createCommunityMenu(host: CommunityMenuHost): CommunityMenu {
                 : { text: t('Aucun joueur connu pour l’instant'), detail: t('La liste se remplit à mesure que les bornes se signalent'), icon: 'info', tone: 'quiet' },
           ],
         });
-        if (problem) actions.push({ label: t('Partage et réseau'), icon: 'network', run: () => host.openSharing(here) });
+        if (problem) actions.push({ label: t('Partage et réseau'), icon: 'network', opens: false, run: () => host.openSharing(here) });
       }
     }
     // Partage désactivé : de quoi le réactiver, dans la colonne des actions (après la liste, dans l'ordre de lecture).
-    if (!s.enabled) actions.push({ label: t('Partage et réseau'), icon: 'network', run: () => host.openSharing(here) });
+    if (!s.enabled) actions.push({ label: t('Partage et réseau'), icon: 'network', opens: false, run: () => host.openSharing(here) });
     if (s.enabled) {
       if (host.friends?.find) actions.push({ label: t('Trouver un joueur'), detail: t('Chercher un nom, voir les bornes à proximité'), icon: 'friend-add', run: () => host.friends!.find!() });
       if (host.friends?.requests)
@@ -567,6 +567,7 @@ export function createCommunityMenu(host: CommunityMenuHost): CommunityMenu {
       get detail() {
         return host.rankings.detail();
       },
+      ...(host.rankings.screen ? { screen: host.rankings.screen } : {}),
       run: () => host.rankings.open(toHome),
     },
     rooms: {
@@ -594,6 +595,7 @@ export function createCommunityMenu(host: CommunityMenuHost): CommunityMenu {
       get detail() {
         return level.detail();
       },
+      ...(level.screen ? { screen: level.screen(toHome) } : {}),
       run: () => level.open(toHome),
     };
   }
@@ -609,6 +611,7 @@ export function createCommunityMenu(host: CommunityMenuHost): CommunityMenu {
       get tone() {
         return instant.door().quiet ? ('quiet' as const) : undefined;
       },
+      ...(instant.screen ? { screen: instant.screen(toHome) } : {}),
       run: () => instant.open(toHome),
     };
   }
@@ -624,6 +627,7 @@ export function createCommunityMenu(host: CommunityMenuHost): CommunityMenu {
       get tone() {
         return groups.door().quiet ? ('quiet' as const) : undefined;
       },
+      ...(groups.screen ? { screen: groups.screen(toHome) } : {}),
       run: () => groups.open(toHome),
     };
   }
@@ -726,7 +730,8 @@ export function createCommunityMenu(host: CommunityMenuHost): CommunityMenu {
       get tone() {
         return net.state().enabled ? undefined : ('quiet' as const);
       },
-      run: () => openPlayers(),
+      // L'accueil de la Communauté est un hub (hub-screen.ts), pas un écran décrit : la recherche ne le parcourt pas.
+      run: () => void openPlayers(),
     },
     summary,
     poster,
