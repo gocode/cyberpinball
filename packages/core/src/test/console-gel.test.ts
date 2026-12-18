@@ -36,6 +36,75 @@ test('main.cjs : rien de synchrone lourd sur le processus principal, la page n�
   assert.ok(secondeInstance.indexOf('show()') < secondeInstance.indexOf('pageModifiee'), 'la fenêtre apparaît avant toute lecture');
 });
 
+// 18/12/2026 : l'onglet Règles calculait l'avancement de tout le catalogue sur le processus principal (47 à 100 s,
+// relancé toutes les 10 s pendant une production) : fenêtre grise, « Ne répond pas », chaque clic en attente.
+test('main.cjs : les calculs de l’onglet Règles passent par leur fil, jamais par le processus principal', { skip }, () => {
+  const source = fs.readFileSync(path.join(DIR, 'main.cjs'), 'utf8');
+  for (const interdit of [/fiches\.avancement\(/, /fiches\.catalogue\(/, /fiches\.tableState\(/, /require\([^)]*suivi-fiches/, /work\.(online|sheet|lot)\(/]) {
+    assert.doesNotMatch(source, interdit, `main.cjs ne doit pas contenir ${interdit} : à faire dans fiches-calcul.cjs`);
+  }
+  for (const nom of ['fiches', 'suivi', 'fiche']) assert.match(source, new RegExp(`fichesEnFond\\.demander\\('${nom}'`), `« ${nom} » se demande au fil`);
+  assert.match(source, /garde\.suivre\(name/, 'chaque demande de la page est suivie par la garde des lenteurs');
+});
+
+test('calculs des fiches en fond : un calcul figé ne bloque pas la boucle, les demandes identiques n’en font qu’une, un fil muet est remplacé', { skip, timeout: 60_000 }, async () => {
+  const { creerFichesEnFond } = req(path.join(DIR, 'fiches-fond.cjs')) as { creerFichesEnFond: (o: Record<string, unknown>) => { demander(quoi: string, args?: unknown): Promise<unknown>; arreter(): unknown } };
+  const dossier = fs.mkdtempSync(path.join(os.tmpdir(), 'gel-fiches-'));
+  const fichier = path.join(dossier, 'faux-worker.cjs');
+  // « lent » fige le fil 1 s (comme un calcul sur un disque lent) ; « muet » ne répond jamais ; « compte » rend le nombre de calculs faits.
+  fs.writeFileSync(
+    fichier,
+    `const { parentPort } = require('node:worker_threads');
+     let n = 0;
+     parentPort.on('message', ({ id, quoi }) => {
+       n++;
+       if (quoi === 'lent') Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000);
+       if (quoi === 'muet') return;
+       parentPort.postMessage({ id, valeur: { quoi, n } });
+     });`,
+  );
+  const fond = creerFichesEnFond({ dir: dossier, fichier, bloqueMs: 2500 });
+  try {
+    let retardMax = 0;
+    let dernier = performance.now();
+    const sonde = setInterval(() => {
+      const now = performance.now();
+      retardMax = Math.max(retardMax, now - dernier - 20);
+      dernier = now;
+    }, 20);
+    const [a, b] = await Promise.all([fond.demander('lent', { x: 1 }), fond.demander('lent', { x: 1 })]);
+    clearInterval(sonde);
+    assert.equal(a, b, 'deux demandes identiques en cours : un seul calcul');
+    assert.ok(retardMax < 200, `la boucle d’événements reste libre pendant le calcul (retard max ${Math.round(retardMax)} ms)`);
+
+    await assert.rejects(fond.demander('muet'), /sans réponse/, 'un fil muet fait échouer la demande');
+    const apres = (await fond.demander('compte')) as { n: number };
+    assert.equal(apres.n, 1, 'un fil neuf répond ensuite');
+  } finally {
+    fond.arreter();
+    fs.rmSync(dossier, { recursive: true, force: true });
+  }
+});
+
+test('garde des lenteurs : un blocage du processus principal est noté avec la demande qui l’a causé', { skip, timeout: 20_000 }, async () => {
+  const { creerGardeLenteurs } = req(path.join(DIR, 'lenteurs.cjs')) as { creerGardeLenteurs: (o: Record<string, unknown>) => { suivre<T>(nom: string, fn: () => T): Promise<T>; arreter(): void } };
+  const notes: string[] = [];
+  const garde = creerGardeLenteurs({ ecrire: (l: string) => notes.push(l), seuilBlocageMs: 500, seuilDemandeMs: 400, pasMs: 50 });
+  try {
+    await new Promise((r) => setTimeout(r, 120));
+    await garde.suivre('fiches', () => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 900));
+    await new Promise((r) => setTimeout(r, 200));
+    assert.ok(notes.some((l) => /bloqué \d+ ms \(demandes : fiches\)/.test(l)), `blocage noté avec sa cause : ${notes.join(' | ')}`);
+    assert.ok(notes.some((l) => /demande « fiches » : \d+ ms/.test(l)), 'la demande longue est notée');
+    notes.length = 0;
+    await garde.suivre('etat', () => 1);
+    await new Promise((r) => setTimeout(r, 200));
+    assert.deepEqual(notes, [], 'une demande rapide ne note rien');
+  } finally {
+    garde.arreter();
+  }
+});
+
 function faussDepot(corps: string): string {
   const depot = fs.mkdtempSync(path.join(os.tmpdir(), 'gel-'));
   fs.mkdirSync(path.join(depot, 'scripts'));
@@ -81,9 +150,12 @@ test('l’état du train : lecture bloquée → dernière lecture rendue vite, b
 
     // Le fil bloqué est remplacé au-delà de bloqueMs ; la lecture reprend.
     await new Promise((r) => setTimeout(r, 1700));
-    await train.lire(); // démarre le fil neuf (qui met un instant à se charger)
-    await new Promise((r) => setTimeout(r, 800));
-    const apres = await train.lire();
+    // Le fil neuf met un instant à se charger, plus long quand le poste est chargé : on attend qu'il réponde (10 s au plus).
+    let apres = await train.lire();
+    for (const fin = performance.now() + 10_000; (apres?.vue?.n ?? 0) < 4 && performance.now() < fin; ) {
+      await new Promise((r) => setTimeout(r, 200));
+      apres = await train.lire();
+    }
     assert.ok((apres?.vue?.n ?? 0) >= 4, `la lecture reprend avec un fil neuf (n = ${apres?.vue?.n})`);
   } finally {
     train.arreter();

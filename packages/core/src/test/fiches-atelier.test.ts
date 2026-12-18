@@ -175,6 +175,66 @@ test('fiches : tout le catalogue VPX, les demandes en tête puis les plus jouée
   }
 });
 
+// L'avancement de tout le catalogue (2 395 tables le 18/12/2026) faisait plus de 20 000 lectures synchrones, de 47 à
+// 100 s, et figeait la console. Invariants : un fichier absent ne coûte aucune lecture, un fichier présent est lu une
+// fois par calcul ; avec le cache, un second calcul sans changement ne touche plus le disque (ni lecture ni `stat`,
+// qui ouvre le fichier sous Windows : 41 s pour l'avancement) ; un fichier changé est relu, signalé par la veille.
+test('fiches : l’avancement lit chaque fichier présent une fois, rien de plus au calcul suivant', { skip }, async () => {
+  const { atelier, catalogue, avancement, empreinte } = require(FILE);
+  const nfs = require('node:fs') as typeof fs;
+  const dir = tmp();
+  const lire = nfs.readFileSync;
+  const etat = nfs.statSync;
+  let lectures: string[] = [];
+  let stats = 0;
+  let work: { fermer(): void } | undefined;
+  try {
+    const games = Array.from({ length: 300 }, (_, i) => ({ id: `tab${String(i).padStart(5, '0')}`, name: `Table ${i}`, tableFiles: [{ id: `f${i}`, tableFormat: 'VPX', updatedAt: i }] }));
+    nfs.mkdirSync(path.join(dir, 'vps'), { recursive: true });
+    nfs.writeFileSync(path.join(dir, 'vps', 'vpsdb.json'), JSON.stringify(games));
+    const avecVps = (vps: string) => ({ ...DRAFT, guide: { ...DRAFT.guide, vps: [vps] } });
+    const ecrivain = atelier(dir);
+    for (const vps of ['tab00001', 'tab00002', 'tab00003']) ecrivain.write('brouillons', vps, avecVps(vps));
+    ecrivain.write('impossible', 'tab00010', { raison: 'inventée', cle: 'x' });
+    nfs.mkdirSync(path.join(dir, 'depot'), { recursive: true });
+    nfs.writeFileSync(path.join(dir, 'depot', 'index.json'), JSON.stringify({ fiches: { tab00001: { rev: 1, langues: { fr: 1 } } } }));
+    const presents = 5; // trois brouillons, une marque, l'index
+
+    const production = { file: [], active: false };
+    const sans = avancement(atelier(dir), catalogue(atelier(dir), []).tables, [], production);
+    const veille = atelier(dir, { cache: true });
+    work = veille;
+    const tables = catalogue(veille, []).tables;
+    assert.equal(tables.length, 300);
+    (nfs as { readFileSync: unknown }).readFileSync = (...a: Parameters<typeof lire>) => (lectures.push(String(a[0])), lire(...a));
+    (nfs as { statSync: unknown }).statSync = (...a: Parameters<typeof etat>) => (stats++, etat(...a));
+    const un = avancement(veille, tables, [], production);
+    assert.ok(lectures.length <= presents, `premier calcul : ${lectures.length} lectures pour ${presents} fichiers présents (${lectures.join(', ')})`);
+    assert.deepEqual(un, sans, 'même résultat qu’une lecture sans cache');
+    lectures = [];
+    stats = 0;
+    const deux = avancement(veille, tables, [], production);
+    assert.equal(lectures.length, 0, `second calcul sans changement : aucune lecture (${lectures.join(', ')})`);
+    assert.ok(stats <= 2, `second calcul : pas de contrôle fichier par fichier (${stats} stat)`);
+    assert.deepEqual(deux, un);
+
+    // Un brouillon réécrit est relu ; sa traduction nouvelle compte (la veille les signale).
+    ecrivain.write('brouillons', 'tab00002', { ...avecVps('tab00002'), reviewed: true });
+    ecrivain.write('traductions/en', 'tab00002', { source: empreinte(require(FILE).translatable(avecVps('tab00002'))), sheet: avecVps('tab00002') });
+    await new Promise((r) => setTimeout(r, 500));
+    lectures = [];
+    const trois = avancement(veille, tables, [], production);
+    assert.equal(lectures.length, 2, `seuls le brouillon changé et la nouvelle traduction sont lus (${lectures.join(', ')})`);
+    const ligne = trois.rows.find((r: { vps: string }) => r.vps === 'tab00002');
+    assert.doesNotMatch(ligne.detail, /traduction à faire/, 'la traduction nouvelle est vue');
+  } finally {
+    (nfs as { readFileSync: unknown }).readFileSync = lire;
+    (nfs as { statSync: unknown }).statSync = etat;
+    work?.fermer();
+    nfs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('fiches : la traduction garde chaque texte à sa place, ses numéros de coups et ses mises en relief', { skip }, async () => {
   const r = await import(pathToFileURL(REDACTION).href);
   const textes = r.textesDe(DRAFT.guide);
