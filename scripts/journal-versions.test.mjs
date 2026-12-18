@@ -94,7 +94,10 @@ test('CHANGELOG du dépôt : mêmes essais dans les deux langues, rangés du plu
   assert.ok(fr.some((v) => v.essais.length > 1), 'des essais sont rangés');
   for (const version of fr) {
     version.essais.forEach((essai, i) => {
-      assert.ok(essai.version.startsWith(`${version.version}-essai.`), `${essai.version} sous « ## ${version.version} »`);
+      // Une finale mineure ou majeure publiée depuis une préversion (0.2.7-essai.158 -> 0.3.0) renomme sa section,
+      // pas les titres des essais, qui gardent le numéro sous lequel ils ont réellement été publiés.
+      const base = essai.version.split('-essai.')[0];
+      assert.ok(essai.version.includes('-essai.') && update.compareAppVersions(base, version.version) <= 0, `${essai.version} sous « ## ${version.version} »`);
       assert.match(essai.date ?? '', /^\d{4}-\d{2}-\d{2}$/, `${essai.version} : jour`);
       if (i) assert.ok(update.compareAppVersions(version.essais[i - 1].version, essai.version) > 0, `${essai.version} : après un essai plus récent`);
     });

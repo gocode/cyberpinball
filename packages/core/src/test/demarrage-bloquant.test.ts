@@ -77,7 +77,7 @@ const SYNC_CALLS: Record<string, { count: number; why: string }> = {
   'firewall-rule.ts': { count: 1, why: 'arrête l’arbre d’une commande du pare-feu restée bloquée, à la demande' },
   'futurepinball-registry.ts': { count: 1, why: 'installation de Future Pinball, à la demande' },
   'installation-hints.ts': { count: 1, why: 'recherche d’une autre installation de tables, à la demande' },
-  'maj-legere.ts': { count: 2, why: 'script de mise à jour légère, processus à part sans fenêtre' },
+  'maj-legere.ts': { count: 4, why: 'script de mise à jour légère, processus à part sans fenêtre' },
   'nvidia-3dvision.ts': { count: 1, why: 'écran Lunettes 3D ouvert ou « Vérifier à nouveau » (readDriver), jamais au lancement' },
   'origin-framing.ts': { count: 1, why: 'cadrage d’origine d’une table, au lancement d’une partie' },
   'vpx-gere.ts': { count: 4, why: 'reg.exe (lecture, écriture et retrait dans le registre de VPX, inscriptions COM), à l’installation d’une copie, à l’ajout d’une table, au diagnostic, à l’emprunt du registre pendant une partie et à sa restitution ; au démarrage seulement après l’ouverture, et seulement si un témoin d’emprunt est resté (registre-emprunt.ts)' },

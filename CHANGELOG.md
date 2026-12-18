@@ -13,6 +13,16 @@ Dans une section, chaque version d'essai a son titre `### <version>-essai.<n> ·
 récente d'abord, posé par la publication. La borne les montre une par une (Mise à jour de Cyber
 Pinball, « Journal des versions »).
 
+## 0.3.1
+
+### 0.3.1-essai.1 · 2026-12-18
+
+- Mise à jour légère sûre : Cyber Pinball ne reste plus impossible à lancer après une mise à jour ratée. Les fichiers de l'application ne sont jamais réécrits en place : ils sont remplacés par des renommages, l'ancienne version est gardée à côté jusqu'à la preuve que la nouvelle démarre, et un état intermédiaire est réparé au démarrage suivant.
+- Après la mise à jour, Cyber Pinball vérifie que la nouvelle version démarre vraiment : sinon, il remet tout seul l'ancienne version et la relance.
+- Une mise à jour automatique ratée est mémorisée : elle ne recommence plus à chaque démarrage, mais après 6 h, puis 24 h, puis 72 h si elle échoue encore. La mise à jour à la main reste toujours possible.
+- Pendant une mise à jour automatique, un écran dit que Cyber Pinball redémarre tout seul ; si tu relances Cyber Pinball pendant ce temps, il attend la fin de la mise en place au lieu de la gêner.
+- Le compte rendu de la dernière mise à jour légère est joint au rapport technique et recopié dans le journal, pour comprendre un échec.
+
 ## 0.3.0
 
 - Développement : une version finale mineure ou majeure publiée depuis une préversion reprend sous son nouveau numéro les nouveautés des préversions (section du CHANGELOG, lignes de news.ts, relevé des manuels).

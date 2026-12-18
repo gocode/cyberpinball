@@ -474,6 +474,14 @@ export const messages: Record<string, string> = {
   'Paquet de l’application inutilisable ({problem}) : rien n’a été remplacé.': 'Unusable application package ({problem}): nothing was replaced.',
   'Paquet de l’application introuvable : {dir}': 'Application package not found: {dir}',
   '{dir} reste utilisé : rien n’a été remplacé ({message}).': '{dir} is still in use: nothing was replaced ({message}).',
+  'l’ancienne version est encore tenue': 'the old version is still held',
+  'Mise à jour vers la {version} en cours': 'Updating to {version}',
+  'Cyber Pinball remplace ses fichiers puis redémarre tout seul dans quelques secondes. Rien à faire : ne le relance pas.': 'Cyber Pinball is replacing its files and will restart by itself in a few seconds. Nothing to do: do not start it again.',
+  'Mise à jour vers la {version}': 'Updating to {version}',
+  'Mise à jour automatique : Cyber Pinball se ferme, remplace ses fichiers puis redémarre tout seul dans quelques secondes. Ne le relance pas.': 'Automatic update: Cyber Pinball closes, replaces its files, then restarts by itself in a few seconds. Do not start it again.',
+  'Mise à jour automatique : Cyber Pinball se ferme pour laisser l’installeur faire, puis redémarre tout seul dans une minute environ. Ne le relance pas.': 'Automatic update: Cyber Pinball closes to let the installer work, then restarts by itself in about a minute. Do not start it again.',
+  'le compte rendu de la dernière mise à jour légère': 'the report of the last light update',
+  '{dir} n’a pu être remplacé ni remis en place ({message}) : l’ancienne version est dans {previous}.': '{dir} could neither be replaced nor put back ({message}): the old version is in {previous}.',
   '{size} Mio': '{size} MiB',
 
   // app/src/acquire-window.ts

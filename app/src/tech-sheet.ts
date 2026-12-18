@@ -219,7 +219,13 @@ export function createTechSheet(ctx: TechSheetContext) {
     const logs = path.join(ctx.dataDir, 'logs');
     const since = Date.now() - 7 * 24 * 3600_000;
     const journal = [readTextIfExists(path.join(logs, 'journal-ancien.txt')), readTextIfExists(path.join(logs, 'journal.txt'))].map((x) => journalSince(x, since)).filter(Boolean).join('\n');
-    const attachments = [...(journal ? [{ name: 'journal.txt', text: journal, about: t('le journal de Cyber Pinball, 7 jours') }] : []), ...ctx.attachments()]; // i18n-ignore : nom de fichier
+    // Le compte rendu de la dernière mise à jour légère (recopié au démarrage par updates-menu.ts) : sans lui, un échec de mise en place reste muet.
+    const swap = readTextIfExists(path.join(logs, 'maj-legere.txt'));
+    const attachments = [
+      ...(journal ? [{ name: 'journal.txt', text: journal, about: t('le journal de Cyber Pinball, 7 jours') }] : []), // i18n-ignore : nom de fichier
+      ...(swap ? [{ name: 'maj-legere.txt', text: swap, about: t('le compte rendu de la dernière mise à jour légère') }] : []), // i18n-ignore : nom de fichier
+      ...ctx.attachments(),
+    ];
     return buildReport({
       facts,
       health: lines,

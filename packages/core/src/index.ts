@@ -287,6 +287,7 @@ export * from './paint-probe';
 export * from './gpu-recovery';
 export * from './acquire-presentation';
 export * from './update';
+export * from './update-safe';
 export * from './changelog';
 export * from './updaterelay';
 export * from './netcause';
