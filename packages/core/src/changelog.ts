@@ -63,6 +63,20 @@ function allNotes(version: ChangelogVersion): string[] {
 const finalOf = (version: string) => version.replace(/-.*$/, '');
 
 /**
+ * La section qui porte une version : celle de son titre, sinon celle où son essai est rangé (une
+ * finale mineure ou majeure, 0.3.0, rassemble les essais numérotés sur le correctif suivant,
+ * 0.2.7-essai.N : le type de la finale n'est pas connu pendant les essais), sinon celle de sa
+ * version finale.
+ */
+export function sectionOf(versions: ChangelogVersion[], version: string): ChangelogVersion | undefined {
+  return (
+    versions.find((v) => v.version === version) ??
+    versions.find((v) => v.essais.some((e) => e.version === version)) ??
+    (version.includes('-') ? versions.find((v) => v.version === finalOf(version)) : undefined)
+  );
+}
+
+/**
  * Nouveautés qu'une publication annonce : celles de la section de la version ; pour une préversion
  * d'essai, les siennes seulement (aucune : liste vide). Une préversion dont la version finale n'a
  * aucun titre d'essai reprend toute sa section.
@@ -71,7 +85,7 @@ export function publishedNotes(text: string, version: string): string[] {
   const versions = parseChangelog(text);
   const own = versions.find((v) => v.version === version);
   if (own) return allNotes(own);
-  const base = version.includes('-') ? versions.find((v) => v.version === finalOf(version)) : undefined;
+  const base = version.includes('-') ? sectionOf(versions, version) : undefined;
   if (!base) return [];
   if (!base.essais.length) return base.notes;
   return base.essais.find((e) => e.version === version)?.notes ?? [];
@@ -96,10 +110,11 @@ export function publishedHistory(fr: string, en: string, version: string): Updat
       return entry(v.version, allNotes(v), other && allNotes(other));
     });
   if (!version.includes('-')) return finals;
-  const essais = (versions.find((v) => v.version === finalOf(version))?.essais ?? [])
+  const section = sectionOf(versions, version);
+  const essais = (section?.essais ?? [])
     .filter((e) => earlier(e.version) && e.notes.length)
     .sort((a, b) => compareAppVersions(b.version, a.version))
-    .map((e) => entry(e.version, e.notes, english.find((v) => v.version === finalOf(version))?.essais.find((o) => o.version === e.version)?.notes));
+    .map((e) => entry(e.version, e.notes, english.find((v) => v.version === section?.version)?.essais.find((o) => o.version === e.version)?.notes));
   return [...essais, ...finals];
 }
 

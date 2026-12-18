@@ -86,6 +86,49 @@ test('flux de mise à jour : un essai annonce ses points, et la borne qui en a s
   assert.equal(journal.publishedHistory(many, many, '0.1.0').length, journal.FEED_HISTORY);
 });
 
+// Un essai porte le numéro du correctif suivant (0.2.7-essai.N) tant que le type de la finale n'est pas
+// connu ; une finale mineure ou majeure (0.3.0) les rassemble : la base de l'essai est donc au-dessus
+// de la finale précédente du journal et en dessous de la section qui le range, pas forcément la même.
+function assertEssaiUnder(essai, section, previous) {
+  const base = essai.replace(/-.*$/, '');
+  assert.ok(essai.includes('-essai.'), `${essai} : un titre d'essai`);
+  assert.ok(update.compareAppVersions(base, section) <= 0, `${essai} sous « ## ${section} » : base au-dessus de la section`);
+  if (previous) assert.ok(update.compareAppVersions(base, previous) > 0, `${essai} sous « ## ${section} » : base au-dessus de « ## ${previous} »`);
+}
+
+const MINEURE_FR = ['## 0.3.0', '', '- De la finale.', '', '### 0.2.7-essai.2 · 2026-02-02', '', '- Deux.', '', '### 0.2.7-essai.1 · 2026-02-01', '', '- Un.', '', '## 0.2.6', '', '- Ancien.', ''].join('\n');
+const MINEURE_EN = MINEURE_FR.replace('De la finale.', 'Final.').replace('Deux.', 'Two.').replace('Un.', 'One.').replace('Ancien.', 'Old.');
+
+test('finale mineure : des essais 0.2.7 rangés sous « ## 0.3.0 » restent lisibles par le flux, la borne et l’écran du journal', () => {
+  const [section, previous] = journal.parseChangelog(MINEURE_FR);
+  for (const e of section.essais) assertEssaiUnder(e.version, section.version, previous.version);
+  assert.throws(() => assertEssaiUnder('0.2.6-essai.1', '0.3.0', '0.2.6'), 'sous la finale précédente : refusé');
+  assert.throws(() => assertEssaiUnder('0.3.1-essai.1', '0.3.0', '0.2.6'), 'au-dessus de sa section : refusé');
+  // La section qui porte une version : son titre, son essai, sa finale.
+  const sections = journal.parseChangelog(MINEURE_FR);
+  assert.equal(journal.sectionOf(sections, '0.2.7-essai.2')?.version, '0.3.0');
+  assert.equal(journal.sectionOf(sections, '0.3.0')?.version, '0.3.0');
+  assert.equal(journal.sectionOf(sections, '0.3.0-essai.9')?.version, '0.3.0');
+  assert.equal(journal.sectionOf(sections, '0.2.6')?.version, '0.2.6');
+  assert.equal(journal.sectionOf(sections, '0.2.7-essai.9'), undefined);
+  // Notes annoncées : l'essai ses points, la finale tout, sans répéter les essais dans l'historique.
+  assert.deepEqual(journal.publishedNotes(MINEURE_FR, '0.2.7-essai.2'), ['Deux.']);
+  assert.deepEqual(journal.publishedNotes(MINEURE_FR, '0.2.7-essai.1'), ['Un.']);
+  assert.deepEqual(journal.publishedNotes(MINEURE_FR, '0.3.0'), ['De la finale.', 'Deux.', 'Un.']);
+  assert.deepEqual(journal.publishedHistory(MINEURE_FR, MINEURE_EN, '0.3.0').map((h) => h.version), ['0.2.6'], 'une finale ne répète pas ses essais');
+  // Un essai de la section publié alors qu'elle porte déjà son nom de finale : ses frères plus anciens suivent.
+  const history = journal.publishedHistory(MINEURE_FR, MINEURE_EN, '0.2.7-essai.2');
+  assert.deepEqual(history.map((h) => h.version), ['0.2.7-essai.1', '0.2.6']);
+  assert.deepEqual(history[0].notesByLanguage, { en: ['One.'] });
+  // Une borne en 0.2.7-essai.1 qui passe en 0.3.0 voit les points de la finale, essais compris.
+  const final = { version: '0.3.0', notes: journal.publishedNotes(MINEURE_FR, '0.3.0'), history: journal.publishedHistory(MINEURE_FR, MINEURE_EN, '0.3.0') };
+  assert.deepEqual(update.missedReleases(final, '0.2.7-essai.1', 'fr'), [{ version: '0.3.0', notes: ['De la finale.', 'Deux.', 'Un.'] }]);
+  assert.deepEqual(update.missedReleases(final, '0.2.6', 'fr').map((r) => r.version), ['0.3.0']);
+  // Le nombre d'essais manqués avant la finale : ceux du flux d'un essai plus récent.
+  const essai = { version: '0.2.7-essai.2', notes: ['Deux.'], history };
+  assert.deepEqual(update.missedReleases(essai, '0.2.6', 'fr').map((r) => r.version), ['0.2.7-essai.2', '0.2.7-essai.1']);
+});
+
 test('CHANGELOG du dépôt : mêmes essais dans les deux langues, rangés du plus récent au plus ancien', () => {
   const fr = journal.parseChangelog(read('CHANGELOG.md'));
   const en = journal.parseChangelog(read('CHANGELOG.en.md'));
@@ -94,10 +137,7 @@ test('CHANGELOG du dépôt : mêmes essais dans les deux langues, rangés du plu
   assert.ok(fr.some((v) => v.essais.length > 1), 'des essais sont rangés');
   for (const version of fr) {
     version.essais.forEach((essai, i) => {
-      // Une finale mineure ou majeure publiée depuis une préversion (0.2.7-essai.158 -> 0.3.0) renomme sa section,
-      // pas les titres des essais, qui gardent le numéro sous lequel ils ont réellement été publiés.
-      const base = essai.version.split('-essai.')[0];
-      assert.ok(essai.version.includes('-essai.') && update.compareAppVersions(base, version.version) <= 0, `${essai.version} sous « ## ${version.version} »`);
+      assertEssaiUnder(essai.version, version.version, fr[fr.indexOf(version) + 1]?.version);
       assert.match(essai.date ?? '', /^\d{4}-\d{2}-\d{2}$/, `${essai.version} : jour`);
       if (i) assert.ok(update.compareAppVersions(version.essais[i - 1].version, essai.version) > 0, `${essai.version} : après un essai plus récent`);
     });
@@ -147,6 +187,24 @@ test('écran « Journal des versions » : la version installée sous le curseur,
     assert.equal(screen.at, 1, 'retour sur la version quittée');
     screen.built.back();
     assert.equal(returned, 1);
+  } finally {
+    r.done();
+  }
+});
+
+test('écran « Journal des versions » : un essai 0.2.7 rangé sous « ## 0.3.0 » est la version installée', () => {
+  const { createVersionJournal } = require('../app/dist/version-journal.js');
+  const r = temp();
+  try {
+    r.write('CHANGELOG.md', MINEURE_FR);
+    let screen;
+    const host = { version: '0.2.7-essai.1', appDir: r.dir, library: { openCustom: (build, at) => (screen = { built: build(), at }) }, back: () => {} };
+    createVersionJournal(host).open();
+    assert.equal(screen.at, 0, 'le curseur sur « 0.3.0 », qui range l\u2019essai installé');
+    assert.deepEqual(screen.built.sections[0].rows.map((row) => row.icon), ['check', 'history']);
+    assert.match(screen.built.sections[0].rows[0].detail, /^Installée · /);
+    screen.built.actions[0].run();
+    assert.ok(screen.built.sections.some((sec) => /^0\.2\.7-essai\.1 · .* · installée$/.test(sec.title)), 'l\u2019essai installé est repéré');
   } finally {
     r.done();
   }
