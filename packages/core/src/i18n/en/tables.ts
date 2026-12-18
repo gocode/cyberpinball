@@ -14,6 +14,7 @@ export const messages: Record<string, string> = {
   'Lier {list} de la bibliothèque dans pinmame\\roms': 'Link {list} from the library into pinmame\\roms',
   'ROM parente « {parent} » ({rom} en est un clone)': 'Parent ROM “{parent}” ({rom} is a clone of it)',
   'Archive non reprise comme ROM : elle contient « {file} », qui n’est pas une puce de ROM.': 'Archive not taken as a ROM: it contains “{file}”, which is not a ROM chip.',
+  'La ROM « {rom} » de l’installation reprise n’arrive pas avec la table : elle ne démarrera pas sans elle.': 'ROM “{rom}” of the installation taken over does not come with the table: it will not start without it.',
   'Alias « {alias} » de VPinMAME non repris : sa ROM « {rom} » n’arrive pas avec la table.': 'VPinMAME alias “{alias}” not taken over: its ROM “{rom}” does not come with the table.',
   'La ROM « {rom} » est un clone : sa parente « {parent} » n’est ni dans l’import ni dans la bibliothèque, PinMAME ne démarrera pas la table.': 'ROM “{rom}” is a clone: its parent “{parent}” is neither in the import nor in the library, PinMAME will not start the table.',
   'Lui donner son dossier « {target} »': 'Give it its own folder “{target}”',

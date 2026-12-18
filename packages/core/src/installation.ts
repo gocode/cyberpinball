@@ -207,6 +207,11 @@ export interface CompanionReport {
   romSearch?: RomSearch;
   /** ROM found through a VPinMAME alias: lines to write in <table>\pinmame\alias.txt (PlanOptions.companions). */
   romAliases?: AliasLine[];
+  /**
+   * Every ROM the installation gives this table (its script's, or its menu's when the script says nothing),
+   * even when another ticked table already brings the same file: the plan links it to each table that plays it.
+   */
+  loadedRoms?: string[];
 }
 
 /** Search for a ROM in an installation taken over, when it found nothing (.info: CyberPinball.RomSearch). */
@@ -864,6 +869,8 @@ function companionsOf(sources: ImportSource[], facts: (vpx: string) => Companion
       const report = tableCompanions(vpx, entry.layout, facts(vpx), entry.medias);
       const label = (p: string) => shownPath(p, entry.layout.root);
       const kept: Companion[] = [];
+      // The ROM of the table, kept in the report even when the file is brought by another table (see below).
+      const loadedRoms = [...new Set(report.found.filter((c) => c.part === 'rom').map((c) => romNameOf(c.path)))];
       // What the table's own folder already brings (its ROM, its PuP-Pack): no duplicate from elsewhere.
       let ownBrought = new Set<Companion['part']>();
       let ownRoms = new Set<string>();
@@ -910,7 +917,8 @@ function companionsOf(sources: ImportSource[], facts: (vpx: string) => Companion
         kept.push(c);
       }
       report.found = kept;
-      if (report.found.length || report.missing.length || report.romAliases?.length) reports.push(report);
+      if (loadedRoms.length) report.loadedRoms = loadedRoms;
+      if (report.found.length || report.missing.length || report.romAliases?.length || report.loadedRoms?.length) reports.push(report);
     }
   }
   return { sources: [...result.map((s) => (fromInstallation.has(s) ? { ...s, link: true } : s)), ...extra], reports };
