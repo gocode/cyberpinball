@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.3 · 2026-12-18
+
+- Future Pinball and Pinball FX tables: "DMD on the wheel" (table sheet > Manage the table…) is no longer greyed out with "VPX tables only". The DMD the wheel shows is Cyber Pinball's own, drawn for every table: you can show it, hide it or place it for these tables as you do for a VPX table.
+- Table FullDMD: the DMD frame drawn on the media is found more reliably. A barely sharp illustration edge (a logo's base, a character's arms) no longer takes precedence over the real frame: on the wheel the dots now fall inside the frame instead of spilling over the artwork (Masters of the Universe).
+
 ### 0.3.1-essai.1 · 2026-12-18
 
 - Safe light update: Cyber Pinball no longer stays impossible to start after a failed update. The application files are never rewritten in place: they are replaced by renames, the old version is kept aside until the new one has proved it starts, and an intermediate state is repaired at the next startup.

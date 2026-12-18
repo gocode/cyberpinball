@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.3 · 2026-12-18
+
+- Tables de Future Pinball et de Pinball FX : "DMD sur la roue" (fiche > Gérer la table…) ne reste plus grisé avec "Tables VPX seulement". Le DMD que la roue montre est celui de Cyber Pinball, dessiné pour toute table : tu peux l'afficher, le masquer ou le placer pour ces tables comme pour une table VPX.
+- FullDMD de la table : le cadre du DMD dessiné sur le média est mieux repéré. Un trait d'illustration à peine franc (le socle d'un logo, les bras d'un personnage) ne passe plus devant le vrai cadre : sur la roue, les points tombent dans le cadre au lieu de déborder sur l'illustration (Masters of the Universe).
+
 ### 0.3.1-essai.1 · 2026-12-18
 
 - Mise à jour légère sûre : Cyber Pinball ne reste plus impossible à lancer après une mise à jour ratée. Les fichiers de l'application ne sont jamais réécrits en place : ils sont remplacés par des renommages, l'ancienne version est gardée à côté jusqu'à la preuve que la nouvelle démarre, et un état intermédiaire est réparé au démarrage suivant.

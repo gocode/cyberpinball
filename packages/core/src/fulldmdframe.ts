@@ -43,6 +43,13 @@ const WORK_WIDTH = 480;
 const EDGE_DELTA = 48;
 /** Part de chacun des quatre côtés qui doit être un bord. */
 const SIDE_COVER = 0.8;
+/**
+ * Un cadre n'est pas écarté pour le seul fait d'être le plus grand : un rectangle à peine franc
+ * (0,8, un bord d'illustration qui passe sous le logo) ne passe pas devant un cadre dessiné aux
+ * quatre côtés pleins. Seuls comptent comme cadre ceux dont les côtés sont aussi francs que le
+ * plus franc trouvé, à cet écart près (Masters of the Universe : 0,8 contre 1,0).
+ */
+const STRENGTH_MARGIN = 0.05;
 /** Largeur minimale du cadre, en part de l'image : un cadre de DMD occupe presque toute la largeur. */
 const MIN_FRAME_WIDTH = 0.4;
 /** Hauteur minimale du cadre, en part de l'image. */
@@ -170,23 +177,28 @@ function candidates(sums: Int32Array[], min: number): number[] {
 
 const cover = (sums: Int32Array, from: number, to: number) => (sums[to]! - sums[from]!) / Math.max(1, to - from);
 
+/** Rectangle trouvé dans l'image de travail (pixels de travail) et la franchise de ses quatre côtés (0 à 1, le plus faible). */
+export interface FrameCandidate {
+  l: number;
+  t: number;
+  r: number;
+  b: number;
+  area: number;
+  strength: number;
+}
+
 /**
- * Intérieur du cadre du DMD dans une image FullDMD, en fractions de l'image ; undefined
- * quand l'image n'a pas de cadre (vidéo de jeu, illustration seule). Le cadre est un
- * rectangle dont les quatre côtés sont des bords francs (SIDE_COVER), presque aussi large
- * que l'image, aux proportions d'un DMD. Un cadre a souvent plusieurs traits (néon double,
- * filet doré) : on garde le plus grand rectangle trouvé, puis le plus petit qui tient dedans à
- * moins d'une épaisseur de bordure (BORDER) de chaque côté : l'intérieur du cadre, là où l'image
- * montre un DMD figé, et pas un trait du dessin de ce DMD.
+ * Tous les rectangles aux quatre côtés francs (SIDE_COVER), aux proportions d'un DMD, presque aussi
+ * larges que l'image. Exporté pour les tests et le diagnostic ; w : taille de l'image de travail.
  */
-export function detectDmdFrame(img: RgbaImage): FrameRect | undefined {
-  if (img.width < 16 || img.height < 16) return undefined;
+export function frameCandidates(img: RgbaImage): { work: { width: number; height: number }; found: FrameCandidate[] } {
+  if (img.width < 16 || img.height < 16) return { work: { width: img.width, height: img.height }, found: [] };
   const w = shrink(img);
   const rows = boundaries(w, true);
   const cols = boundaries(w, false);
   const tops = candidates(rows, Math.round(w.width * MIN_FRAME_WIDTH * SIDE_COVER));
   const sides = candidates(cols, Math.round(w.height * MIN_FRAME_HEIGHT * SIDE_COVER));
-  const found: { l: number; t: number; r: number; b: number; area: number }[] = [];
+  const found: FrameCandidate[] = [];
   for (let i = 0; i < tops.length; i++) {
     for (let j = i + 1; j < tops.length; j++) {
       const t = tops[i]!;
@@ -201,20 +213,35 @@ export function detectDmdFrame(img: RgbaImage): FrameRect | undefined {
           if (width < w.width * MIN_FRAME_WIDTH) continue;
           const aspect = width / h;
           if (aspect < MIN_ASPECT || aspect > MAX_ASPECT) continue;
-          if (cover(rows[t]!, l, r) < SIDE_COVER || cover(rows[b]!, l, r) < SIDE_COVER) continue;
-          if (cover(cols[l]!, t, b) < SIDE_COVER || cover(cols[r]!, t, b) < SIDE_COVER) continue;
-          found.push({ l, t, r, b, area: width * h });
+          const strength = Math.min(cover(rows[t]!, l, r), cover(rows[b]!, l, r), cover(cols[l]!, t, b), cover(cols[r]!, t, b));
+          if (strength < SIDE_COVER) continue;
+          found.push({ l, t, r, b, area: width * h, strength });
         }
       }
     }
   }
+  return { work: { width: w.width, height: w.height }, found };
+}
+
+/**
+ * Intérieur du cadre du DMD dans une image FullDMD, en fractions de l'image ; undefined
+ * quand l'image n'a pas de cadre (vidéo de jeu, illustration seule). Le cadre est un
+ * rectangle dont les quatre côtés sont des bords francs (SIDE_COVER), presque aussi large
+ * que l'image, aux proportions d'un DMD. Un cadre a souvent plusieurs traits (néon double,
+ * filet doré) : on garde le plus grand des rectangles les plus francs (STRENGTH_MARGIN), puis le plus petit qui tient dedans à
+ * moins d'une épaisseur de bordure (BORDER) de chaque côté : l'intérieur du cadre, là où l'image
+ * montre un DMD figé, et pas un trait du dessin de ce DMD.
+ */
+export function detectDmdFrame(img: RgbaImage): FrameRect | undefined {
+  const { work, found } = frameCandidates(img);
   if (!found.length) return undefined;
-  const outer = found.reduce((a, c) => (c.area > a.area ? c : a));
+  const best = found.reduce((a, c) => Math.max(a, c.strength), 0);
+  const outer = found.filter((c) => c.strength >= best - STRENGTH_MARGIN).reduce((a, c) => (c.area > a.area ? c : a));
   const inner = found
     .filter((c) => c.l >= outer.l && c.r <= outer.r && c.t >= outer.t && c.b <= outer.b)
-    .filter((c) => c.l - outer.l <= w.width * BORDER && outer.r - c.r <= w.width * BORDER && c.t - outer.t <= w.height * BORDER && outer.b - c.b <= w.height * BORDER)
+    .filter((c) => c.l - outer.l <= work.width * BORDER && outer.r - c.r <= work.width * BORDER && c.t - outer.t <= work.height * BORDER && outer.b - c.b <= work.height * BORDER)
     .reduce((a, c) => (c.area < a.area ? c : a));
-  return { x: inner.l / w.width, y: inner.t / w.height, width: (inner.r - inner.l) / w.width, height: (inner.b - inner.t) / w.height };
+  return { x: inner.l / work.width, y: inner.t / work.height, width: (inner.r - inner.l) / work.width, height: (inner.b - inner.t) / work.height };
 }
 
 /** Recouvrement de deux rectangles : surface commune sur surface réunie. */
