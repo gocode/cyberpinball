@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.7 · 2026-12-19
+
+- Son de la borne : sur une carte son réglée en 7.1, le surround de VPX coupait les sons que beaucoup de tables jouent sans place (bumpers, cibles, slingshots). Le test des haut-parleurs reconnaît maintenant une borne SSF même quand la paire du fronton a été entendue côté fronton, et la santé de la borne signale un mixage qui coupe ces sons, avec la marche à suivre.
+
 ### 0.3.1-essai.6 · 2026-12-19
 
 - Scores de la table sur la roue : par défaut, ils s'affichent maintenant en bande, une seule ligne compacte au-dessus de la roue. La fenêtre en tuiles et le tableau complet restent au choix dans les réglages de la roue.

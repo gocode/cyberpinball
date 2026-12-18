@@ -15,9 +15,13 @@ import {
   speakerPairsOf,
   stereoSurroundCandidate,
   toAudioOutput,
+  unplacedSoundsMuted,
+  unplacedSoundsProblem,
   vpxAudioSettings,
+  vpxPlayfieldGains,
   vpxSound3D,
 } from '../audio';
+import { soundHealthFacts, soundLines } from '../health';
 import { toPhysicalScreen } from '../fingerprint';
 import { IniDocument } from '../ini';
 import type { Cabinet, CabinetAudio, ObservedAudioOutput } from '../model';
@@ -344,4 +348,79 @@ test('test des canaux : SSF, surround dans le sens entendu, ou stéréo', () => 
   assert.deepEqual(playfieldModeFromTest({ front: 'lockbar', rear: 'top' }), { playfieldMode: 'surround', lockbarPair: 'front', notices: [] });
   assert.deepEqual(playfieldModeFromTest({ front: 'top', rear: 'lockbar' }), { playfieldMode: 'surround', lockbarPair: 'rear', notices: [] });
   assert.deepEqual(playfieldModeFromTest({ front: 'lockbar', rear: 'none', side: 'none' }), { playfieldMode: 'stereo', notices: [] });
+});
+
+// Rapport du 18/12/2026 : borne SSF en 7.1, paire avant (le fronton) répondue « côté fronton » ; le
+// surround retenu (Sound3D 2) coupait tous les sons joués sans place, seuls les batteurs restaient.
+test('VPX 10.8.1 en 7.1 : les modes 0, 2 et 3 coupent les sons joués sans place, pas 1 ni le SSF', () => {
+  const silent = (sound3D: number, channels: number) => unplacedSoundsMuted(sound3D, channels);
+  for (const sound3D of [0, 2, 3]) assert.ok(silent(sound3D, 8), `Sound3D ${sound3D} en 7.1`);
+  for (const sound3D of [1, 4, 5, 6, 7]) assert.ok(!silent(sound3D, 8), `Sound3D ${sound3D} en 7.1`);
+  for (const channels of [2, 4, 6]) for (const sound3D of [0, 1, 2, 3, 4, 5]) assert.ok(!silent(sound3D, channels), `Sound3D ${sound3D} en ${channels} canaux`);
+  // SSF en 7.1 : l'arrière (BL/BR) et les côtés (SL/SR), rien sur l'avant ; un son placé glisse de l'un à l'autre.
+  assert.deepEqual(vpxPlayfieldGains(5, 8, 0), [0, 0, 0, 0, 0.25, 0.25, 0.25, 0.25]);
+  const near = vpxPlayfieldGains(5, 8, 1);
+  assert.ok(near[4]! > near[6]!, 'mode 5, fade 1 : vers BL/BR');
+  // Surround en 7.1 : un son placé sort encore, à l'avant ou sur les côtés.
+  assert.ok(vpxPlayfieldGains(2, 8, 1)[0]! > 0);
+  assert.ok(vpxPlayfieldGains(2, 8, -1)[6]! > 0);
+});
+
+test('invariant : aucun mixage que Cyber Pinball écrit ne coupe sans le dire les sons joués sans place', () => {
+  const audios: Pick<CabinetAudio, 'playfieldMode' | 'lockbarPair' | 'lockbarChannel'>[] = [
+    { playfieldMode: 'stereo' },
+    { playfieldMode: 'ssf' },
+    { playfieldMode: 'surround', lockbarPair: 'front' },
+    { playfieldMode: 'surround', lockbarPair: 'rear' },
+    { playfieldMode: 'frontrear', lockbarChannel: 'left' },
+    { playfieldMode: 'frontrear', lockbarChannel: 'right' },
+  ];
+  for (const audio of audios) {
+    for (const channels of [1, 2, 4, 6, 8]) {
+      for (const frontRear of [false, true]) {
+        const sound3D = vpxSound3D(audio, channels, frontRear);
+        if (!unplacedSoundsMuted(sound3D, channels)) continue;
+        assert.ok(unplacedSoundsProblem(audio, channels, 'Carte', frontRear), `${JSON.stringify(audio)} en ${channels} canaux : coupe sans prévenir`);
+      }
+    }
+  }
+});
+
+test('surround en 7.1 : signalé à la synchronisation et dans la santé de la borne', () => {
+  const surround = cabinetWithAudio({ playfieldMode: 'surround', lockbarPair: 'rear' });
+  const plan = planVpxSync(surround, displaysWithContainers(), '', undefined, { audio: devPcAudio() });
+  assert.equal(IniDocument.parse(plan.nextIni!).get('Player', 'Sound3D'), '2');
+  const warning = plan.findings.find((f) => f.severity === 'warning' && f.message.includes('coupe les sons'));
+  assert.ok(warning, 'surround en 7.1 signalé');
+  assert.ok(warning.message.includes('5.1') && warning.message.includes('« fronton »'));
+  const health = soundHealthFacts(surround.audio, devPcAudio());
+  assert.ok(health?.problems.includes(warning.message));
+  assert.equal(soundLines(health!)[0]?.state, 'check');
+  // SSF en 7.1 : rien à dire.
+  const ssf = soundHealthFacts(cabinetWithAudio().audio, devPcAudio());
+  assert.deepEqual(ssf?.problems, []);
+  assert.deepEqual(soundLines(ssf!), []);
+  assert.equal(soundHealthFacts(undefined, devPcAudio()), undefined);
+});
+
+test('test des canaux en 7.1 : trois paires sur le plateau, c’est un SSF ; deux, le surround demande le 5.1', () => {
+  // La borne du rapport : fronton répondu « côté fronton », exciters arrière et côtés entendus.
+  const ssf = playfieldModeFromTest({ front: 'top', rear: 'lockbar', side: 'top' }, 8);
+  assert.equal(ssf.playfieldMode, 'ssf');
+  assert.equal(ssf.notices.length, 1);
+  assert.ok(unplacedSoundsMuted(vpxSound3D(ssf, 8), 8) === false);
+  const crossed = playfieldModeFromTest({ front: 'top', rear: 'top', side: 'lockbar' }, 8);
+  assert.equal(crossed.playfieldMode, 'ssf');
+  assert.equal(crossed.notices.length, 2, 'câblage arrière / côté inversé, dit aussi');
+  // Quatre haut-parleurs sur l'avant et l'arrière : surround, avec la consigne du 5.1.
+  const four = playfieldModeFromTest({ front: 'top', rear: 'lockbar', side: 'none' }, 8);
+  assert.equal(four.playfieldMode, 'surround');
+  assert.ok(four.notices.some((n) => n.includes('5.1')));
+  const sides = playfieldModeFromTest({ front: 'lockbar', rear: 'none', side: 'top' }, 8);
+  assert.equal(sides.playfieldMode, 'surround');
+  assert.ok(sides.notices.some((n) => n.includes('prise arrière')));
+  // En 5.1, le surround reste muet de rien : pas de consigne.
+  assert.deepEqual(playfieldModeFromTest({ front: 'top', rear: 'lockbar', side: 'top' }, 6), { playfieldMode: 'surround', lockbarPair: 'rear', notices: [] });
+  // Le SSF de toujours, en 7.1, n'a rien de plus à dire.
+  assert.deepEqual(playfieldModeFromTest({ front: 'backglass', rear: 'lockbar', side: 'top' }, 8), { playfieldMode: 'ssf', notices: [] });
 });
