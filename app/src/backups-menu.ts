@@ -71,6 +71,7 @@ import {
   type ScanEntry,
 } from '@cyberpinball/core';
 import type { Action, Built, ProvidedSystemItem, Row, Section } from './library';
+import { opening } from './system-index';
 
 export interface BackupsMenuHost {
   library: {
@@ -276,6 +277,8 @@ export function createBackupsMenu(host: BackupsMenuHost) {
   /** Constat de la restauration posée au dernier démarrage : montré en tête tant qu'on reste dans Sauvegardes. */
   let restoredFlash: Row[] | undefined;
 
+  const openScreen = (build: () => Built, at?: number): void => host.library.openCustom(build, at);
+
   function open(): void {
     const last = loadLastRestore(host.dataDir);
     restoredFlash = last && !last.shown ? restoredRows(last) : undefined;
@@ -324,19 +327,21 @@ export function createBackupsMenu(host: BackupsMenuHost) {
     const noDest = t('Choisis d’abord une clé, un disque ou un dossier');
     const actions: Action[] = [
       job && !job.auto
-        ? { label: job.kind === 'backup' ? t('Sauvegarde en cours') : t('Restauration en cours'), detail: jobLine(), icon: 'drive', run: showJob }
+        ? { label: job.kind === 'backup' ? t('Sauvegarde en cours') : t('Restauration en cours'), detail: jobLine(), icon: 'drive', opens: false as const /* suivi d'une copie en cours (état) */, run: showJob }
         : {
             label: t('Sauvegarder maintenant'),
             detail: drive ? t('Réglages et scores, avec les tables, ou toute l’installation') : noDest,
             icon: 'drive',
             ...(drive ? {} : { tone: 'quiet' as const }),
+            // Calcule la place nécessaire sur le disque (scanRoot) avant d'ouvrir l'écran des niveaux : pas dans une construction.
+            opens: false as const,
             run: () => (drive ? openLevel() : undefined),
           },
-      { label: t('Restaurer une sauvegarde'), detail: t('Choisir parmi celles des clés, des disques et de la borne'), icon: 'restore', run: openRestoreList },
+      { label: t('Restaurer une sauvegarde'), detail: t('Choisir parmi celles des clés, des disques et de la borne'), icon: 'restore', opens: false as const /* relit les clés et les disques avant d'ouvrir la liste */, run: openRestoreList },
       drive
-        ? { label: t('Destination : {where}', { where: placeName(drive) }), detail: t('{free} libres · changer de clé, de disque ou de dossier', { free: formatSize(freeOf(drive) ?? 0) }), icon: 'usb', run: openDestination }
-        : { label: s.destination ? t('Destination : {where}, absente', { where: s.destination.label ?? s.destination.path }) : t('Choisir une destination'), detail: t('Une clé, un disque externe, un dossier du réseau ou de la borne'), icon: 'usb', run: openDestination },
-      { label: autoLabel(s), detail: autoDetail(s), icon: 'clock', run: openAuto },
+        ? { label: t('Destination : {where}', { where: placeName(drive) }), detail: t('{free} libres · changer de clé, de disque ou de dossier', { free: formatSize(freeOf(drive) ?? 0) }), icon: 'usb', opens: false as const /* relit les clés et les disques avant d'ouvrir la liste */, run: openDestination }
+        : { label: s.destination ? t('Destination : {where}, absente', { where: s.destination.label ?? s.destination.path }) : t('Choisir une destination'), detail: t('Une clé, un disque externe, un dossier du réseau ou de la borne'), icon: 'usb', opens: false as const /* relit les clés et les disques avant d'ouvrir la liste */, run: openDestination },
+      { label: autoLabel(s), detail: autoDetail(s), icon: 'clock', opens: buildAuto, run: openAuto },
       backAction(),
     ];
     return {
@@ -469,7 +474,7 @@ export function createBackupsMenu(host: BackupsMenuHost) {
             tone: 'ok',
             run: () => void startBackup(level, drive),
           },
-      { label: t('Changer de destination'), detail: t('{where} · {free} libres', { where: placeName(drive), free: formatSize(freeOf(drive) ?? 0) }), icon: 'usb', run: openDestination },
+      { label: t('Changer de destination'), detail: t('{where} · {free} libres', { where: placeName(drive), free: formatSize(freeOf(drive) ?? 0) }), icon: 'usb', opens: false as const /* relit les clés et les disques avant d'ouvrir la liste */, run: openDestination },
       backAction(() => host.library.openCustom(buildMain, 0)),
     ];
     return {
@@ -748,7 +753,7 @@ export function createBackupsMenu(host: BackupsMenuHost) {
         tone: warn ? 'warning' : 'ok',
         badges: [warn ? t('À vérifier') : t('Choisie')],
       });
-      actions.push({ label: placeName(current), key: 'folder', run: () => host.library.openCustom(buildMain, 0) });
+      actions.push({ label: placeName(current), key: 'folder', opens: false as const /* une ligne par dossier ou lecteur (donnée) ; revient à l'écran principal */, run: () => host.library.openCustom(buildMain, 0) });
     }
     for (const d of list) {
       const free = freeOf(d);
@@ -904,11 +909,11 @@ export function createBackupsMenu(host: BackupsMenuHost) {
     if (!ordered.length) sections.push({ rows: [{ icon: 'usb', text: t('Aucune sauvegarde trouvée'), detail: t('Branche la clé ou le disque qui la contient, puis « Chercher de nouveau »'), tone: 'info' }] });
     const { undo, last } = lastRestore;
     const actions: Action[] = [
-      ...ordered.map((b) => ({ label: `${b.manifest.cabinet.name} ${b.manifest.createdAt}`, key: b.dir, run: () => void openPlan(b) })),
+      ...ordered.map((b) => ({ label: `${b.manifest.cabinet.name} ${b.manifest.createdAt}`, key: b.dir, opens: false as const /* une ligne par sauvegarde (donnée) */, run: () => void openPlan(b) })),
       undo && last
         ? { label: t('Annuler la dernière restauration'), detail: t('Remettre l’état d’avant celle du {when}', { when: shortWhen(last.appliedAt) }), icon: 'refresh', run: () => void undoLast() }
         : { label: t('Annuler la dernière restauration'), detail: t('Aucun état d’avant gardé dans la corbeille'), icon: 'refresh', tone: 'quiet', run: () => undefined },
-      { label: t('Chercher de nouveau'), detail: t('Une clé ou un disque qui vient d’être branché'), icon: 'search', run: openRestoreList },
+      { label: t('Chercher de nouveau'), detail: t('Une clé ou un disque qui vient d’être branché'), icon: 'search', opens: false as const /* relit les disques : même écran */, run: openRestoreList },
       backAction(() => host.library.openCustom(buildMain, 0)),
     ];
     return {
@@ -1215,8 +1220,8 @@ export function createBackupsMenu(host: BackupsMenuHost) {
     });
 
     if (s.auto !== 'off' && s.moment === 'fixed') {
-      actions.push({ label: t('Heure : {hour}', { hour: hourLabel(autoHour(s) * 60) }), detail: t('L’heure de la sauvegarde'), icon: 'clock', key: 'hour', run: openHourChoice });
-      if (s.auto === 'weekly') actions.push({ label: t('Jour : {day}', { day: dayName(autoWeekday(s)) }), detail: t('Le jour de la sauvegarde'), icon: 'list', key: 'day', run: openDayChoice });
+      actions.push({ label: t('Heure : {hour}', { hour: hourLabel(autoHour(s) * 60) }), detail: t('L’heure de la sauvegarde'), icon: 'clock', key: 'hour', ...opening(openScreen, hourBuild, () => autoHour(settings())) });
+      if (s.auto === 'weekly') actions.push({ label: t('Jour : {day}', { day: dayName(autoWeekday(s)) }), detail: t('Le jour de la sauvegarde'), icon: 'list', key: 'day', ...opening(openScreen, dayBuild, () => days.indexOf(autoWeekday(settings()))) });
     }
     actions.push(
       { label: s.copyToDestination ? t('Copier aussi sur la destination : oui') : t('Copier aussi sur la destination : non'), detail: t('La clé, le disque ou le dossier choisi dans « Destination »'), icon: 'usb', key: 'copy', run: () => set({ copyToDestination: !settings().copyToDestination }, 'copy') },
@@ -1234,10 +1239,10 @@ export function createBackupsMenu(host: BackupsMenuHost) {
     };
   }
 
-  function openHourChoice(): void {
+  function hourBuild(): Built {
     const hours = Array.from({ length: 24 }, (_, h) => h);
-    host.library.openCustom(
-      () => {
+    {
+      {
         const s = settings();
         return {
           heading: t('Heure de la sauvegarde'),
@@ -1257,16 +1262,16 @@ export function createBackupsMenu(host: BackupsMenuHost) {
           ],
           back: () => openAuto('hour'),
         };
-      },
-      autoHour(settings()),
-    );
+      }
+    }
   }
 
-  function openDayChoice(): void {
-    // Du lundi au dimanche.
-    const days = [1, 2, 3, 4, 5, 6, 0];
-    host.library.openCustom(
-      () => {
+  /** Du lundi au dimanche. */
+  const days = [1, 2, 3, 4, 5, 6, 0];
+
+  function dayBuild(): Built {
+    {
+      {
         const s = settings();
         return {
           heading: t('Jour de la sauvegarde'),
@@ -1285,9 +1290,8 @@ export function createBackupsMenu(host: BackupsMenuHost) {
           ],
           back: () => openAuto('day'),
         };
-      },
-      days.indexOf(autoWeekday(settings())),
-    );
+      }
+    }
   }
 
   /** Après un échec d'une sauvegarde automatique (disque plein…), pas de nouvel essai avant ce moment. */
@@ -1328,6 +1332,7 @@ export function createBackupsMenu(host: BackupsMenuHost) {
   // ---------- Entrée du menu système ----------
 
   const systemItem: ProvidedSystemItem = {
+    screen: buildMain,
     get detail() {
       if (job) return `${job.kind === 'backup' ? t('Sauvegarde en cours') : t('Restauration en cours')} · ${jobLine()}`;
       const s = settings();

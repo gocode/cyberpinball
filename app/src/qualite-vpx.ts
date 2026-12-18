@@ -464,6 +464,7 @@ export function createVpxPresetsMenu(host: VpxPresetsMenuHost): { item: Provided
               label: t('Par table'),
               detail: host.byTable.detail(),
               icon: 'tables' as const,
+              opens: false as const, // liste de données : une ligne par table
               run: () => host.byTable!.open(() => open(QUALITY_LEVELS.length + 2)),
             },
           ]
@@ -490,6 +491,8 @@ export function createVpxPresetsMenu(host: VpxPresetsMenuHost): { item: Provided
       get detail() {
         return summary();
       },
+      // Le choix affiché est celui relevé à l'ouverture (openedState) : construire l'écran ne lit rien.
+      screen: build,
       run: () => open(),
     },
     open,

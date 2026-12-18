@@ -235,6 +235,7 @@ export function createOtherVpxMenu(host: OtherVpxMenuHost): { item: ProvidedSyst
         detail: t('{exe} · {tables} (Valider : retirer)', { exe: v.exe, tables: n ? tn(n, '{n} table', '{n} tables') : t('aucune table') }),
         icon: 'layers',
         tone: 'ok',
+        opens: false as const, // une ligne par version installée (donnée) ; confirmation de retrait
         run: () => openRemove(v),
       };
     });
@@ -296,7 +297,7 @@ export function createOtherVpxMenu(host: OtherVpxMenuHost): { item: ProvidedSyst
             open(0);
           },
         },
-        { label: t('Annuler'), icon: 'back', run: () => open(back) },
+        { label: t('Annuler'), icon: 'back', opens: false as const /* Annuler : revient à l'écran d'avant */, run: () => open(back) },
       ],
       back: () => open(back),
     }));
@@ -321,6 +322,7 @@ export function createOtherVpxMenu(host: OtherVpxMenuHost): { item: ProvidedSyst
 
   return {
     item: {
+      screen: build,
       get detail() {
         const own = list();
         if (!own.length) return t('Aucune : toutes les tables sont jouées avec le VPX de Cyber Pinball');

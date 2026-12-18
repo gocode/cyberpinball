@@ -6,6 +6,8 @@
 //   npm run verifier -- --nom "garde-fou"  -> filtre aussi les tests par leur nom (--test-name-pattern)
 //   npm run verifier -- --sans-build ...   -> sans recompiler
 //   npm run test:electron                  -> seulement les tests lents : Electron, Chromium, processus lancés
+//   npm test (verifier --tout)             -> tous les tests, rapides et lents
+// Les fichiers lancés en même temps sont pris aux jetons du poste, partagés par tous les worktrees (jetons-tests.mjs).
 //
 // La suite complète reste `npm test`, une fois avant chaque préversion ; l'audit de publication
 // (scripts/audit-publication.mjs) reste lancé par `npm run avant-fusion`, `npm run envoyer` et
@@ -24,6 +26,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NODE_TEST_ARGS, argumentsDeTests, ensureElectron } from './tests-node.mjs';
 import { preparerDependances } from './dependances.mjs';
+import { jetonsMax, nomSuite, prendreJetons, prioriteBasse } from './jetons-tests.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TEST_DIR = path.join(repo, 'packages', 'core', 'dist', 'test');
@@ -161,6 +164,7 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--electron') opts.electron = true;
+    else if (a === '--tout') opts.tout = true;
     else if (a === '--modifies') opts.modifies = true;
     else if (a === '--sans-build') opts.build = false;
     else if (a === '--base') opts.base = argv[++i];
@@ -200,6 +204,9 @@ export function collectTests(root = repo) {
 
 async function main() {
   const opts = parseArgs(process.argv.slice(2));
+  // Priorité basse pour la compilation et les tests (hérités par ce que ce processus lance) : l'interface et les autres
+  // sessions restent fluides (jetons-tests.mjs).
+  prioriteBasse();
   // Worktree neuf : dépendances liées à la réserve partagée, jamais un npm ci de plus (dependances.mjs).
   await preparerDependances(repo);
   if (opts.build) {
@@ -208,7 +215,8 @@ async function main() {
   }
   const all = collectTests();
   let chosen;
-  if (opts.electron) chosen = all.filter((t) => t.slow && (!opts.patterns.length || opts.patterns.some((p) => t.name.toLowerCase().includes(p))));
+  if (opts.tout) chosen = all;
+  else if (opts.electron) chosen = all.filter((t) => t.slow && (!opts.patterns.length || opts.patterns.some((p) => t.name.toLowerCase().includes(p))));
   else if (opts.patterns.length) chosen = all.filter((t) => opts.patterns.some((p) => t.name.toLowerCase().includes(p)));
   else chosen = all.filter((t) => !t.slow);
   if (opts.modifies) {
@@ -222,8 +230,13 @@ async function main() {
   const slow = chosen.filter((t) => t.slow).length;
   console.log(`${chosen.length} fichier(s) de test${slow ? `, dont ${slow} lent(s) (Electron, Chromium ou processus)` : ''}.`);
   if (slow) ensureElectron(repo);
-  const args = [...NODE_TEST_ARGS, ...(opts.name ? ['--test-name-pattern', opts.name] : []), ...argumentsDeTests(chosen.map((t) => t.file), repo)];
+  // Jetons du poste : autant de fichiers en même temps que de jetons obtenus, partagés avec les suites des autres worktrees
+  // (jetons-tests.mjs). Le message dit quand la série attend ou tourne avec moins de processus.
+  const voulu = Math.min(chosen.length, jetonsMax());
+  const jetons = await prendreJetons({ cwd: repo, voulu, min: Math.ceil(voulu / 3), quoi: nomSuite(repo, 'verifier'), say: console.log });
+  const args = [...NODE_TEST_ARGS, `--test-concurrency=${jetons.n}`, ...(opts.name ? ['--test-name-pattern', opts.name] : []), ...argumentsDeTests(chosen.map((t) => t.file), repo)];
   const run = spawnSync(process.execPath, args, { cwd: repo, stdio: 'inherit' });
+  jetons.rendre();
   process.exit(run.status ?? 1);
 }
 

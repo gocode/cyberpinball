@@ -213,7 +213,7 @@ export function createJourney(ctx: JourneyContext) {
     actions.push(
       // Toujours une issue vers le web : ce qui y est téléchargé revient à cette table, dans sa partie.
       ctx.catalog.webAction('journey', { query: partWebQuery(table.title), target: { gameId: knownVpsId(table.info), gameLabel: table.title, table: table.file } }, () => show(table.file, ctx.catalog.currentNotice())),
-      { label: t('Revérifier'), detail: t('Relit la table et ce qui est arrivé'), run: () => show(table.file) },
+      { label: t('Revérifier'), detail: t('Relit la table et ce qui est arrivé'), opens: false /* le parcours d'une table précise, relu : ligne par donnée */, run: () => show(table.file) },
       { label: t('Diagnostic complet'), detail: t('Tous les constats, médias compris'), run: () => ((open = undefined), ctx.catalog.setRefresh(undefined), ctx.doctor(table)) },
     );
     const notice = open?.notice;

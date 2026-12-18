@@ -4,6 +4,7 @@
 
 import { changelogCount, formatDate, language, readChangelog, t, tn, type ChangelogVersion } from '@cyberpinball/core';
 import type { Action, Built, Row, Section } from './library';
+import { opening } from './system-index';
 
 export interface VersionJournalHost {
   /** Version qui tourne (app.getVersion()). */
@@ -18,7 +19,14 @@ export interface VersionJournalHost {
 export function createVersionJournal(host: VersionJournalHost) {
   /** La version installée, sans son numéro d'essai : la section du journal qui la porte. */
   const installedBase = () => host.version.replace(/-.*$/, '');
-  const read = () => readChangelog(host.appDir, language());
+  // Le journal est livré avec l'application : lu une fois par langue, la recherche construit l'écran sans relire le fichier.
+  const cache = new Map<string, ChangelogVersion[]>();
+  const read = () => {
+    const lang = language();
+    let versions = cache.get(lang);
+    if (!versions) cache.set(lang, (versions = readChangelog(host.appDir, lang)));
+    return versions;
+  };
   const subheading = () => t('Version installée : {version}', { version: host.version });
 
   const summary = (version: ChangelogVersion): string => {
@@ -30,9 +38,9 @@ export function createVersionJournal(host: VersionJournalHost) {
   };
 
   /** Les versions, la plus récente d'abord ; `at` : la ligne où revenir, sinon celle de la version installée. */
-  function open(at?: number): void {
+  function buildList(): Built {
     const versions = read();
-    const build = (): Built => {
+    {
       const back = () => host.back();
       const rows: Row[] = versions.map((version, i) => ({
         text: t('Version {version}', { version: version.version }),
@@ -47,13 +55,20 @@ export function createVersionJournal(host: VersionJournalHost) {
         subheading: subheading(),
         sections: [{ rows: rows.length ? rows : [{ text: t('Journal des versions introuvable'), tone: 'warning' }] }],
         actions: [
-          ...versions.map((version, i): Action => ({ label: t('Version {version}', { version: version.version }), run: () => openVersion(version, i) })),
+          // Une ligne par version : on indexe les réglages, pas les données.
+          ...versions.map((version, i): Action => ({ label: t('Version {version}', { version: version.version }), opens: false, run: () => openVersion(version, i) })),
           { label: t('Retour'), icon: 'back', run: back },
         ],
         back,
       };
-    };
-    host.library.openCustom(build, at ?? Math.max(0, versions.findIndex((v) => v.version === installedBase())));
+    }
+  }
+
+  /** La ligne où s'ouvre le journal : celle de la version installée. */
+  const installedAt = () => Math.max(0, read().findIndex((v) => v.version === installedBase()));
+
+  function open(at?: number): void {
+    host.library.openCustom(buildList, at ?? installedAt());
   }
 
   /** Une version : ses points, puis chacun de ses essais sous son numéro. */
@@ -85,7 +100,7 @@ export function createVersionJournal(host: VersionJournalHost) {
     label: t('Journal des versions'),
     detail: t('Les nouveautés de chaque version, essai par essai'),
     icon: 'history',
-    run: () => open(),
+    ...opening((build, at) => host.library.openCustom(build, at), buildList, installedAt),
   });
 
   return { action, open };

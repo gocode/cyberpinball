@@ -50,6 +50,7 @@ import {
   type UiSoundId,
 } from '@cyberpinball/core';
 import type { Action, Built, ProvidedSystemItem, Row as SectionRow } from './library';
+import { opening } from './system-index';
 
 export interface MenuSettingsHost {
   library: {
@@ -74,9 +75,9 @@ export interface MenuSettingsHost {
   /** La veille est-elle possible sur ce PC (pas de veille moderne seule) ? */
   sleepAllowed(): boolean;
   /** Ouverture au démarrage (intro-menu.ts) : son écran, et ce qu'en dit la ligne. */
-  intro: { open(back: () => void): void; summary(): string };
+  intro: { open(back: () => void): void; screen: () => Built; summary(): string };
   /** Mode nuit (modenuit-menu.ts) : son écran, et ce qu'en dit la ligne. */
-  nightMode: { open(back: () => void): void; summary(): string };
+  nightMode: { open(back: () => void): void; screen: () => Built; summary(): string };
   /** Définition des parties enregistrées (« Jouer et enregistrer »), gardée dans <données>\enregistrement.json. */
   recording: { quality(): RecordingQuality; setQuality(quality: RecordingQuality): void };
 }
@@ -153,19 +154,19 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
         label: t('Volume de la musique : {volume}', { volume: volumeLabel(v.musicVolume) }),
         detail: v.music ? undefined : t('Musique coupée pour l’instant'),
         icon: 'volume',
-        run: () => openVolume('musicVolume'),
+        ...openVolumeRow('musicVolume'),
       },
       videoVolume: {
         label: t('Son des vidéos du front-end : {volume}', { volume: volumeLabel(v.videoVolume) }),
         detail: t('Vidéo du fronton, sinon du plateau, quand le jeu n’a pas de fichier de musique ou qu’elle est coupée'),
         icon: 'video',
-        run: () => openVolume('videoVolume'),
+        ...openVolumeRow('videoVolume'),
       },
       launchVolume: {
         label: t('Volume du lancement : {volume}', { volume: volumeLabel(v.launchVolume) }),
         detail: t('Son de lancement du jeu, sinon son de sa vidéo de chargement'),
         icon: 'rocket',
-        run: () => openVolume('launchVolume'),
+        ...openVolumeRow('launchVolume'),
       },
       cinema: {
         label: v.cinema ? t('Lancement en cinéma : joué') : t('Lancement en cinéma : coupé'),
@@ -183,7 +184,9 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
         label: t('Ouverture au démarrage : {summary}', { summary: host.intro.summary() }),
         detail: t('Une animation sur chaque écran, gardée sur sa dernière image jusqu’au premier bouton ; tes images, vidéos et musique de fond (Valider : régler)'),
         icon: 'play',
-        run: () => host.intro.open(() => open(row('intro'))),
+        // L'écran de l'ouverture se construit sans effet (intro-menu.ts) ; `introBack` stable, comme son écran.
+        opens: host.intro.screen,
+        run: () => host.intro.open(introBack),
       },
       uiSounds: {
         label: v.uiSounds ? t('Sons de l’interface : joués') : t('Sons de l’interface : coupés'),
@@ -200,7 +203,7 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
         label: t('Volume des sons de l’interface : {volume}', { volume: volumeLabel(v.uiSoundsVolume) }),
         detail: v.uiSounds ? undefined : t('Sons de l’interface coupés pour l’instant'),
         icon: 'sound',
-        run: () => openVolume('uiSoundsVolume'),
+        ...openVolumeRow('uiSoundsVolume'),
       },
       notices: {
         label: v.notices === 'all' ? t('Notifications du front-end : affichées') : v.notices === 'count' ? t('Notifications du front-end : compteur seul') : t('Notifications du front-end : coupées'),
@@ -217,13 +220,14 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
         label: t('Mode attente : {delay}', { delay: attractDelayLabel(v.attractDelay) }),
         detail: t('{summary} (Valider : régler)', { summary: attractSummary() }),
         icon: 'attract',
-        run: () => openAttract(),
+        ...opening(show, buildAttract, () => 0),
       },
       nightMode: {
         label: t('Mode nuit : {summary}', { summary: host.nightMode.summary() }),
         detail: t('Baisse les écrans, le son, les LED et les toys pour jouer sans déranger (Valider : régler)'),
         icon: 'moon',
-        run: () => host.nightMode.open(() => open(row('nightMode'))),
+        opens: host.nightMode.screen,
+        run: () => host.nightMode.open(nightBack),
       },
       game: { label: t('Médias pendant la partie : {mode}', { mode: GAME_MEDIA_LABELS[v.game] }), detail: gameDetail(), icon: 'film', run: () => set({ game: nextGameMediaMode(v.game) }) },
       downloadQuality: {
@@ -273,12 +277,12 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
         label: t('Mode attente : {delay}', { delay: attractDelayLabel(v.attractDelay) }),
         detail: t('Tables tirées au hasard avec leurs médias ; n’importe quel bouton revient au front-end'),
         icon: 'attract',
-        run: () => openChoice('attractDelay', ATTRACT_DELAY_CHOICES, (x) => (x ? t('Après {duration} sans bouton', { duration: durationLabel(x) }) : t('Jamais'))),
+        ...openChoiceRow('attractDelay'),
       },
       attractInterval: {
         label: t('Table suivante en attente : toutes les {duration}', { duration: durationLabel(v.attractInterval) }),
         icon: 'shuffle',
-        run: () => openChoice('attractInterval', ATTRACT_INTERVAL_CHOICES, (x) => t('Toutes les {duration}', { duration: durationLabel(x) })),
+        ...openChoiceRow('attractInterval'),
       },
       attractSound: {
         label: v.attractSound === 'reduced' ? t('Son en attente : réduit') : t('Son en attente : coupé'),
@@ -299,25 +303,32 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
             ? t('Mode attente réglé sur « jamais » : pas de voile la nuit ; l’arrêt attend {minutes} min sans bouton (Valider : régler)', { minutes: 5 })
             : t('Attente muette et écrans assombris la nuit, arrêt automatique (Valider : régler)'),
         icon: 'clock',
-        run: () => openHours(),
+        ...opening(show, buildHours, () => 0),
       },
     };
     return ATTRACT_ROWS.map((key) => rows[key]);
   }
 
-  function openAttract(at = 0): void {
-    host.library.openCustom(
-      () => ({
-        heading: t('Mode attente'),
-        icon: 'attract',
-        lead: t('Quand personne ne joue, la borne présente ses tables au hasard. N’importe quel bouton revient au front-end.'),
-        sections: [],
-        actions: [...attractActions(), { label: t('Retour'), icon: 'back', run: () => open(row('attract')) }],
-        back: () => open(row('attract')),
-      }),
-      at,
-    );
+  /** L'écran « Mode attente », toujours la même construction : la recherche du Menu système la parcourt (Action.opens). */
+  function buildAttract(): Built {
+    return {
+      heading: t('Mode attente'),
+      icon: 'attract',
+      lead: t('Quand personne ne joue, la borne présente ses tables au hasard. N’importe quel bouton revient au front-end.'),
+      sections: [],
+      actions: [...attractActions(), { label: t('Retour'), icon: 'back', run: () => open(row('attract')) }],
+      back: () => open(row('attract')),
+    };
   }
+
+  function openAttract(at = 0): void {
+    host.library.openCustom(buildAttract, at);
+  }
+
+  /** back de l ouverture au démarrage et du mode nuit : toujours le même, pour que leur écran se reconnaisse. */
+  const introBack = () => open(row('intro'));
+  const nightBack = () => open(row('nightMode'));
+  const show = (build: () => Built, at?: number) => host.library.openCustom(build, at);
 
   function build(): Built {
     const output = host.output();
@@ -350,31 +361,35 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
     }
   }
 
-  function openVolume(key: VolumeKey): void {
+  /** La liste des volumes d'une ligne, toujours la même construction (Action.opens). */
+  const volumeScreens = new Map<VolumeKey, () => Built>();
+  function volumeScreen(key: VolumeKey): () => Built {
+    const known = volumeScreens.get(key);
+    if (known) return known;
     const back = row(key);
-    const now = s()[key];
-    host.library.openCustom(
-      () => ({
-        ...volumeTitles(key),
-        sections: [],
-        actions: [
-          ...VOLUME_CHOICES.map((value) => ({
-            label: volumeLabel(value),
-            detail: value === s()[key] ? t('choix actuel') : undefined,
-            tone: value === s()[key] ? ('ok' as const) : undefined,
-            run: () => {
-              set({ [key]: value });
-              if (key === 'uiSoundsVolume') host.preview('coin');
-              open(back);
-            },
-          })),
-          { label: t('Retour'), run: () => open(back) },
-        ],
-        back: () => open(back),
-      }),
-      Math.max(0, VOLUME_CHOICES.indexOf(nearestChoice(VOLUME_CHOICES, now))),
-    );
+    const built = (): Built => ({
+      ...volumeTitles(key),
+      sections: [],
+      actions: [
+        ...VOLUME_CHOICES.map((value) => ({
+          label: volumeLabel(value),
+          detail: value === s()[key] ? t('choix actuel') : undefined,
+          tone: value === s()[key] ? ('ok' as const) : undefined,
+          run: () => {
+            set({ [key]: value });
+            if (key === 'uiSoundsVolume') host.preview('coin');
+            open(back);
+          },
+        })),
+        { label: t('Retour'), run: () => open(back) },
+      ],
+      back: () => open(back),
+    });
+    volumeScreens.set(key, built);
+    return built;
   }
+  const volumeAt = (key: VolumeKey) => Math.max(0, VOLUME_CHOICES.indexOf(nearestChoice(VOLUME_CHOICES, s()[key])));
+  const openVolumeRow = (key: VolumeKey) => opening(show, volumeScreen(key), () => volumeAt(key));
 
   function choiceTitles(key: ChoiceKey): { heading: string; icon: IconName; lead: string } {
     return key === 'attractDelay'
@@ -382,30 +397,40 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
       : { heading: t('Table suivante en attente'), icon: 'shuffle', lead: t('Temps passé sur chaque table tirée au hasard.') };
   }
 
-  function openChoice(key: ChoiceKey, choices: readonly number[], label: (value: number) => string): void {
+  const CHOICES: Record<ChoiceKey, { values: readonly number[]; label: (value: number) => string }> = {
+    attractDelay: { values: ATTRACT_DELAY_CHOICES, label: (x) => (x ? t('Après {duration} sans bouton', { duration: durationLabel(x) }) : t('Jamais')) },
+    attractInterval: { values: ATTRACT_INTERVAL_CHOICES, label: (x) => t('Toutes les {duration}', { duration: durationLabel(x) }) },
+  };
+
+  /** La liste des valeurs d'un réglage du mode attente, toujours la même construction (Action.opens). */
+  const choiceScreens = new Map<ChoiceKey, () => Built>();
+  function choiceScreen(key: ChoiceKey): () => Built {
+    const known = choiceScreens.get(key);
+    if (known) return known;
     const back = attractRow(key);
-    const now = s()[key];
-    host.library.openCustom(
-      () => ({
-        ...choiceTitles(key),
-        sections: [],
-        actions: [
-          ...choices.map((value) => ({
-            label: label(value),
-            detail: value === s()[key] ? t('choix actuel') : undefined,
-            tone: value === s()[key] ? ('ok' as const) : undefined,
-            run: () => {
-              set({ [key]: value });
-              openAttract(back);
-            },
-          })),
-          { label: t('Retour'), run: () => openAttract(back) },
-        ],
-        back: () => openAttract(back),
-      }),
-      Math.max(0, choices.indexOf(nearestChoice(choices, now))),
-    );
+    const { values, label } = CHOICES[key];
+    const built = (): Built => ({
+      ...choiceTitles(key),
+      sections: [],
+      actions: [
+        ...values.map((value) => ({
+          label: label(value),
+          detail: value === s()[key] ? t('choix actuel') : undefined,
+          tone: value === s()[key] ? ('ok' as const) : undefined,
+          run: () => {
+            set({ [key]: value });
+            openAttract(back);
+          },
+        })),
+        { label: t('Retour'), run: () => openAttract(back) },
+      ],
+      back: () => openAttract(back),
+    });
+    choiceScreens.set(key, built);
+    return built;
   }
+  const choiceAt = (key: ChoiceKey) => Math.max(0, CHOICES[key].values.indexOf(nearestChoice(CHOICES[key].values, s()[key])));
+  const openChoiceRow = (key: ChoiceKey) => opening(show, choiceScreen(key), () => choiceAt(key));
 
   // ---------- Couleur du DMD ----------
 
@@ -413,14 +438,24 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
    * Préréglages, puis la couleur libre. Le DMD du menu montre la marque dans le menu système
    * (aucune table) : la couleur choisie s'y voit dès le retour sur la ligne.
    */
+  const dmdCurrent = () => s().dmdColor;
+  const dmdIsTable = () => dmdCurrent() === DMD_TABLE_COLOR;
+  const dmdIsFree = () => !dmdIsTable() && !dmdColorPreset(dmdCurrent());
+  const dmdColorAt = () => (dmdIsTable() ? DMD_COLOR_PRESETS.length : dmdIsFree() ? DMD_COLOR_PRESETS.length + 1 : Math.max(0, DMD_COLOR_PRESETS.findIndex((p) => p.hex === dmdCurrent())));
+
   function openDmdColor(at?: number): void {
+    host.library.openCustom(buildDmdColor, at ?? dmdColorAt());
+  }
+
+  /** L'écran de la couleur du DMD, toujours la même construction : la recherche du Menu système la parcourt. */
+  function buildDmdColor(): Built {
     // Retour à la rubrique Borne > DMD, sur la ligne « Couleur du DMD ».
     const done = () => host.library.openSystem();
-    const current = () => s().dmdColor;
-    const table = () => current() === DMD_TABLE_COLOR;
-    const free = () => !table() && !dmdColorPreset(current());
-    host.library.openCustom(
-      () => ({
+    const current = dmdCurrent;
+    const table = dmdIsTable;
+    const free = dmdIsFree;
+    return (
+      {
         heading: t('Couleur du DMD'),
         icon: 'palette',
         lead: t('Couleur des points du DMD du front-end et des DMD que Cyber Pinball dessine pour un jeu sans média. Le DMD de VPX, en partie, garde la couleur de la table.'),
@@ -451,13 +486,13 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
             detail: free() ? t('Choix actuel · Valider : en écrire une autre') : t('Une couleur écrite en hexadécimal, comme #8BE23A'),
             tone: free() ? ('ok' as const) : undefined,
             icon: 'edit',
+            opens: false as const, // saisie au clavier à l'écran : rien à y chercher
             run: () => openFreeDmdColor(),
           },
           { label: t('Retour'), icon: 'back', run: done },
         ],
         back: done,
-      }),
-      at ?? (table() ? DMD_COLOR_PRESETS.length : free() ? DMD_COLOR_PRESETS.length + 1 : Math.max(0, DMD_COLOR_PRESETS.findIndex((p) => p.hex === current()))),
+      }
     );
   }
 
@@ -519,13 +554,13 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
         icon: 'auto',
         run: () => setHours({ on: !v.on }),
       },
-      nightFrom: { label: t('Début de la nuit : {hour}', { hour: hourLabel(v.nightFrom) }), icon: 'attract', run: () => openHour('nightFrom') },
-      nightTo: { label: t('Fin de la nuit : {hour}', { hour: hourLabel(v.nightTo) }), icon: 'sun', run: () => openHour('nightTo') },
+      nightFrom: { label: t('Début de la nuit : {hour}', { hour: hourLabel(v.nightFrom) }), icon: 'attract', ...openHourRow('nightFrom') },
+      nightTo: { label: t('Fin de la nuit : {hour}', { hour: hourLabel(v.nightTo) }), icon: 'sun', ...openHourRow('nightTo') },
       nightDim: {
         label: t('Écrans pendant l’attente nocturne : {dim}', { dim: nightDimLabel(v.nightDim) }),
         detail: t('L’attente est muette la nuit, quel que soit ce choix'),
         icon: 'bulb',
-        run: () => openNightDim(),
+        ...opening(show, buildNightDim),
       },
       stopAt: {
         label: v.stopAt === null ? t('Arrêt automatique : jamais') : t('Arrêt automatique : {hour}', { hour: hourLabel(v.stopAt) }),
@@ -537,7 +572,7 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
               : t('30 s de préavis ; si une partie est en cours, arrêt reporté jusqu’à ce que la borne soit libre, avant {hour}', { hour: hourLabel(v.nightTo) }),
         tone: outside ? 'warning' : undefined,
         icon: 'clock',
-        run: () => openHour('stopAt'),
+        ...openHourRow('stopAt'),
       },
       stopBy: {
         label: t('Mode d’arrêt : {action}', { action: stopActionLabel(v.stopBy) }),
@@ -557,18 +592,20 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
     return HOURS_ROWS.map((key) => rows[key]);
   }
 
+  /** L'écran « Horaire de la borne », toujours la même construction (Action.opens). */
+  function buildHours(): Built {
+    return {
+      heading: t('Horaire de la borne'),
+      icon: 'clock',
+      lead: t('La nuit, l’attente devient muette et les écrans peuvent s’assombrir. Un arrêt automatique laisse 30 s pour garder la borne allumée.'),
+      sections: [{ title: t('Réveil depuis la veille'), rows: wakeRows() }],
+      actions: [...hoursActions(), { label: t('Retour'), icon: 'back', run: () => openAttract(attractRow('hours')) }],
+      back: () => openAttract(attractRow('hours')),
+    };
+  }
+
   function openHours(at = 0): void {
-    host.library.openCustom(
-      () => ({
-        heading: t('Horaire de la borne'),
-        icon: 'clock',
-        lead: t('La nuit, l’attente devient muette et les écrans peuvent s’assombrir. Un arrêt automatique laisse 30 s pour garder la borne allumée.'),
-        sections: [{ title: t('Réveil depuis la veille'), rows: wakeRows() }],
-        actions: [...hoursActions(), { label: t('Retour'), icon: 'back', run: () => openAttract(attractRow('hours')) }],
-        back: () => openAttract(attractRow('hours')),
-      }),
-      at,
-    );
+    host.library.openCustom(buildHours, at);
   }
 
   function hourTitles(key: HourKey): { heading: string; icon: IconName; lead: string } {
@@ -586,13 +623,21 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
     }
   }
 
-  function openHour(key: HourKey): void {
-    const back = HOURS_ROWS.indexOf(key);
-    const values: (number | null)[] = key === 'stopAt' ? [null, ...HOUR_CHOICES] : [...HOUR_CHOICES];
+  const hourValues = (key: HourKey): (number | null)[] => (key === 'stopAt' ? [null, ...HOUR_CHOICES] : [...HOUR_CHOICES]);
+  const hourAt = (key: HourKey) => {
     const now = h()[key];
-    const at = now === null ? 0 : values.indexOf(nearestChoice(HOUR_CHOICES, now));
-    host.library.openCustom(
-      () => ({
+    return Math.max(0, now === null ? 0 : hourValues(key).indexOf(nearestChoice(HOUR_CHOICES, now)));
+  };
+
+  /** La liste des heures d'une ligne, toujours la même construction (Action.opens). */
+  const hourScreens = new Map<HourKey, () => Built>();
+  function hourScreen(key: HourKey): () => Built {
+    const known = hourScreens.get(key);
+    if (known) return known;
+    const back = HOURS_ROWS.indexOf(key);
+    const values = hourValues(key);
+    const built = (): Built => (
+      {
         ...hourTitles(key),
         sections: [],
         actions: [
@@ -624,15 +669,18 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
           { label: t('Retour'), run: () => openHours(back) },
         ],
         back: () => openHours(back),
-      }),
-      Math.max(0, at),
+      }
     );
+    hourScreens.set(key, built);
+    return built;
   }
+  const openHourRow = (key: HourKey) => opening(show, hourScreen(key), () => hourAt(key));
 
-  function openNightDim(): void {
+  /** L'écran des écrans pendant l'attente nocturne, toujours la même construction (Action.opens). */
+  function buildNightDim(): Built {
     const back = HOURS_ROWS.indexOf('nightDim');
-    host.library.openCustom(
-      () => ({
+    return (
+      {
         heading: t('Écrans pendant l’attente nocturne'),
         icon: 'bulb',
         lead: t('Voile noir posé sur chaque écran la nuit, quand la borne est en attente. Il descend lentement et se lève au premier bouton. Écrans noirs : les vidéos s’arrêtent dessous.'),
@@ -650,8 +698,7 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
           { label: t('Retour'), run: () => openHours(back) },
         ],
         back: () => openHours(back),
-      }),
-      Math.max(0, NIGHT_DIM_CHOICES.indexOf(nearestChoice(NIGHT_DIM_CHOICES, h().nightDim))),
+      }
     );
   }
 
@@ -663,6 +710,7 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
         ? t('Musique jouée ({volume} %) · attente : {delay} · médias pendant la partie : {mode}', { ...params, volume: v.musicVolume })
         : t('Musique coupée · attente : {delay} · médias pendant la partie : {mode}', params);
     },
+    screen: build,
     run: () => open(),
   };
 
@@ -688,6 +736,7 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
       return t('Couleur du DMD : {color}', { color: dmdColorLabel(s().dmdColor) });
     },
     detail: t('Les points de l’afficheur que Cyber Pinball dessine : DMD du front-end, DMD d’un jeu sans média ; pas celui de VPX en partie (Valider : choisir)'),
+    screen: buildDmdColor,
     run: () => openDmdColor(),
   };
   return { item, menuDmd, dmdColor };

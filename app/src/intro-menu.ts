@@ -33,6 +33,7 @@ import {
 import type { Action, Built } from './library';
 import type { PickRequest } from './file-picker';
 import { onGesture } from './gesture-flash';
+import { opening } from './system-index';
 
 export interface IntroMenuHost {
   library: {
@@ -97,7 +98,7 @@ export function createIntroMenu(host: IntroMenuHost) {
       detail: parts.join(' · '),
       tone: absent ? 'quiet' : state.custom ? 'ok' : undefined,
       icon: SLOT_ICONS[slot],
-      run: () => openSlot(slot),
+      ...opening((build, at) => host.library.openCustom(build, at), slotScreen(slot), () => 0),
     };
   }
 
@@ -152,11 +153,15 @@ export function createIntroMenu(host: IntroMenuHost) {
 
   // ---------- Un écran, ou la musique ----------
 
-  function openSlot(slot: IntroSlot, at?: number): void {
-    const label = INTRO_SLOT_LABELS[slot];
-    const music = slot === 'music';
-    const formats = introFormats(slot);
-    host.library.openCustom(() => {
+  /** La construction de l'écran d'un écran (ou de la musique), toujours la même : la recherche la parcourt (Action.opens). */
+  const slotScreens = new Map<IntroSlot, () => Built>();
+  function slotScreen(slot: IntroSlot): () => Built {
+    const known = slotScreens.get(slot);
+    if (known) return known;
+    const built = (): Built => {
+      const label = INTRO_SLOT_LABELS[slot];
+      const music = slot === 'music';
+      const formats = introFormats(slot);
       const files = host.files();
       const file = files[slot]?.[0];
       const source = introSource(s(), files, slot);
@@ -217,7 +222,13 @@ export function createIntroMenu(host: IntroMenuHost) {
           if (found) place(slot, found);
         },
       };
-    }, at ?? 0);
+    };
+    slotScreens.set(slot, built);
+    return built;
+  }
+
+  function openSlot(slot: IntroSlot, at?: number): void {
+    host.library.openCustom(slotScreen(slot), at ?? 0);
   }
 
   async function choose(slot: IntroSlot): Promise<void> {
@@ -250,6 +261,8 @@ export function createIntroMenu(host: IntroMenuHost) {
   }
 
   return {
+    /** La construction de l'écran, toujours la même : la recherche du Menu système la parcourt (menu-settings.ts). */
+    screen: build,
     /** Ouvre l'écran ; `onBack` : où ramène « Retour ». */
     open(onBack: () => void, at = 0): void {
       back = onBack;

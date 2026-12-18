@@ -147,7 +147,7 @@ export function createPhoneRemoteMenu(host: PhoneRemoteMenuHost) {
     }
     // La règle du pare-feu manque pour le réseau actif : « Autoriser » depuis ici, puis un nouvel essai d'écoute tout de suite.
     if (host.openFirewall && host.remote.firewallToAllow()) {
-      actions.unshift({ label: t('Autoriser dans le pare-feu de Windows'), detail: t('Windows demande ton autorisation une seule fois ; la télécommande démarre ensuite d’elle-même'), icon: 'lock', key: 'remote:firewall', run: () => host.openFirewall!(() => {
+      actions.unshift({ label: t('Autoriser dans le pare-feu de Windows'), detail: t('Windows demande ton autorisation une seule fois ; la télécommande démarre ensuite d’elle-même'), icon: 'lock', key: 'remote:firewall', opens: false /* écran du pare-feu : un geste, puis retour ici */, run: () => host.openFirewall!(() => {
         host.remote.retryListen();
         host.library.openCustom(build);
       }) });
@@ -156,7 +156,7 @@ export function createPhoneRemoteMenu(host: PhoneRemoteMenuHost) {
     // Téléphones gardés : chacun une ligne à choisir, qui ouvre « Oublier ce téléphone ».
     const kept = host.remote.keptPhones();
     const keptRows: Row[] = kept.map((phone) => {
-      actions.push({ label: phone.device, key: `remote:kept:${phone.id}`, run: () => host.library.openCustom(() => buildForget(phone.id)) });
+      actions.push({ label: phone.device, key: `remote:kept:${phone.id}`, opens: false /* une ligne par téléphone gardé : des données */, run: () => host.library.openCustom(() => buildForget(phone.id)) });
       return { ...keptPhoneRow(phone), icon: 'phone', action: actions.length - 1, pick: true };
     });
     const up = host.upload();
@@ -194,6 +194,7 @@ export function createPhoneRemoteMenu(host: PhoneRemoteMenuHost) {
       const connected = host.remote.connected();
       return connected ? t('Téléphone connecté : il pilote le front-end, tape, envoie des fichiers') : t('Piloter la borne, taper et envoyer un fichier depuis son téléphone');
     },
+    screen: build,
     run: () => host.library.openCustom(build),
   };
 

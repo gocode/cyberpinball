@@ -33,6 +33,7 @@ import {
   type ObservedAudioOutput,
 } from '@cyberpinball/core';
 import type { Action, Built, ProvidedSystemItem } from './library';
+import { opening } from './system-index';
 
 export interface JukeboxSettingsHost {
   library: {
@@ -110,7 +111,7 @@ export function createJukeboxSettings(host: JukeboxSettingsHost) {
         label: t('Sorties du son : {summary}', { summary: outputsSummary() }),
         detail: t('Une ou plusieurs sorties, chacune avec son volume, ses basses, médiums et aigus (Valider : régler)'),
         icon: 'sound',
-        run: () => openOutputs(),
+        ...opening(openScreen, screenOutputs),
       },
       visualizer: {
         label: t('Visualiseur du Juke-box : {mode}', { mode: visualizerModeLabel(v.jukeboxVisualizer) }),
@@ -150,6 +151,22 @@ export function createJukeboxSettings(host: JukeboxSettingsHost) {
     host.library.openCustom(build, at);
   }
 
+  /** `openCustom` pour `opening()` (system-index.ts). */
+  const openScreen = (screen: () => Built, at?: number): void => host.library.openCustom(screen, at);
+
+  /**
+   * Une construction par sortie (ou par réglage d'une sortie), gardée : openCustom et la recherche
+   * comparent l'identité d'une construction, qui ne doit donc pas changer d'un appel à l'autre.
+   */
+  const stable = (cache: Map<string, () => Built>, key: string, make: () => () => Built): (() => Built) => {
+    let screen = cache.get(key);
+    if (!screen) cache.set(key, (screen = make()));
+    return screen;
+  };
+  const outputScreens = new Map<string, () => Built>();
+  const profileScreens = new Map<string, () => Built>();
+  const numberScreens = new Map<string, () => Built>();
+
   // ---------- Sorties du son ----------
 
   /** Les sorties à montrer : celles de Windows (sans les virtuelles), celles réglées, celle du menu. */
@@ -165,7 +182,11 @@ export function createJukeboxSettings(host: JukeboxSettingsHost) {
   }
 
   function openOutputs(at = 0): void {
-    host.library.openCustom(() => {
+    host.library.openCustom(screenOutputs, at);
+  }
+
+  function screenOutputs(): Built {
+    {
       const { names, present } = outputNames();
       const menu = menuName();
       const list: Action[] = names.map((name) => {
@@ -186,7 +207,7 @@ export function createJukeboxSettings(host: JukeboxSettingsHost) {
           detail: t('{facts} (Valider : régler)', { facts: bits.join(' · ') }),
           tone: on ? ('ok' as const) : missing ? ('quiet' as const) : undefined,
           key: `output:${name}`,
-          run: () => openOutput(name),
+          ...opening(openScreen, screenOutput(name)),
         };
       });
       if (!names.length) list.push({ label: t('Aucune sortie audio trouvée'), detail: t('Windows ne donne aucune sortie : le Juke-box joue sur la sortie par défaut'), tone: 'quiet', icon: 'alert', run: () => undefined });
@@ -212,12 +233,21 @@ export function createJukeboxSettings(host: JukeboxSettingsHost) {
         actions: list,
         back: () => open(row('outputs')),
       };
-    }, at);
+    }
   }
 
   function openOutput(name: string, at = 0): void {
+    host.library.openCustom(screenOutput(name), at);
+  }
+
+  /** L'écran d'une sortie, la même construction à chaque appel. */
+  function screenOutput(name: string): () => Built {
+    return stable(outputScreens, name, () => () => buildOutput(name));
+  }
+
+  function buildOutput(name: string): Built {
     const backAt = () => Math.max(0, outputNames().names.indexOf(name));
-    host.library.openCustom(() => {
+    {
       const o = jukeboxOutputOf(audio(), name);
       const menu = menuName();
       const on = jukeboxOutputActive(audio(), menu, name);
@@ -228,7 +258,8 @@ export function createJukeboxSettings(host: JukeboxSettingsHost) {
         label: t('{band} : {db}', { band: label, db: eqLabel(o[key]) }),
         icon,
         ...(custom ? { detail: t('{about} (Valider : choisir)', { about }) } : quiet(t('Profil personnalisé seulement'))),
-        run: () => (custom ? openEq(name, key, label) : undefined),
+        opens: custom ? screenNumber(name, key) : false,
+        run: () => (custom ? openNumber(name, key) : undefined),
       });
       const rows: Record<OutputRow, Action> = {
         enabled: {
@@ -244,13 +275,13 @@ export function createJukeboxSettings(host: JukeboxSettingsHost) {
           label: t('Volume : {n} %', { n: o.volume }),
           detail: t('Par rapport aux autres sorties ; le volume général reste celui de la borne (Valider : choisir)'),
           icon: 'volume-low',
-          run: () => openNumber(name, 'volume', t('Volume'), JUKEBOX_VOLUME_CHOICES, (n) => t('{n} %', { n })),
+          ...opening(openScreen, screenNumber(name, 'volume'), () => numberAt(name, 'volume')),
         },
         profile: {
           label: t('Profil : {profile}', { profile: JUKEBOX_AUDIO_PROFILE_LABELS[o.profile] }),
           detail: t('{detail} (Valider : choisir)', { detail: PROFILE_DETAILS[o.profile] }),
           icon: 'sliders',
-          run: () => openProfile(name),
+          ...opening(openScreen, screenProfile(name), () => profileAt(name)),
         },
         bass: eqRow('bass', t('Basses'), 'pulse', t('Autour de 200 Hz et en dessous')),
         mid: eqRow('mid', t('Médiums'), 'music', t('Autour de 1 kHz : les voix')),
@@ -259,7 +290,7 @@ export function createJukeboxSettings(host: JukeboxSettingsHost) {
           label: t('Retard : {n} ms', { n: o.delay }),
           detail: t('Retient le son de cette sortie, pour qu’il arrive en même temps que celui des autres (Valider : choisir)'),
           icon: 'clock',
-          run: () => openNumber(name, 'delay', t('Retard'), JUKEBOX_DELAY_CHOICES, (n) => t('{n} ms', { n })),
+          ...opening(openScreen, screenNumber(name, 'delay'), () => numberAt(name, 'delay')),
         },
         test: {
           label: t('Écouter cette sortie'),
@@ -276,71 +307,92 @@ export function createJukeboxSettings(host: JukeboxSettingsHost) {
         actions: [...JUKEBOX_OUTPUT_ROWS.map((key) => rows[key]), { label: t('Retour'), icon: 'back', run: () => openOutputs(backAt()) }],
         back: () => openOutputs(backAt()),
       };
-    }, at);
+    }
   }
 
-  function openProfile(name: string): void {
-    const back = () => openOutput(name, outputRow('profile'));
-    host.library.openCustom(
-      () => {
-        const o = jukeboxOutputOf(audio(), name);
-        return {
-          heading: t('Profil'),
-          icon: 'sliders',
-          subheading: name,
-          lead: t('Ce que cette sortie joue du morceau.'),
-          sections: [],
-          actions: [
-            ...JUKEBOX_AUDIO_PROFILES.map((profile) => ({
-              label: capitalized(JUKEBOX_AUDIO_PROFILE_LABELS[profile]),
-              detail: profile === o.profile ? t('{detail} · choix actuel', { detail: PROFILE_DETAILS[profile] }) : PROFILE_DETAILS[profile],
-              tone: profile === o.profile ? ('ok' as const) : undefined,
-              run: () => {
-                setOutput({ ...jukeboxOutputOf(audio(), name), profile });
-                back();
-              },
-            })),
-            { label: t('Retour'), run: back },
-          ],
-          back,
-        };
-      },
-      Math.max(0, JUKEBOX_AUDIO_PROFILES.indexOf(jukeboxOutputOf(audio(), name).profile)),
-    );
+  /** L'écran du profil d'une sortie, la même construction à chaque appel. */
+  function screenProfile(name: string): () => Built {
+    return stable(profileScreens, name, () => () => {
+      const back = () => openOutput(name, outputRow('profile'));
+      const o = jukeboxOutputOf(audio(), name);
+      return {
+        heading: t('Profil'),
+        icon: 'sliders',
+        subheading: name,
+        lead: t('Ce que cette sortie joue du morceau.'),
+        sections: [],
+        actions: [
+          ...JUKEBOX_AUDIO_PROFILES.map((profile) => ({
+            label: capitalized(JUKEBOX_AUDIO_PROFILE_LABELS[profile]),
+            detail: profile === o.profile ? t('{detail} · choix actuel', { detail: PROFILE_DETAILS[profile] }) : PROFILE_DETAILS[profile],
+            tone: profile === o.profile ? ('ok' as const) : undefined,
+            opens: false as const, // applique le choix et revient à la sortie
+            run: () => {
+              setOutput({ ...jukeboxOutputOf(audio(), name), profile });
+              back();
+            },
+          })),
+          { label: t('Retour'), opens: false /* revient à la sortie */, run: back },
+        ],
+        back,
+      };
+    });
   }
 
-  function openEq(name: string, key: 'bass' | 'mid' | 'treble', label: string): void {
-    openNumber(name, key, label, JUKEBOX_EQ_CHOICES, eqLabel);
-  }
+  /** La ligne sous le curseur à l'ouverture : le profil actuel. */
+  const profileAt = (name: string): number => Math.max(0, JUKEBOX_AUDIO_PROFILES.indexOf(jukeboxOutputOf(audio(), name).profile));
 
-  function openNumber(name: string, key: 'volume' | 'delay' | 'bass' | 'mid' | 'treble', heading: string, choices: readonly number[], label: (n: number) => string): void {
-    const back = () => openOutput(name, outputRow(key));
+  type NumberKey = 'volume' | 'delay' | 'bass' | 'mid' | 'treble';
+  /** Titre, valeurs et libellés de chaque réglage numérique d'une sortie. */
+  const NUMBER_SPECS: Record<NumberKey, { heading: () => string; choices: readonly number[]; label: (n: number) => string }> = {
+    volume: { heading: () => t('Volume'), choices: JUKEBOX_VOLUME_CHOICES, label: (n) => t('{n} %', { n }) },
+    delay: { heading: () => t('Retard'), choices: JUKEBOX_DELAY_CHOICES, label: (n) => t('{n} ms', { n }) },
+    bass: { heading: () => t('Basses'), choices: JUKEBOX_EQ_CHOICES, label: eqLabel },
+    mid: { heading: () => t('Médiums'), choices: JUKEBOX_EQ_CHOICES, label: eqLabel },
+    treble: { heading: () => t('Aigus'), choices: JUKEBOX_EQ_CHOICES, label: eqLabel },
+  };
+
+  /** Le choix le plus proche de la valeur actuelle : la ligne sous le curseur à l'ouverture. */
+  function numberAt(name: string, key: NumberKey): number {
+    const { choices } = NUMBER_SPECS[key];
     const now = jukeboxOutputOf(audio(), name)[key];
-    host.library.openCustom(
-      () => ({
-        heading,
+    return Math.max(0, choices.indexOf(choices.reduce((best, c) => (Math.abs(c - now) < Math.abs(best - now) ? c : best), choices[0]!)));
+  }
+
+  function openNumber(name: string, key: NumberKey): void {
+    host.library.openCustom(screenNumber(name, key), numberAt(name, key));
+  }
+
+  /** L'écran d'un réglage numérique d'une sortie, la même construction à chaque appel. */
+  function screenNumber(name: string, key: NumberKey): () => Built {
+    return stable(numberScreens, `${key}\u0000${name}`, () => () => {
+      const back = () => openOutput(name, outputRow(key));
+      const spec = NUMBER_SPECS[key];
+      return {
+        heading: spec.heading(),
         icon: key === 'delay' ? 'clock' : key === 'volume' ? 'volume-low' : 'sliders',
         subheading: name,
         sections: [],
         actions: [
-          ...choices.map((value) => ({
-            label: label(value),
+          ...spec.choices.map((value) => ({
+            label: spec.label(value),
             detail: value === jukeboxOutputOf(audio(), name)[key] ? t('choix actuel') : undefined,
             tone: value === jukeboxOutputOf(audio(), name)[key] ? ('ok' as const) : undefined,
+            opens: false as const, // applique le choix et revient à la sortie
             run: () => {
               setOutput({ ...jukeboxOutputOf(audio(), name), [key]: value });
               back();
             },
           })),
-          { label: t('Retour'), run: back },
+          { label: t('Retour'), opens: false /* revient à la sortie */, run: back },
         ],
         back,
-      }),
-      Math.max(0, choices.indexOf(choices.reduce((best, c) => (Math.abs(c - now) < Math.abs(best - now) ? c : best), choices[0]!))),
-    );
+      };
+    });
   }
 
   const item: ProvidedSystemItem = {
+    screen: build,
     get detail() {
       return t('Sorties du son : {summary} · visualiseur : {mode}', { summary: outputsSummary(), mode: visualizerModeLabel(s().jukeboxVisualizer) });
     },

@@ -15,6 +15,13 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.155 · 2026-12-18
+
+- La recherche du Menu système trouve maintenant les réglages de la borne rangés dans des sous-écrans : Mode nuit, Mode attente, volumes, ouverture au démarrage, sorties du Juke-box (volume, retard, profil), DOF, sauvegardes, configurations, écran du DMD, Configuration de la borne.
+- Tu tapes le nom d'un réglage et la recherche t'y amène directement.
+- Développement : les suites de tests lancées en même temps se partagent un plafond de processus pour tout le poste (10 sur 16 cœurs), tournent en priorité basse, et disent quand elles attendent ou réduisent leur concurrence. `npm test` passe par le même plafond.
+- Tables SPIKE 2 (UnSpike) : l'écran du DMD ne scintille plus pendant la partie. Le relevé du score ne copie plus la fenêtre du jeu Stern qu'en lisant l'écran, sans lui envoyer de message de peinture, et saute l'image quand une autre fenêtre la recouvre.
+
 ### 0.2.7-essai.154 · 2026-12-18
 
 - La recherche du Menu système trouve maintenant les réglages de la communauté et du profil rangés dans des sous-écrans : confidentialité, protection du compte, messagerie, salons, amis, classements, niveau et badges.

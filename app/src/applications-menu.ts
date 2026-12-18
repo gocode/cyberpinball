@@ -410,7 +410,7 @@ export function createApplicationsMenu(host: ApplicationsMenuHost): Applications
       lead: appsBrowserMissingText(),
       sections: [{ rows: [{ text: t('Le téléchargement vient du site de Microsoft.'), tone: 'quiet' }] }],
       actions: [
-        { label: t('Réinstaller Edge'), icon: 'download', key: 'edge', run: () => host.openExternal(host.edgeDownloadUrl) },
+        { label: t('Réinstaller Edge'), icon: 'download', key: 'edge', opens: false as const /* ouvre la page de Microsoft dans le navigateur : pas un écran du menu */, run: () => host.openExternal(host.edgeDownloadUrl) },
         { label: t('Retour aux applications'), icon: 'back', key: 'back', run: showGrid },
       ],
       back: showGrid,
@@ -519,7 +519,7 @@ export function createApplicationsMenu(host: ApplicationsMenuHost): Applications
         lead: t('Les sites s’ouvrent dans Microsoft Edge, en plein écran ; la connexion à ton compte se fait à la première ouverture et reste sur la borne.'),
         sections: [],
         actions: [
-          { label: t('Taper une adresse…'), detail: t('Un site, ou un logiciel de ta maison (Plex, Home Assistant…)'), icon: 'globe', key: 'url', run: () => openAddress('', undefined) },
+          { label: t('Taper une adresse…'), detail: t('Un site, ou un logiciel de ta maison (Plex, Home Assistant…)'), icon: 'globe', key: 'url', opens: false as const /* formulaire à brouillon (saisie d'une adresse) : pas un réglage */, run: () => openAddress('', undefined) },
           ...rows.map(({ theme, app }) => ({
             label: app.name,
             detail: has(app) ? t('{theme} · déjà ajoutée', { theme }) : `${theme} · ${app.detail}`,

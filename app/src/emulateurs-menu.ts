@@ -165,7 +165,7 @@ export function createEmulatorScreens(host: EmulatorScreensHost): EmulatorScreen
       lead: t('Un émulateur fait tourner les jeux d’une autre époque. Il s’installe dans le dossier de Cyber Pinball, depuis sa source officielle, sans droits d’administrateur.'),
       sections: [],
       actions: [
-        ...EMULATORS.map((def, i) => ({ label: def.name, detail: `${line(def)} · ${def.what}`, icon: i === 0 ? ('chip' as const) : ('drive' as const), key: `emulateur:${def.id}`, run: () => openSheet(def, () => host.library.openCustom(build)) })),
+        ...EMULATORS.map((def, i) => ({ label: def.name, detail: `${line(def)} · ${def.what}`, icon: i === 0 ? ('chip' as const) : ('drive' as const), key: `emulateur:${def.id}`, opens: false as const /* une ligne par émulateur (donnée) */, run: () => openSheet(def, () => host.library.openCustom(build)) })),
         ...(host.extra?.(() => host.library.openCustom(build)) ?? []),
         { label: t('Retour'), icon: 'back' as const, key: 'back', run: from },
       ],
@@ -198,10 +198,10 @@ export function createEmulatorScreens(host: EmulatorScreensHost): EmulatorScreen
         sections: [{ kind: 'spec', rows }],
         variant: 'facts',
         actions: [
-          ...(installing ? [{ label: t('Voir le téléchargement'), icon: 'download' as const, key: 'voir', run: () => host.library.openCustom(() => installBuild(def, from)) }] : []),
-          ...(have ? [{ label: t('Ajouter des jeux'), detail: t('Un dossier à toi, ou le navigateur intégré'), icon: 'plus' as const, key: 'jeux', run: () => openAddGames(def, show) }] : []),
+          ...(installing ? [{ label: t('Voir le téléchargement'), icon: 'download' as const, key: 'voir', opens: false as const /* suivi d'un téléchargement en cours (état) */, run: () => host.library.openCustom(() => installBuild(def, from)) }] : []),
+          ...(have ? [{ label: t('Ajouter des jeux'), detail: t('Un dossier à toi, ou le navigateur intégré'), icon: 'plus' as const, key: 'jeux', opens: false as const /* écran propre à un émulateur (donnée) */, run: () => openAddGames(def, show) }] : []),
           ...(!have && !installing ? [{ label: t('Installer {name}', { name: def.name }), detail: t('{size}, depuis {host}', { size: formatSize(def.source.size), host: new URL(def.source.url).hostname }), icon: 'download' as const, key: 'installer', run: () => start(def, show) }] : []),
-          ...(!installing ? [{ label: have ? t('Utiliser un autre {name}', { name: def.name }) : t('Reprendre un {name} déjà installé', { name: def.name }), detail: t('Celui d’un autre programme du poste : il reste où il est'), icon: 'folder' as const, key: 'reprendre', run: () => openExisting(def, show) }] : []),
+          ...(!installing ? [{ label: have ? t('Utiliser un autre {name}', { name: def.name }) : t('Reprendre un {name} déjà installé', { name: def.name }), detail: t('Celui d’un autre programme du poste : il reste où il est'), icon: 'folder' as const, key: 'reprendre', opens: false as const /* écran propre à un émulateur (donnée) */, run: () => openExisting(def, show) }] : []),
           { label: t('Retour'), icon: 'back' as const, key: 'back', run: from },
         ],
         back: from,

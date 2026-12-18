@@ -63,6 +63,7 @@ import {
   type UpdateSource,
 } from '@cyberpinball/core';
 import type { Action, Built, ProvidedSystemItem, Row, Section } from './library';
+import { opening } from './system-index';
 import { stopRelaunchWatcher } from './start-relaunch';
 import { createVersionJournal } from './version-journal';
 
@@ -188,8 +189,8 @@ export function createUpdatesMenu(host: UpdatesHost) {
   }
 
   /** Écran « Versions reçues » : les sources, le curseur sur celle suivie. */
-  function openSources(): void {
-    const build = (): Built => {
+  function buildSources(): Built {
+    {
       const current = source();
       const c = channel();
       const choices: { source: UpdateSource; label: string; detail: string; icon: Action['icon'] }[] = [
@@ -216,9 +217,13 @@ export function createUpdatesMenu(host: UpdatesHost) {
         ],
         back: () => show(),
       };
-    };
-    const at = Math.max(0, (['finales', 'preversions', 'essais'] as UpdateSource[]).indexOf(source()));
-    host.library.openCustom(build, at);
+    }
+  }
+
+  const sourcesAt = () => Math.max(0, (['finales', 'preversions', 'essais'] as UpdateSource[]).indexOf(source()));
+
+  function openSources(): void {
+    host.library.openCustom(buildSources, sourcesAt());
   }
 
   /** Case « Mise à jour automatique au lancement » : cochée tant que rien n'est réglé. */
@@ -246,7 +251,7 @@ export function createUpdatesMenu(host: UpdatesHost) {
     label: t('Versions reçues : {source}', { source: sourceName(source()) }),
     detail: t('Choisir entre versions finales, préversions{essais}', { essais: channel() ? t(' et essais privés') : '' }),
     icon: 'flask',
-    run: openSources,
+    ...opening((screen, at) => host.library.openCustom(screen, at), buildSources, sourcesAt),
   });
 
   /** « Journal des versions » : sur chaque écran de résultat. */
@@ -270,6 +275,8 @@ export function createUpdatesMenu(host: UpdatesHost) {
       if (state.kind === 'up-to-date') return t('{installed}, la dernière', { installed });
       return t('{installed} · chercher une version plus récente', { installed });
     },
+    // L'écran se construit sans effet ; la recherche part à l'ouverture (open), pas ici.
+    screen: build,
     run: () => open(),
   };
 

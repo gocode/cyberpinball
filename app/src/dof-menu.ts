@@ -77,6 +77,7 @@ import type { LedService } from './led-live';
 import type { DofEventSettings } from '@cyberpinball/core';
 import type { LedAnimations } from './led-animations';
 import { createLedAnimationsMenu, openLedLevelPicker } from './led-animations-menu';
+import { opening } from './system-index';
 
 /** Adresse du configtool : la configuration DOF de la borne s'y fait, avec un compte VPUniverse. */
 export const CONFIGTOOL_URL = 'https://configtool.vpuniverse.com/';
@@ -140,6 +141,8 @@ const BRIGHTNESS_CHOICES = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100];
 
 export function createDofMenu(host: DofMenuHost) {
   const { library } = host;
+  /** Le retour des animations des LED : une seule fonction, pour que leur écran soit mémorisé (led-animations-menu.ts). */
+  const ledBack = (): void => open();
   const ledAnimationsMenu = host.ledAnimations ? createLedAnimationsMenu({ library, animations: host.ledAnimations }) : undefined;
   let flash: { text: string; tone: 'ok' | 'warning' | 'error' } | undefined;
   /** Bandes en cours de description ; reprises du Cabinet.xml à chaque ouverture de l'éditeur. */
@@ -183,6 +186,9 @@ export function createDofMenu(host: DofMenuHost) {
   function open(at = 0): void {
     library.openCustom(build, at);
   }
+
+  /** `library.openCustom` pour `opening()` (system-index.ts). */
+  const openScreen = (build: () => Built, at?: number): void => library.openCustom(build, at);
 
   function build(): Built {
     const back = () => library.openSystem();
@@ -268,6 +274,7 @@ export function createDofMenu(host: DofMenuHost) {
             label: t('Ouvrir configtool.vpuniverse.com'),
             detail: t('Décrire la borne, puis « Generate Config » : le ZIP téléchargé revient ici et s’importe'),
             icon: 'link',
+            opens: false, // ouvre le navigateur intégré, pas un écran du menu
             run: () => openConfigtool(),
           }
         : {
@@ -275,11 +282,12 @@ export function createDofMenu(host: DofMenuHost) {
             detail: s ? t('Navigateur intégré indisponible : télécharge le ZIP ailleurs, puis importe-le') : t('Indisponible sans VPX installé'),
             icon: 'link',
             tone: 'quiet',
+            opens: false, // message d'indisponibilité
             run: () => library.openNotice(t('Configtool indisponible'), [s ? t('Le navigateur intégré n’est pas disponible ici.') : t('Installe d’abord VPX : DOF fait partie de VPX.')], () => open()),
           },
       s
         ? { label: t('Importer la configuration du configtool…'), detail: t('Le ZIP téléchargé depuis configtool.vpuniverse.com ; l’ancienne configuration est sauvegardée'), icon: 'import', run: () => void pickZip() }
-        : { label: t('Importer la configuration du configtool…'), detail: t('Indisponible sans VPX installé'), icon: 'import', tone: 'quiet', run: () => library.openNotice(t('Import indisponible'), [t('Installe d’abord VPX : DOF fait partie de VPX.')], () => open()) },
+        : { label: t('Importer la configuration du configtool…'), detail: t('Indisponible sans VPX installé'), icon: 'import', tone: 'quiet', opens: false /* message d'indisponibilité */, run: () => library.openNotice(t('Import indisponible'), [t('Installe d’abord VPX : DOF fait partie de VPX.')], () => open()) },
       {
         label: t('Bandes de LED adressables…'),
         detail: findings.some((f) => f.code === 'addressableIniUndeclared')
@@ -289,11 +297,12 @@ export function createDofMenu(host: DofMenuHost) {
             : t('Décrire tes bandes WS2812 : Cabinet.xml écrit pour toi'),
         icon: 'bulb',
         ...(s ? (findings.some((f) => f.code === 'addressableIniUndeclared') ? { tone: 'warning' as const } : {}) : { tone: 'quiet' as const }),
+        opens: s ? buildEditor : false, // sans VPX : message d'indisponibilité
         run: () => (s ? openEditor() : library.openNotice(t('LED adressables indisponibles'), [t('Installe d’abord VPX : DOF fait partie de VPX.')], () => open())),
       },
       ...eventActions(),
       ...(ledAnimationsMenu
-        ? [{ label: t('Animations des LED…'), detail: ledAnimationsMenu.summary(), icon: 'sparkle' as const, run: () => ledAnimationsMenu.open(() => open()) } satisfies Action]
+        ? [{ label: t('Animations des LED…'), detail: ledAnimationsMenu.summary(), icon: 'sparkle' as const, opens: ledAnimationsMenu.screen(ledBack), run: () => ledAnimationsMenu.open(ledBack) } satisfies Action]
         : []),
       ...[host.dofLinx?.(() => open())].filter((a): a is Action => Boolean(a)),
       { label: t('Vérifier de nouveau'), detail: t('Relit les périphériques USB et le dossier de DOF'), icon: 'refresh', run: () => refresh() },
@@ -415,12 +424,12 @@ export function createDofMenu(host: DofMenuHost) {
     if (plan.problems.length) sections.push({ title: t('Pourquoi il n’est pas repris'), rows: plan.problems.map((p) => ({ icon: 'alert' as const, text: p, tone: 'warning' as const })) });
     const actions: Action[] = plan.problems.length
       ? [
-          { label: t('Décrire les bandes dans Cyber Pinball…'), detail: t('Cabinet.xml écrit pour toi, d’après tes bandes'), icon: 'bulb', run: () => openEditor() },
-          { label: t('Ne pas le reprendre'), icon: 'back', run: () => open() },
+          { label: t('Décrire les bandes dans Cyber Pinball…'), detail: t('Cabinet.xml écrit pour toi, d’après tes bandes'), icon: 'bulb', opens: buildEditor, run: () => openEditor() },
+          { label: t('Ne pas le reprendre'), icon: 'back', opens: false /* revient à la page */, run: () => open() },
         ]
       : [
           { label: t('Reprendre ce Cabinet.xml'), detail: t('Copié tel quel, avec un GlobalConfig de Cyber Pinball qui le désigne'), icon: 'import', tone: 'ok', run: () => takeLegacyCabinet(plan) },
-          { label: t('Ne pas le reprendre'), icon: 'back', run: () => open() },
+          { label: t('Ne pas le reprendre'), icon: 'back', opens: false /* revient à la page */, run: () => open() },
         ];
     library.openCustom(() => ({
       heading: t('Cabinet.xml de l’ancien DOF'),
@@ -534,6 +543,7 @@ export function createDofMenu(host: DofMenuHost) {
         label: t('Intensité des effets : {n} %', { n: s.intensity }),
         detail: t('Jamais au-dessus de la luminosité maximale des animations · Valider : de 0 à 100 %'),
         icon: 'gauge',
+        opens: false, // sélecteur construit dans led-animations-menu.ts (openLedLevelPicker)
         run: () =>
           openLedLevelPicker(library, {
             heading: t('Intensité des effets'),
@@ -648,7 +658,8 @@ export function createDofMenu(host: DofMenuHost) {
 
   function buildEditor(): Built {
     // Un écran se redessine à tout moment (relevé de la santé…) : sans description en cours, on la relit.
-    const d = (draft ??= initialDraft());
+    // Sans l'enregistrer : la recherche construit cet écran sans l'ouvrir (openEditor, lui, la garde).
+    const d = draft ?? initialDraft();
     const onBoard = ledsOnBoard(d.controller);
     const problems = ledProblems(d);
     const counts = ledsPerOutput(d);
@@ -676,12 +687,18 @@ export function createDofMenu(host: DofMenuHost) {
     }
     if (problems.length && !onBoard) sections.push({ title: t('Avant d’enregistrer'), rows: problems.map((p) => ({ icon: 'alert' as const, text: p, tone: 'warning' as const })) });
 
-    const unavailable = (label: string, icon: Action['icon'], reason: string): Action => ({ label, detail: reason, icon, tone: 'quiet', run: () => library.openNotice(label, [reason], () => openEditor()) });
+    const unavailable = (label: string, icon: Action['icon'], reason: string): Action => ({ label, detail: reason, icon, tone: 'quiet', opens: false /* message d'indisponibilité */, run: () => library.openNotice(label, [reason], () => openEditor()) });
     const actions: Action[] = [
-      { label: t('Contrôleur : {controller}', { controller: controllerLabel(d.controller) }), detail: t('Valider : choisir la carte des LED adressables'), icon: 'chip', run: () => openControllers() },
+      {
+        label: t('Contrôleur : {controller}', { controller: controllerLabel(d.controller) }),
+        detail: t('Valider : choisir la carte des LED adressables'),
+        icon: 'chip',
+        ...opening(openScreen, screenControllers, () => Math.max(0, LED_CONTROLLER_TYPES.indexOf((draft ?? initialDraft()).controller))),
+      },
     ];
     if (ledsOnSerial(d.controller)) {
-      actions.push({ label: t('Port série : {port}', { port: d.port || t('à choisir') }), detail: t('Valider : choisir parmi les ports branchés'), icon: 'link', run: () => openPorts() });
+      // opens: false : le relevé des ports est frais à chaque ouverture (USB lu), et les lignes sont les ports branchés (des données).
+      actions.push({ label: t('Port série : {port}', { port: d.port || t('à choisir') }), detail: t('Valider : choisir parmi les ports branchés'), icon: 'link', opens: false, run: () => openPorts() });
     } else if (d.controller === 'ArtNet') {
       actions.push(
         {
@@ -698,7 +715,7 @@ export function createDofMenu(host: DofMenuHost) {
           label: t('Premier univers : {n}', { n: d.universe ?? 0 }),
           detail: t('Celui que le nœud attend (0 pour WLED par défaut)'),
           icon: 'list',
-          run: () => openUniverse(),
+          ...opening(openScreen, screenUniverse, () => draft?.universe ?? 0),
         },
       );
     }
@@ -709,12 +726,13 @@ export function createDofMenu(host: DofMenuHost) {
             key: `strip-${i}`,
             label: s.name || t('Bande sans nom'),
             detail: t('{output} · {w} × {h} = {n} LED · DOF {dof}', { output: stripOutputLabel(d, s), w: s.width, h: s.height, n: stripLedCount(s), dof: s.dofOutput }),
+            opens: false, // une ligne par bande : des données, pas un réglage
             run: () => openStrip(i),
           }),
         ),
-        { label: t('Ajouter une bande'), detail: t('Une bande simple ou une matrice (lignes × colonnes)'), icon: 'plus', run: () => addStrip() },
+        { label: t('Ajouter une bande'), detail: t('Une bande simple ou une matrice (lignes × colonnes)'), icon: 'plus', opens: screenAddStrip, run: () => addStrip() },
         problems.length
-          ? { label: t('Enregistrer'), detail: problems[0]!, icon: 'check', tone: 'quiet', run: () => library.openNotice(t('Pas encore'), problems, () => openEditor()) }
+          ? { label: t('Enregistrer'), detail: problems[0]!, icon: 'check', tone: 'quiet', opens: false /* message : pas encore */, run: () => library.openNotice(t('Pas encore'), problems, () => openEditor()) }
           : { label: t('Enregistrer'), detail: t('Écrit Cabinet.xml dans le dossier de DOF'), icon: 'check', tone: 'ok', run: () => save() },
       );
     } else {
@@ -735,7 +753,7 @@ export function createDofMenu(host: DofMenuHost) {
   }
 
   /** Choix de la carte des LED adressables : les trois familles de libdof. */
-  function openControllers(): void {
+  function screenControllers(): Built {
     const d = draft ?? initialDraft();
     const details: Record<LedControllerType, () => string> = {
       TeensyStripController: () => t('Port série, jusqu’à 8 sorties avec la carte OctoWS2811 ; Cabinet.xml écrit par Cyber Pinball'),
@@ -744,65 +762,61 @@ export function createDofMenu(host: DofMenuHost) {
       DudesCab: () => t('Bandes décrites dans l’outil du DudesCab, lues par VPX sur la carte'),
       PinscapePico: () => t('LED déclarées dans la configuration de la Pinscape Pico, comme des sorties'),
     };
-    library.openCustom(
-      () => ({
-        heading: t('Carte des LED adressables'),
-        icon: 'chip',
-        sections: [],
-        actions: [
-          ...LED_CONTROLLER_TYPES.map(
-            (c): Action => ({
-              key: c,
-              label: controllerLabel(c),
-              detail: c === d.controller ? t('{detail} · choix actuel', { detail: details[c]() }) : details[c](),
-              tone: c === d.controller ? 'ok' : undefined,
-              run: () => {
-                d.controller = c;
-                draft = d;
-                // Les sorties d'un univers Art-Net ne sont pas celles d'un Teensy : on garde les bandes, l'utilisateur revoit leur sortie.
-                openEditor(0);
-              },
-            }),
-          ),
-          { label: t('Retour'), icon: 'back', run: () => openEditor(0) },
-        ],
-        back: () => openEditor(0),
-      }),
-      Math.max(0, LED_CONTROLLER_TYPES.indexOf(d.controller)),
-    );
+    return {
+      heading: t('Carte des LED adressables'),
+      icon: 'chip',
+      sections: [],
+      actions: [
+        ...LED_CONTROLLER_TYPES.map(
+          (c): Action => ({
+            key: c,
+            label: controllerLabel(c),
+            detail: c === d.controller ? t('{detail} · choix actuel', { detail: details[c]() }) : details[c](),
+            tone: c === d.controller ? 'ok' : undefined,
+            opens: false, // applique le choix et revient à l'éditeur
+            run: () => {
+              d.controller = c;
+              draft = d;
+              // Les sorties d'un univers Art-Net ne sont pas celles d'un Teensy : on garde les bandes, l'utilisateur revoit leur sortie.
+              openEditor(0);
+            },
+          }),
+        ),
+        { label: t('Retour'), icon: 'back', opens: false /* revient à l'éditeur */, run: () => openEditor(0) },
+      ],
+      back: () => openEditor(0),
+    };
   }
 
-  function openUniverse(): void {
-    const d = draft!;
+  function screenUniverse(): Built {
+    const d = draft ?? initialDraft();
     const values = Array.from({ length: ARTNET_MAX_UNIVERSES }, (_, k) => k);
-    library.openCustom(
-      () => ({
-        heading: t('Premier univers Art-Net'),
-        icon: 'list',
-        sections: [],
-        actions: [
-          ...values.map(
-            (v): Action => ({
-              key: String(v),
-              label: String(v),
-              detail: v === (d.universe ?? 0) ? t('choix actuel') : undefined,
-              tone: v === (d.universe ?? 0) ? 'ok' : undefined,
-              run: () => {
-                d.universe = v;
-                openEditor(2);
-              },
-            }),
-          ),
-          { label: t('Retour'), icon: 'back', run: () => openEditor(2) },
-        ],
-        back: () => openEditor(2),
-      }),
-      d.universe ?? 0,
-    );
+    return {
+      heading: t('Premier univers Art-Net'),
+      icon: 'list',
+      sections: [],
+      actions: [
+        ...values.map(
+          (v): Action => ({
+            key: String(v),
+            label: String(v),
+            detail: v === (d.universe ?? 0) ? t('choix actuel') : undefined,
+            tone: v === (d.universe ?? 0) ? 'ok' : undefined,
+            opens: false, // applique le choix et revient à l'éditeur
+            run: () => {
+              d.universe = v;
+              openEditor(2);
+            },
+          }),
+        ),
+        { label: t('Retour'), icon: 'back', opens: false /* revient à l'éditeur */, run: () => openEditor(2) },
+      ],
+      back: () => openEditor(2),
+    };
   }
 
   function openPorts(): void {
-    const d = draft!;
+    const d = (draft ??= initialDraft());
     const ports = serialPortCandidates(read(true).devices);
     library.openCustom(() => ({
       heading: t('Port série du contrôleur'),
@@ -852,7 +866,11 @@ export function createDofMenu(host: DofMenuHost) {
   ];
 
   function addStrip(): void {
-    library.openCustom(() => ({
+    library.openCustom(screenAddStrip);
+  }
+
+  function screenAddStrip(): Built {
+    return {
       heading: t('Ajouter une bande'),
       icon: 'plus',
       lead: t('Un modèle pour commencer : nombre de LED, câblage et sortie se règlent ensuite. Chaque bande sur sa propre sortie du contrôleur, ou à la suite d’une autre sur la même sortie.'),
@@ -862,6 +880,7 @@ export function createDofMenu(host: DofMenuHost) {
           (preset): Action => ({
             label: preset.label(),
             detail: preset.detail(),
+            opens: false, // crée la bande puis ouvre son écran (une donnée)
             run: () => {
               const d = (draft ??= initialDraft());
               const used = new Set(d.strips.flatMap((x) => stripParts(x).map((p) => p.output)));
@@ -881,10 +900,10 @@ export function createDofMenu(host: DofMenuHost) {
             },
           }),
         ),
-        { label: t('Retour'), icon: 'back', run: () => openEditor(addRow()) },
+        { label: t('Retour'), icon: 'back', opens: false /* revient à l'éditeur */, run: () => openEditor(addRow()) },
       ],
       back: () => openEditor(addRow()),
-    }));
+    };
   }
 
   // --- Essai des LED -----------------------------------------------------------
@@ -991,6 +1010,7 @@ export function createDofMenu(host: DofMenuHost) {
           label: t('Si tu vois… (ordre des couleurs)'),
           detail: t('Dis les couleurs vues : je trouve l’ordre'),
           icon: 'palette',
+          opens: false, // questions en séquence : un geste d'essai
           run: () => openColorsSeen(i),
         },
         pick(t('Câblage de la matrice'), 'layout'),
@@ -1210,6 +1230,7 @@ export function createDofMenu(host: DofMenuHost) {
             label: t('Tester cette bande'),
             detail: t('Allume les LED pour vérifier couleurs, sens et longueur'),
             icon: 'bulb',
+            opens: false, // essai des LED : un geste, il allume la bande
             run: () => openStripTest(i),
           },
           {
@@ -1283,6 +1304,7 @@ export function createDofMenu(host: DofMenuHost) {
       if (!labels.length && !s.ini.length) return t('LED, flashers, contacteurs : aucun contrôleur reconnu');
       return [labels.length ? tn(labels.length, '{n} contrôleur', '{n} contrôleurs') : undefined, problems ? tn(problems, '{n} point à vérifier', '{n} points à vérifier') : t('prêt')].filter(Boolean).join(' · ');
     },
+    screen: build,
     run: () => {
       flash = undefined;
       read(true);

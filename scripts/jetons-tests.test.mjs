@@ -1,0 +1,131 @@
+// Jetons de processus de tests (jetons-tests.mjs) : le plafond est partagé par toutes les suites du poste, et les jetons
+// d'un processus mort ou échu sont repris. Sans git (dossier temporaire passé en `dir`) ; lance un node qui s'arrête aussitôt.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { jetonsMax, jetonsTenus, prendreJetons, sousSuite, totalTenu, JETONS_PARENT } from './jetons-tests.mjs';
+
+const dossier = () => fs.mkdtempSync(path.join(os.tmpdir(), 'jetons-'));
+const sansParent = { parent: false };
+
+/** Un PID qui ne vit plus : celui d'un node lancé et terminé. */
+function pidMort() {
+  const r = spawnSync(process.execPath, ['-e', 'process.stdout.write(String(process.pid))'], { encoding: 'utf8', windowsHide: true });
+  return Number(r.stdout);
+}
+
+/** Jeton écrit comme par une autre suite (autre processus). */
+function jetonDe(dir, { pid, n, echeance = Date.now() + 60_000, quoi = 'autre' }) {
+  fs.writeFileSync(path.join(dir, `${pid}-1.json`), JSON.stringify({ pid, n, quoi, depuis: Date.now(), echeance }));
+}
+
+test('plafond : 10 processus de tests sur 16 cœurs, réglable', () => {
+  assert.equal(jetonsMax({}, 16), 10);
+  assert.equal(jetonsMax({}, 2), 2);
+  assert.equal(jetonsMax({ CYBERPINBALL_JETONS: '4' }, 16), 4);
+});
+
+test('plafond partagé : la deuxième suite tourne avec ce qui reste, la troisième attend la fin de la première', async () => {
+  const dir = dossier();
+  try {
+    const dits = [];
+    const say = (l) => dits.push(l);
+    const a = await prendreJetons({ dir, voulu: 7, max: 10, quoi: 'a', ...sansParent });
+    assert.equal(a.n, 7);
+    const b = await prendreJetons({ dir, voulu: 10, min: 2, max: 10, quoi: 'b', say, ...sansParent });
+    assert.equal(b.n, 3, 'réduite aux jetons restants');
+    assert.ok(b.reduit);
+    assert.match(dits.join('\n'), /3 fichier\(s\) à la fois au lieu de 10/);
+    assert.equal(totalTenu(jetonsTenus(dir)), 10, 'jamais au-delà du plafond');
+    let obtenu;
+    const c = prendreJetons({ dir, voulu: 4, min: 2, max: 10, quoi: 'c', say, pause: 20, ...sansParent }).then((r) => (obtenu = r));
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(obtenu, undefined, 'plus de jeton : elle attend');
+    assert.match(dits.join('\n'), /Tests en attente : 10 des 10 jetons/);
+    a.rendre();
+    await c;
+    assert.equal(obtenu.n, 4);
+    assert.ok(totalTenu(jetonsTenus(dir)) <= 10);
+    b.rendre();
+    obtenu.rendre();
+    assert.equal(totalTenu(jetonsTenus(dir)), 0, 'tout est rendu');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('jeton orphelin : celui d un processus mort est repris, jamais une attente sans fin', async () => {
+  const dir = dossier();
+  try {
+    jetonDe(dir, { pid: pidMort(), n: 10, quoi: 'suite arrêtée' });
+    const dits = [];
+    const j = await prendreJetons({ dir, voulu: 5, max: 10, say: (l) => dits.push(l), pause: 20, ...sansParent });
+    assert.equal(j.n, 5);
+    assert.match(dits.join('\n'), /repris à 1 suite.*suite arrêtée/);
+    j.rendre();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('jeton échu : repris même si son PID vit encore (PID réutilisé, suite figée)', async () => {
+  const dir = dossier();
+  try {
+    jetonDe(dir, { pid: process.ppid || process.pid, n: 10, echeance: Date.now() - 1 });
+    const j = await prendreJetons({ dir, voulu: 3, max: 10, pause: 20, ...sansParent });
+    assert.equal(j.n, 3);
+    j.rendre();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('verrou de relevé abandonné par un processus mort : repris', async () => {
+  const dir = dossier();
+  try {
+    fs.writeFileSync(path.join(dir, 'jetons.lock'), JSON.stringify({ pid: pidMort(), depuis: Date.now() }));
+    const j = await prendreJetons({ dir, voulu: 2, max: 10, pause: 20, ...sansParent });
+    assert.equal(j.n, 2);
+    j.rendre();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('sous-suite : un test lancé par une suite qui tient des jetons n en reprend pas (sinon il attendrait sa propre suite)', async () => {
+  assert.equal(sousSuite({ [JETONS_PARENT]: String(process.pid) }), false, 'son propre PID : pas une sous-suite');
+  assert.equal(sousSuite({ [JETONS_PARENT]: String(pidMort()) }), false, 'parent mort : pas une sous-suite');
+  assert.equal(sousSuite({}), false);
+  const dir = dossier();
+  try {
+    jetonDe(dir, { pid: process.ppid || process.pid, n: 10 });
+    const j = await prendreJetons({ dir, voulu: 3, max: 10, parent: true });
+    assert.ok(j.imbrique);
+    assert.equal(totalTenu(jetonsTenus(dir)), 10, 'rien de pris en plus');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('controles et verifier passent les jetons obtenus à node --test, en priorité basse', () => {
+  const lire = (f) => fs.readFileSync(new URL(`./${f}`, import.meta.url), 'utf8');
+  const controles = lire('controles.mjs');
+  const verifier = lire('verifier.mjs');
+  for (const [nom, source] of [['controles', controles], ['verifier', verifier]]) {
+    assert.match(source, /prendreJetons\(/, `${nom} prend des jetons`);
+    assert.match(source, /--test-concurrency=\$\{jetons\.n\}/, `${nom} lance node --test avec les jetons obtenus`);
+  }
+  // Tout lancement de node --test passe par les jetons : un NODE_TEST_ARGS sans --test-concurrency repartirait à un par cœur.
+  for (const ligne of controles.split('\n').filter((l) => l.includes('...NODE_TEST_ARGS'))) assert.match(ligne, /--test-concurrency=\$\{jetons\.n\}/, ligne.trim());
+  assert.match(controles, /basse: true/);
+  // Une suite coupée en parties (ligne de commande trop longue) garde ses jetons de l'une à l'autre : un seul prendreJetons
+  // pour runSerie (au-dessus du découpage), un pour la relance.
+  assert.equal(controles.match(/prendreJetons\(/g).length, 2, 'runSerie et rerunAlone seulement');
+  assert.match(controles, /await serieAvecJetons\(\{ cwd, files: part,[^\n]*, jetons \}\)/, 'les parties reçoivent les jetons déjà pris');
+  assert.match(verifier, /prioriteBasse\(\)/);
+  const pkg = JSON.parse(lire('../package.json'));
+  assert.doesNotMatch(pkg.scripts.test, /--test\b/, 'npm test passe par verifier (jetons), pas par node --test directement');
+});

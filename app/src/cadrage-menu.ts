@@ -186,6 +186,8 @@ export function createFramingMenu(host: FramingMenuHost): { item: ProvidedSystem
       get detail() {
         return summary();
       },
+      // Construire l'écran ne fait que le décrire : les aperçus se rendent à l'ouverture (open), pas ici.
+      screen: build,
       run: () => open(),
     },
     open,

@@ -384,11 +384,13 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
     const createAt = add({ label: t('Nouvelle playlist'), key: 'create', icon: 'plus', run: () => askName() });
     global.push({ text: t('Nouvelle playlist'), icon: 'plus', action: createAt, pick: true });
     if (host.account) {
-      const accountAt = add({ label: t('Compte YouTube'), key: 'account', icon: 'account', run: () => openAccount(() => open()) });
+      // opens: false : sa construction est locale à chaque ouverture (retour, relecture du compte), pas une construction stable.
+      const accountAt = add({ label: t('Compte YouTube'), key: 'account', icon: 'account', opens: false, run: () => openAccount(() => open()) });
       global.push({ text: t('Compte YouTube'), detail: accountText(), icon: 'account', action: accountAt, pick: true });
     }
     if (host.openSettings) {
-      const settingsAt = add({ label: t('Réglages du Juke-box'), key: 'settings', icon: 'sliders', run: () => host.openSettings!(() => open()) });
+      // opens: false pour l'instant : l'écran vient de l'hôte (openSettings), qui n'expose pas sa construction (jukebox-settings.ts : `screen`).
+      const settingsAt = add({ label: t('Réglages du Juke-box'), key: 'settings', icon: 'sliders', opens: false, run: () => host.openSettings!(() => open()) });
       global.push({ text: t('Réglages du Juke-box'), detail: t('Sorties du son, visualiseur du DMD'), icon: 'sliders', action: settingsAt, pick: true });
     }
     sections.push({ kind: 'jb-global', options: true, rows: global });
@@ -397,7 +399,7 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
     const cursor = host.cursor();
     const rows: Row[] = [];
     for (const p of s.playlists) {
-      const at = add({ label: p.name, key: `playlist:${p.id}`, run: () => openTracks(p.id) });
+      const at = add({ label: p.name, key: `playlist:${p.id}`, opens: false /* une ligne par playlist : des données */, run: () => openTracks(p.id) });
       if (at === cursor) chosen = p.id;
       const u = usage.playlists.get(p.id);
       const image = playlistImage(p.id);
@@ -418,7 +420,8 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
     if (pick) {
       const u = usage.playlists.get(pick.id);
       const act = (label: string, icon: Action['icon'], key: string, run: () => void, reason?: string, note?: string) => {
-        add({ label, icon, key, run: () => (reason ? undefined : run()), ...(reason ? quiet(reason) : note ? { detail: note } : {}) });
+        // opens: false : des actions sur la playlist choisie (une donnée), pas des réglages.
+        add({ label, icon, key, opens: false, run: () => (reason ? undefined : run()), ...(reason ? quiet(reason) : note ? { detail: note } : {}) });
       };
       act(t('Ajouter des fichiers'), 'folder', 'files', () => openFiles(pick.id));
       act(t('Renommer'), 'edit', 'rename', () => askRename(pick.id));
@@ -740,10 +743,10 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
       if (!p) return manageScreen();
       const views = jb.views(id);
       const actions: Action[] = [];
-      const rows = views.map((v) => trackRow(v, actions.push({ label: v.info.title, key: `track:${v.track.key}`, run: () => openTrack(id, v.track.key) }) - 1));
+      const rows = views.map((v) => trackRow(v, actions.push({ label: v.info.title, key: `track:${v.track.key}`, opens: false /* une ligne par morceau : des données */, run: () => openTrack(id, v.track.key) }) - 1));
       const youtube = youtubeBlocker(host.ability());
       actions.push({ label: t('Ajouter de YouTube'), icon: 'link', key: 'import', ...(youtube ? quiet(youtube) : { detail: t('Un lien de vidéo ou de playlist') }), run: () => (youtube ? undefined : host.account ? openImportStart(id) : askLink('', undefined, id)) });
-      actions.push({ label: t('Ajouter des fichiers'), icon: 'folder', key: 'files', detail: t('Un fichier ou un dossier'), run: () => openFiles(id) });
+      actions.push({ label: t('Ajouter des fichiers'), icon: 'folder', key: 'files', detail: t('Un fichier ou un dossier'), opens: false /* choix de fichiers pour une playlist */, run: () => openFiles(id) });
       actions.push({ label: t('Retour aux playlists'), icon: 'back', key: 'back', run: toManage(id) });
       return {
         heading: p.name,
@@ -789,8 +792,8 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
       actions.push({ label: t('Descendre'), icon: 'move-down', key: 'down', ...(at >= p.tracks.length - 1 ? quiet(t('Déjà en dernier')) : {}), run: () => (at >= p.tracks.length - 1 ? undefined : move(1)) });
       // Vers une autre playlist : à sa fin ; le fichier n'est jamais copié (bibliothèque unique).
       const others = store().playlists.length > 1 ? undefined : t('Aucune autre playlist : « Nouvelle playlist… » dans la liste');
-      actions.push({ label: t('Déplacer vers…'), icon: 'move-right', key: 'transfer:move', detail: others ?? t('Le morceau quitte « {name} »', { name: p.name }), run: () => openTransfer(id, key, 'move') });
-      actions.push({ label: t('Copier vers…'), icon: 'layers', key: 'transfer:copy', detail: others ?? t('Le morceau reste aussi ici'), run: () => openTransfer(id, key, 'copy') });
+      actions.push({ label: t('Déplacer vers…'), icon: 'move-right', key: 'transfer:move', opens: false /* sur un morceau : une donnée */, detail: others ?? t('Le morceau quitte « {name} »', { name: p.name }), run: () => openTransfer(id, key, 'move') });
+      actions.push({ label: t('Copier vers…'), icon: 'layers', key: 'transfer:copy', opens: false /* sur un morceau : une donnée */, detail: others ?? t('Le morceau reste aussi ici'), run: () => openTransfer(id, key, 'copy') });
       actions.push({ label: t('Retirer de la playlist'), icon: 'trash', key: 'remove', detail: t('Le fichier ou la vidéo ne sont pas touchés'), run: () => {
         jb.commit(removeTrack(store(), id, key, new Date()));
         openTracks(id);
@@ -842,7 +845,7 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
           return { text: x.name, detail: already ? t('Déjà dans cette playlist : rien n’est doublé') : playlistFacts(x, usage.playlists.get(x.id)), aside: qualityBadge(x.quality), thumb: playlistImage(x.id) ?? 'music', action: at, pick: true, ...(already ? { tone: 'quiet' as const } : {}) };
         });
       actions.push({ label: t('Nouvelle playlist…'), icon: 'plus', key: 'new', detail: t('Le morceau y entre le premier'), run: () => askTransferName(id, key, mode, freePlaylistName(store(), v.info.artist ?? t('Nouvelle playlist')), done) });
-      actions.push({ label: t('Retour au morceau'), icon: 'back', key: 'back', run: () => openTrack(id, key) });
+      actions.push({ label: t('Retour au morceau'), icon: 'back', key: 'back', opens: false /* revient au morceau */, run: () => openTrack(id, key) });
       return {
         heading: mode === 'move' ? t('Déplacer vers…') : t('Copier vers…'),
         icon: mode === 'move' ? 'move-right' : 'layers',
@@ -990,7 +993,7 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
             if (change.ok) flash = { text: tn(change.added.length, '{n} fichier ajouté à « {name} »', '{n} fichiers ajoutés à « {name} »', { name: p.name }), tone: 'ok' };
             open(id);
           } },
-          { label: mode === 'folder' ? t('Choisir un autre dossier') : t('Choisir d’autres fichiers'), icon: 'folder', key: 'again', run: () => openFiles(id) },
+          { label: mode === 'folder' ? t('Choisir un autre dossier') : t('Choisir d’autres fichiers'), icon: 'folder', key: 'again', opens: false /* relance le choix de fichiers */, run: () => openFiles(id) },
           { label: t('Annuler'), icon: 'close', key: 'cancel', run: toManage(id) },
         ],
         back: () => openFiles(id),
@@ -1019,11 +1022,11 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
         // En cours de lecture ou non relu : on ne dit jamais « pas connecté » sans le savoir.
         const unsure = account.state().checking ? t('Vérification de la connexion…') : account.state().unread ? accountUnreadText() : undefined;
         const mineReason = connected ? undefined : (unsure ?? t('Compte YouTube pas connecté : « Compte YouTube », puis « Se connecter à YouTube »'));
-        const mineAt = add({ label: t('Mes playlists YouTube'), key: 'mine', icon: 'list', run: () => (mineReason ? undefined : openMine(prefer)), ...(mineReason ? quiet(mineReason) : {}) });
+        const mineAt = add({ label: t('Mes playlists YouTube'), key: 'mine', icon: 'list', opens: false /* lit les playlists du compte par le réseau */, run: () => (mineReason ? undefined : openMine(prefer)), ...(mineReason ? quiet(mineReason) : {}) });
         rows.push({ text: t('Mes playlists YouTube'), detail: mineReason ?? t('Privées, « J’aime » et « À regarder plus tard » comprises'), icon: 'list', action: mineAt, pick: true, ...(mineReason ? { tone: 'quiet' as const } : {}) });
         const searchAt = add({ label: t('Chercher sur YouTube'), key: 'search', icon: 'search', run: () => askSearch(prefer) });
         rows.push({ text: t('Chercher sur YouTube'), detail: connected ? t('Morceaux et playlists, avec ton compte') : t('Morceaux et playlists, avec ou sans compte'), icon: 'search', action: searchAt, pick: true });
-        const accountAt = add({ label: t('Compte YouTube'), key: 'account', icon: 'account', run: () => openAccount(toStart(prefer)) });
+        const accountAt = add({ label: t('Compte YouTube'), key: 'account', icon: 'account', opens: false /* construction locale (retour, relecture du compte) */, run: () => openAccount(toStart(prefer)) });
         rows.push({ text: t('Compte YouTube'), detail: accountText(), icon: 'account', action: accountAt, pick: true });
       }
       add({ label: prefer ? t('Retour aux morceaux') : t('Retour aux playlists'), icon: 'back', key: 'back', run: back });
@@ -1133,7 +1136,7 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
       const signIn = (label: string, detail: string, tone?: Tone) =>
         add({ label, icon: 'account', key: 'signin', run: () => (missing ? undefined : openSignIn(toAccount)), ...(missing ? quiet(missing) : { detail, ...(tone ? { tone } : {}) }) });
       if (state.connected) {
-        add({ label: t('Mes playlists YouTube'), icon: 'list', key: 'mine', run: () => openMine(undefined, toAccount) });
+        add({ label: t('Mes playlists YouTube'), icon: 'list', key: 'mine', opens: false /* lit les playlists du compte par le réseau */, run: () => openMine(undefined, toAccount) });
         add({ label: t('Chercher sur YouTube'), icon: 'search', key: 'search', run: () => askSearch(undefined, toAccount) });
         signIn(t('Se reconnecter'), t('Rouvre Microsoft Edge, si YouTube ne reconnaît plus la connexion ou pour changer de compte'));
         add({ label: t('Se déconnecter'), icon: 'unlock', key: 'signout', detail: t('Efface la connexion gardée par Cyber Pinball (le profil d’Edge du Juke-box)'), run: () => void signOut() });
@@ -1238,7 +1241,7 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
       if (state.phase === 'loading') sections.push({ kind: 'jb-wait', rows: [{ text: t('Lecture de tes playlists…'), detail: t('Avec la connexion gardée, en lecture seule. Rien n’est téléchargé.'), icon: 'refresh', progress: { busy: true } }] });
       else if (state.phase === 'failed') {
         sections.push({ kind: 'jb-flash', rows: [{ text: t('Lecture impossible'), detail: state.reason, tone: 'warning', icon: 'alert' }] });
-        actions.push({ label: t('Réessayer'), icon: 'refresh', key: 'retry', run: () => openMine(prefer, backTo) });
+        actions.push({ label: t('Réessayer'), icon: 'refresh', key: 'retry', opens: false /* relance la lecture réseau */, run: () => openMine(prefer, backTo) });
       } else {
         const rows = state.lists!.map((p): Row => {
           const at = actions.push({ label: p.title, key: `list:${p.list}`, run: () => startImport(`https://www.youtube.com/playlist?list=${p.list}`, 'compte', prefer) }) - 1;
@@ -1611,7 +1614,7 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
     const views = jb.views(r.playlist).filter((v) => keys.has(v.track.key));
     const ready = views.filter((v) => v.status.playable).length;
     const actions: Action[] = [];
-    const rows = views.map((v) => trackRow(v, actions.push({ label: v.info.title, key: `track:${v.track.key}`, run: () => openTrack(r.playlist, v.track.key) }) - 1));
+    const rows = views.map((v) => trackRow(v, actions.push({ label: v.info.title, key: `track:${v.track.key}`, opens: false /* une ligne par morceau : des données */, run: () => openTrack(r.playlist, v.track.key) }) - 1));
     const skipped = (state.analysis?.entries ?? []).filter((e) => e.unavailable);
     const sections: Section[] = [
       {
@@ -1659,6 +1662,8 @@ export function createJukeboxMenu(host: JukeboxMenuHost) {
   return {
     /** Menu système > Juke-box : un raccourci vers la gestion, dont Retour ramène au menu système. */
     item: {
+      /** La gestion : fonction stable, la même que celle qu'ouvre `open`. */
+      screen: manageScreen,
       get detail() {
         return detail();
       },

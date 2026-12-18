@@ -15,8 +15,8 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { DmdScoreTracker, powershellExe, powershellFileArgs, writeTempPowershellScript, encodeGrayPng, prepareForOcr, readBandScore, scoreBand, SPIKE_WINDOW_CLASS, type DmdReading, type OcrLine, type OcrVariant, type Rect } from '@cyberpinball/core';
-import { captureRegion, listWindows, type CapturedFrame } from '@cyberpinball/win-displays';
+import { DmdScoreTracker, powershellExe, powershellFileArgs, writeTempPowershellScript, encodeGrayPng, prepareForOcr, readBandScore, scoreBand, uncoveredSpikeWindow, type DmdReading, type OcrLine, type OcrVariant, type Rect } from '@cyberpinball/core';
+import { captureScreen, listWindows, type CapturedFrame } from '@cyberpinball/win-displays';
 
 import type { SoloScoreWatch } from './solo-score-watch';
 
@@ -222,13 +222,16 @@ export interface DmdSource {
   capture(): CapturedFrame | undefined;
 }
 
-/** La fenêtre du jeu Stern (classe « unspike-display »), la plus grande des visibles, copiée par PrintWindow puis par l'écran. */
+/**
+ * La fenêtre du jeu Stern (classe « unspike-display »), copiée à l'écran, jamais par PrintWindow : cette fenêtre GL
+ * redessine seule, et lui envoyer un message de peinture toutes les 1,5 s la ferait scintiller (cause probable). Recouverte, l'image de l'écran serait celle d'une autre fenêtre : pas de
+ * lecture (keepSternOnTop la remet devant en une seconde).
+ */
 export function spikeWindowSource(): DmdSource {
   return {
     capture() {
-      const windows = listWindows((w) => w.visible && !w.minimized && w.className === SPIKE_WINDOW_CLASS).sort((a, b) => b.rect.width * b.rect.height - a.rect.width * a.rect.height);
-      const win = windows[0];
-      return win ? captureRegion(win.rect as Rect, win.hwnd) : undefined;
+      const win = uncoveredSpikeWindow(listWindows((w) => w.visible));
+      return win ? captureScreen(win.rect as Rect) : undefined;
     },
   };
 }

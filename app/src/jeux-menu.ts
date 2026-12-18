@@ -1209,7 +1209,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
         variant: 'facts',
         actions: [
           { label: t('Jouer'), icon: 'play', key: 'play', run: () => play(entry) },
-          { label: t('Changer les boutons'), icon: 'button', key: 'keys', run: () => openButtons(id, show) },
+          { label: t('Changer les boutons'), icon: 'button', key: 'keys', opens: false as const /* écran propre à un jeu (donnée) */, run: () => openButtons(id, show) },
           { label: t('Retour'), icon: 'back', key: 'back', run: from },
         ],
         back: from,
@@ -1228,7 +1228,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
       if (!entry) return gridBuilt();
       const moves = gameMoves(entry);
       // Un autre modèle de commandes choisi dans le détail : le jeu ne nomme plus ses actions.
-      if (!moves.length) return { heading: t('Changer les boutons'), subheading: entry.name, icon: 'button', sections: [], actions: [{ label: t('Modèle et touches'), icon: 'keyboard', key: 'detail', run: () => openCommands(id, show) }, { label: t('Retour'), icon: 'back', key: 'back', run: from }], back: from };
+      if (!moves.length) return { heading: t('Changer les boutons'), subheading: entry.name, icon: 'button', sections: [], actions: [{ label: t('Modèle et touches'), icon: 'keyboard', key: 'detail', opens: false as const /* écran propre à un jeu (donnée) */, run: () => openCommands(id, show) }, { label: t('Retour'), icon: 'back', key: 'back', run: from }], back: from };
       const { keys, others } = gameLayoutOf(entry, host.cabinet());
       const arcade = entry.kind === 'emulateur';
       const pads = padsFor(entry, host.system);
@@ -1241,7 +1241,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
         lead: arcade ? t('Choisis une action, puis appuie sur le bouton de la borne ou de la manette qui doit la faire. Une manette se règle pour tous les jeux d’arcade.') : t('Choisis une action, puis appuie sur le bouton qui doit la faire.'),
         sections: [],
         actions: [
-          ...moves.map((move) => ({ label: move.label, activeChoice: doing(move.key) || t('Aucun bouton'), icon: MOVE_ICONS[move.key] ?? ('button' as const), key: `action:${move.key}`, run: () => openCapture(id, move, show) })),
+          ...moves.map((move) => ({ label: move.label, activeChoice: doing(move.key) || t('Aucun bouton'), icon: MOVE_ICONS[move.key] ?? ('button' as const), key: `action:${move.key}`, opens: false as const /* geste : capture d'un bouton */, run: () => openCapture(id, move, show) })),
           changed
             ? { label: t('Boutons conseillés'), detail: t('Revenir aux boutons prévus pour ce jeu'), icon: 'refresh' as const, key: 'reset', run: () => (save(updateGameEntry(store, id, { keys: undefined })), show()) }
             : { label: t('Boutons conseillés'), detail: t('Ce jeu les a déjà'), icon: 'refresh' as const, tone: 'quiet' as const, key: 'reset', run: () => undefined },
@@ -1253,7 +1253,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
                   : { label: t('Les mêmes dans tous les jeux d’arcade'), detail: t('Donner ces boutons de la borne à tous tes jeux d’arcade'), icon: 'chip' as const, key: 'share', run: () => (save(shareArcadeKeys(store, id)), show()) },
               ]
             : []),
-          { label: t('Modèle et touches'), detail: t('Réglage détaillé, bouton par bouton'), icon: 'keyboard' as const, key: 'detail', run: () => openCommands(id, show) },
+          { label: t('Modèle et touches'), detail: t('Réglage détaillé, bouton par bouton'), icon: 'keyboard' as const, key: 'detail', opens: false as const /* écran propre à un jeu (donnée) */, run: () => openCommands(id, show) },
           { label: t('Retour'), icon: 'back' as const, key: 'back', run: from },
         ],
         back: from,
@@ -1637,16 +1637,16 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
       const set = (patch: Parameters<typeof updateGameEntry>[2]) => (save(updateGameEntry(store, id, patch)), show());
       const own = entry.kind === 'ajoute';
       const listed = own || entry.kind === 'emulateur';
-      const place = store.games.length > 1 ? [{ label: t('Place dans la liste'), detail: t('Valider, puis Flippers pour déplacer'), icon: 'sort' as const, key: 'place', run: () => openMove(id, show) }] : [];
+      const place = store.games.length > 1 ? [{ label: t('Place dans la liste'), detail: t('Valider, puis Flippers pour déplacer'), icon: 'sort' as const, key: 'place', opens: false as const /* geste : déplacer */, run: () => openMove(id, show) }] : [];
       const leave = { label: t('Retour aux jeux'), icon: 'back' as const, key: 'back', run: showGrid };
       const frame = { heading: entry.name, subheading: t('Réglages'), icon: 'gear' as const, sections: [], keysUp: true, keys, back: showGrid };
       // Livré avec le logiciel : il se règle chez lui, et ne se retire pas.
-      if (isBuiltinGame(entry)) return { ...frame, lead: t('Le son et l’image de {name} se règlent dans le jeu, à « Décalage du son et de l’image ».', { name: entry.name }), actions: [{ label: t('Commandes'), activeChoice: entry.lanes ? t('Changées') : t('Conseillées'), detail: t('Les boutons de la borne dans ce jeu'), icon: 'button' as const, key: 'keys', run: () => openButtons(id, show) }, ...place, leave] };
+      if (isBuiltinGame(entry)) return { ...frame, lead: t('Le son et l’image de {name} se règlent dans le jeu, à « Décalage du son et de l’image ».', { name: entry.name }), actions: [{ label: t('Commandes'), activeChoice: entry.lanes ? t('Changées') : t('Conseillées'), detail: t('Les boutons de la borne dans ce jeu'), icon: 'button' as const, key: 'keys', opens: false as const /* écran propre à un jeu (donnée) */, run: () => openButtons(id, show) }, ...place, leave] };
       return {
         ...frame,
         actions: [
           ...(ownScreens(entry) ? [] : [{ label: t('Écran du jeu'), activeChoice: screenChoice(entry.screen), detail: t('Valider : {choice}', { choice: screenChoice(otherScreen(entry.screen)) }), icon: 'screens' as const, key: 'screen', run: () => set({ screen: otherScreen(entry.screen) }) }]),
-          { label: t('Commandes'), activeChoice: !gameMoves(entry).length ? gameProfileLabel(entry.profile) : entry.keys && Object.keys(entry.keys).length ? t('Changées') : t('Conseillées'), detail: entry.kind === 'emulateur' ? t('Les boutons de la borne et de la manette') : t('Les boutons de la borne dans ce jeu'), icon: 'button', key: 'keys', run: () => openButtons(id, show) },
+          { label: t('Commandes'), activeChoice: !gameMoves(entry).length ? gameProfileLabel(entry.profile) : entry.keys && Object.keys(entry.keys).length ? t('Changées') : t('Conseillées'), detail: entry.kind === 'emulateur' ? t('Les boutons de la borne et de la manette') : t('Les boutons de la borne dans ce jeu'), icon: 'button', key: 'keys', opens: false as const /* écran propre à un jeu (donnée) */, run: () => openButtons(id, show) },
           ...(entry.kind === 'emulateur'
             ? [{ label: t('Manette'), activeChoice: entry.padNative ? t('Lue par MAME') : t('Lue par Cyber Pinball'), detail: entry.padNative ? t('Pour un volant, une boule ou un stick fin, réglés dans MAME') : t('Ses boutons se règlent dans « Commandes »'), icon: 'gamepad' as const, key: 'joystick', run: () => set({ padNative: entry.padNative ? undefined : true }) }]
             : [{ label: t('Manette de la borne'), activeChoice: entry.hideJoystick ? t('Cachée au jeu') : t('Laissée au jeu'), detail: t('Le capteur de secousses ne doit pas diriger le jeu'), icon: 'gamepad' as const, key: 'joystick', run: () => set({ hideJoystick: !entry.hideJoystick }) }]),
@@ -1789,7 +1789,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
               show();
             },
           },
-          ...GAME_BUTTONS.map((button) => ({ label: gameButtonLabel(button), icon: BUTTON_ICONS[button], activeChoice: gameKeyLabel(keys[button]), key: `bouton:${button}`, run: () => openKey(id, button, show) })),
+          ...GAME_BUTTONS.map((button) => ({ label: gameButtonLabel(button), icon: BUTTON_ICONS[button], activeChoice: gameKeyLabel(keys[button]), key: `bouton:${button}`, opens: false as const /* geste : capture d'un bouton */, run: () => openKey(id, button, show) })),
           { label: t('Exit maintenu 1 s'), icon: 'lock' as const, detail: t('Toujours réservé : il quitte le jeu'), tone: 'quiet' as const, key: 'hold', run: () => undefined },
           { label: t('Retour'), icon: 'back' as const, key: 'back', run: from },
         ],

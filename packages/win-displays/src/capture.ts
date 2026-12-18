@@ -67,6 +67,18 @@ function frameOf(w: ReturnType<typeof load>, dc: unknown, bitmap: unknown, width
  * recouverte), sinon la copie de l'écran à cet endroit. undefined : rien de lisible (jamais d'exception).
  */
 export function captureRegion(rect: Rect, hwnd?: unknown): CapturedFrame | undefined {
+  return capture(rect, hwnd);
+}
+
+/**
+ * Copie de l'écran à cet endroit, jamais de PrintWindow : la fenêtre copiée ne reçoit aucun message, donc
+ * rien à repeindre ni à clignoter (le jeu Stern d'UnSpike est une fenêtre GL qui redessine seule).
+ */
+export function captureScreen(rect: Rect): CapturedFrame | undefined {
+  return capture(rect, undefined);
+}
+
+function capture(rect: Rect, hwnd: unknown): CapturedFrame | undefined {
   if (process.platform !== 'win32') return undefined;
   const width = Math.round(rect.width);
   const height = Math.round(rect.height);

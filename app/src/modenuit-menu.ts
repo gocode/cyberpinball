@@ -17,6 +17,7 @@ import {
   type NightModeSettings,
 } from '@cyberpinball/core';
 import type { Action, Built } from './library';
+import { opening } from './system-index';
 
 export interface NightModeMenuHost {
   library: { openCustom(build: () => Built, at?: number): void };
@@ -64,19 +65,19 @@ export function createNightModeMenu(host: NightModeMenuHost) {
         label: t('Écrans : {dim}', { dim: nightScreenLabel(v.screenDim) }),
         detail: t('Voile noir sur les écrans du front-end ; pendant une partie, VPX garde la main sur ses écrans'),
         icon: 'bulb',
-        run: () => openChoice('screenDim'),
+        ...openChoice('screenDim'),
       },
       volume: {
         label: t('Son : {volume}', { volume: nightVolumeLabel(v.volume) }),
         detail: t('Volume de Windows sur les sorties de la borne, remis à la fin du mode nuit ; 0 % : muet'),
         icon: 'volume-low',
-        run: () => openChoice('volume'),
+        ...openChoice('volume'),
       },
       ledBrightness: {
         label: t('LED : {leds}', { leds: nightLedLabel(v) }),
         detail: v.ledsOff ? t('LED éteintes : la luminosité ne compte pas') : t('Luminosité des LED du front-end et des parties'),
         icon: 'bulb',
-        run: () => openChoice('ledBrightness'),
+        ...openChoice('ledBrightness'),
       },
       ledsOff: {
         label: v.ledsOff ? t('LED éteintes : oui') : t('LED éteintes : non'),
@@ -115,6 +116,9 @@ export function createNightModeMenu(host: NightModeMenuHost) {
     host.library.openCustom(build, at);
   }
 
+  /** `opens` et `run` d'une ligne qui ouvre la liste d'un choix. */
+  const openChoice = (key: ChoiceKey) => opening((screen, at) => host.library.openCustom(screen, at), choiceScreen(key), () => choiceAt(key));
+
   const CHOICES: Record<ChoiceKey, { heading: () => string; icon: IconName; lead: () => string; values: readonly number[]; label: (value: number) => string }> = {
     screenDim: {
       heading: () => t('Écrans en mode nuit'),
@@ -139,35 +143,42 @@ export function createNightModeMenu(host: NightModeMenuHost) {
     },
   };
 
-  function openChoice(key: ChoiceKey): void {
+  /** La construction de la liste d'un choix, toujours la même : la recherche la parcourt (Action.opens). */
+  const choiceScreens = new Map<ChoiceKey, () => Built>();
+  function choiceScreen(key: ChoiceKey): () => Built {
+    const known = choiceScreens.get(key);
+    if (known) return known;
     const c = CHOICES[key];
     const row = rowOf(key);
-    const current = nearestChoice(c.values, s()[key]);
-    host.library.openCustom(
-      () => ({
-        heading: c.heading(),
-        icon: c.icon,
-        lead: c.lead(),
-        sections: [],
-        actions: [
-          ...c.values.map((value) => ({
-            label: c.label(value),
-            detail: value === s()[key] ? t('choix actuel') : undefined,
-            tone: value === s()[key] ? ('ok' as const) : undefined,
-            run: () => {
-              set({ [key]: value });
-              open(row);
-            },
-          })),
-          { label: t('Retour'), run: () => open(row) },
-        ],
-        back: () => open(row),
-      }),
-      Math.max(0, c.values.indexOf(current)),
-    );
+    const built = (): Built => ({
+      heading: c.heading(),
+      icon: c.icon,
+      lead: c.lead(),
+      sections: [],
+      actions: [
+        ...c.values.map((value) => ({
+          label: c.label(value),
+          detail: value === s()[key] ? t('choix actuel') : undefined,
+          tone: value === s()[key] ? ('ok' as const) : undefined,
+          run: () => {
+            set({ [key]: value });
+            open(row);
+          },
+        })),
+        { label: t('Retour'), run: () => open(row) },
+      ],
+      back: () => open(row),
+    });
+    choiceScreens.set(key, built);
+    return built;
   }
 
+  /** Le curseur à l'ouverture : sur le choix actuel. */
+  const choiceAt = (key: ChoiceKey) => Math.max(0, CHOICES[key].values.indexOf(nearestChoice(CHOICES[key].values, s()[key])));
+
   return {
+    /** La construction de l'écran, toujours la même : la recherche du Menu système la parcourt (menu-settings.ts). */
+    screen: build,
     /** Ouvre l'écran ; `onBack` : où ramène « Retour ». */
     open(onBack: () => void, at = 0): void {
       back = onBack;

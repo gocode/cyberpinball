@@ -13,6 +13,13 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.155 · 2026-12-18
+
+- The system menu search now finds cabinet settings kept in sub-screens: Night mode, Attract mode, volumes, startup intro, Jukebox outputs (volume, delay, profile), DOF, backups, configurations, DMD screen, Cabinet setup.
+- Type a setting's name and the search takes you straight to it.
+- Development: test suites started at the same time share a machine-wide process cap (10 on 16 cores), run at low priority, and say when they wait or reduce their concurrency. `npm test` goes through the same cap.
+- SPIKE 2 tables (UnSpike): the DMD screen no longer flickers during play. Score reading now copies the Stern game window from the screen only, without sending it paint messages, and skips a frame when another window covers it.
+
 ### 0.2.7-essai.154 · 2026-12-18
 
 - The System menu search now finds the community and profile settings tucked inside sub-screens: privacy, account protection, messaging, rooms, friends, rankings, level and badges.
