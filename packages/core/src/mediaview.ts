@@ -584,8 +584,9 @@ export const WHEEL_MOTION_LABELS: Record<WheelMotion, string> = {
 };
 
 /**
- * Scores de la table centrée sur la roue (14/12/2026) : une fenêtre en tuiles (défaut), un tableau
- * plus complet, une bande d'une ligne au-dessus de la roue, ou rien.
+ * Scores de la table centrée sur la roue (14/12/2026) : une fenêtre en tuiles, un tableau plus
+ * complet, une bande d'une ligne au-dessus de la roue (défaut depuis le 18/12/2026 : la version
+ * minimisée), ou rien.
  */
 export type WheelScores = 'window' | 'full' | 'band' | 'off';
 
@@ -685,7 +686,7 @@ export interface MenuMediaSettings {
   tableColor: boolean;
   /** Logos animés de la roue : seul celui de la table choisie s'anime (défaut), ou tous (WHEEL_MOTIONS). */
   wheelMotion: WheelMotion;
-  /** Scores de la table centrée sur la roue : fenêtre (défaut), complet, bande ou masqués (WHEEL_SCORES). */
+  /** Scores de la table centrée sur la roue : fenêtre, complet, bande (défaut) ou masqués (WHEEL_SCORES). */
   wheelScores: WheelScores;
   /**
    * Médaillon Juke-box en tête de chaque collection de la roue (jukebox-screens.ts) : montré par
@@ -783,7 +784,7 @@ export const DEFAULT_MENU_MEDIA_SETTINGS: MenuMediaSettings = {
   fullDmdBackdrop: DEFAULT_FULLDMD_BACKDROP,
   tableColor: true,
   wheelMotion: 'selected',
-  wheelScores: 'window',
+  wheelScores: 'band',
   jukebox: true,
   applications: true,
   games: true,

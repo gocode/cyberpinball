@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.6 · 2026-12-19
+
+- Table scores on the wheel: by default they now show as a strip, a single compact line above the wheel. The tile window and the full table are still available in the wheel settings.
+
 ### 0.3.1-essai.5 · 2026-12-18
 
 - FullDMD: DMD frames already remembered by an older version of Cyber Pinball are found again the next time they are shown. Without this, a table whose media had been analysed before the fix (Masters of the Universe) kept the wrong frame: the dots still spilled over the artwork. From now on, every improvement to the frame search invalidates the remembered frames by itself.
