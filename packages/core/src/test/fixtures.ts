@@ -402,7 +402,7 @@ export function seeded(seed: number): () => number {
  * figé dedans (fond rouge sombre, « texte » orange vif), du noir autour. Renvoie aussi l'intérieur
  * du cadre, en pixels.
  */
-export function framedFullDmd(opts: { width?: number; height?: number; dotted?: boolean; seed?: number } = {}): { image: RgbaImage; inner: { x: number; y: number; width: number; height: number } } {
+export function framedFullDmd(opts: { width?: number; height?: number; dotted?: boolean; seed?: number; scenery?: boolean } = {}): { image: RgbaImage; inner: { x: number; y: number; width: number; height: number } } {
   const width = opts.width ?? 960;
   const height = opts.height ?? 540;
   const rnd = seeded(opts.seed ?? 7);
@@ -435,6 +435,17 @@ export function framedFullDmd(opts: { width?: number; height?: number; dotted?: 
       }
   } else {
     fill(outer.x, outer.y, outer.width, outer.height, [120, 200, 50]);
+  }
+  // scenery : un logo dont le socle fait un long trait clair à un tiers de la hauteur, et deux personnages dont
+  // les bras longent les côtés du cadre sur près du tiers de l’écart (Masters of the Universe : un rectangle
+  // à peine franc, du socle du logo au bas du cadre, passait devant le vrai cadre).
+  if (opts.scenery) {
+    const band = Math.round(height * 0.35);
+    fill(outer.x, band - 8, outer.width, 8, [0, 0, 0]);
+    fill(outer.x + Math.round(outer.width * 0.015), band, Math.round(outer.width * 0.97), Math.max(3, Math.round(height / 90)), [235, 235, 245]);
+    const arm = Math.round((outer.y - band) * 0.3);
+    fill(outer.x, outer.y - arm, border, arm, [240, 160, 30]);
+    fill(outer.x + outer.width - border, outer.y - arm, border, arm, [120, 100, 200]);
   }
   const inner = { x: outer.x + border * 2, y: outer.y + border * 2, width: outer.width - border * 4, height: outer.height - border * 4 };
   fill(inner.x, inner.y, inner.width, inner.height, [58, 13, 5]);

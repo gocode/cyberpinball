@@ -41,7 +41,6 @@ export const messages: Record<string, string> = {
   'Une table de {game} n’a pas de fichiers à elle': 'A {game} table has no files of its own',
   'Ils se règlent dans {game}': 'They are set in {game}',
   'Écrans et cadrage : dans le mode borne de {game}': 'Screens and framing: in {game}’s cabinet mode',
-  'Tables VPX seulement : {game} ne donne pas son DMD': 'VPX tables only: {game} doesn’t share its DMD',
   'Tables VPX seulement pour l’instant': 'VPX tables only for now',
   'Rien à diagnostiquer : {game} gère la table': 'Nothing to diagnose: {game} manages the table',
   'Retirée du front-end ; elle reste dans {game}': 'Removed from the menu; it stays in {game}',

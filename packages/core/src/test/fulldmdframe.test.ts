@@ -20,6 +20,7 @@ import {
   dressUpdate,
   frameCacheFile,
   frameWindow,
+  frameCandidates,
   fullDmdPlan,
   pngFrame,
   storeFrame,
@@ -50,6 +51,18 @@ function near(found: FrameRect | undefined, inner: { x: number; y: number; width
 test('cadre du DMD trouvé dans un FullDMD habillé : trait plein, pointillés, plusieurs tailles', () => {
   for (const opts of [{}, { dotted: true }, { width: 1920, height: 1080, seed: 3 }, { width: 1280, height: 720, dotted: true, seed: 11 }]) {
     const { image, inner } = framedFullDmd(opts);
+    near(detectDmdFrame(image), inner, image);
+  }
+});
+
+test('cadre franc d’abord : un rectangle plus grand mais à peine franc (socle de logo, bras de personnages) ne le remplace pas', () => {
+  for (const opts of [{ scenery: true }, { scenery: true, dotted: true, seed: 3 }, { scenery: true, width: 1920, height: 1080, seed: 11 }]) {
+    const { image, inner } = framedFullDmd(opts);
+    // Le piège est bien posé : un rectangle plus grand que le cadre, aux côtés moins francs, existe.
+    const { found } = frameCandidates(image);
+    const best = Math.max(...found.map((c) => c.strength));
+    const trap = found.filter((c) => c.strength < best - 0.05);
+    assert.ok(trap.length > 0 && Math.max(...trap.map((c) => c.area)) > Math.max(...found.filter((c) => c.strength >= best - 0.05).map((c) => c.area)), 'rectangle piège attendu');
     near(detectDmdFrame(image), inner, image);
   }
 });

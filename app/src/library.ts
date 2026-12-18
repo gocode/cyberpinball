@@ -3322,7 +3322,9 @@ export function createLibrary(host: LibraryHost) {
     const onWheel: SheetAction[] = [
       { label: t('Modifier les informations'), detail: t('Titre, fabricant, année'), icon: 'edit', door: 'sheet.edit', opens: false as const, run: () => openEdit(table) },
       ...(host.menuDmd
-        ? [notFx({ label: t('DMD sur la roue'), detail: host.menuDmd.detail(table), icon: 'dmd' as const, door: 'sheet.menu-dmd' as const, run: () => host.menuDmd!.open(table, () => openSheet(table)) }, t('Tables VPX seulement : {game} ne donne pas son DMD', { game: zenName }))]
+        // Le DMD de la roue est celui de Cyber Pinball (titre, records), dessiné pour toute table, VPX ou non :
+        // seul le DMD du jeu en partie dépend de l'émulateur. Jamais grisé (avant : « ne donne pas son DMD »).
+        ? [{ label: t('DMD sur la roue'), detail: host.menuDmd.detail(table), icon: 'dmd' as const, door: 'sheet.menu-dmd' as const, run: () => host.menuDmd!.open(table, () => openSheet(table)) }]
         : []),
       ...(host.playAndRecord && (fx || kept('vpx', () => host.vpxExe()))
         ? [notFx({ label: t('Jouer et enregistrer'), detail: t('Filmer la partie pour la présentation de la table sur la roue'), icon: 'record' as const, door: 'sheet.record' as const, run: () => recording.setup(table) }, t('Tables VPX seulement pour l’instant'))]
