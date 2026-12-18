@@ -5,6 +5,7 @@
 // Pilotage aux boutons de la borne (flippers : choisir, Valider : confirmer, Retour :
 // revenir), au clavier ou à la souris (clics envoyés par le rendu).
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import { spikeActionOf } from './unspike';
 import { versionChoiceScreen, versionPlanRow } from './version-choice';
 import { createArchiveContent } from './archive-contenu';
@@ -1336,7 +1337,7 @@ export function createLibrary(host: LibraryHost) {
       };
     });
     actions.push({ label: t('Ajouter une table'), icon: 'table-add', key: 'add', run: () => runSystemItem('add-table', () => openAllTables()) });
-    if (list.length) actions.push({ label: t('Supprimer plusieurs tables…'), detail: t('Cocher, puis mettre à la corbeille d’un coup'), icon: 'trash', key: 'cleanup', door: 'sheet.remove', run: () => tableCleanup.open() });
+    if (list.length) actions.push({ label: t('Supprimer plusieurs tables…'), detail: t('Cocher, puis mettre à la corbeille d’un coup'), icon: 'trash', key: 'cleanup', door: 'sheet.remove', opens: false as const, run: () => tableCleanup.open() });
     actions.push({ label: t('Retour'), icon: 'back', key: 'back', run: back });
     return {
       heading: SYSTEM_ITEMS['all-tables'].label,
@@ -2078,6 +2079,7 @@ export function createLibrary(host: LibraryHost) {
     get detail() {
       return techSheet.summary();
     },
+    screen: techSheet.build,
     run: () => techSheet.open(),
   });
 
@@ -2129,6 +2131,7 @@ export function createLibrary(host: LibraryHost) {
     get attention() {
       return health.attention();
     },
+    screen: health.build,
     run: () => health.open(),
   });
 
@@ -3276,12 +3279,12 @@ export function createLibrary(host: LibraryHost) {
               tone: 'ok',
               attention: true,
               door: 'sheet.missing',
-              run: () => journeyUi.open(table.file),
+              opens: false as const, run: () => journeyUi.open(table.file),
             },
           ]
         : [];
     const further: SheetAction[] =
-      dmdMissing && !missing.length ? [{ label: t('Pour aller plus loin'), detail: t('Contenu du DMD absent (facultatif) : le récupérer'), icon: 'download', door: 'sheet.further', run: () => journeyUi.open(table.file) }] : [];
+      dmdMissing && !missing.length ? [{ label: t('Pour aller plus loin'), detail: t('Contenu du DMD absent (facultatif) : le récupérer'), icon: 'download', door: 'sheet.further', opens: false as const, run: () => journeyUi.open(table.file) }] : [];
     // Mode invité : la fiche sert à jouer ; les fichiers de la table (noms, ROM, replis) n'y sont pas montrés.
     const guest = host.guest.active;
     // « Gérer la table… » : tout ce qui ne sert pas à jouer, en quatre familles titrées (14/12/2026). Une entrée
@@ -3292,11 +3295,11 @@ export function createLibrary(host: LibraryHost) {
     const dofReplace = host.dofReplace && !guest ? host.dofReplace(table, () => openSheet(table)) : undefined;
     const content: SheetAction[] = [
       ...further,
-      { label: t('Médias du jeu'), detail: t('Logo, fronton, vidéos, règles : ce que le front-end montre'), icon: 'image', door: 'sheet.medias', run: () => medias.open(table) },
-      notFx({ label: t('Parties du jeu'), detail: t('Table, PuP-Pack, fronton, ROM… : ajouter, remplacer, retirer'), icon: 'table-add', door: 'sheet.parts', run: () => gameParts.open(table) }, t('{game} fournit toute la table : rien à ajouter', { game: zenName }), t('Une table de {game} tient dans son fichier .fpt : rien à ajouter', { game: zenName })),
+      { label: t('Médias du jeu'), detail: t('Logo, fronton, vidéos, règles : ce que le front-end montre'), icon: 'image', door: 'sheet.medias', opens: false as const, run: () => medias.open(table) },
+      notFx({ label: t('Parties du jeu'), detail: t('Table, PuP-Pack, fronton, ROM… : ajouter, remplacer, retirer'), icon: 'table-add', door: 'sheet.parts', opens: false as const, run: () => gameParts.open(table) }, t('{game} fournit toute la table : rien à ajouter', { game: zenName }), t('Une table de {game} tient dans son fichier .fpt : rien à ajouter', { game: zenName })),
       ...(fx ? [] : pupAction(table, s)),
       ...(fx ? [] : creationsAction(table)),
-      notFx({ label: t('Fichiers de la table'), detail: tableFiles.summary(contents), tone: contents.problems ? 'warning' : undefined, icon: 'folder', door: 'sheet.files', run: () => tableFiles.open(table, 0, contents) }, t('Une table de {game} n’a pas de fichiers à elle', { game: zenName }), t('Une table de {game} est un seul fichier .fpt', { game: zenName })),
+      notFx({ label: t('Fichiers de la table'), detail: tableFiles.summary(contents), tone: contents.problems ? 'warning' : undefined, icon: 'folder', door: 'sheet.files', opens: false as const, run: () => tableFiles.open(table, 0, contents) }, t('Une table de {game} n’a pas de fichiers à elle', { game: zenName }), t('Une table de {game} est un seul fichier .fpt', { game: zenName })),
     ];
     const atLaunch: SheetAction[] = [
       // Pré-réglage de VPX pour cette table seule (qualite-vpx-table.ts) : jamais pour un autre VPX, qui garde ses réglages.
@@ -3310,14 +3313,14 @@ export function createLibrary(host: LibraryHost) {
       // Point de vue (bêta) : le cadrage de la borne, le POV fourni avec la table, ou un POV à importer (table-pov.ts).
       ...(fx || fp || otherVpxFor(table.info, otherVpxMenu.list(), table.file)
         ? []
-        : [{ label: t('Point de vue'), detail: kept(`pov:${table.file}`, () => tablePov.detail(table)), icon: 'crop' as const, badge: 'beta' as const, door: 'sheet.pov' as const, run: () => tablePov.open(table) }]),
+        : [{ label: t('Point de vue'), detail: kept(`pov:${table.file}`, () => tablePov.detail(table)), icon: 'crop' as const, badge: 'beta' as const, door: 'sheet.pov' as const, opens: false as const, run: () => tablePov.open(table) }]),
       ...(host.adjustDisplay && (fx || kept('vpx', () => host.vpxExe())) && !otherVpxFor(table.info, otherVpxMenu.list(), table.file)
         ? [notFx({ label: t('Régler l’affichage en partie'), detail: t('Cadrage, fronton, DMD, topper : sur la table lancée, dans le menu de VPX (en partie : {combo})', { combo: kept('combinaison', () => inGameMenuPhrase(loadCabinet(host.dataDir)?.buttons)) }), icon: 'frame' as const, door: 'sheet.display' as const, run: () => adjustDisplay(table) }, t('Écrans et cadrage : dans le mode borne de {game}', { game: zenName }), t('Écrans et cadrage : dans les préférences de {game} (Vidéo)', { game: zenName }))]
         : []),
       ...(dofReplace ? [{ ...dofReplace, door: 'sheet.manage' as const }] : []),
     ];
     const onWheel: SheetAction[] = [
-      { label: t('Modifier les informations'), detail: t('Titre, fabricant, année'), icon: 'edit', door: 'sheet.edit', run: () => openEdit(table) },
+      { label: t('Modifier les informations'), detail: t('Titre, fabricant, année'), icon: 'edit', door: 'sheet.edit', opens: false as const, run: () => openEdit(table) },
       ...(host.menuDmd
         ? [notFx({ label: t('DMD sur la roue'), detail: host.menuDmd.detail(table), icon: 'dmd' as const, door: 'sheet.menu-dmd' as const, run: () => host.menuDmd!.open(table, () => openSheet(table)) }, t('Tables VPX seulement : {game} ne donne pas son DMD', { game: zenName }))]
         : []),
@@ -3328,7 +3331,7 @@ export function createLibrary(host: LibraryHost) {
       ...(host.tableSurprise && !guest ? [{ ...host.tableSurprise(table, () => openSheet(table)), door: 'sheet.manage' as const }] : []),
     ];
     const upkeep: SheetAction[] = [
-      notFx({ label: t('Diagnostiquer et réparer'), icon: 'pulse', door: 'sheet.doctor', run: () => openDoctor(table.file) }, t('Rien à diagnostiquer : {game} gère la table', { game: zenName }), t('Le diagnostic lit les tables VPX : une table de {game} n’a ni ROM, ni PuP-Pack, ni script à vérifier', { game: zenName })),
+      notFx({ label: t('Diagnostiquer et réparer'), icon: 'pulse', door: 'sheet.doctor', opens: false as const, run: () => openDoctor(table.file) }, t('Rien à diagnostiquer : {game} gère la table', { game: zenName }), t('Le diagnostic lit les tables VPX : une table de {game} n’a ni ROM, ni PuP-Pack, ni script à vérifier', { game: zenName })),
       { label: t('Supprimer la table'), detail: fp ? t('Mise à la corbeille ; l’original n’est pas touché') : fx ? t('Retirée du front-end ; elle reste dans {game}', { game: zenName }) : t('Mise à la corbeille'), tone: 'error', icon: 'trash', door: 'sheet.remove', run: () => go({ kind: 'remove', file: table.file }) },
     ];
     const manage = [...family(t('Contenu de la table'), content), ...family(t('Au lancement'), atLaunch), ...family(t('Sur la roue'), onWheel), ...family(t('Entretien'), upkeep)];
@@ -3380,7 +3383,7 @@ export function createLibrary(host: LibraryHost) {
       ...((): SheetAction[] => {
         const update = guest ? undefined : tableUpdates.forTable(table);
         return update
-          ? [{ label: t('Mise à jour disponible'), detail: t('{version} : {reason}', { version: vpsVersionLabel(update.latest), reason: update.reason }), tone: 'info', ...(tableUpdates.isNew(table) && { attention: true }), icon: 'upgrade', door: 'sheet.manage', run: () => tableUpdatesUi.openFor(table, () => openSheet(table)) }]
+          ? [{ label: t('Mise à jour disponible'), detail: t('{version} : {reason}', { version: vpsVersionLabel(update.latest), reason: update.reason }), tone: 'info', ...(tableUpdates.isNew(table) && { attention: true }), icon: 'upgrade', door: 'sheet.manage', opens: false as const, run: () => tableUpdatesUi.openFor(table, () => openSheet(table)) }]
           : [];
       })(),
       ...(host.scores ? [notFx(scoresAction(table), t('{game} ne donne pas ses scores', { game: zenName }), t('Scores de {game} : pas encore lus par Cyber Pinball', { game: zenName }))] : []),
@@ -3449,7 +3452,7 @@ export function createLibrary(host: LibraryHost) {
     // Table gérée par UnSpike : la copie qui fait tourner le programme de la machine avec UnSpike (unspike-menu.ts).
     const target = table.emulator === 'vpx' ? spikeOriginal(kept('script', () => cachedScript(table.file, host.dataDir))?.spikeMaps) : undefined;
     if (target) {
-      onCabinet.push({ label: t('Jouer avec UnSpike (SPIKE 2)'), detail: spikeCopyOf(table, host.tables(), tablesDir()) ? t('Essai · la copie est dans la roue') : t('Essai · à côté de ta table, qui ne change pas'), icon: 'flipper', door: 'sheet.manage', run: () => spikeUi.open(table, target, here) });
+      onCabinet.push({ label: t('Jouer avec UnSpike (SPIKE 2)'), detail: spikeCopyOf(table, host.tables(), tablesDir()) ? t('Essai · la copie est dans la roue') : t('Essai · à côté de ta table, qui ne change pas'), icon: 'flipper', door: 'sheet.manage', opens: false as const, run: () => spikeUi.open(table, target, here) });
       short.push('UnSpike');
     }
     // Ami, partie en direct et défi (table-social.ts) ; sans lui, les deux entrées d'avant.
@@ -3494,7 +3497,7 @@ export function createLibrary(host: LibraryHost) {
         icon: 'gamepad',
         key: 'ways',
         door: 'sheet.friends',
-        ...(open ? { run: () => openPlayWays(table, launch) } : { tone: 'quiet' as const, run: () => undefined }),
+        ...(open ? { opens: false as const, run: () => openPlayWays(table, launch) } : { tone: 'quiet' as const, run: () => undefined }),
       },
     ];
   }
@@ -3525,7 +3528,7 @@ export function createLibrary(host: LibraryHost) {
     if (!others.length) return [];
     const chosen = otherVpxFor(table.info, others, table.file);
     const detail = chosen ? t('{limits} (Valider : choisir)', { limits: otherVpxLimitsText() }) : t('Avec toutes les fonctions de Cyber Pinball (Valider : choisir)');
-    return [{ label: playedWithText(chosen, host.vpxVersion?.()), detail, icon: 'layers', door: 'sheet.vpx', run: () => openTableVpx(table) }];
+    return [{ label: playedWithText(chosen, host.vpxVersion?.()), detail, icon: 'layers', door: 'sheet.vpx', opens: false as const, run: () => openTableVpx(table) }];
   }
 
   const gameVersionsMenu = createGameVersionsMenu({
@@ -3642,12 +3645,12 @@ export function createLibrary(host: LibraryHost) {
       // Les onglets d'abord (rendus dans le tableau), dans l'ordre de lecture : les portées au-dessus,
       // puis les périodes ; puis le retour, seul dans la colonne des actions.
       actions: [
-        ...RANKING_SCOPES.filter(() => !local).map((sc) => ({ label: t('Onglet {period}', { period: scopeTabLabel(sc, Boolean(family)) }), key: `scope-${sc}`, door: 'sheet.scores' as const, run: () => show({ scope: sc }) })),
-        ...SCORE_PERIODS.map((period) => ({ label: t('Onglet {period}', { period: periodLabel(period) }), key: `period-${period}`, door: 'sheet.scores' as const, run: () => show({ period }) })),
+        ...RANKING_SCOPES.filter(() => !local).map((sc) => ({ label: t('Onglet {period}', { period: scopeTabLabel(sc, Boolean(family)) }), key: `scope-${sc}`, door: 'sheet.scores' as const, opens: false as const, run: () => show({ scope: sc }) })),
+        ...SCORE_PERIODS.map((period) => ({ label: t('Onglet {period}', { period: periodLabel(period) }), key: `period-${period}`, door: 'sheet.scores' as const, opens: false as const, run: () => show({ period }) })),
         { label: s.back ? t('Retour aux classements') : t('Retour à la fiche'), icon: 'back' as const, key: 'back', door: 'sheet.back' as const, run: back },
         // Masquer un score aberrant : sur cette borne seulement ; fermé à l'invité (porte de « Gérer la table »).
         ...(lines.length && host.hideScore
-          ? [{ label: t('Masquer un score…'), detail: t('Un score douteux, ou tous ceux d’un joueur, sur cette borne'), icon: 'eye' as const, key: 'hide', door: 'sheet.manage' as const, run: () => openHideScore(table, s, lines) }]
+          ? [{ label: t('Masquer un score…'), detail: t('Un score douteux, ou tous ceux d’un joueur, sur cette borne'), icon: 'eye' as const, key: 'hide', door: 'sheet.manage' as const, opens: false as const, run: () => openHideScore(table, s, lines) }]
           : []),
       ],
       back,
@@ -3697,7 +3700,7 @@ export function createLibrary(host: LibraryHost) {
           },
         ],
         actions: [
-          ...lines.map((l) => ({ label: l.name, key: `line-${l.id}`, door: 'sheet.manage' as const, run: () => openHideChoice(table, l, backToScores) })),
+          ...lines.map((l) => ({ label: l.name, key: `line-${l.id}`, door: 'sheet.manage' as const, opens: false as const, run: () => openHideChoice(table, l, backToScores) })),
           { label: t('Retour au tableau des scores'), icon: 'back' as const, key: 'back', door: 'sheet.back' as const, run: backToScores },
         ],
         back: backToScores,
@@ -3934,11 +3937,11 @@ export function createLibrary(host: LibraryHost) {
       sections: [],
       // Lire, page par page : ouvert à l'invité comme la fiche.
       actions: [
-        ...(asked ? [{ label: t('Demander la fiche dans ta langue'), key: 'sheet:request', sends: true as const, run: () => openSheetRequest(s, table, asked) }] : []),
+        ...(asked ? [{ label: t('Demander la fiche dans ta langue'), key: 'sheet:request', sends: true as const, opens: false as const, run: () => openSheetRequest(s, table, asked) }] : []),
         ...(remarkable
           ? [
-              { label: t('Signaler une erreur dans la fiche'), key: 'sheet:remark', sends: true as const, run: () => openSheetRemark(s, table, remarkable, 'erreur') },
-              { label: t('Compléter la fiche'), key: 'sheet:complete', sends: true as const, run: () => openSheetRemark(s, table, remarkable, 'complement') },
+              { label: t('Signaler une erreur dans la fiche'), key: 'sheet:remark', sends: true as const, opens: false as const, run: () => openSheetRemark(s, table, remarkable, 'erreur') },
+              { label: t('Compléter la fiche'), key: 'sheet:complete', sends: true as const, opens: false as const, run: () => openSheetRemark(s, table, remarkable, 'complement') },
             ]
           : []),
         { label: t('‹ Page précédente'), door: 'sheet.read' as const, run: () => turn(-1) },
@@ -3948,7 +3951,7 @@ export function createLibrary(host: LibraryHost) {
         ...(bookletEnd(s, counts)
           ? []
           : [{ label: t('Commandes de la partie'), door: 'sheet.read' as const, run: () => ((s.type = 'GameHelp'), (s.index = counts.at(-1)! - 1), host.broadcast()) }]),
-        { label: t('Crédits'), door: 'sheet.credits', run: () => openBookletCredits(table) },
+        { label: t('Crédits'), door: 'sheet.credits', opens: false as const, run: () => openBookletCredits(table) },
         { label: t('Retour à la fiche'), door: 'sheet.read', run: back },
       ],
       back,
@@ -4043,7 +4046,7 @@ export function createLibrary(host: LibraryHost) {
           detail: t('désactivé : la table se joue sans ses vidéos · Valider pour le réactiver'),
           tone: 'quiet',
           door: 'sheet.pup',
-          run: () => gameParts.openPart(table, 'pup'),
+          opens: false as const, run: () => gameParts.openPart(table, 'pup'),
         },
       ];
     }
@@ -4059,7 +4062,7 @@ export function createLibrary(host: LibraryHost) {
           icon: 'pup',
           detail: [t('actif : {packs} · sans options à choisir', { packs: active.join(', ') }), pupPlacesText(table, active)].filter(Boolean).join(' · '),
           door: 'sheet.pup',
-          run: () => gameParts.openPart(table, 'pup'),
+          opens: false as const, run: () => gameParts.openPart(table, 'pup'),
         },
       ];
     }
@@ -4135,7 +4138,7 @@ export function createLibrary(host: LibraryHost) {
           host.play(table);
         },
       },
-      { label: t('Désactiver le PuP-Pack'), detail: t('Dans « Parties du jeu » : la table se joue sans ses vidéos, réactivable à tout moment'), run: () => gameParts.openPart(table, 'pup') },
+      { label: t('Désactiver le PuP-Pack'), detail: t('Dans « Parties du jeu » : la table se joue sans ses vidéos, réactivable à tout moment'), opens: false as const, run: () => gameParts.openPart(table, 'pup') },
       { label: t('Retour à la fiche'), run: back },
     );
     return {
@@ -4223,9 +4226,9 @@ export function createLibrary(host: LibraryHost) {
         : t('Enregistrées dans « {file} », partagé avec les autres frontends ; les autres informations du fichier sont conservées.', { file: path.basename(infoFile) }),
       sections: [],
       actions: [
-        { label: t('Titre'), detail: f.Title || '—', run: () => openEditor(s, 'Title') },
-        { label: t('Fabricant'), detail: f.Manufacturer || '—', run: () => openEditor(s, 'Manufacturer') },
-        { label: t('Année'), detail: f.Year ? String(f.Year) : '—', run: () => openEditor(s, 'Year') },
+        { label: t('Titre'), detail: f.Title || '—', opens: false as const, run: () => openEditor(s, 'Title') },
+        { label: t('Fabricant'), detail: f.Manufacturer || '—', opens: false as const, run: () => openEditor(s, 'Manufacturer') },
+        { label: t('Année'), detail: f.Year ? String(f.Year) : '—', opens: false as const, run: () => openEditor(s, 'Year') },
         {
           label: t('Enregistrer'),
           tone: 'ok',
@@ -4296,7 +4299,7 @@ export function createLibrary(host: LibraryHost) {
     const actions: Action[] = [];
     // Un constat qui empêche de jouer (la ROM seule, playable.ts) : le parcours mène jusqu'à « Jouer ».
     if (playBlockers(findings).length) {
-      actions.push({ label: t('Ce qu’il manque pour jouer'), detail: t('Étape par étape, jusqu’à « Jouer »'), tone: 'ok', run: () => journeyUi.open(table.file) });
+      actions.push({ label: t('Ce qu’il manque pour jouer'), detail: t('Étape par étape, jusqu’à « Jouer »'), tone: 'ok', opens: false as const, run: () => journeyUi.open(table.file) });
     }
     // Un cadrage se choisit, il ne se répare pas (framing-choice.ts) : ces constats mènent à « Point de vue », où chaque
     // cadrage est nommé, montré et réversible ; jamais une correction d'un appui, ni dans « Tout réparer ».
@@ -4304,7 +4307,7 @@ export function createLibrary(host: LibraryHost) {
     const rows: Row[] = findings.map((f) => {
       const row: Row = { text: f.title, detail: f.detail, tone: f.severity };
       if (f.fix && isFramingChoice(f)) {
-        povAction ??= actions.push({ label: t('Point de vue'), detail: tablePov.detail(table), icon: 'crop', run: () => tablePov.open(table, () => openDoctor(table.file, s.queue, s.afterImport, s.added, s.back)) }) - 1;
+        povAction ??= actions.push({ label: t('Point de vue'), detail: tablePov.detail(table), icon: 'crop', opens: false as const, run: () => tablePov.open(table, () => openDoctor(table.file, s.queue, s.afterImport, s.added, s.back)) }) - 1;
         row.action = povAction;
       } else if (f.fix) {
         row.action = actions.length;
@@ -4312,7 +4315,7 @@ export function createLibrary(host: LibraryHost) {
       } else if (f.command?.id === 'dmdVideosRepair' && host.dmdVideos) {
         // Vidéos du DMD que seul ffmpeg lit : confirmation, téléchargement unique, réparation (dmd-videos-repair.ts), puis retour à la fiche.
         const videos = host.dmdVideos;
-        row.action = actions.push({ label: videos.label(), tone: f.severity, icon: 'download', run: () => videos.open(table.file, () => openDoctor(table.file, s.queue, s.afterImport, s.added, s.back)) }) - 1;
+        row.action = actions.push({ label: videos.label(), tone: f.severity, icon: 'download', opens: false as const, run: () => videos.open(table.file, () => openDoctor(table.file, s.queue, s.afterImport, s.added, s.back)) }) - 1;
       } else if (f.command?.id === 'tableQualityLighter' && f.command.level && host.tableQuality) {
         // Mode plus léger pour cette table seule (qualite-vpx-table.ts), puis la liste de ses choix, où il se voit retenu.
         const level = f.command.level;
@@ -4325,7 +4328,7 @@ export function createLibrary(host: LibraryHost) {
       }
       // UnSpike : chaque constat mène à l'étape du parcours qui le règle.
       const spike = ['spikeNotRegistered', 'spikeEngineMissing', 'spikeCardMissing', 'spikeVbsMissing'].includes(f.code) ? spikeTargetOf(table, host.dataDir) : undefined;
-      if (spike) row.action = actions.push({ label: f.code === 'spikeVbsMissing' ? t('Remettre UnSpike.vbs') : f.code === 'spikeCardMissing' ? t('Ranger la carte SD') : t('Installer UnSpike'), tone: f.severity, icon: 'download', run: () => spikeUi.open(table, spike, () => openDoctor(table.file, s.queue, s.afterImport, s.added, s.back)) }) - 1;
+      if (spike) row.action = actions.push({ label: f.code === 'spikeVbsMissing' ? t('Remettre UnSpike.vbs') : f.code === 'spikeCardMissing' ? t('Ranger la carte SD') : t('Installer UnSpike'), tone: f.severity, icon: 'download', opens: false as const, run: () => spikeUi.open(table, spike, () => openDoctor(table.file, s.queue, s.afterImport, s.added, s.back)) }) - 1;
       // Rien trouvé sur le PC : la joueuse désigne elle-même le dossier (musique, UltraDMD de l'ancien Visual Pinball).
       if (f.pick) {
         const pick = f.pick;
@@ -4353,7 +4356,7 @@ export function createLibrary(host: LibraryHost) {
         icon: 'report',
         key: 'doctor:report',
         sends: true,
-        run: () => feedback.openSendReport(doctorReport(table, findings, s.log), () => go(s)),
+        opens: false as const, run: () => feedback.openSendReport(doctorReport(table, findings, s.log), () => go(s)),
       });
     }
     // Besoin d'aide pour un constat : les tutoriels vidéo et les questions, une ligne discrète.
@@ -4443,7 +4446,7 @@ export function createLibrary(host: LibraryHost) {
     const stored = scan.entries.filter((e) => e.stored && !unused.includes(e));
     const space = romSpace(scan);
     const actions: Action[] = [];
-    const tidyAction = tidy.length ? actions.push({ label: t('Ranger les ROM dans la bibliothèque'), detail: tn(tidy.length, '{n} ROM copiée, hors de la bibliothèque ou pas liée', '{n} ROM copiées, hors de la bibliothèque ou pas liées'), tone: 'warning', run: () => openRomMigration() }) - 1 : undefined;
+    const tidyAction = tidy.length ? actions.push({ label: t('Ranger les ROM dans la bibliothèque'), detail: tn(tidy.length, '{n} ROM copiée, hors de la bibliothèque ou pas liée', '{n} ROM copiées, hors de la bibliothèque ou pas liées'), tone: 'warning', opens: false as const, run: () => openRomMigration() }) - 1 : undefined;
     const addAction = missing.length ? actions.push({ label: t('Ajouter'), detail: tn(missing.length, '{n} ROM absente : téléchargements, clé USB ou ce PC', '{n} ROM absentes : téléchargements, clé USB ou ce PC'), run: () => void pick('rom') }) - 1 : undefined;
     const unusedRows: Row[] = unused.map((e) => ({
       text: e.name,
@@ -4456,7 +4459,7 @@ export function createLibrary(host: LibraryHost) {
       actions.push({ label: t('Mettre toutes les ROM inutilisées à la corbeille'), detail: t('{n} ROM · {size}', { n: formatNumber(unused.length), size: formatSize(total) }), run: () => trashRoms(unused) });
     }
     actions.push(catalogUi.webAction('roms', { query: partWebQuery('pinmame', 'rom'), received: (file) => startImport([file], 'copy') }, () => openRoms()));
-    actions.push({ label: t('Actualiser'), run: () => openRoms() }, { label: t('Retour au front-end'), run: back });
+    actions.push({ label: t('Actualiser'), opens: false as const, run: () => openRoms() }, { label: t('Retour au front-end'), run: back });
 
     const sections: Section[] = [];
     if (missing.length) {
@@ -4548,7 +4551,7 @@ export function createLibrary(host: LibraryHost) {
         subheading: plan.library,
         lead: t('Chaque ROM est dans la bibliothèque, et chaque table qui la joue en a un lien.'),
         sections: [],
-        actions: [{ label: t('Voir la bibliothèque de ROM'), run: () => openRoms() }, { label: t('Retour au front-end'), run: back }],
+        actions: [{ label: t('Voir la bibliothèque de ROM'), opens: false as const, run: () => openRoms() }, { label: t('Retour au front-end'), run: back }],
         back,
       };
     }
@@ -4786,7 +4789,7 @@ export function createLibrary(host: LibraryHost) {
       more: rows.length - Math.min(rows.length, 12),
     });
     actions.push(
-      { label: t('Trouver une table en ligne'), detail: t('Catalogue VPS : versions, filtres, installation rapide'), icon: 'search', run: () => catalogUi.open() },
+      { label: t('Trouver une table en ligne'), detail: t('Catalogue VPS : versions, filtres, installation rapide'), icon: 'search', opens: false as const, run: () => catalogUi.open() },
       { label: t('Reprendre un fichier téléchargé'), detail: downloadsDetail(), icon: 'download', run: () => void pick('downloads') },
       { label: t('Choisir des fichiers…'), detail: t('Clé USB, Téléchargements, Bureau, disques ; ou glisse-les ici'), icon: 'import', run: () => void pick('files') },
       { label: t('Choisir un dossier…'), detail: t('Tout le dossier d’une table, depuis une clé USB ou un disque'), icon: 'folder', run: () => void pick('folder') },
@@ -4795,11 +4798,11 @@ export function createLibrary(host: LibraryHost) {
       zenAction('pinballfx3'),
       futurePinballUi.action(),
       // Bêta : la reprise sans duplication (liens physiques NTFS, 0.2.1), comme sa ligne des Nouveautés.
-      { label: t('Depuis une autre installation…'), detail: t('PinUP Popper, PinballX : les tables une à une, avec leur PuP-Pack, leur ROM et leurs médias'), icon: 'layers', badge: 'beta', run: () => installationImport.open() },
+      { label: t('Depuis une autre installation…'), detail: t('PinUP Popper, PinballX : les tables une à une, avec leur PuP-Pack, leur ROM et leurs médias'), icon: 'layers', badge: 'beta', opens: false as const, run: () => installationImport.open() },
       ...(addFromFriend ? [{ label: t('Depuis un ami…'), detail: addFromFriend.detail(), icon: 'friend-list' as const, run: () => addFromFriend!.open(() => openAdd()) }] : []),
-      { label: t('Récupérés et attendus'), detail: kept('attendus', () => catalogUi.summary()), icon: 'inbox', run: () => catalogUi.openWaitList(() => openAdd()) },
+      { label: t('Récupérés et attendus'), detail: kept('attendus', () => catalogUi.summary()), icon: 'inbox', opens: false as const, run: () => catalogUi.openWaitList(() => openAdd()) },
       { label: SYSTEM_ITEMS['table-updates'].label, detail: tableUpdatesDetail(), icon: 'upgrade', attention: tableUpdates.attention(), run: () => runSystemItem('table-updates', () => openAdd()) },
-      { label: t('Comptes des sites'), detail: t('vpuniverse.com, vpforums.org… : connexions gardées'), icon: 'account', run: () => catalogUi.openAccounts() },
+      { label: t('Comptes des sites'), detail: t('vpuniverse.com, vpforums.org… : connexions gardées'), icon: 'account', opens: false as const, run: () => catalogUi.openAccounts() },
       catalogUi.webAction('add.funnel', { query: partWebQuery('table', 'table'), received: (file) => startImport([file], 'copy', undefined, undefined, true) }, () => openAdd()),
       { label: t('Retour'), icon: 'back', run: () => openSystem() },
     );
@@ -4873,7 +4876,7 @@ export function createLibrary(host: LibraryHost) {
             : setup.getter
               ? t('Introuvable sur ce PC : l’installer avec Steam, ou choisir le dossier du jeu')
               : t('Steam absent de ce PC : choisir le dossier du jeu, ou installer Steam puis {game}', { game: name }),
-          run: () => openZen(game),
+          opens: false as const, run: () => openZen(game),
         };
       // Pinball FX et Midnight introuvables : leur écran aussi, qui propose la boutique et le choix du
       // dossier du jeu (pinballfx-folder-ui.ts ; Midnight depuis le 11/12/2026, il n'ouvrait que Steam).
@@ -4886,7 +4889,7 @@ export function createLibrary(host: LibraryHost) {
             : game === 'pinballfx'
               ? t('Ni Steam ni Epic sur ce PC : choisir le dossier du jeu, ou installer l’un des deux puis {game}', { game: name })
               : t('Steam absent de ce PC : choisir le dossier du jeu, ou installer Steam puis {game}', { game: name }),
-        run: () => openZen(game),
+        opens: false as const, run: () => openZen(game),
       };
     }
     return {
@@ -4894,7 +4897,7 @@ export function createLibrary(host: LibraryHost) {
       detail: inMenu
         ? tn(inMenu, '{n} table dans le front-end · choisir celles que tu possèdes', '{n} tables dans le front-end · choisir celles que tu possèdes')
         : t('Choisir les tables que tu possèdes dans {game}', { game: name }),
-      run: () => openZen(game),
+      opens: false as const, run: () => openZen(game),
     };
   }
 
@@ -5749,7 +5752,7 @@ export function createLibrary(host: LibraryHost) {
         detail: ui.storeOpened ? t('Ouvert dans {store} : installe-le là-bas, ses tables apparaissent ici ensuite', { store: 'Steam' }) : t('Ouvre {store} sur son installation ; tu y achètes le jeu et ses tables', { store: 'Steam' }),
         icon: 'download',
         key: `${game}:install`,
-        run: () => openZenStore(game, getter),
+        opens: false as const, run: () => openZenStore(game, getter),
       });
     }
     if (fx3Setup) actions.push(...pinballFx3Folder.actions(fx3Setup));
@@ -5764,7 +5767,7 @@ export function createLibrary(host: LibraryHost) {
         detail: ui.storeOpened ? t('Ouvert dans {store} : installe-le là-bas, ses tables apparaissent ici ensuite', { store }) : t('Ouvre {store} sur son installation ; tu y achètes le jeu et ses tables', { store }),
         icon: 'download',
         key: `${game}:install`,
-        run: () => openZenStore(game, getter),
+        opens: false as const, run: () => openZenStore(game, getter),
       });
     }
     if (fxSetup) actions.push(...fxFolder.actions(fxSetup));
@@ -6439,7 +6442,7 @@ export function createLibrary(host: LibraryHost) {
           // Un import en masse : le VPX proposé est gardé, il se change ensuite sur la fiche de la table.
           ...(deferredOf(s) ? {} : { action: 2 + choiceActions.length }),
         });
-        if (!deferredOf(s)) choiceActions.push({ label: t('Changer le VPX'), detail: path.basename(tp.folder), run: () => openPlanVpx(s, tp) });
+        if (!deferredOf(s)) choiceActions.push({ label: t('Changer le VPX'), detail: path.basename(tp.folder), opens: false as const, run: () => openPlanVpx(s, tp) });
       }
       // Table enregistrée par un VPX plus récent que celui qui la jouerait (vpx-format.ts) : dit avant d'installer.
       if (tp.steps.some((st) => st.kind === 'table')) {

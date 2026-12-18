@@ -2,6 +2,7 @@
 // médias, nature, jeu VPS. Chaque critère se règle d'un appui (la valeur suivante, puis « tous »), aux flippers
 // comme au clavier. L'état du filtre vit ici ; l'avant-première (creator-catalog-menu.ts) ne fait que l'afficher.
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import {
   filterActive,
   kindsOfGroup,
@@ -185,7 +186,7 @@ export function createCreatorFilters(host: CreatorFiltersHost) {
     for (const group of WORK_GROUPS) {
       const n = countOf(works, (k) => WORK_KIND_GROUP[k] === group);
       rows.push({ text: workGroupLabel(group), detail: howMany(n), icon: 'layers', action: base + actions.length, pick: true, ...(n ? {} : { tone: 'quiet' as const }) });
-      actions.push({ label: workGroupLabel(group), key: `groupe-${group}`, run: () => show(() => buildGroup(works, group, again, again)) });
+      actions.push({ label: workGroupLabel(group), key: `groupe-${group}`, opens: false as const, run: () => show(() => buildGroup(works, group, again, again)) });
     }
     return { rows, actions };
   }

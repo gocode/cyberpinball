@@ -7,6 +7,7 @@
 // Cyber Pinball ne télécharge rien à la place de l'utilisateur : il montre ce qu'il
 // faut, ouvre la page, voit arriver le fichier et le range.
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { app } from 'electron';
@@ -891,7 +892,7 @@ export function createCatalog(ctx: CatalogContext) {
     // Éditions qui ont leur propre ligne : la carte du jeu ne cite que les autres.
     const ownLine = new Set(entries.filter((e) => e.version).map((e) => e.version!.id));
     const actions: Action[] = page.map(({ game: g, version: v }) =>
-      v ? { label: editionTitle(g, v), key: `game:${g.id}:${v.id}`, run: () => openNeeds(g.id, v.id) } : { label: vpsLabel(g), key: `game:${g.id}`, run: () => openGame(g.id) },
+      v ? { label: editionTitle(g, v), key: `game:${g.id}:${v.id}`, opens: false as const, run: () => openNeeds(g.id, v.id) } : { label: vpsLabel(g), key: `game:${g.id}`, run: () => openGame(g.id) },
     );
     const shown = page.map((e) => e.game);
     const cards: MediaCard[] = shown.map((g, i) => {
@@ -965,7 +966,7 @@ export function createCatalog(ctx: CatalogContext) {
         key: 'filters',
         icon: 'filter',
         detail: t('{state}, {sort} · Valider pour les changer', { state, sort: filter.text ? t('ordre de la recherche') : SORT_LABELS[filter.sort ?? 'name'] }),
-        run: () => openFilters(),
+        opens: false as const, run: () => openFilters(),
       },
     );
     const waiting = waitList().items.filter((i) => i.state !== 'installed').length;
@@ -1040,7 +1041,7 @@ export function createCatalog(ctx: CatalogContext) {
         key: `filter:${f.key}`,
         detail: f.key === 'sort' ? t('Valider : choisir l’ordre ({n} au choix)', { n: f.values.length }) : t('Valider : choisir ({n} au choix, avec le nombre de jeux)', { n: f.values.length }),
         icon: FILTER_ICONS[f.key],
-        run: () => openChoices(f.key, i),
+        opens: false as const, run: () => openChoices(f.key, i),
       };
     });
     actions.push(
@@ -1202,7 +1203,7 @@ export function createCatalog(ctx: CatalogContext) {
       // Installation rapide en tête : la version conseillée, d'un coup. Déjà installée (provenance
       // notée) : plus rien d'indispensable à récupérer d'un coup.
       before: advice && mine.source !== advice.file.id ? [quickAction(game, advice.file, fast)] : [],
-      after: [webAction('catalog.game', { query: partWebQuery(game.name, 'table'), target: { gameId: game.id, gameLabel: vpsLabel(game), kind: 'table' } }, () => openGame(game.id, ctx.cursor())), { label: t('Retour au catalogue'), run: () => openCatalog() }],
+      after: [webAction('catalog.game', { query: partWebQuery(game.name, 'table'), target: { gameId: game.id, gameLabel: vpsLabel(game), kind: 'table' } }, () => openGame(game.id, ctx.cursor())), { label: t('Retour au catalogue'), opens: false as const, run: () => openCatalog() }],
       sections: noticeSection(),
       state: (v) =>
         mine.source === v.id ? { label: t('Installée'), tone: 'ok' } : advice?.file.id === v.id ? { label: t('Conseillée'), tone: 'ok' } : !liveLinks(v).length ? { label: t('Aucun lien'), tone: 'error' } : undefined,
@@ -1435,7 +1436,7 @@ export function createCatalog(ctx: CatalogContext) {
         card = { group, title: t('Sons de la table'), source: { label: t('Fournis par la table') }, state: { label: t('Prévu'), tone: 'ok' }, facts: where, extra, thumb: { kind: 'fallback', rotation: 0, text: '♪' } };
       }
       const at = actions.length;
-      place(card, { label: t('{group} : {title}', { group, title: card.title }), detail: card.source?.label, run: () => openPlanned(game, version, card, at) });
+      place(card, { label: t('{group} : {title}', { group, title: card.title }), detail: card.source?.label, opens: false as const, run: () => openPlanned(game, version, card, at) });
     };
 
     // Bloc « Autres choix » d'un besoin : ses aperçus en bande ; Start ouvre la galerie (ou le corrige).
@@ -1458,7 +1459,7 @@ export function createCatalog(ctx: CatalogContext) {
         thumb: v.card.thumb,
         more: { minis, count: list.length, none: images.some(Boolean) ? t('Aperçus en chargement…') : t('Pas d’aperçu sur la base VPS') },
       };
-      const act: Action | undefined = v.issue || v.item || !list.length || list.length === v.need.files.length ? v.act : { label: t('{group} : autres choix', { group }), detail: v.act?.detail, run: () => openFiles(game, version, v.need) };
+      const act: Action | undefined = v.issue || v.item || !list.length || list.length === v.need.files.length ? v.act : { label: t('{group} : autres choix', { group }), detail: v.act?.detail, opens: false as const, run: () => openFiles(game, version, v.need) };
       place(card, act && { ...act, label: v.issue || v.item ? act.label : t('{group} : {what}', { group, what }) });
       return true;
     };
@@ -1618,7 +1619,7 @@ export function createCatalog(ctx: CatalogContext) {
       };
       let act: Action | undefined;
       // Mauvais fichier rangé : le corriger d'abord (réaffecter, vider, remplacer).
-      if (issue) act = { label: t('{label} : à corriger', { label }), detail: problemText(issue), tone: 'warning', run: () => openItem(item!.id) };
+      if (issue) act = { label: t('{label} : à corriger', { label }), detail: problemText(issue), tone: 'warning', opens: false as const, run: () => openItem(item!.id) };
       else if (canGet) {
         act = {
           label: item?.state === 'received' ? t('{label} : récupérer de nouveau', { label }) : t('Récupérer : {label}', { label }),
@@ -1649,7 +1650,7 @@ export function createCatalog(ctx: CatalogContext) {
         thumb: { kind: 'fallback', rotation: 0, text: NEED_LABELS[extra.kind] },
         action: actions.length,
       });
-      actions.push({ label: itemName(extra), detail: t('Récupérés et attendus'), run: () => openItem(extra.id) });
+      actions.push({ label: itemName(extra), detail: t('Récupérés et attendus'), opens: false as const, run: () => openItem(extra.id) });
     }
     const received = waitList().items.filter((i) => i.gameId === game.id && i.state === 'received');
     const tableReady = received.some((i) => i.kind === 'table' && !problemOf(i));
@@ -1671,7 +1672,7 @@ export function createCatalog(ctx: CatalogContext) {
       });
     }
     actions.push(webAction('catalog.needs', { query: partWebQuery(game.name), target: { gameId: game.id, gameLabel: vpsLabel(game) } }, () => openNeeds(game.id, version.id, ctx.cursor())));
-    actions.push({ label: t('Autres versions'), run: () => openGame(game.id) }, { label: t('Récupérés et attendus'), detail: summary(), run: () => openWaitList(undefined, () => openNeeds(game.id, version.id)) });
+    actions.push({ label: t('Autres versions'), opens: false as const, run: () => openGame(game.id) }, { label: t('Récupérés et attendus'), detail: summary(), run: () => openWaitList(undefined, () => openNeeds(game.id, version.id)) });
     const missing = needs.filter((n) => n.required && n.state === 'todo' && !itemFor(game, n));
     return {
       heading: t('Ce qu’il faut : {game}', { game: vpsLabel(game) }),
@@ -2060,7 +2061,7 @@ export function createCatalog(ctx: CatalogContext) {
         .filter((i) => i.gameId === gameId)
         .map((i) => {
           const action = actions.length;
-          actions.push({ label: itemName(i), detail: label, run: () => openItem(i.id) });
+          actions.push({ label: itemName(i), detail: label, opens: false as const, run: () => openItem(i.id) });
           const issue = issues.find((p) => p.item === i);
           const when = i.received
             ? i.received.via === 'watch'
@@ -2088,7 +2089,7 @@ export function createCatalog(ctx: CatalogContext) {
         title: t('Reçus sans élément'),
         rows: strays.map((s) => {
           const action = actions.length;
-          actions.push({ label: path.basename(s.file), run: () => openStray(s.file) });
+          actions.push({ label: path.basename(s.file), opens: false as const, run: () => openStray(s.file) });
           return {
             text: path.basename(s.file),
             detail: t('reçu le {date} · {content}', { date: formatDay(Date.parse(s.at)), content: contentLine(s) }),
@@ -2181,19 +2182,19 @@ export function createCatalog(ctx: CatalogContext) {
       // Vider vient en tête quand l'élément est à corriger ; sinon après Remplacer : Start sur un
       // élément bien reçu ne propose pas d'office de le vider.
       const empty: Action = { label: t('Vider l’élément'), detail: issue?.problem === 'missing' ? t('Il redevient attendu') : t('Il redevient attendu ; le fichier est gardé de côté'), tone: issue && !issue.better ? 'ok' : undefined, run: () => clear(item.id, true) };
-      const replace: Action = { label: t('Remplacer par un autre fichier'), detail: t('Déjà téléchargé, ou en rouvrant la page'), run: () => openReplace(item.id) };
+      const replace: Action = { label: t('Remplacer par un autre fichier'), detail: t('Déjà téléchargé, ou en rouvrant la page'), opens: false as const, run: () => openReplace(item.id) };
       actions.push(...(issue ? [empty, replace] : [replace, empty]));
       if (issue?.problem !== 'missing') {
-        actions.push({ label: t('Réaffecter à un autre élément'), detail: t('Un autre élément de ce jeu ou d’un autre'), run: () => openTargets({ file: r.file, from: item.id }) });
+        actions.push({ label: t('Réaffecter à un autre élément'), detail: t('Un autre élément de ce jeu ou d’un autre'), opens: false as const, run: () => openTargets({ file: r.file, from: item.id }) });
         actions.push({ label: t('Vider, fichier à la corbeille'), detail: t('Corbeille de Cyber Pinball'), tone: 'error', run: () => clear(item.id, false) });
       }
     } else {
       actions.push({ label: t('Rouvrir la page'), detail: hostLine(linkHost(item.page)), tone: 'ok', run: () => reopen(item) });
-      actions.push({ label: t('Choisir un fichier déjà téléchargé'), detail: t('Gardé de côté, dans Téléchargements…'), run: () => openReplace(item.id) });
+      actions.push({ label: t('Choisir un fichier déjà téléchargé'), detail: t('Gardé de côté, dans Téléchargements…'), opens: false as const, run: () => openReplace(item.id) });
       actions.push({ label: t('Ne plus l’attendre'), detail: t('Retire l’élément de la liste'), run: () => forget(item.id) });
     }
     const count = waitList().items.filter((i) => i.gameId === item.gameId && i.state !== 'installed').length;
-    actions.push({ label: t('Retirer tout le jeu de la liste'), detail: tn(count, '{n} élément', '{n} éléments'), run: () => openRemoveGame(item.gameId, () => openItem(id)) });
+    actions.push({ label: t('Retirer tout le jeu de la liste'), detail: tn(count, '{n} élément', '{n} éléments'), opens: false as const, run: () => openRemoveGame(item.gameId, () => openItem(id)) });
     actions.push(webAction('waitlist.item', { query: partWebQuery(item.gameLabel, item.kind), target: itemTarget(item) }, () => openItem(id, ctx.cursor())));
     actions.push({ label: t('Retour à la liste'), run: back });
     const lead = issue
@@ -2472,7 +2473,7 @@ export function createCatalog(ctx: CatalogContext) {
     const actions: Action[] = [];
     if (suggested) actions.push({ label: t('Rattacher à : {item}', { item: itemName(suggested) }), detail: t('Le fichier lui convient'), tone: 'ok', run: () => assign(stray.file, suggested.id, stray.via, () => openStray(file, back)) });
     actions.push(suggested ? keep : { ...keep, tone: 'ok' });
-    actions.push({ label: t('Rattacher à un autre élément'), detail: t('Choisir dans la liste d’attente'), run: () => openTargets({ file: stray.file }) });
+    actions.push({ label: t('Rattacher à un autre élément'), detail: t('Choisir dans la liste d’attente'), opens: false as const, run: () => openTargets({ file: stray.file }) });
     if (expected) actions.push({ label: t('Le garder pour {item} quand même', { item: itemName(expected) }), detail: t('Déconseillé : il ne s’installerait pas comme prévu'), tone: 'warning', run: () => keepAnyway(stray.file, expected.id) });
     actions.push({
       label: t('Le mettre à la corbeille'),

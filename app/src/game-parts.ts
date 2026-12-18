@@ -11,6 +11,7 @@
 // n'est pas sûr, il se choisit ici, et tout marche aussi sans lui (recherche par titre).
 // Cœur : packages/core/src/gameparts.ts, acquisition.ts (liste d'attente).
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
@@ -217,7 +218,7 @@ export function createGameParts(ctx: GamePartsContext) {
     const pupOff = ctx.pupSwitch(table).off;
     const actions: Action[] = [];
     const rows: Row[] = GAME_PARTS.map((part, index) => {
-      actions.push({ label: partLabel(part), run: () => openPart(table, part, index) });
+      actions.push({ label: partLabel(part), opens: false as const, run: () => openPart(table, part, index) });
       return { ...partRow(part, parts.get(part), items.find((i) => i.kind === part), usesRom, part === 'pup' && pupOff), action: index, pick: true };
     });
     const received = items.filter((i) => i.state === 'received');
@@ -246,7 +247,7 @@ export function createGameParts(ctx: GamePartsContext) {
       label: g ? t('Jeu : {game}', { game: vpsLabel(g) }) : t('Jeu : à choisir'),
       detail: g ? t('{how} · Valider pour le changer', { how }) : identified.leads.length ? tn(identified.leads.length, '{n} jeu possible ; sans lui, la recherche se fait par le titre', '{n} jeux possibles ; sans lui, la recherche se fait par le titre') : t('Aucun jeu trouvé ; la recherche se fait par le titre'),
       tone: g ? undefined : 'warning',
-      run: () => openGame(table),
+      opens: false as const, run: () => openGame(table),
     };
   }
 
@@ -498,13 +499,13 @@ export function createGameParts(ctx: GamePartsContext) {
     for (const site of MEDIA_SITES) {
       if (p?.sites[site.id]?.state === 'login' && ctx.sites) actions.push({ label: t('Se connecter à {site}…', { site: site.name }), detail: t('Le site réserve sa recherche aux membres ; ton mot de passe reste au site'), run: () => void ctx.sites!.signIn(site.id) });
     }
-    if (kind) actions.push({ label: t('Tous les fichiers téléchargés…'), detail: t('Ceux qui ne conviennent pas compris'), run: () => openCandidates(table, kind, from) });
+    if (kind) actions.push({ label: t('Tous les fichiers téléchargés…'), detail: t('Ceux qui ne conviennent pas compris'), opens: false as const, run: () => openCandidates(table, kind, from) });
     if (ctx.pick) actions.push({ label: t('Chercher un fichier ou un dossier…'), detail: PART_FOLDERS.has(part) ? t('Un fichier, ou tout un dossier (« Prendre ce dossier entier ») : Téléchargements, clé USB, disques, une autre installation') : t('Téléchargements de Cyber Pinball, clé USB, disques ; un dossier aussi'), run: () => void pickFile(table, part, from) });
     if (item?.state === 'received') actions.push({ label: t('Installer ce qui est reçu'), detail: t('Voir le plan'), tone: 'ok', run: () => ctx.catalog.installGame(item.gameId) });
     if (part === 'pup' && here) actions.push({ label: t('Options du PuP-Pack'), detail: t('Disposition des écrans'), run: () => ctx.pupOptions(table) });
     if (part === 'pup' && here) actions.push(pupSwitchAction(table, from));
     if (part === 'media') actions.push({ label: t('Médias du jeu'), detail: t('Logo, fronton, vidéos, règles : ce que le front-end montre'), run: () => ctx.medias(table) });
-    if (here && part !== 'table' && part !== 'media') actions.push({ label: t('Réaffecter à une autre table'), detail: t('Elle quitte cette table pour une autre'), run: () => openMove(table, part, from) });
+    if (here && part !== 'table' && part !== 'media') actions.push({ label: t('Réaffecter à une autre table'), detail: t('Elle quitte cette table pour une autre'), opens: false as const, run: () => openMove(table, part, from) });
     if (here && part !== 'table') actions.push({ label: t('Retirer de la table'), detail: t('Corbeille de Cyber Pinball'), tone: 'error', run: () => confirmRemove(table, part, from) });
     actions.push({ label: elsewhere ? t('Retour') : t('Retour : parties du jeu'), run: back });
 

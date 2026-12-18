@@ -9,6 +9,7 @@
 //
 // Le plan lui-même est pur (creator-update-fit.ts, core) ; ici : la reconnaissance des fichiers et l'écran.
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import { planUpdateFit, suggestionsFor, t, tn, workKindLabel, type FitEntry, type FitSubject, type TableEntry, type TableUpdate, type UpdateFitPlan, type WorkSheet } from '@cyberpinball/core';
 import type { CreatorCatalog } from './creator-catalog';
 import type { CreatorFit } from './creator-fit-menu';
@@ -102,7 +103,7 @@ export function createCreatorUpdateFit(host: CreatorUpdateFitHost) {
     if (plan.more > 0) {
       const facts = tn(plan.more, '{n} autre création', '{n} autres créations');
       cards.push({ group, title: t('Voir tout'), source: { label: t('Catalogue') }, facts, thumb: { kind: 'fallback', rotation: 0, text: `+${plan.more}` }, action: actions.length });
-      actions.push({ label: t('Catalogue : voir tout'), detail: facts, run: () => openAll(table, update, subject, plan, back) });
+      actions.push({ label: t('Catalogue : voir tout'), detail: facts, opens: false as const, run: () => openAll(table, update, subject, plan, back) });
     }
     if (!plan.stale.length && !cards.length) sections.push({ rows: [{ text: t('Rien de nouveau dans le Catalogue pour cette version'), tone: 'quiet' }] });
     actions.push({ label: t('Retour'), icon: 'back', run: back });
@@ -143,7 +144,7 @@ export function createCreatorUpdateFit(host: CreatorUpdateFitHost) {
       detail: tn(n, '{n} création du Catalogue va avec la nouvelle version : tu choisis, rien ne s’installe tout seul', '{n} créations du Catalogue vont avec la nouvelle version : tu choisis, rien ne s’installe tout seul'),
       icon: 'star',
       key: 'complements',
-      run: () => open(table, update, back),
+      opens: false as const, run: () => open(table, update, back),
     };
   }
 

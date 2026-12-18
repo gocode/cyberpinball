@@ -5,6 +5,7 @@
 // tables à chaque ouverture : une table supprimée, ou déjà réglée ailleurs, en sort d'elle-même.
 // Aucun import d'electron ni de library.ts : l'appelant donne ce dont l'écran a besoin.
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import * as path from 'node:path';
 import {
   addConfirm,
@@ -144,7 +145,7 @@ export function createToConfirm(host: ToConfirmHost): ToConfirm {
     }
     for (const e of shown) {
       rows.push({ text: e.title, detail: `${confirmKindLabel(e.kind)} · ${e.proposed.label}`, badges: [t('à confirmer')], tone: 'warning', pick: true, action: actions.length });
-      actions.push({ label: e.title, detail: `${confirmKindLabel(e.kind)} · ${e.proposed.label}`, key: e.id, run: () => host.show(() => detail(e.id, back)) });
+      actions.push({ label: e.title, detail: `${confirmKindLabel(e.kind)} · ${e.proposed.label}`, key: e.id, opens: false as const, run: () => host.show(() => detail(e.id, back)) });
     }
     if (page > 0) actions.push({ label: t('Page précédente'), run: () => { page--; host.show(() => list(back), 0); } });
     if (page < lastPage) actions.push({ label: t('Page suivante'), detail: t('Page {n} sur {total}', { n: page + 2, total: lastPage + 1 }), run: () => { page++; host.show(() => list(back), 0); } });

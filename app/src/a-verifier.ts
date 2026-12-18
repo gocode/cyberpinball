@@ -8,6 +8,7 @@
 // bloque (constat d'erreur sans correction, cadrage ou dossier à choisir) : l'écran de vérification de
 // la table s'ouvre et la partie ne part pas. Sinon la table sort de la liste et la partie part.
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import {
   addUnverified,
   checkUnverified,
@@ -124,7 +125,7 @@ export function createToVerify(host: ToVerifyHost): ToVerify {
         sections: added.length ? [{ rows: added }] : [],
         actions: [
           { label: t('Vérifier chaque table avant sa première partie'), detail: tn(files.length, '{n} table', '{n} tables'), tone: 'ok', icon: 'check', run: () => host.leave() },
-          { label: t('Vérifier maintenant, table par table'), detail: t('Un écran de vérification par table, l’une après l’autre'), run: () => host.openDoctor(left().map((x) => x.file)) },
+          { label: t('Vérifier maintenant, table par table'), detail: t('Un écran de vérification par table, l’une après l’autre'), opens: false as const, run: () => host.openDoctor(left().map((x) => x.file)) },
         ],
         back: () => host.leave(),
       }));
@@ -134,7 +135,7 @@ export function createToVerify(host: ToVerifyHost): ToVerify {
       if (!n) return undefined;
       return {
         row: { text: t('Tables à vérifier'), detail: tn(n, '{n} table attend son diagnostic, fait avant sa première partie', '{n} tables attendent leur diagnostic, fait avant leur première partie'), tone: 'info', badges: [String(n)] },
-        action: { label: t('Vérifier maintenant, table par table'), detail: tn(n, '{n} table', '{n} tables'), icon: 'check', run: () => host.openDoctor(pending()) },
+        action: { label: t('Vérifier maintenant, table par table'), detail: tn(n, '{n} table', '{n} tables'), icon: 'check', opens: false as const, run: () => host.openDoctor(pending()) },
       };
     },
   };

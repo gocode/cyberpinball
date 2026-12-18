@@ -14,6 +14,7 @@
 // même sans rien installer ; seule une version plus récente les rallume. Cela remplace le bouton
 // « Ignorer cette version » de la 0.2.6-essai.51.
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import * as fs from 'node:fs';
 import {
   SYSTEM_ITEMS,
@@ -365,7 +366,7 @@ export function createTableUpdates(opts: TableUpdatesOptions) {
             badges: [t('Mise à jour')],
             ...(shownFresh.has(keyOf(table)) && { unread: true }),
             pick: true,
-            action: actions.push({ label: table.title, key: `update:${table.file}`, run: () => openFor(table, () => openList(table)) }) - 1,
+            action: actions.push({ label: table.title, key: `update:${table.file}`, opens: false as const, run: () => openFor(table, () => openList(table)) }) - 1,
           })),
         });
       }
@@ -377,7 +378,7 @@ export function createTableUpdates(opts: TableUpdatesOptions) {
             detail: tn(candidates.length, '{n} version possible chez VPS : choisis la tienne une fois', '{n} versions possibles chez VPS : choisis la tienne une fois'),
             badges: [t('À confirmer')],
             pick: true,
-            action: actions.push({ label: table.title, key: `choose:${table.file}`, run: () => openChoose(table, () => openList()) }) - 1,
+            action: actions.push({ label: table.title, key: `choose:${table.file}`, opens: false as const, run: () => openChoose(table, () => openList()) }) - 1,
           })),
         });
       }
@@ -397,7 +398,7 @@ export function createTableUpdates(opts: TableUpdatesOptions) {
           detail: tn(list.length, 'Tu as déjà la dernière version de cette table : elle sort de la liste jusqu’à une version plus récente', 'Tu as déjà la dernière version de ces {n} tables : elles sortent de la liste jusqu’à une version plus récente'),
           icon: 'check',
           key: 'mark-all',
-          run: () => ui.show(() => buildConfirmAll(list.length)),
+          opens: false as const, run: () => ui.show(() => buildConfirmAll(list.length)),
         });
       }
       actions.push({
@@ -438,7 +439,7 @@ export function createTableUpdates(opts: TableUpdatesOptions) {
               openList();
             },
           },
-          { label: t('Annuler'), icon: 'back', key: 'cancel', run: () => openList() },
+          { label: t('Annuler'), icon: 'back', key: 'cancel', opens: false as const, run: () => openList() },
         ],
         back: () => openList(),
       };
@@ -466,7 +467,7 @@ export function createTableUpdates(opts: TableUpdatesOptions) {
         rows.push({ label: t('Installée'), text: update.installed.version ? t('Version {version}', { version: update.installed.version }) : t('Version inconnue'), detail: update.installed.updatedAt ? t('Publiée le {date}', { date: formatDay(update.installed.updatedAt) }) : undefined });
         rows.push({ label: t('Chez VPS'), text: versionLabel(latest), detail: latest.updatedAt ? t('Mise à jour le {date}', { date: formatDay(latest.updatedAt) }) : undefined, badges: [t('Nouvelle version')], ...(fresh && { unread: true }) });
         rows.push({ label: t('Pourquoi'), text: update.reason });
-        actions.push({ label: t('Récupérer la nouvelle version'), detail: t('Ce qu’il faut pour cette version : rien n’est téléchargé sans toi'), icon: 'download', key: 'get', run: () => ui.openNeeds(update.game.id, latest.id) });
+        actions.push({ label: t('Récupérer la nouvelle version'), detail: t('Ce qu’il faut pour cette version : rien n’est téléchargé sans toi'), icon: 'download', key: 'get', opens: false as const, run: () => ui.openNeeds(update.game.id, latest.id) });
         const complements = ui.complements?.(table, update, () => openFor(table, back));
         if (complements) actions.push(complements);
         actions.push({
@@ -481,9 +482,9 @@ export function createTableUpdates(opts: TableUpdatesOptions) {
         });
       }
       if (record && record.match.kind === 'found' && record.match.by !== 'source') {
-        actions.push({ label: t('Ce n’est pas ma version'), detail: t('Choisir parmi les versions de ce jeu chez VPS'), icon: 'list', key: 'choose', run: () => openChoose(table, () => openFor(table, back)) });
+        actions.push({ label: t('Ce n’est pas ma version'), detail: t('Choisir parmi les versions de ce jeu chez VPS'), icon: 'list', key: 'choose', opens: false as const, run: () => openChoose(table, () => openFor(table, back)) });
       }
-      actions.push({ label: t('Fiche de la table'), icon: 'tables', key: 'sheet', run: () => ui.openSheet(table, () => openFor(table, back)) });
+      actions.push({ label: t('Fiche de la table'), icon: 'tables', key: 'sheet', opens: false as const, run: () => ui.openSheet(table, () => openFor(table, back)) });
       actions.push({ label: t('Retour'), icon: 'back', key: 'back', run: back });
       return {
         heading: table.title,

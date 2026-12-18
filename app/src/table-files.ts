@@ -5,6 +5,7 @@
 // ROM). La fiche n'en garde qu'un résumé borné : elle ne déborde plus, même avec 30
 // fichiers et des noms longs. Inventaire : packages/core/src/tablecontents.ts.
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import * as path from 'node:path';
 import {
   applyOps,
@@ -75,7 +76,7 @@ export function createTableFiles(ctx: TableFilesContext) {
     const groups = new Map<FileKind, Row[]>();
     for (const entry of contents.entries) {
       const index = actions.length;
-      actions.push({ label: entry.name, run: () => openEntry(table, contents, entry, index) });
+      actions.push({ label: entry.name, opens: false as const, run: () => openEntry(table, contents, entry, index) });
       if (!groups.has(entry.kind)) groups.set(entry.kind, []);
       groups.get(entry.kind)!.push(rowOf(entry, index));
     }

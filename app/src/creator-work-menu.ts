@@ -6,6 +6,7 @@
 //
 // Sans electron à l'exécution : les tests du cœur chargent ce module avec un service en mémoire.
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
@@ -342,7 +343,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     const videos = draft.videos ?? [];
     const canMotion = Boolean(canGallery && host.videos && images.length);
     const parts: Row[] = draft.parties.map((p, i) => {
-      actions.push({ label: p.nom, key: `partie-${i}`, run: () => open(() => buildPart(i)) });
+      actions.push({ label: p.nom, key: `partie-${i}`, opens: false as const, run: () => open(() => buildPart(i)) });
       return { text: p.nom, detail: partDetail(p), icon: 'folder' as const, action: i, pick: true, ...(p.script ? { note: { text: t('Script : des lignes seront relues par l’équipe'), sign: '!', tone: 'quiet' as const } } : {}) };
     });
     // Une création peut réunir plusieurs fichiers : l'ajout se voit dans la liste elle-même.
@@ -357,7 +358,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
       ...(draft.parties.length
         ? [{ label: hasOwnTable() ? t('Jeu de ta table…') : t('Tables compatibles…'), detail: draft.tables?.map((x) => x.titre).join(' · ') || (hasOwnTable() ? t('Facultatif : le jeu de la base VPS') : t('À choisir parmi tes tables ou la base VPS')), icon: 'tables' as const, run: openTargets }]
         : []),
-      ...(draft.parties.length ? [{ label: t('Propriétés…'), detail: propLabels(draft.proprietes).join(' · ') || t('Simulateur, usage, écrans, format : servent de filtres'), icon: 'sliders' as const, run: () => openProps() }] : []),
+      ...(draft.parties.length ? [{ label: t('Propriétés…'), detail: propLabels(draft.proprietes).join(' · ') || t('Simulateur, usage, écrans, format : servent de filtres'), icon: 'sliders' as const, opens: false as const, run: () => openProps() }] : []),
       ...(canGallery && images.length < GALLERY_MAX ? [{ label: t('Ajouter des images…'), detail: t('Les images de présentation de ta création, hébergées par Cyber Pinball : jusqu’à {n}, réduites sur ton PC ; la première est l’image principale', { n: GALLERY_MAX }), icon: 'image' as const, run: () => void addImages() }] : []),
       ...(canMotion && videos.length < VIDEO_MAX ? [{ label: t('Lien d’une vidéo d’aperçu…'), detail: t('Une courte vidéo (MP4 ou WebM, 20 s et 12 Mo au plus) qui reste chez toi : le lien direct en https. Elle se lit en boucle, sans le son'), icon: 'video' as const, run: () => askVideo() }] : []),
       ...draft.parties.flatMap((p, i) => (partsWithoutAddress([p]).length ? [{ label: t('Lien de téléchargement direct de {file}…', { file: p.nom }), detail: t('Télécharge le fichier lui-même : lien direct, en https. Le fichier doit déjà être en ligne'), key: `adresse-${i}`, run: () => askAddress(i) }] : [])),
@@ -365,7 +366,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
       ...((draft.liens?.length ?? 0) < WORK_LINKS_MAX ? [{ label: t('Lien de la page de présentation…'), detail: t('Mène à la page qui présente ta création : ta page, un fil de forum, au choix. Ce n’est pas le fichier'), icon: 'link' as const, run: () => addLink() }] : []),
       ...(draft.liens?.length ? [{ label: t('Retirer le lien de page {host}', { host: hostOf(draft.liens.at(-1) ?? '') }), icon: 'eye-off' as const, run: () => edit(() => draft.liens!.pop()) }] : []),
       { label: draft.modifie ? t('Envoyer la modification') : t('Envoyer au contrôle'), detail: draft.modifie ? (draft.modifieEtat === 'publiee' ? t('Ta version publiée reste en ligne jusqu’à ce que l’équipe ait contrôlé ta modification') : t('Remplace la version que l’équipe est en train de contrôler')) : t('L’équipe vérifie tes fichiers avant de publier'), icon: 'upload', tone: 'ok', sends: true, run: () => send() },
-      { label: draft.modifie ? t('Abandonner la modification…') : t('Effacer ce brouillon…'), icon: 'close', run: () => open(buildDrop) },
+      { label: draft.modifie ? t('Abandonner la modification…') : t('Effacer ce brouillon…'), icon: 'close', opens: false as const, run: () => open(buildDrop) },
       { label: t('Retour'), icon: 'back', run: () => home() },
     );
     const motionCards: MediaCard[] = canGallery
@@ -373,13 +374,13 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
           ...animes.map((image, i) => ({
             title: t('Animation {n}', { n: i + 1 }),
             thumb: { ...host.gallery!.thumb(image.id, 'm'), animated: true },
-            action: actions.push({ label: t('Animation {n}', { n: i + 1 }), key: 'animation-' + i, run: () => open(() => buildMotion('anime', i)) }) - 1,
+            action: actions.push({ label: t('Animation {n}', { n: i + 1 }), key: 'animation-' + i, opens: false as const, run: () => open(() => buildMotion('anime', i)) }) - 1,
           })),
           ...videos.map((video, i) => ({
             title: t('Vidéo {n}', { n: i + 1 }),
             thumb: { ...host.gallery!.thumb(video.affiche, 'm'), animated: true },
             facts: formatSize(video.taille) + ' · ' + hostOf(video.url),
-            action: actions.push({ label: t('Vidéo {n}', { n: i + 1 }), key: 'video-' + i, run: () => open(() => buildMotion('video', i)) }) - 1,
+            action: actions.push({ label: t('Vidéo {n}', { n: i + 1 }), key: 'video-' + i, opens: false as const, run: () => open(() => buildMotion('video', i)) }) - 1,
           })),
         ]
       : [];
@@ -388,7 +389,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
           title: t('Image {n}', { n: i + 1 }),
           thumb: host.gallery!.thumb(image.id, 'm'),
           ...(i === 0 ? { state: { label: t('Principale'), tone: 'ok' as const } } : {}),
-          action: actions.push({ label: t('Image {n}', { n: i + 1 }), key: `image-${i}`, run: () => open(() => buildImage(i)) }) - 1,
+          action: actions.push({ label: t('Image {n}', { n: i + 1 }), key: `image-${i}`, opens: false as const, run: () => open(() => buildImage(i)) }) - 1,
         }))
       : [];
     return {
@@ -416,7 +417,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
       icon: 'close',
       sections: [{ rows: [{ text: t('Ce que tu as saisi est perdu'), detail: draft.modifie ? t('Ta création reste telle qu’elle est au Catalogue') : t('Tes fichiers ne sont pas touchés'), icon: 'info' }] }],
       actions: [
-        { label: t('Garder le brouillon'), icon: 'back', run: () => showDraft() },
+        { label: t('Garder le brouillon'), icon: 'back', opens: false as const, run: () => showDraft() },
         { label: draft.modifie ? t('Abandonner la modification') : t('Effacer le brouillon'), icon: 'close', run: () => edit(() => (releaseGallery(), dropDraft()), () => home()) },
       ],
       back: () => showDraft(),
@@ -742,7 +743,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
       ...(previews.length ? { media: { cards: previews.map((url, n) => ({ title: own ? t('Le fichier lui-même') : t('Aperçu {n}', { n: n + 1 }), thumb: host.previews.thumb(url), facts: hostOf(url) })) } } : {}),
       actions: [
         { label: t('Lien de téléchargement direct…'), detail: t('Télécharge le fichier lui-même : lien direct, en https. Le fichier doit déjà être en ligne'), icon: 'link', run: () => askAddress(i, here, here) },
-        { label: t('Changer de catégorie…'), detail: KIND(part.sorte), icon: 'layers', run: () => open(() => buildKindGroups(part.sorte, part.nom, (kind) => edit(() => (part.sorte = kind), here), here, open)) },
+        { label: t('Changer de catégorie…'), detail: KIND(part.sorte), icon: 'layers', opens: false as const, run: () => open(() => buildKindGroups(part.sorte, part.nom, (kind) => edit(() => (part.sorte = kind), here), here, open)) },
         { label: part.permission === 'telechargement' ? t('Réserver à ma page') : t('Autoriser le téléchargement'), icon: 'lock', run: () => edit(() => (part.permission = part.permission === 'telechargement' ? 'reference' : 'telechargement'), here) },
         ...(!own && part.apercus.length < WORK_PREVIEWS_MAX ? [{ label: t('Lien d’une image d’aperçu…'), detail: t('Une image qui montre ce fichier, hors de la galerie : son lien en https ; elle reste chez toi'), icon: 'image' as const, run: () => askPreview(i, here) }] : []),
         ...(!own && part.apercus.length ? [{ label: t('Retirer l’aperçu {n} ({host})', { n: part.apercus.length, host: hostOf(part.apercus.at(-1) ?? '') }), icon: 'eye-off' as const, run: () => edit(() => part.apercus.pop(), here) }] : []),
@@ -1120,7 +1121,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
       const shots = host.gallery && s.galerie?.length ? galleryShots(s) : [];
       const galleryCards: MediaCard[] = shots.map((shot, n) => {
         const card: MediaCard = { title: shotTitle(shot, n), thumb: shotThumb(shot, 'm') };
-        card.action = actions.push({ label: shotTitle(shot, n), key: `image-${n}`, run: () => showGallery(shots, n, () => view(card.action)) }) - 1;
+        card.action = actions.push({ label: shotTitle(shot, n), key: `image-${n}`, opens: false as const, run: () => showGallery(shots, n, () => view(card.action)) }) - 1;
         return card;
       });
       const cards: MediaCard[] = s.parties.map((p, i) => {
@@ -1131,7 +1132,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
           facts: `${formatSize(p.taille)} · ${hostOf(p.url)}`,
           ...(ready.has(i) ? { state: { label: t('Vérifié'), tone: 'ok' as const } } : present.has(i) ? { state: identical(i) ? { label: t('Déjà installé'), tone: 'ok' as const } : { label: t('Version différente installée'), tone: 'info' as const } } : needsBrowser(p) ? { state: { label: t('À prendre sur sa page'), tone: 'info' as const } } : {}),
         };
-        if (p.apercus.length) card.action = actions.push({ label: p.nom, key: `apercu-${i}`, run: () => showPreviews(p, 0, () => view(card.action)) }) - 1;
+        if (p.apercus.length) card.action = actions.push({ label: p.nom, key: `apercu-${i}`, opens: false as const, run: () => showPreviews(p, 0, () => view(card.action)) }) - 1;
         return card;
       });
       return {
@@ -1194,7 +1195,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
       sections: [],
       media: { cards: [{ title: shotTitle(shot, at), thumb: shotThumb(shot, 'g') }], large: true },
       actions: [
-        ...(count > 1 ? [{ label: t('Image suivante'), icon: 'image' as const, run: () => showGallery(shots, (at + 1) % count, back) }, { label: t('Image précédente'), run: () => showGallery(shots, (at + count - 1) % count, back) }] : []),
+        ...(count > 1 ? [{ label: t('Image suivante'), icon: 'image' as const, opens: false as const, run: () => showGallery(shots, (at + 1) % count, back) }, { label: t('Image précédente'), run: () => showGallery(shots, (at + count - 1) % count, back) }] : []),
         { label: t('Retour'), icon: 'back', run: back },
       ],
       back,
@@ -1211,7 +1212,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
       sections: [],
       media: { cards: [{ title: part.nom, code: KIND(part.sorte), thumb: host.previews.thumb(part.apercus[at]!) }], large: true },
       actions: [
-        ...(count > 1 ? [{ label: t('Aperçu suivant'), icon: 'image' as const, run: () => showPreviews(part, (at + 1) % count, back) }] : []),
+        ...(count > 1 ? [{ label: t('Aperçu suivant'), icon: 'image' as const, opens: false as const, run: () => showPreviews(part, (at + 1) % count, back) }] : []),
         { label: t('Retour'), icon: 'back', run: back },
       ],
       back,

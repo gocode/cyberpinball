@@ -11,6 +11,7 @@
 // raisons, et l'utilisateur peut chercher un autre titre. Cœur :
 // packages/core/src/mediadb.ts et mediasearch.ts.
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
@@ -466,7 +467,7 @@ export function createMediaDownload(ctx: MediaDownloadContext) {
           o.match.how === 'deep' || n > 1
             ? tn(n, '{n} jeu de VPinMediaDB ressemble à cette table', '{n} jeux de VPinMediaDB ressemblent à cette table')
             : t('Recherche approfondie, ou un autre titre'),
-        run: () => openCandidates(o, mode),
+        opens: false as const, run: () => openCandidates(o, mode),
       });
     }
     const own = ctx.find(o.file);
@@ -781,7 +782,7 @@ export function createMediaDownload(ctx: MediaDownloadContext) {
         const what = t('{media} pour {tables}', { media: tn(count, '{n} média', '{n} médias'), tables: tn(active.length, '{n} table', '{n} tables') });
         actions.push({ label: t('Télécharger et ranger'), detail: `${what} · ${totalLabel(active)}`, tone: 'ok', run: () => applySurvey(survey) });
       }
-      actions.push({ label: t('Voir une table et ses aperçus…'), detail: t('Changer ce qui est téléchargé pour une table'), run: () => openSurveyTables(survey) });
+      actions.push({ label: t('Voir une table et ses aperçus…'), detail: t('Changer ce qui est téléchargé pour une table'), opens: false as const, run: () => openSurveyTables(survey) });
     }
     actions.push({ label: count ? t('Annuler') : t('Retour'), detail: count ? t('Rien n’est téléchargé') : undefined, run: back });
     return {

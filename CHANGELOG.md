@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.152 · 2026-12-18
+
+- Recherche du Menu système : la Fiche technique et la Santé de la borne sont désormais explorées, tu y retrouves leurs lignes en cherchant. Les écrans de tables, du catalogue, des téléchargements et des créateurs déclarent qu'ils n'ont rien à indexer (un écran par table, par fichier ou par créateur).
+
 ### 0.2.7-essai.151 · 2026-12-18
 
 - Recherche du Menu système : elle relève maintenant les réglages directement sur les écrans, au lieu d'une liste tenue à la main. « score » trouve « Scores de la table » (Roue), et chaque choix de ses sous-écrans se trouve aussi, avec sa valeur du moment.

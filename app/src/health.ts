@@ -8,6 +8,7 @@
 // téléchargement : scripts déjà lus, index de VPinMediaDB déjà gardé, manifeste de
 // l'installeur. Il cède la main entre deux tables pour que le menu reste fluide.
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import * as fs from 'node:fs';
 import {
   diskFacts,
@@ -292,7 +293,7 @@ export function createHealth(ctx: HealthContext) {
         detail: f.reason,
         tone: f.blocking ? 'error' : 'warning',
         icon: f.blocking ? 'close' : 'alert',
-        run: () => ctx.openDoctor(f.file, () => openTables()),
+        opens: false as const, run: () => ctx.openDoctor(f.file, () => openTables()),
       }));
       return {
         heading: t('Tables à revoir'),
@@ -328,8 +329,8 @@ export function createHealth(ctx: HealthContext) {
   function tabsOf(actions: Action[], overview: number): Built['tabs'] {
     const perf = ctx.performances;
     if (!perf) return undefined;
-    actions.push({ label: t('Vue d’ensemble'), key: 'health-tab:overview', run: () => openTab('overview') });
-    actions.push({ label: t('Performances'), key: 'health-tab:perf', run: () => openTab('perf') });
+    actions.push({ label: t('Vue d’ensemble'), key: 'health-tab:overview', opens: false as const, run: () => openTab('overview') });
+    actions.push({ label: t('Performances'), key: 'health-tab:perf', opens: false as const, run: () => openTab('perf') });
     return [
       { label: t('Vue d’ensemble'), count: String(overview), current: tab === 'overview', action: 0 },
       { label: t('Performances'), count: String(perf.count()), current: tab === 'perf', action: 1 },
@@ -420,6 +421,8 @@ export function createHealth(ctx: HealthContext) {
 
   return {
     open,
+    /** La construction de la page, stable : l'entrée du Menu système la déclare (screen) pour la recherche. */
+    build,
     refresh,
     summary,
     watch,

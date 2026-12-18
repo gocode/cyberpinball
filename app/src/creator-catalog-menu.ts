@@ -7,6 +7,7 @@
 //
 // Sans electron à l'exécution : les tests du cœur chargent ce module avec un service en mémoire.
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import { cleanCreatorName, cleanSupportLink, formatDate, t, tn, workFileCount, type CatalogWork, type PasskeyRegistration } from '@cyberpinball/core';
 import type { CatalogRefusal, CreatorCatalog, PasskeyRequest, PhoneSignup, PhoneStep, RecoveryWay } from './creator-catalog';
 import type { Action, Built, PromptOptions, Row, Section } from './library';
@@ -287,7 +288,7 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
         open(buildPreview);
         host.works?.refreshRatings?.();
       } },
-      { label: t('Ce que je peux publier'), detail: t('Tables, frontons, PuP-Packs, médias, DMD, POV, DOF : les fichiers restent chez toi'), icon: 'info', run: () => open(buildWhat) },
+      { label: t('Ce que je peux publier'), detail: t('Tables, frontons, PuP-Packs, médias, DMD, POV, DOF : les fichiers restent chez toi'), icon: 'info', opens: false as const, run: () => open(buildWhat) },
       ...(compte && catalog.pending() !== 'send'
         ? [{ label: t('J’ai perdu ma clé d’accès…'), detail: t('Avec un code de récupération, ou la clé que l’équipe t’a rendue'), icon: 'refresh' as const, run: () => startRecovery(home(publisher().length + 2)) }]
         : []),
@@ -336,7 +337,7 @@ export function createCreatorCatalogMenu(host: CreatorCatalogMenuHost) {
     const shelf = all.length ? filters.shelf(all, actions.length, (build) => open(build), () => open(buildPreview)) : undefined;
     if (shelf) actions.push(...shelf.actions);
     if (all.length && search) actions.push({ label: t('Rechercher…'), detail: t('Un titre, un créateur, une table, un nom de fichier'), icon: 'search', run: () => search.ask(() => open(buildPreview)) });
-    if (all.length) actions.push({ label: t('Filtrer…'), detail: filters.active() ? t('{n} sur {total}', { n: filters.visible(all).length, total: all.length }) : t('Simulateur, usage, langue, écrans, format, jeu VPS'), icon: 'filter', run: () => open(() => filters.build(all, () => open(buildPreview))) });
+    if (all.length) actions.push({ label: t('Filtrer…'), detail: filters.active() ? t('{n} sur {total}', { n: filters.visible(all).length, total: all.length }) : t('Simulateur, usage, langue, écrans, format, jeu VPS'), icon: 'filter', opens: false as const, run: () => open(() => filters.build(all, () => open(buildPreview))) });
     const toHome = (): void => (catalog.access() ? home(publisher().length)() : leave());
     actions.push({ label: t('Retour'), icon: 'back', run: toHome });
     return {

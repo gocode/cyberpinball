@@ -2,6 +2,7 @@
 // la roue n'en montre qu'une (la version par défaut) ; ici on lance une autre version ou on change la
 // version par défaut. Le choix se garde dans le .info du dossier (CyberPinball.defaultVersion).
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import * as path from 'node:path';
 import { gameGroupOf, setDefaultVersion, t, tn, type TableEntry } from '@cyberpinball/core';
 import type { Action, Built, SheetAction } from './library-types';
@@ -34,7 +35,7 @@ export function createGameVersionsMenu(host: GameVersionsHost) {
         detail: tn(group.members.length, '{n} version de ce jeu (Valider : lancer ou choisir celle de la roue)', '{n} versions de ce jeu (Valider : lancer ou choisir celle de la roue)') + (standing.file === table.file ? '' : ` · ${t('la roue montre {version}', { version: versionLabel(standing) })}`),
         icon: 'layers',
         door: 'sheet.version',
-        run: () => openList(table, back),
+        opens: false as const, run: () => openList(table, back),
       },
     ];
   }
@@ -60,7 +61,7 @@ export function createGameVersionsMenu(host: GameVersionsHost) {
             label: versionLabel(m),
             detail: [path.basename(m.file), i === 0 ? t('sur la roue') : '', m.file === table.file ? t('cette fiche') : ''].filter(Boolean).join(' · '),
             tone: i === 0 ? 'ok' : undefined,
-            run: () => openOne(m, table, back),
+            opens: false as const, run: () => openOne(m, table, back),
           }),
         ),
         { label: t('Retour'), icon: 'back', run: back },

@@ -5,6 +5,7 @@
 // La table choisie reste une table de toutes les tables (frontend.ts, state.index) ; la roue,
 // la liste, le compteur et le mode attente ne montrent que celles de la collection active.
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import {
   applyPopperCollections,
   buildCollections,
@@ -148,8 +149,8 @@ export function createCollectionsItem(host: {
     if (lib.openPopperCollections && !host.collections.locked()) {
       actions.push({ label: t('Reprendre les listes de Popper…'), detail: t('Une collection par liste de lecture de PinUP Popper, avec les tables déjà dans la borne'), icon: 'import', run: () => lib.openPopperCollections!(() => lib.openCustom(build)) });
     }
-    if (host.collections.mine().length) actions.push({ label: t('Gérer mes collections…'), detail: t('Renommer, supprimer'), icon: 'edit', run: () => openManage(reopen) });
-    if (surprise) actions.push({ label: t('Exclure du tirage…'), detail: t('Table surprise : les collections dont les tables ne sortent pas dans Toutes les tables'), icon: 'shuffle', run: () => openSurprise(reopen) });
+    if (host.collections.mine().length) actions.push({ label: t('Gérer mes collections…'), detail: t('Renommer, supprimer'), icon: 'edit', opens: false as const, run: () => openManage(reopen) });
+    if (surprise) actions.push({ label: t('Exclure du tirage…'), detail: t('Table surprise : les collections dont les tables ne sortent pas dans Toutes les tables'), icon: 'shuffle', opens: false as const, run: () => openSurprise(reopen) });
     const keys = host.keysLabel();
     actions.push({
       label: t('Boutons des collections'),
@@ -209,7 +210,7 @@ export function createCollectionsItem(host: {
     const build = (): Built => {
       const actions: Action[] = [];
       const rows: Row[] = host.collections.mine().map((m) => {
-        const index = actions.push({ label: m.name, key: `mine:${m.id}`, run: () => openOne(m.id, () => lib.openCustom(build)) }) - 1;
+        const index = actions.push({ label: m.name, key: `mine:${m.id}`, opens: false as const, run: () => openOne(m.id, () => lib.openCustom(build)) }) - 1;
         return { text: m.name, detail: tn(m.tables.length, '{n} table', '{n} tables'), icon: 'list', action: index, pick: true };
       });
       actions.push({ label: t('Retour'), icon: 'back', run: up });
@@ -261,7 +262,7 @@ export function createCollectionsItem(host: {
                       up();
                     },
                   },
-                  { label: t('Annuler'), icon: 'back', run: () => lib.openCustom(build) },
+                  { label: t('Annuler'), icon: 'back', opens: false as const, run: () => lib.openCustom(build) },
                 ],
                 back: () => lib.openCustom(build),
               })),

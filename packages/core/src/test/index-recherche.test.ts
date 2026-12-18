@@ -111,6 +111,43 @@ test('index vivant : une ligne déjà déclarée à la main n’apparaît qu’u
   assert.equal(found[0]!.target.kind, 'place');
 });
 
+// ---------- Zone tables et catalogue : la fiche technique ----------
+
+test('index vivant : « rapport » et « relever » trouvent les lignes de la Fiche technique, sans rien ouvrir', { skip: !(fs.existsSync(path.join(DIST, 'system-index.js')) && fs.existsSync(path.join(DIST, 'tech-sheet.js'))) && 'app/dist pas compilé' }, () => {
+  setLanguage('fr');
+  const { createTechSheet } = require(path.join(DIST, 'tech-sheet.js')) as { createTechSheet(ctx: unknown): { build: () => BuiltLike } };
+  const { systemIndex } = require(path.join(DIST, 'system-index.js')) as { systemIndex(host: unknown): ScreenRow[] };
+  const touched: string[] = [];
+  const note = (name: string) => () => void touched.push(name);
+  const sheet = createTechSheet({
+    dataDir: '.',
+    collect: () => Promise.reject(new Error('relevé lancé')),
+    health: () => undefined,
+    healthChanged: note('healthChanged'),
+    load: () => undefined,
+    save: note('save'),
+    openCustom: note('openCustom'),
+    openSystem: note('openSystem'),
+    runSystemItem: note('runSystemItem'),
+    prompt: note('prompt'),
+    showing: () => false,
+    broadcast: () => undefined,
+    drives: () => Promise.resolve([]),
+    phone: () => undefined,
+    offerPhone: () => false,
+    names: () => [],
+    attachments: () => [],
+  });
+  const rows = systemIndex({
+    item: (id: SystemItemId) => (id === 'tech-sheet' ? { screen: sheet.build, run: () => undefined } : undefined),
+    shown: (id: SystemItemId) => id === 'tech-sheet',
+    visible: (built: BuiltLike) => built.actions,
+  });
+  assert.ok(searchSystem('rapport', everything, rows).some((r) => r.label === 'Envoyer un rapport'), 'Envoyer un rapport');
+  assert.ok(searchSystem('relever', everything, rows).some((r) => r.label === 'Relever à nouveau'), 'Relever à nouveau');
+  assert.deepEqual(touched, [], 'chercher n’ouvre ni n’enregistre rien');
+});
+
 // ---------- Cliquet : les ouvertures d'écran non déclarées ----------
 //
 // Une ligne `run: () => openX(…)` ouvre un écran ; sans `opens` (ou `...opening(…)`) dans la même ligne

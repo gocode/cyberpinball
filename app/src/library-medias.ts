@@ -13,6 +13,7 @@
 // média ; le reste du brouillon attend « Enregistrer »).
 // La logique (plan, renommage, .info) est dans packages/core/src/mediaedit.ts.
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
@@ -649,12 +650,12 @@ export function createMedias(ctx: MediasContext) {
     const table = tableOf(s);
     if (!table) return lost();
     startB2s(s, table);
-    const actions: Action[] = MANAGED_MEDIA_TYPES.map((type) => ({ label: mediaTypeInfo(type).label, run: () => openType(s, type) }));
+    const actions: Action[] = MANAGED_MEDIA_TYPES.map((type) => ({ label: mediaTypeInfo(type).label, opens: false as const, run: () => openType(s, type) }));
     const cards = MANAGED_MEDIA_TYPES.map((type, i) => cardFor(s, table, type, i));
     for (const [i, c] of cards.entries()) actions[i]!.detail = c.state?.label;
     const memory = nextMemory(mediaMemory(table.info), s.draft);
     const volume = memory.volume ?? 100;
-    actions.push({ label: t('Volume de ce jeu'), detail: volume === 100 ? t('100 % : comme les autres jeux') : t('{volume} % du réglage général', { volume }), run: () => openVolume(s) });
+    actions.push({ label: t('Volume de ce jeu'), detail: volume === 100 ? t('100 % : comme les autres jeux') : t('{volume} % du réglage général', { volume }), opens: false as const, run: () => openVolume(s) });
     const n = changes(s, table);
     if (ctx.download) {
       actions.push({
@@ -665,7 +666,7 @@ export function createMedias(ctx: MediasContext) {
     }
     if (n) {
       actions.push(
-        { label: t('Enregistrer'), detail: tn(n, '{n} changement : voir le plan avant d’écrire', '{n} changements : voir le plan avant d’écrire'), tone: 'ok', run: () => openPlan(s) },
+        { label: t('Enregistrer'), detail: tn(n, '{n} changement : voir le plan avant d’écrire', '{n} changements : voir le plan avant d’écrire'), tone: 'ok', opens: false as const, run: () => openPlan(s) },
         { label: t('Annuler les changements'), tone: 'error', run: () => discard(s) },
       );
     }
@@ -725,7 +726,7 @@ export function createMedias(ctx: MediasContext) {
       lead: tn(n, '{n} changement pas encore enregistré. Rien n’a été écrit.', '{n} changements pas encore enregistrés. Rien n’a été écrit.'),
       sections: [],
       actions: [
-        { label: t('Voir le plan et enregistrer'), tone: 'ok', run: () => openPlan(s) },
+        { label: t('Voir le plan et enregistrer'), tone: 'ok', opens: false as const, run: () => openPlan(s) },
         { label: t('Quitter sans enregistrer'), tone: 'error', run: () => close(table) },
         { label: t('Continuer'), run: () => toOverview(s) },
       ],
@@ -801,9 +802,9 @@ export function createMedias(ctx: MediasContext) {
           },
         };
       case 'recording':
-        return { label, detail: t('{rom} : enregistrement en cours, environ une minute, sans son ni écran', { rom: status.rom }), run: () => openType(s, type, at) };
+        return { label, detail: t('{rom} : enregistrement en cours, environ une minute, sans son ni écran', { rom: status.rom }), opens: false as const, run: () => openType(s, type, at) };
       case 'queued':
-        return { label, detail: t('{rom} : enregistrement demandé, il part dès que possible', { rom: status.rom }), run: () => openType(s, type, at) };
+        return { label, detail: t('{rom} : enregistrement demandé, il part dès que possible', { rom: status.rom }), opens: false as const, run: () => openType(s, type, at) };
       case 'silent':
         return { label, detail: t('{rom} n’a rien joué au dernier essai ({detail}) ; Valider pour réessayer', { rom: status.rom, detail: status.record.detail ?? '' }), run: record };
       case 'failed':
@@ -830,13 +831,13 @@ export function createMedias(ctx: MediasContext) {
     if (info.pages) {
       pages.forEach((entry, i) => {
         const file = entrySource(entry);
-        actions.push({ label: t('Page {page}', { page: i + 1 }), detail: entryName(entry), run: () => openPage(s, type, i) });
+        actions.push({ label: t('Page {page}', { page: i + 1 }), detail: entryName(entry), opens: false as const, run: () => openPage(s, type, i) });
         cards.push({ action: i, title: t('Page {page}', { page: i + 1 }), facts: `${entryName(entry)} · ${factsOf(s, file)}`, pending: pagePending(table, type, entry, i), thumb: thumbOf(s, table, type, file) });
       });
       if (proposals) actions.push(proposalsAction(s, table, type));
       if (web) actions.push(webAction(s, table, type));
       actions.push(
-        { label: t('Ajouter une page depuis le dossier d’import'), detail: importDetail, run: () => openPick(s, type, { kind: 'add' }) },
+        { label: t('Ajouter une page depuis le dossier d’import'), detail: importDetail, opens: false as const, run: () => openPick(s, type, { kind: 'add' }) },
         { label: t('Ajouter une page : choisir un fichier…'), detail: t('Téléchargements de Cyber Pinball, clé USB, ce PC ; ou glisse-le ici'), run: () => void pickOnPc(s, type, { kind: 'add' }) },
       );
       if (pages.length) {
@@ -879,12 +880,12 @@ export function createMedias(ctx: MediasContext) {
       if (web) actions.push(webAction(s, table, type));
       if (info.target === 'audio') {
         const at = actions.length;
-        actions.push({ label: t('Sons de la table'), detail: t('PuP-Pack, médias, vidéos avec du son : écouter, puis choisir'), tone: 'ok', run: () => sounds.open(table, type, at) });
+        actions.push({ label: t('Sons de la table'), detail: t('PuP-Pack, médias, vidéos avec du son : écouter, puis choisir'), tone: 'ok', opens: false as const, run: () => sounds.open(table, type, at) });
       }
       const romAction = type === 'Audio' ? romMusicAction(s, table, type, actions.length) : undefined;
       if (romAction) actions.push(romAction);
       actions.push(
-        { label: file ? t('Remplacer depuis le dossier d’import') : t('Prendre dans le dossier d’import'), detail: importDetail, run: () => openPick(s, type, { kind: 'set' }) },
+        { label: file ? t('Remplacer depuis le dossier d’import') : t('Prendre dans le dossier d’import'), detail: importDetail, opens: false as const, run: () => openPick(s, type, { kind: 'set' }) },
         { label: file ? t('Remplacer : choisir un fichier…') : t('Choisir un fichier…'), detail: t('Téléchargements de Cyber Pinball, clé USB, ce PC ; ou glisse-le ici'), run: () => void pickOnPc(s, type, { kind: 'set' }) },
       );
       if (file) actions.push({ label: t('Mettre à la corbeille'), detail: t('Ensuite : {after}', { after: afterRemoval(s, table, type) }), tone: 'error', run: () => remove(s, table, type) });
@@ -1014,7 +1015,7 @@ export function createMedias(ctx: MediasContext) {
     if (index > 0) actions.push({ label: t('Monter'), detail: t('Devient la page {page}', { page: index }), run: () => move(index - 1) });
     if (index < pages.length - 1) actions.push({ label: t('Descendre'), detail: t('Devient la page {page}', { page: index + 2 }), run: () => move(index + 1) });
     actions.push(
-      { label: t('Remplacer depuis le dossier d’import'), run: () => openPick(s, type, { kind: 'replace', index }) },
+      { label: t('Remplacer depuis le dossier d’import'), opens: false as const, run: () => openPick(s, type, { kind: 'replace', index }) },
       { label: t('Remplacer : choisir un fichier…'), detail: t('Téléchargements de Cyber Pinball, clé USB, ce PC ; ou glisse-le ici'), run: () => void pickOnPc(s, type, { kind: 'replace', index }) },
       {
         label: t('Mettre cette page à la corbeille'),

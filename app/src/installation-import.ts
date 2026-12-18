@@ -6,6 +6,7 @@
 // l'installation d'origine n'est jamais modifiée. Sur le même disque que Cyber Pinball, les gros
 // fichiers sont liés plutôt que copiés (liens physiques, hardlink.ts) : aucune place en plus. Cœur : packages/core/src/installation.ts.
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import * as path from 'node:path';
 import {
   alreadyInstalled,
@@ -86,7 +87,7 @@ export function createInstallationImport(host: InstallationImportHost) {
   }
 
   function buildPlaces(found: InstallationLayout[]): Built {
-    const actions: Action[] = found.map((f) => ({ label: f.root, detail: t('Tables : {dir}', { dir: f.tables }), run: () => openTables(f) }));
+    const actions: Action[] = found.map((f) => ({ label: f.root, detail: t('Tables : {dir}', { dir: f.tables }), opens: false as const, run: () => openTables(f) }));
     actions.push(
       { label: t('Choisir un dossier…'), detail: t('La racine de l’installation, son dossier Tables ou PinUPSystem'), icon: 'folder', run: () => void choose() },
       host.web(() => host.openCustom(() => buildPlaces(found), host.cursor())),
