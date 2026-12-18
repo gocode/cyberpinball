@@ -372,6 +372,7 @@ export function createTableQualityMenu(host: TableQualityMenuHost): {
         label: r.table.title || r.table.id,
         detail: r.summary,
         key: `table-${r.table.id}`,
+        opens: false, // une ligne par table : on indexe les réglages, pas les données
         run: () => open(r.table, () => openByTable(back, i)),
       }));
       actions.push({ label: t('Retour'), icon: 'back', run: back });

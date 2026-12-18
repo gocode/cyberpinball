@@ -208,7 +208,8 @@ test('relance des fichiers en échec : trois à la fois au plus', async () => {
   const { RELANCE_CONCURRENCE } = await import('./controles.mjs');
   assert.ok(RELANCE_CONCURRENCE >= 1 && RELANCE_CONCURRENCE <= 4, 'ni dix fichiers Electron ensemble, ni un par un (5 à 10 min de plus)');
   const source = fs.readFileSync(new URL('./controles.mjs', import.meta.url), 'utf8');
-  assert.match(source, /--test-concurrency=\$\{RELANCE_CONCURRENCE\}/, 'rerunAlone passe la limite à node --test');
+  assert.match(source, /voulu: Math\.min\(RELANCE_CONCURRENCE, files\.length\)/, 'rerunAlone demande au plus RELANCE_CONCURRENCE jetons');
+  assert.match(source, /--test-concurrency=\$\{jetons\.n\}/, 'rerunAlone passe à node --test les jetons obtenus');
 });
 
 test('places de vérification : trois par défaut ; quand toutes sont prises, la suivante attend', async () => {

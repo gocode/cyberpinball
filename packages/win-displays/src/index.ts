@@ -307,7 +307,7 @@ function check(rc: number, what: string): void {
   if (rc !== 0) throw new Error(`${what} a échoué (code Win32 ${rc}).`); // i18n-ignore : erreur technique d'un appel Win32
 }
 export * from './windows';
-export { captureRegion, isBlank, type CapturedFrame } from './capture';
+export { captureRegion, captureScreen, isBlank, type CapturedFrame } from './capture';
 export * from './orientation';
 export * from './audio';
 export * from './usb';

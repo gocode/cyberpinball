@@ -25,6 +25,7 @@ import { collectTests } from './verifier.mjs';
 import { NODE_TEST_ARGS, argumentsDeTests } from './tests-node.mjs';
 import { TEST_FIGE_MS } from './veille-tests.mjs';
 import { avertissementsLents, lireDurees, reporterArgs } from './durees-tests.mjs';
+import { jetonsMax, nomSuite, prendreJetons, prioriteBasse } from './jetons-tests.mjs';
 
 const here = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -50,10 +51,12 @@ export function runningTestFiles(pid) {
  * `timeoutMs` : au-delà, l'arbre de processus est arrêté (taskkill /T) ; `hung` liste les fichiers
  * de test qui tournaient encore. Le 21/11/2026, telecommande.test.js figé a tenu le verrou de suite
  * plus de dix minutes : toutes les fusions de la machine attendaient derrière.
+ * `basse` : priorité BelowNormal (tests, tsc), héritée par ce que le processus lance (jetons-tests.mjs, prioriteBasse).
  */
-export function run(cmd, args, { cwd, log, shell = false, timeoutMs } = {}) {
+export function run(cmd, args, { cwd, log, shell = false, timeoutMs, basse = false } = {}) {
   return new Promise((resolve) => {
     const child = spawn(cmd, args, { cwd, windowsHide: true, shell });
+    if (basse && child.pid) prioriteBasse(child.pid);
     let out = '';
     let timedOut = false;
     let hung = [];
@@ -96,7 +99,14 @@ export async function rerunAlone(files, { cwd, say = console.log, prefix = 'rela
   const debut = Date.now();
   // Trois fichiers à la fois au plus : la relance confirme un échec, elle ne doit pas retomber sur la charge qui l'a causé
   // (dix fichiers Electron ensemble, 6/12/2026 : le même test à 1 200 s au premier passage et à la relance).
-  const again = await run(process.execPath, [...NODE_TEST_ARGS, ...reporterArgs(cwd, 'relance'), `--test-timeout=${TEST_TIMEOUT_MS}`, `--test-concurrency=${RELANCE_CONCURRENCE}`, ...argumentsDeTests(files, cwd)], { cwd, log: path.join(cwd, 'tmp', `${prefix}.txt`), timeoutMs: TEST_TIMEOUT_MS + 60_000 });
+  // Jetons du poste (jetons-tests.mjs) : la relance compte dans le plafond commun, au plus RELANCE_CONCURRENCE.
+  const jetons = await prendreJetons({ cwd, voulu: Math.min(RELANCE_CONCURRENCE, files.length), min: 1, quoi: nomSuite(cwd, 'relance'), say, echeanceMs: TEST_TIMEOUT_MS + 2 * 60_000 });
+  let again;
+  try {
+    again = await run(process.execPath, [...NODE_TEST_ARGS, ...reporterArgs(cwd, 'relance'), `--test-timeout=${TEST_TIMEOUT_MS}`, `--test-concurrency=${jetons.n}`, ...argumentsDeTests(files, cwd)], { cwd, log: path.join(cwd, 'tmp', `${prefix}.txt`), timeoutMs: TEST_TIMEOUT_MS + 60_000, basse: true });
+  } finally {
+    jetons.rendre();
+  }
   const echecs = echecsDuReporter(cwd, 'relance', debut);
   const lus = again.code === 0 ? { fichiers: [], nonRattaches: [] } : fichiersEnEchec({ out: again.out, echecs, files, cwd });
   const still = new Set([...lus.fichiers, ...again.hung].map((f) => path.basename(f)));
@@ -178,12 +188,27 @@ function diagnosticNonRattaches(nonRattaches, log) {
 /** Longueur de ligne de commande que Windows refuse au-delà (32 767 caractères) : les fichiers se lancent alors en plusieurs séries (ENAMETOOLONG, 17/12/2026 : 697 fichiers de test). */
 export const LIGNE_MAX = 28_000;
 
-export async function runSerie({ cwd, files, log, genre = 'rapides', timeoutMs, say = () => {}, concurrence }) {
+export async function runSerie({ cwd, files, log, genre = 'rapides', timeoutMs, say = () => {}, concurrence, jetons: tenus }) {
+  // Jetons du poste (jetons-tests.mjs) : autant de fichiers en même temps que de jetons obtenus, jamais le défaut de node
+  // (un par cœur), qui mettait deux suites à 32 processus pour 16 cœurs (18/12/2026). `concurrence` : fichiers lancés en même
+  // temps au plus (1 = un par un, pour confirmer un échec sans charge). Moins d'un tiers du souhaité : la série attend.
+  // Pris une fois pour toute la suite, parties comprises : rendus entre deux parties, une autre suite les prenait et la
+  // seconde partie attendait la fin de celle-ci (18/12/2026, 701 fichiers en deux parties).
+  const voulu = Math.min(concurrence || jetonsMax(), files.length);
+  const jetons = tenus ?? (await prendreJetons({ cwd, voulu, min: concurrence ? voulu : Math.ceil(voulu / 3), quoi: nomSuite(cwd, genre), say, echeanceMs: 4 * (timeoutMs || TEST_TIMEOUT_MS) + 2 * 60_000 }));
+  try {
+    return await serieAvecJetons({ cwd, files, log, genre, timeoutMs, say, jetons });
+  } finally {
+    if (!tenus) jetons.rendre();
+  }
+}
+
+async function serieAvecJetons({ cwd, files, log, genre, timeoutMs, say, jetons }) {
   const longueur = files.reduce((n, f) => n + path.relative(cwd, f).length + 1, 0);
   if (longueur > LIGNE_MAX && files.length > 1) {
     const moitie = Math.ceil(files.length / 2);
     const parts = [];
-    for (const [i, part] of [files.slice(0, moitie), files.slice(moitie)].entries()) parts.push(await runSerie({ cwd, files: part, log: log.replace(/\.txt$/, `-partie${i + 1}.txt`), genre, timeoutMs, say, concurrence }));
+    for (const [i, part] of [files.slice(0, moitie), files.slice(moitie)].entries()) parts.push(await serieAvecJetons({ cwd, files: part, log: log.replace(/\.txt$/, `-partie${i + 1}.txt`), genre, timeoutMs, say, jetons }));
     const failed = parts.find((p) => p.code !== 0);
     return {
       ...parts[0],
@@ -199,12 +224,10 @@ export async function runSerie({ cwd, files, log, genre = 'rapides', timeoutMs, 
   }
   let result;
   for (let essai = 1; essai <= 2; essai++) {
-    // `concurrence` : fichiers lancés en même temps au plus (1 = un par un, pour confirmer un échec sans charge).
-    const limite = concurrence ? [`--test-concurrency=${concurrence}`] : [];
-    const args = [...NODE_TEST_ARGS, ...reporterArgs(cwd, genre), `--test-timeout=${TEST_TIMEOUT_MS}`, ...limite, ...argumentsDeTests(files, cwd)];
+    const args = [...NODE_TEST_ARGS, ...reporterArgs(cwd, genre), `--test-timeout=${TEST_TIMEOUT_MS}`, `--test-concurrency=${jetons.n}`, ...argumentsDeTests(files, cwd)];
     const logFile = essai === 1 ? log : log.replace(/\.txt$/, '-2.txt');
     const debut = Date.now();
-    const r = await run(process.execPath, args, { cwd, log: logFile, timeoutMs });
+    const r = await run(process.execPath, args, { cwd, log: logFile, timeoutMs, basse: true });
     // Fichiers en échec : sortie TAP, plus le reporter, qui range sous le fichier lancé les essais déclarés dans un
     // module d'aide (la sortie TAP ne les situe que dans l'aide).
     const lus = r.code === 0 ? { fichiers: [], nonRattaches: [] } : fichiersEnEchec({ out: r.out, echecs: echecsDuReporter(cwd, genre, debut), files, cwd });
@@ -259,7 +282,8 @@ export async function runControles({ cwd = here, tests = true, say = console.log
     ];
     const results = [];
     for (const [etape, args, log] of chain) {
-      const r = await run(node, args, { cwd, log: path.join(tmp, log) });
+      // Priorité basse (tsc surtout) : deux tsc -b de plus tournaient pendant la saturation du 18/12/2026.
+      const r = await run(node, args, { cwd, log: path.join(tmp, log), basse: true });
       results.push([etape, r]);
       if (r.code !== 0 && etape !== 'compilation') {
         results.push(['compilation', { code: 1, out: `non lancée : ${etape} a échoué` }]);
@@ -271,8 +295,8 @@ export async function runControles({ cwd = here, tests = true, say = console.log
   // `lecteurs: false` : seulement la compilation (le train qui cherche quelle branche casse un test, scripts/publication-groupee.mjs).
   const readers = lecteurs
     ? [
-        ['traductions', run(node, [s('traductions.mjs')], { cwd, log: path.join(tmp, 'controles-traductions.txt') })],
-        ['audit de publication', run(node, [s('audit-publication.mjs')], { cwd, log: path.join(tmp, 'controles-audit.txt') })],
+        ['traductions', run(node, [s('traductions.mjs')], { cwd, log: path.join(tmp, 'controles-traductions.txt'), basse: true })],
+        ['audit de publication', run(node, [s('audit-publication.mjs')], { cwd, log: path.join(tmp, 'controles-audit.txt'), basse: true })],
       ]
     : [];
   for (const [etape, { code, out }] of await compile) if (code !== 0) problems.push({ etape, lignes: problemLines(out) });

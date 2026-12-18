@@ -460,6 +460,7 @@ import { bridgeZenKeys } from './zen-keys';
 import { fetchAllPinballFx3Backglasses, preparePinballFx3Backglass } from './pinballfx3-backglass';
 import { watchGameLoad, type GameLoadWatch } from './game-load';
 import { ANNOUNCE_QUIET_MS, announcementsAllowed } from './annonces';
+import type { Built } from './library-types';
 import { createLibrary, type ActionShortcut, type SystemItem, type UiAction } from './library';
 import { createFeedbackService } from './feedback-service';
 import { noteCrashOutcome } from './feedback-menu';
@@ -2967,6 +2968,7 @@ setInterval(() => {
   if (parental.expire()) { closeProtectedLibrary(); broadcast(); }
   else if (parentalMenu.active) broadcast();
 }, 1000).unref();
+// screen : aucun, le contrôle parental ouvre son propre écran, derrière le code (parental-menu.ts), pas un écran de la bibliothèque.
 library.provideSystemItem('parental', { label: t('Contrôle parental'), run: () => parentalMenu.open() });
 /** Depuis quand le moment d'un badge ou d'un niveau est à l'écran (handleKey) ; undefined : rien. */
 let levelMomentAt: number | undefined;
@@ -3596,6 +3598,7 @@ library.provideSystemItem('vpx-settings', {
   get shortcut() {
     return interfaceShortcut(KEYS.settings);
   },
+  // screen : aucun, les réglages de VPX sont la fenêtre de VPX, pas un écran de la borne.
   run: () => openVpxSettings(),
 });
 library.provideSystemItem('cabinet', {
@@ -3606,6 +3609,7 @@ library.provideSystemItem('cabinet', {
   get attention() {
     return cabinetSetupItems().some((i) => i.attention);
   },
+  screen: cabinetSetupScreen,
   run: () => openCabinetSetup(),
 });
 
@@ -3632,6 +3636,7 @@ function buttonSetupItems(): SystemItem[] {
       detail: check.state === 'refused' ? t('Indisponible : les boutons de cette borne sont des boutons de joystick') : t('Pour une borne aux boutons de clavier ; demande confirmation'),
       icon: 'keyboard',
       ...(check.state === 'refused' ? { tone: 'quiet' as const } : {}),
+      // screen : aucun, une confirmation (ou le refus) : on ne cherche pas dans un écran de confirmation.
       run: () => openButtonsReset(),
     },
   ];
@@ -3654,6 +3659,8 @@ const nightModeMenu = createNightModeMenu({
   toggle: () => nightMode?.toggle() ?? false,
   dofRefusal: () => nightMode?.dofRefusal(),
 });
+/** Le retour de l'écran Mode nuit rangé dans Configuration de la borne : une seule fonction, pour que son écran soit mémorisé (nightModeMenu.screen). */
+const nightModeBack = (): void => openCabinetSetup(cabinetSetupAt('moon'));
 
 /**
  * Sous-menu « Configuration de la borne » (20/11/2026 : six lignes au lieu de treize) : Boutons et
@@ -3664,10 +3671,10 @@ function cabinetSetupItems(): SystemItem[] {
   const buttonsPart = buttonSetupItems();
   const screensPart = screenSetupItems();
   return [
-    { label: t('Boutons'), detail: t('Boutons du jeu et de l’interface, lanceur analogique, tilt, essai et noms des boutons, touches par défaut'), icon: 'button', attention: buttonsPart.some((i) => i.attention), run: () => openCabinetPart('buttons') },
-    { label: t('Écrans'), detail: t('Écrans, playfield, disposition, écran du DMD'), icon: 'screens', attention: screensPart.some((i) => i.attention), run: () => openCabinetPart('screens') },
+    { label: t('Boutons'), detail: t('Boutons du jeu et de l’interface, lanceur analogique, tilt, essai et noms des boutons, touches par défaut'), icon: 'button', attention: buttonsPart.some((i) => i.attention), screen: cabinetPartScreen('buttons'), run: () => openCabinetPart('buttons') },
+    { label: t('Écrans'), detail: t('Écrans, playfield, disposition, écran du DMD'), icon: 'screens', attention: screensPart.some((i) => i.attention), screen: cabinetPartScreen('screens'), run: () => openCabinetPart('screens') },
     wizardStepItem('son'),
-    { label: t('Mode nuit'), detail: nightModeMenu.summary(), icon: 'moon', run: () => nightModeMenu.open(() => openCabinetSetup(cabinetSetupAt('moon'))) },
+    { label: t('Mode nuit'), detail: nightModeMenu.summary(), icon: 'moon', screen: nightModeMenu.screen, run: () => nightModeMenu.open(nightModeBack) },
     { label: languageItem.label ?? t('Langue / Language'), detail: languageItem.detail, icon: 'language', run: () => languageItem.run() },
     // Copiée : ses accesseurs (le format choisi, l'heure qu'il est) sont lus une fois, ici.
     { ...timeFormatItem },
@@ -3690,23 +3697,46 @@ function cabinetSetupAt(icon: SystemItem['icon']): number {
  * groupe. `from` : l'icône de l'entrée d'où l'on revient, pour y remettre la sélection.
  */
 function openCabinetPart(part: 'buttons' | 'screens', from?: SystemItem['icon']): void {
-  // Lu à l'ouverture de l'écran (relevés, écrans, VPX) et gardé pour les touches qui suivent (library.kept).
-  const items = () => library.kept(`cabinet:${part}`, () => (part === 'buttons' ? buttonSetupItems() : screenSetupItems()));
-  const up = () => openCabinetSetup(cabinetSetupAt(part === 'buttons' ? 'button' : 'screens'));
-  library.openCustom(
-    () => ({
+  const items = cabinetPartItems(part);
+  library.openCustom(cabinetPartScreen(part), Math.max(0, items().findIndex((i) => (from ? i.icon === from : i.attention))));
+}
+// Lu à l'ouverture de l'écran (relevés, écrans, VPX) et gardé pour les touches qui suivent (library.kept).
+function cabinetPartItems(part: 'buttons' | 'screens'): () => SystemItem[] {
+  return () => library.kept(`cabinet:${part}`, () => (part === 'buttons' ? buttonSetupItems() : screenSetupItems()));
+}
+/** La construction de Boutons ou Écrans : une par groupe, stable (la recherche et openCustom comparent l'identité). */
+const cabinetPartScreens = new Map<'buttons' | 'screens', () => Built>();
+function cabinetPartScreen(part: 'buttons' | 'screens'): () => Built {
+  let screen = cabinetPartScreens.get(part);
+  if (!screen) {
+    const items = cabinetPartItems(part);
+    const up = () => openCabinetSetup(cabinetSetupAt(part === 'buttons' ? 'button' : 'screens'));
+    screen = () => ({
       heading: part === 'buttons' ? t('Boutons') : t('Écrans'),
       icon: part === 'buttons' ? 'button' : 'screens',
       subheading: SYSTEM_ITEMS.cabinet.label,
       lead: t('Chaque étape se refait seule, puis revient à l’écran des tables. Retour maintenu 2 s en sort sans rien changer, à toute étape.'),
       sections: [],
-      actions: [...items().map((i) => ({ label: i.label, detail: i.detail, icon: i.icon, attention: i.attention, ...(i.tone ? { tone: i.tone } : {}), run: i.run })), { label: t('Retour'), icon: 'back', run: up }],
+      actions: [...items().map((i) => ({ label: i.label, detail: i.detail, icon: i.icon, attention: i.attention, ...(i.tone ? { tone: i.tone } : {}), ...(i.screen ? { opens: i.screen } : {}), run: i.run })), { label: t('Retour'), icon: 'back', run: up }],
       back: up,
-    }),
-    Math.max(0, items().findIndex((i) => (from ? i.icon === from : i.attention))),
-  );
+    });
+    cabinetPartScreens.set(part, screen);
+  }
+  return screen;
 }
 
+const dmdBackToScreens = (): void => openCabinetPart('screens');
+const dmdBackToSystem = (): void => library.openSystem();
+/** La construction de « Écran du DMD » pour un retour donné : stable par retour (openCustom et la recherche comparent l'identité). */
+const dmdScreens = new Map<() => void, () => Built>();
+function dmdScreenFor(back: () => void): () => Built {
+  let screen = dmdScreens.get(back);
+  if (!screen) {
+    screen = (): Built => buildDmdScreen(back);
+    dmdScreens.set(back, screen);
+  }
+  return screen;
+}
 /**
  * « Écran du DMD » : FullDMD ou DMD seul, dit une fois pour toutes. Pastille rouge tant
  * qu'une bande DMD seule sur un écran large reste sans réponse (dmdKindQuestion).
@@ -3719,6 +3749,7 @@ function dmdScreenItem(): SystemItem | undefined {
     label: t('Écran du DMD'),
     detail: t('FullDMD 16:9 ou DMD seul : ce que montre l’écran du DMD'),
     attention: Boolean(dmdKindQuestion(cabinet)),
+    screen: dmdScreenFor(dmdBackToScreens),
     run: () => openDmdScreen(),
   };
 }
@@ -3737,7 +3768,8 @@ library.provideSystemItem('dmd-screen', {
     const cabinet = loadCabinet(loc.dataDir);
     return Boolean(cabinet?.roles.dmd && dmdKindQuestion(cabinet));
   },
-  run: () => (loadCabinet(loc.dataDir)?.roles.dmd ? openDmdScreen(() => library.openSystem()) : library.openSystem()),
+  screen: dmdScreenFor(dmdBackToSystem),
+  run: () => (loadCabinet(loc.dataDir)?.roles.dmd ? openDmdScreen(dmdBackToSystem) : library.openSystem()),
 });
 
 /**
@@ -3745,8 +3777,11 @@ library.provideSystemItem('dmd-screen', {
  * leur schéma. Valider enregistre le choix (zone ajustée seulement si elle n'a pas la bonne forme,
  * withDmdKind) et relance le menu : ses fenêtres, VPinballX.ini et les PuP-Packs suivent.
  */
-function openDmdScreen(back: () => void = () => openCabinetPart('screens')): void {
-  library.openCustom(() => {
+function openDmdScreen(back: () => void = dmdBackToScreens): void {
+  library.openCustom(dmdScreenFor(back));
+}
+function buildDmdScreen(back: () => void): Built {
+  {
     const cabinet = loadCabinet(loc.dataDir);
     if (!cabinet?.roles.dmd) return { heading: t('Écran du DMD'), icon: 'dmd', sections: [], actions: [{ label: t('Retour'), icon: 'back', run: back }], back };
     const question = dmdKindQuestion(cabinet);
@@ -3796,7 +3831,7 @@ function openDmdScreen(back: () => void = () => openCabinetPart('screens')): voi
       actions: [...offered.map((c) => ({ label: c.label, detail: c.detail, icon: c.icon, run: choose(c.kind) })), { label: t('Retour'), icon: 'back' as const, run: back }],
       back,
     };
-  });
+  }
 }
 
 /** Proportions de la zone du DMD, largeur sur hauteur. */
@@ -3805,17 +3840,21 @@ function zoneAspect(cabinet: Cabinet, screen: { widthPx: number; heightPx: numbe
   return (zone.width * screen.widthPx) / (zone.height * screen.heightPx);
 }
 
-function openCabinetSetup(at?: number): void {
-  library.openCustom(() => ({
+/** L'écran « Configuration de la borne » : une construction stable (l'entrée du Menu système la déclare, la recherche la parcourt). */
+function cabinetSetupScreen(): Built {
+  return {
     heading: SYSTEM_ITEMS.cabinet.label,
     icon: SYSTEM_ITEMS.cabinet.icon,
     lead: t('Chaque étape se refait seule, puis revient à l’écran des tables. Retour maintenu 2 s en sort sans rien changer, à toute étape.'),
     sections: [],
     // Lu à l'ouverture (relevés, écrans, VPX) et gardé pour les touches qui suivent (library.kept).
-    actions: [...library.kept('cabinet:setup', cabinetSetupItems).map((i) => ({ label: i.label, detail: i.detail, icon: i.icon, attention: i.attention, ...(i.tone ? { tone: i.tone } : {}), run: i.run })), { label: t('Retour'), icon: 'back', run: () => library.openSystem() }],
+    actions: [...library.kept('cabinet:setup', cabinetSetupItems).map((i) => ({ label: i.label, detail: i.detail, icon: i.icon, attention: i.attention, ...(i.tone ? { tone: i.tone } : {}), ...(i.screen ? { opens: i.screen } : {}), run: i.run })), { label: t('Retour'), icon: 'back', run: () => library.openSystem() }],
     back: () => library.openSystem(),
-    // La sélection va d'office sur l'entrée qui attend l'utilisateur (pastille rouge), sinon sur celle d'où l'on revient.
-  }), at ?? Math.max(0, cabinetSetupItems().findIndex((i) => i.attention)));
+  };
+}
+function openCabinetSetup(at?: number): void {
+  // La sélection va d'office sur l'entrée qui attend l'utilisateur (pastille rouge), sinon sur celle d'où l'on revient.
+  library.openCustom(cabinetSetupScreen, at ?? Math.max(0, cabinetSetupItems().findIndex((i) => i.attention)));
 }
 /** Le joueur actif a le droit d'être sur le réseau : en ligne, et pas un Enfant réglé sur « aucun ». Lu à chaque construction des services. */
 function playerOnline(): boolean {
@@ -4122,6 +4161,7 @@ if (shellSession()) {
   get shortcut() {
     return { keys: shortcutKeys(SHORTCUTS.desktop), matches: (input: Input) => matchesShortcut(input, SHORTCUTS.desktop) };
   },
+  // screen : aucun, le bureau Windows n'est pas un écran de la borne.
   run: () => showDesktop(),
 });
 // Ferme et rouvre Cyber Pinball, le PC allumé : la même relance couverte que la langue ou une
@@ -4552,6 +4592,8 @@ createSystemSearch({ library });
 
 /** Où « Essayer » mène depuis une nouveauté, ou pourquoi pas maintenant. */
 function newsReach(target: NewsReach, back: () => void): { run?: () => void; gone?: string } {
+  // Où mène un « Essayer » : pas une ligne d'écran (rien à indexer), la destination d'une nouveauté.
+  const to = (open: () => void) => ({ run: open });
   if (guest.active) return { gone: t('Indisponible en mode invité') };
   // En jeu local, ce qui touche aux autres joueurs et aux niveaux est retiré (localplay.ts).
   const local = t('Indisponible : la borne joue en local (Communauté › Jouer en local)');
@@ -4568,44 +4610,44 @@ function newsReach(target: NewsReach, back: () => void): { run?: () => void; gon
       return { run: open };
     }
     case 'level':
-      return localPlay() ? { gone: local } : { run: () => levelMenu.open(back) };
+      return localPlay() ? { gone: local } : to(() => levelMenu.open(back));
     // L'écran de l'Arène (arena-menu.ts) : son Retour revient d'où l'on vient.
     case 'arena':
-      return localPlay() ? { gone: local } : { run: () => arenaMenu.openHome(back) };
+      return localPlay() ? { gone: local } : to(() => arenaMenu.openHome(back));
     case 'jukebox':
-      return { run: () => openJukebox() };
+      return to(() => openJukebox());
     case 'applications':
-      return mediaSettings.applications ? { run: () => applicationsMenu.open(back) } : { gone: t('Indisponible : Applications masquées dans la roue (Réglages de la roue)') };
+      return mediaSettings.applications ? to(() => applicationsMenu.open(back)) : { gone: t('Indisponible : Applications masquées dans la roue (Réglages de la roue)') };
     case 'games':
-      return { run: () => gamesMenu.open(back) };
+      return to(() => gamesMenu.open(back));
     // L'écran des tables de Pinball FX Midnight (library.ts, openZen) : son Retour revient au Menu système.
     case 'midnight':
-      return { run: () => library.openZen('pinballfxmidnight') };
+      return to(() => library.openZen('pinballfxmidnight'));
     // Table surprise : retour à la roue et tirage aussitôt, comme les deux flippers tenus.
     case 'surprise':
       return { run: () => { library.leave(); void surprise.start(); } };
     // Le Catalogue des créateurs, pas encore ouvert : son écran d'attente (catalogue-attente.ts).
     case 'catalogue':
-      return { run: () => catalogueWait.open(back) };
+      return to(() => catalogueWait.open(back));
     case 'sheet': {
       const table = tables[state.index];
       if (table && (!parental.tableAllowed(table.id) || !guestTableAllowed(table))) return { gone: t('Table verrouillée') };
       if (!table) return { gone: t('Choisis d’abord une table sur la roue') };
       if (target.part === 'pov') {
         if (table.emulator !== 'vpx') return { gone: t('Indisponible : choisis une table VPX sur la roue') };
-        return { run: () => library.openPov(table, back) };
+        return to(() => library.openPov(table, back));
       }
       if (target.part === 'colors') {
         if (table.emulator !== 'vpx') return { gone: t('Indisponible : choisis une table VPX sur la roue') };
-        return { run: () => library.openColors(table, back) };
+        return to(() => library.openColors(table, back));
       }
       if (target.part === 'machine') {
         if (table.emulator !== 'vpx') return { gone: t('Indisponible : choisis une table VPX sur la roue') };
-        return { run: () => openVpxSettings(table, true) };
+        return to(() => openVpxSettings(table, true));
       }
-      if (target.part === 'credits') return { run: () => library.credits.open(table) };
-      if (target.part === 'scores') return { run: () => library.openScores(table, 'world', 'week', back) };
-      return { run: () => library.openSheet(table) };
+      if (target.part === 'credits') return to(() => library.credits.open(table));
+      if (target.part === 'scores') return to(() => library.openScores(table, 'world', 'week', back));
+      return to(() => library.openSheet(table));
     }
   }
 }
@@ -5097,6 +5139,7 @@ library.provideSystemItem('avatar', profileScreens.mine('avatar', {
   get detail() {
     return avatarMenu.detail();
   },
+  // screen : à déclarer quand avatar-menu.ts (zone profils) exposera sa construction.
   run: () => avatarMenu.open(() => library.openSystem()),
 }));
 // Démarrage du menu : pseudo obligatoire tant qu'il n'est pas choisi, avatar proposé (profile-welcome.ts).
@@ -5684,6 +5727,7 @@ const arenaMenu = createArenaMenu({
     },
   },
   // « Lui écrire » : le fil de la messagerie, entre amis seulement.
+  // La destination d'une réponse rapide, pas une ligne d'écran (opens: sans objet).
   write: (key, back) => (socialNet.state().friends.some((f) => f.key === key) ? { run: () => chatMenu.openThread(key, back) } : { off: t('Entre amis seulement') }),
   // Les défis (challenges-menu.ts) : l'onglet « Défis », les cartes « Défi de … », la page de l'affiche, « Défier ».
   challenges: challengesMenu,
@@ -6281,7 +6325,7 @@ function openButtonsReset(): void {
           lead: resetConsequences(),
           sections: [],
           actions: [
-            { label: t('Annuler'), icon: 'close', run: () => openCabinetSetup() },
+            { label: t('Annuler'), icon: 'close', opens: false, run: () => openCabinetSetup() }, // retour sur l'écran d'avant
             { label: t('Remplacer'), tone: 'warning', icon: 'keyboard', run: () => resetButtonsFromMenu() },
           ],
           back: () => openCabinetSetup(),
@@ -8964,7 +9008,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // Table VPinSPA : un seul DMD, celui du contrôleur ; ScoreView et DMD virtuel de dmdext rangés.
   if (configuration && simulated === undefined) inGameMenu.watchHiddenDmd({ pid: game.pid, table, cabinet: configuration, displays: observedDisplays(), dataDir: loc.dataDir, ...(cachedScript(table.file, loc.dataDir)?.spa && { spa: true }), ...(dmdPark !== undefined && { park: dmdPark }), ...((dmdScoreSpot ? dmdScoreSpot.shown !== 'score' : pupInDmdWindow(table, pupFacts(cachedScript(table.file, loc.dataDir)))) && { pupInDmdWindow: true }) });
   // Table UnSpike : la machine n'écrit aucun score de partie ; il est lu sur l'image du jeu Stern (unspike-dmd-score.ts).
-  if (!soloWatch && sternGame && simulated === undefined && !playedVr && !displayMode && process.platform === 'win32') soloWatch = watchSpikeDmdScore({ dataDir: loc.dataDir, table: table.id, log: (line) => console.log(line) });
+  if (!soloWatch && !process.env.CYBERPINBALL_SANS_LECTURE_DMD && sternGame && simulated === undefined && !playedVr && !displayMode && process.platform === 'win32') soloWatch = watchSpikeDmdScore({ dataDir: loc.dataDir, table: table.id, log: (line) => console.log(line) });
   // VPX en priorité au-dessus de la normale : la cadence tient sur une machine chargée (fluidite-partie.ts).
   if (simulated === undefined) tuneGameProcess(game.pid, (line) => console.log(line));
   // Table UnSpike : l'écran de chargement est tenu devant VPX avant même que sa fenêtre de jeu paraisse.

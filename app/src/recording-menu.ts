@@ -108,11 +108,11 @@ export function createRecordingMenu(ctx: RecordingMenuContext) {
       actions: [
         { label: t('Lancer et enregistrer'), detail: summary(s), tone: 'ok', icon: 'record', run: () => ctx.play(table, s) },
         ...(others.length
-          ? [{ label: t('Écrans filmés'), detail: shownRoles.map((r) => ROLE_LABELS[r]()).join(', '), icon: 'screens' as const, run: () => ctx.show(() => buildRoles(file), 0, file) }]
+          ? [{ label: t('Écrans filmés'), detail: shownRoles.map((r) => ROLE_LABELS[r]()).join(', '), icon: 'screens' as const, opens: false as const /* écran d'une table (donnée), atteint depuis sa fiche : hors de l'index */, run: () => ctx.show(() => buildRoles(file), 0, file) }]
           : []),
-        { label: t('Début de l’enregistrement'), detail: delayText(s.delay), icon: 'clock', run: () => ctx.show(() => buildChoice(file, 'delay'), Math.max(0, RECORDING_DELAYS.indexOf(s.delay)), file) },
-        { label: t('Durée'), detail: t('{duration} s de vidéo ; la partie continue', { duration: s.duration }), icon: 'gauge', run: () => ctx.show(() => buildChoice(file, 'duration'), Math.max(0, RECORDING_DURATIONS.indexOf(s.duration)), file) },
-        { label: t('Qualité de la vidéo'), detail: qualityText(s.quality, s.duration), icon: 'quality', run: () => ctx.show(() => buildQuality(file), Math.max(0, RECORDING_QUALITIES.indexOf(s.quality)), file) },
+        { label: t('Début de l’enregistrement'), detail: delayText(s.delay), icon: 'clock', opens: false as const /* écran d'une table (donnée), atteint depuis sa fiche : hors de l'index */, run: () => ctx.show(() => buildChoice(file, 'delay'), Math.max(0, RECORDING_DELAYS.indexOf(s.delay)), file) },
+        { label: t('Durée'), detail: t('{duration} s de vidéo ; la partie continue', { duration: s.duration }), icon: 'gauge', opens: false as const /* écran d'une table (donnée), atteint depuis sa fiche : hors de l'index */, run: () => ctx.show(() => buildChoice(file, 'duration'), Math.max(0, RECORDING_DURATIONS.indexOf(s.duration)), file) },
+        { label: t('Qualité de la vidéo'), detail: qualityText(s.quality, s.duration), icon: 'quality', opens: false as const /* écran d'une table (donnée), atteint depuis sa fiche : hors de l'index */, run: () => ctx.show(() => buildQuality(file), Math.max(0, RECORDING_QUALITIES.indexOf(s.quality)), file) },
         {
           label: t('Son de la partie'),
           detail: s.sound ? t('Avec la vidéo du plateau') : t('Vidéo muette'),
@@ -286,7 +286,7 @@ export function createRecordingMenu(ctx: RecordingMenuContext) {
       sections: [],
       media,
       actions: [
-        { label: t('Utiliser pour la roue'), detail: t('{screens} : vérifier les changements avant de confirmer', { screens: kept }), tone: 'ok', icon: 'check', run: () => ctx.show(() => buildPlan(outcome), 0, table.file) },
+        { label: t('Utiliser pour la roue'), detail: t('{screens} : vérifier les changements avant de confirmer', { screens: kept }), tone: 'ok', icon: 'check', opens: false as const /* confirmation avant écriture */, run: () => ctx.show(() => buildPlan(outcome), 0, table.file) },
         { label: t('Garder de côté'), detail: t('Disponible dans « Médias du jeu » ; Retour fait de même'), icon: 'folder', run: leave },
         { label: t('Rejouer et enregistrer'), detail: t('Cette prise sera gardée de côté'), icon: 'restart', run: () => ctx.play(table, settings()) },
         { label: t('Jeter l’enregistrement'), detail: t('Déplacer vers la corbeille de Cyber Pinball'), tone: 'error', icon: 'trash', run: () => discard(outcome) },

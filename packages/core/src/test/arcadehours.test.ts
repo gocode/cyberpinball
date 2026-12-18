@@ -286,7 +286,7 @@ test('mode invité : l’horaire ne se règle que depuis le menu système, ferm�
   assert.equal(groups.length, 1, 'Médias, son et attente : une entrée du menu système');
   const settings = fs.readFileSync(path.join(REPO, 'app', 'src', 'menu-settings.ts'), 'utf8');
   // L'écran de l'horaire ne s'ouvre que depuis « Médias, son et attente ».
-  assert.equal([...settings.matchAll(/openHours\(\)/g)].length, 1);
+  assert.equal([...settings.matchAll(/opening\(show, buildHours/g)].length, 1);
 });
 
 test('rendu : voile de nuit en attente, préavis au-dessus avec son compte et sa propre invite', () => {

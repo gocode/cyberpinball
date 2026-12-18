@@ -3,7 +3,7 @@
 
 import { debugModeLabel, debugScreenLabel, nextDebugMode, nextDebugScreen, SYSTEM_ITEMS, t } from '@cyberpinball/core';
 import type { DebugController } from './debogage';
-import type { createLibrary } from './library';
+import type { Built, createLibrary } from './library';
 
 export function createDebugMenu(ctx: { debug: DebugController; library: ReturnType<typeof createLibrary> }) {
   const { debug, library } = ctx;
@@ -13,13 +13,20 @@ export function createDebugMenu(ctx: { debug: DebugController; library: ReturnTy
       const s = debug.settings();
       return s.mode === 'off' ? t('Désactivé · les mesures de tous les écrans, en direct, pour voir d’où vient un ralentissement') : t('{mode} · sur l’écran {screen}', { mode: debugModeLabel(s.mode), screen: debugScreenLabel(s.screen) });
     },
+    screen: buildScreen,
     run: () => openScreen(),
   });
 
   /** Écran « Mode débogage » : chaque réglage est une ligne, Start le change et le curseur reste dessus. */
+  const back = () => library.openSystem();
+
   function openScreen(at = 0): void {
-    const back = () => library.openSystem();
-    library.openCustom(() => {
+    library.openCustom(buildScreen, at);
+  }
+
+  /** La construction de l'écran, toujours la même : la recherche du Menu système la parcourt (ProvidedSystemItem.screen). */
+  function buildScreen(): Built {
+    {
       const s = debug.settings();
       const change = (patch: Parameters<DebugController['update']>[0]) => {
         debug.update(patch);
@@ -59,6 +66,6 @@ export function createDebugMenu(ctx: { debug: DebugController; library: ReturnTy
         ],
         back,
       };
-    }, at);
+    }
   }
 }

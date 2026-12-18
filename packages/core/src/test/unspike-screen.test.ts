@@ -1,6 +1,8 @@
 // Place de la fenêtre du jeu Stern (unspike-screen.ts) : l'écran choisi d'après la borne, le
 // screen.ini écrit ou gardé, et les fenêtres remises derrière elle.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { test } from 'node:test';
 import type { Cabinet, ObservedDisplay, Rect } from '../model';
 import {
@@ -9,6 +11,7 @@ import {
   spikeMachines,
   spikeScreenTarget,
   spikeWindowRect,
+  uncoveredSpikeWindow,
   windowsOverSpike,
   withSpikeScreen,
   SPIKE_WINDOW_CLASS,
@@ -111,4 +114,21 @@ test('fenêtres devant le jeu Stern : un PuP-Pack est remis derrière, pas les n
   const stack = [w(1, 'Chrome', zone), pup, w(4, 'Petit', { x: -1900, y: 210, width: 100, height: 50 }), stern, w(5, 'Dessous', zone)];
   assert.deepEqual(windowsOverSpike(stack, 1)!.over, [pup]);
   assert.equal(windowsOverSpike([pup], 1), undefined);
+});
+
+test('lecture du score : la fenêtre du jeu Stern n\'est copiée que si rien ne la recouvre, et jamais par PrintWindow', () => {
+  const win = (className: string, rect: Rect, extra = {}) => ({ className, rect, minimized: false, visible: true, ...extra });
+  const spike = win(SPIKE_WINDOW_CLASS, { x: 0, y: 0, width: 1920, height: 1080 });
+  assert.equal(uncoveredSpikeWindow([spike]), spike);
+  // Une fenêtre devant (PuP-Pack, chargement de Cyber Pinball) : pas de copie ; derrière ou réduite : libre.
+  assert.equal(uncoveredSpikeWindow([win('PuP', { x: 100, y: 100, width: 800, height: 600 }), spike]), undefined);
+  assert.equal(uncoveredSpikeWindow([spike, win('PuP', { x: 0, y: 0, width: 1920, height: 1080 })]), spike);
+  assert.equal(uncoveredSpikeWindow([win('PuP', { x: 0, y: 0, width: 1920, height: 1080 }, { minimized: true }), spike]), spike);
+  assert.equal(uncoveredSpikeWindow([win('Ombre', { x: 1900, y: 0, width: 40, height: 40 }), spike]), spike);
+  assert.equal(uncoveredSpikeWindow([win('Autre', { x: 0, y: 0, width: 10, height: 10 })]), undefined);
+  // Invariant : aucune copie ne passe par PrintWindow pour cette fenêtre GL (scintillement du DMD, 14/12/2026).
+  const root = path.resolve(__dirname, '..', '..', '..', '..');
+  const source = fs.readFileSync(path.join(root, 'app', 'src', 'unspike-dmd-score.ts'), 'utf8');
+  assert.ok(!/captureRegion/.test(source), 'unspike-dmd-score.ts ne doit pas utiliser captureRegion (PrintWindow)');
+  assert.ok(/captureScreen/.test(source));
 });

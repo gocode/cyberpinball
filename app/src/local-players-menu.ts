@@ -120,6 +120,7 @@ export function createLocalPlayersMenu(host: LocalPlayersMenuHost) {
       detail: last.length ? t('Sur cette borne, chacun avec son profil · la dernière fois avec {names}', { names: names(last) }) : t('Sur cette borne, chacun avec son profil'),
       icon: 'friends',
       door: 'sheet.friends',
+      opens: false, // choix des joueurs d'une partie, pour une table précise : un geste avant la partie, rien à y chercher
       run: () => openChoice(table, back, launch),
     };
   }
@@ -362,8 +363,8 @@ export function createLocalPlayersMenu(host: LocalPlayersMenuHost) {
           host.play(table);
         },
       },
-      { key: 'fix', label: t('Corriger les joueurs'), detail: t('Si un score est allé au mauvais profil'), icon: 'account', run: openWho },
-      { key: 'scores', label: t('Tableau des scores'), icon: 'trophy', run: () => host.openScores(state.table, openResults) },
+      { key: 'fix', label: t('Corriger les joueurs'), detail: t('Si un score est allé au mauvais profil'), icon: 'account', opens: false /* correction après une partie : un geste */, run: openWho },
+      { key: 'scores', label: t('Tableau des scores'), icon: 'trophy', opens: false /* tableau d'une table précise, hors du Menu système */, run: () => host.openScores(state.table, openResults) },
       { key: 'wheel', label: t('Retour à la roue'), icon: 'close', run: leave },
     ];
     return {

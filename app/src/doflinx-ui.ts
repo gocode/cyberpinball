@@ -78,6 +78,8 @@ export function createDofLinxUi(host: DofLinxUiHost) {
       detail: stateOf('pinballfx', undefined) ? t('Jeux activés, mise à jour, configuration') : t('L’installer et l’activer pour Pinball FX, Midnight et FX3'),
       icon: 'flipper',
       key: 'doflinx',
+      // opens: false : sa construction relève les processus (DOFLinx lancé ?) et le disque, et dépend du retour : pas pure.
+      opens: false,
       run: () => open(back),
     };
   }
@@ -124,7 +126,7 @@ export function createDofLinxUi(host: DofLinxUiHost) {
 
     if (managed) {
       actions.push({ label: t('Mettre DOFLinx à jour'), detail: t('À faire quand une mise à jour du jeu éteint les LED : DOFLinx suit chaque nouvelle version'), icon: 'refresh', key: 'doflinx:update', run: () => void install(back) });
-      actions.push({ label: t('Désinstaller DOFLinx…'), detail: t('Et retirer son fichier des jeux'), icon: 'trash', key: 'doflinx:uninstall', run: () => host.openCustom(() => confirmUninstall(back), 0) });
+      actions.push({ label: t('Désinstaller DOFLinx…'), detail: t('Et retirer son fichier des jeux'), icon: 'trash', key: 'doflinx:uninstall', opens: false /* confirmation */, run: () => host.openCustom(() => confirmUninstall(back), 0) });
     }
     actions.push({ label: t('Retour'), icon: 'back', key: 'back', run: back });
     return {

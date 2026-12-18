@@ -191,6 +191,29 @@ export function spikeMachines(romsIni: string, game: string | undefined, existin
 }
 
 /**
+ * La fenêtre du jeu Stern (la plus grande des visibles) quand aucune fenêtre ne la recouvre (pas même une
+ * du front-end) : l'écran à cet endroit est alors son image, qu'on peut copier sans lui parler. `windows` :
+ * de la plus haute à la plus basse. Une fenêtre recouvrant moins de 1 % de la sienne (ombre, infobulle) ne compte pas.
+ */
+export function uncoveredSpikeWindow<W extends { className: string; minimized: boolean; visible?: boolean; rect: Rect }>(windows: readonly W[]): W | undefined {
+  let best = -1;
+  windows.forEach((w, i) => {
+    if (w.className !== SPIKE_WINDOW_CLASS || w.minimized || w.visible === false) return;
+    if (best < 0 || w.rect.width * w.rect.height > windows[best]!.rect.width * windows[best]!.rect.height) best = i;
+  });
+  if (best < 0) return undefined;
+  const spike = windows[best]!;
+  const area = spike.rect.width * spike.rect.height;
+  const covered = windows.slice(0, best).some((w) => {
+    if (w.minimized || w.visible === false) return false;
+    const width = Math.min(w.rect.x + w.rect.width, spike.rect.x + spike.rect.width) - Math.max(w.rect.x, spike.rect.x);
+    const height = Math.min(w.rect.y + w.rect.height, spike.rect.y + spike.rect.height) - Math.max(w.rect.y, spike.rect.y);
+    return width > 0 && height > 0 && width * height > area / 100;
+  });
+  return covered ? undefined : spike;
+}
+
+/**
  * Les fenêtres passées devant celle du jeu Stern, à remettre derrière : celles d'un autre programme
  * (PuP-Pack, ScoreView de VPX) qui en couvrent une part visible. Le menu et les notifications de Cyber
  * Pinball (`own`) restent devant. `windows` : de la plus haute à la plus basse.

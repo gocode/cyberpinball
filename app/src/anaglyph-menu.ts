@@ -37,7 +37,7 @@ import {
 } from '@cyberpinball/core';
 import type { Input } from 'electron';
 import { markVpxLog, prepareAnaglyphGame, readAnaglyph, readNvidiaOutcome, readVpxLogSince, restoreAnaglyphGame, writeAnaglyph, writeNvidiaOutcome, type AnaglyphGame, type VpxLogMark } from './anaglyph';
-import type { createLibrary, Row } from './library';
+import type { Built, createLibrary, Row } from './library';
 import type { StereoChange } from './nvidia-3dvision';
 
 /** Ce que le front-end prête aux Lunettes 3D. */
@@ -81,6 +81,7 @@ export function createAnaglyphMenu(ctx: AnaglyphMenuContext) {
     get detail() {
       return anaglyphMenuText(setting).detail;
     },
+    screen: buildScreen,
     run: () => openScreen(),
   });
 
@@ -116,9 +117,16 @@ export function createAnaglyphMenu(ctx: AnaglyphMenuContext) {
   });
 
   /** Écran « Lunettes 3D » : état, cumul avec la Vision 3D, et les réglages. */
+  const backToSystem = () => library.openSystem();
+
   function openScreen(at = 0): void {
-    const back = () => library.openSystem();
-    library.openCustom(() => {
+    library.openCustom(buildScreen, at);
+  }
+
+  /** La construction de l'écran, toujours la même : la recherche du Menu système la parcourt (ProvidedSystemItem.screen). */
+  function buildScreen(): Built {
+    const back = backToSystem;
+    {
       if (setting.kind === 'nvidia') return nvidiaScreen(back);
       const on = setting.mode === 'on';
       const rows: Row[] = [
@@ -153,6 +161,7 @@ export function createAnaglyphMenu(ctx: AnaglyphMenuContext) {
           label: t('Calibrer les lunettes'),
           detail: t('Avec tes lunettes, devant cet écran : six réglages, un œil fermé à chaque fois'),
           icon: 'sliders' as const,
+          opens: false as const, // geste : calibrage aux boutons, rien à y chercher
           run: () => openCalibration(),
         },
         depthAction(),
@@ -197,7 +206,7 @@ export function createAnaglyphMenu(ctx: AnaglyphMenuContext) {
         actions,
         back,
       };
-    }, at);
+    }
   }
 
   /** Bilan de la dernière partie en 3D Vision (journal de VPX), gardé d'un démarrage à l'autre. */
@@ -315,7 +324,7 @@ export function createAnaglyphMenu(ctx: AnaglyphMenuContext) {
                 show();
               },
             },
-            { label: t('Abandonner'), icon: 'close' as const, run: () => openScreen(CALIBRATE_ROW) },
+            { label: t('Abandonner'), icon: 'close' as const, opens: false as const, run: () => openScreen(CALIBRATE_ROW) }, // retour à l'écran d'avant
           ],
           keys: (input: Input) => {
             if (input.type !== 'keyDown') return false;

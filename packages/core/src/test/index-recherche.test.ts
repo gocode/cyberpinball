@@ -111,6 +111,37 @@ test('index vivant : une ligne déjà déclarée à la main n’apparaît qu’u
   assert.equal(found[0]!.target.kind, 'place');
 });
 
+// ---------- Réglages et borne : des réglages rangés dans des sous-écrans ----------
+
+/** Explore des entrées du Menu système réelles (Mode nuit, Juke-box), avec un hôte qui note tout ce qui s'enregistre ou s'ouvre. */
+function settingsRows() {
+  const { createNightModeMenu } = require(path.join(DIST, 'modenuit-menu.js')) as { createNightModeMenu(host: unknown): { screen: () => BuiltLike } };
+  const { createJukeboxSettings } = require(path.join(DIST, 'jukebox-settings.js')) as { createJukeboxSettings(host: unknown): { item: { screen?: () => BuiltLike } } };
+  const { systemIndex } = require(path.join(DIST, 'system-index.js')) as { systemIndex(host: unknown): ScreenRow[] };
+  const saved: unknown[] = [];
+  const opened: unknown[] = [];
+  const library = { openCustom: (build: unknown) => opened.push(build), openSystem: () => opened.push('system') };
+  const night = createNightModeMenu({ library, settings: () => ({ ...require(path.join(REPO, 'packages', 'core', 'dist', 'index.js')).DEFAULT_NIGHT_MODE }), save: (n: unknown) => saved.push(n), on: () => false, toggle: () => (saved.push('toggle'), false), dofRefusal: () => undefined });
+  const jukebox = createJukeboxSettings({ library, settings: () => ({ ...DEFAULT_MENU_MEDIA_SETTINGS }), save: (n: unknown) => saved.push(n), outputs: () => [{ endpointId: '{0.0.0.00000000}.{a}', friendlyName: 'Haut-parleurs (USB Audio Device)', deviceDesc: 'Haut-parleurs', interfaceName: 'USB Audio Device', bus: 'USB', formFactor: 1, channels: 2 }], menuOutput: () => undefined, place: () => undefined, test: () => saved.push('test') });
+  const items: Partial<Record<SystemItemId, { screen?: () => BuiltLike }>> = { cabinet: { screen: night.screen }, jukebox: jukebox.item };
+  const rows = systemIndex({ item: (id: SystemItemId) => items[id], shown: (id: SystemItemId) => id in items, visible: (b: BuiltLike) => b.actions });
+  return { rows, saved, opened };
+}
+
+test('index vivant : des réglages de la borne rangés dans des sous-écrans se trouvent, sans rien enregistrer ni ouvrir', { skip: !(built && fs.existsSync(path.join(DIST, 'modenuit-menu.js'))) && 'app/dist pas compilé' }, () => {
+  setLanguage('fr');
+  const { rows, saved, opened } = settingsRows();
+  const night = searchSystem('toys', everything, rows);
+  assert.ok(night.some((r) => r.label.startsWith('Toys coupés')), 'un réglage du Mode nuit');
+  // Un choix du sous-écran « Écrans » du Mode nuit, rangé deux écrans plus bas que l'entrée.
+  assert.ok(rows.some((r) => r.steps.length >= 1 && r.parent !== undefined && /nuit/i.test(r.headings.join(' ') + r.label)), 'un sous-écran du Mode nuit est parcouru');
+  // Un réglage d'une sortie du Juke-box : Retard, dans l'écran de la sortie, lui-même dans « Sorties du son ».
+  const delay = searchSystem('retard', everything, rows).find((r) => r.target.kind === 'row' && r.target.row.steps.length >= 2);
+  assert.ok(delay, 'le réglage « Retard » d’une sortie du Juke-box se trouve');
+  assert.deepEqual(saved, [], 'aucun réglage enregistré');
+  assert.deepEqual(opened, [], 'aucun écran ouvert');
+});
+
 // ---------- Zone tables et catalogue : la fiche technique ----------
 
 test('index vivant : « rapport » et « relever » trouvent les lignes de la Fiche technique, sans rien ouvrir', { skip: !(fs.existsSync(path.join(DIST, 'system-index.js')) && fs.existsSync(path.join(DIST, 'tech-sheet.js'))) && 'app/dist pas compilé' }, () => {

@@ -56,7 +56,7 @@ export function createLocalPlayItem(host: LocalPlayHost): ProvidedSystemItem {
         sections: [{ title: t('Remettre la communauté ramène'), rows: removedRows() }],
         actions: [
           { label: t('Remettre la communauté'), detail: t('Le partage repart : amis, niveaux, badges et classements reviennent'), icon: 'check', tone: 'ok', run: () => set(false) },
-          { label: t('Rester en local'), icon: 'back', run: () => host.library.openSystem() },
+          { label: t('Rester en local'), icon: 'back', opens: false /* retour au Menu système */, run: () => host.library.openSystem() },
         ],
         back: () => host.library.openSystem(),
       };
@@ -70,7 +70,7 @@ export function createLocalPlayItem(host: LocalPlayHost): ProvidedSystemItem {
       ],
       actions: [
         { label: t('Jouer en local'), detail: t('Le réseau des bornes s’arrête ; rien n’est effacé'), icon: 'cabinet', run: () => set(true) },
-        { label: t('Annuler'), icon: 'back', run: () => host.library.openSystem() },
+        { label: t('Annuler'), icon: 'back', opens: false /* retour au Menu système */, run: () => host.library.openSystem() },
       ],
       back: () => host.library.openSystem(),
     };
@@ -89,6 +89,7 @@ export function createLocalPlayItem(host: LocalPlayHost): ProvidedSystemItem {
       return local() ? ('ok' as const) : undefined;
     },
     // Le curseur sur l'action sûre : Annuler, ou Rester en local.
+    screen: build,
     run: () => host.library.openCustom(build, 1),
   };
 }

@@ -21,6 +21,7 @@ import {
 } from '@cyberpinball/core';
 import type { Action, Built } from './library';
 import type { LedAnimations } from './led-animations';
+import { opening } from './system-index';
 
 export interface LedAnimationsMenuHost {
   library: { openCustom(build: () => Built, at?: number): void };
@@ -96,8 +97,32 @@ export function openLedLevelPicker(library: LedAnimationsMenuHost['library'], p:
 export function createLedAnimationsMenu(host: LedAnimationsMenuHost) {
   const { library, animations } = host;
 
+  /**
+   * La construction de chaque écran pour un `back` donné, toujours la même : l'écran se reconnaît quand on y
+   * revient, et la recherche du Menu système le parcourt (Action.opens). Un `back` stable par appelant.
+   */
+  const screens = new WeakMap<() => void, () => Built>();
+  function screen(back: () => void): () => Built {
+    let known = screens.get(back);
+    if (!known) screens.set(back, (known = () => build(back)));
+    return known;
+  }
+  const styleScreens = new WeakMap<() => void, () => Built>();
+  function stylesScreen(back: () => void): () => Built {
+    let known = styleScreens.get(back);
+    if (!known) styleScreens.set(back, (known = () => buildStyles(back)));
+    return known;
+  }
+  const colorScreens = new WeakMap<() => void, () => Built>();
+  function colorsScreen(back: () => void): () => Built {
+    let known = colorScreens.get(back);
+    if (!known) colorScreens.set(back, (known = () => buildColors(back)));
+    return known;
+  }
+  const show = (build: () => Built, at?: number) => library.openCustom(build, at);
+
   function open(back: () => void, at = 0): void {
-    library.openCustom(() => build(back), at);
+    show(screen(back), at);
   }
 
   function build(back: () => void): Built {
@@ -130,12 +155,13 @@ export function createLedAnimationsMenu(host: LedAnimationsMenuHost) {
         label: t('Style : {style}', { style: ledStyleLabel(s.style) }),
         detail: ledStyleDetail(s.style),
         icon: 'sparkle',
-        run: () => openStyles(back),
+        ...opening(show, stylesScreen(back), stylesAt),
       },
       {
         label: t('Luminosité maximale : {n} %', { n: s.brightness }),
         detail: t('Rien ne dépasse ce niveau, pas même les balayages de la roue ni l’ouverture · Valider : de 0 à 100 %'),
         icon: 'sun',
+        opens: false, // liste de crans de luminosité, qui s'applique sur place : la ligne se cherche, pas ses crans
         run: () =>
           openLedLevelPicker(library, {
             heading: t('Luminosité maximale'),
@@ -162,7 +188,7 @@ export function createLedAnimationsMenu(host: LedAnimationsMenuHost) {
         label: t('Couleur fixe : {color}', { color: colorId ? ledColorLabel(colorId) : s.color }),
         detail: t('Valider : choisir parmi {n} couleurs', { n: LED_FIXED_COLORS.length }),
         icon: 'spectrum',
-        run: () => openColors(back),
+        ...opening(show, colorsScreen(back), colorsAt),
       },
       {
         label: t('Extinction après inactivité : {delay}', { delay: idleLabel(s.idleMinutes) }),
@@ -201,9 +227,16 @@ export function createLedAnimationsMenu(host: LedAnimationsMenuHost) {
     };
   }
 
+  const stylesAt = () => Math.max(0, LED_AMBIENT_STYLES.indexOf(animations.settings().style));
+  const colorsAt = () => Math.max(0, LED_FIXED_COLORS.findIndex((c) => c.hex === animations.settings().color));
+
   function openStyles(back: () => void): void {
-    library.openCustom(
-      () => {
+    show(stylesScreen(back), stylesAt());
+  }
+
+  function buildStyles(back: () => void): Built {
+    {
+      {
         const s = animations.settings();
         return {
           heading: t('Style des animations'),
@@ -226,14 +259,17 @@ export function createLedAnimationsMenu(host: LedAnimationsMenuHost) {
           ],
           back: () => open(back, 1),
         };
-      },
-      Math.max(0, LED_AMBIENT_STYLES.indexOf(animations.settings().style)),
-    );
+      }
+    }
   }
 
   function openColors(back: () => void): void {
-    library.openCustom(
-      () => {
+    show(colorsScreen(back), colorsAt());
+  }
+
+  function buildColors(back: () => void): Built {
+    {
+      {
         const s = animations.settings();
         return {
           heading: t('Couleur fixe'),
@@ -256,10 +292,9 @@ export function createLedAnimationsMenu(host: LedAnimationsMenuHost) {
           ],
           back: () => open(back, 5),
         };
-      },
-      Math.max(0, LED_FIXED_COLORS.findIndex((c) => c.hex === animations.settings().color)),
-    );
+      }
+    }
   }
 
-  return { open, summary: () => ledAnimationsSummary(animations) };
+  return { open, screen, summary: () => ledAnimationsSummary(animations) };
 }

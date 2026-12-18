@@ -124,6 +124,8 @@ export function createFuturePinballUi(host: FuturePinballUiHost) {
         : inMenu
           ? tn(inMenu, '{n} table dans le front-end · ajouter celles de son dossier Tables', '{n} tables dans le front-end · ajouter celles de son dossier Tables')
           : t('Ajouter les tables de son dossier Tables, ou des fichiers .fpt'),
+      // open() relit le disque (installation, tables) avant d'ouvrir `build` : la recherche n'appelle que `build`, sans ce travail.
+      opens: build,
       run: () => open(),
     };
   }
@@ -150,6 +152,7 @@ export function createFuturePinballUi(host: FuturePinballUiHost) {
         actions.push({
           label: path.basename(file, path.extname(file)),
           key: `fpt:${file}`,
+          opens: false as const, // une ligne par table du dossier (donnée)
           run: () => (entry ? host.openSheet(entry, () => open(host.cursor())) : void add([file])),
         }) - 1;
       return {
@@ -168,6 +171,7 @@ export function createFuturePinballUi(host: FuturePinballUiHost) {
       detail: t('Catalogue VPS, filtré sur les tables de {game} : téléchargée, rangée dans le jeu, ajoutée', { game: FUTURE_PINBALL_NAME }),
       icon: 'search',
       key: 'fpt:catalog',
+      opens: false as const, // le catalogue est l'écran d'un autre module, ouvert par l'hôte
       run: () => host.openCatalog(),
     });
     actions.push({
@@ -186,6 +190,7 @@ export function createFuturePinballUi(host: FuturePinballUiHost) {
           : t('Téléchargé chez l’auteur de BAM ({size}), installé dans le dossier de Cyber Pinball', { size: formatSize(futurePinballComponent().size) }),
         icon: 'download',
         key: 'fpt:install',
+        opens: false as const, // demande d'accord avant un téléchargement
         run: () => askInstall(),
       });
     if (legacy)
@@ -290,7 +295,7 @@ export function createFuturePinballUi(host: FuturePinballUiHost) {
           },
         ],
         actions: [
-          { label: t('Plus tard'), icon: 'back', key: 'later', run: () => open() },
+          { label: t('Plus tard'), icon: 'back', key: 'later', opens: false as const /* Plus tard : revient à l'écran d'avant */, run: () => open() },
           { label: t('Télécharger'), detail: t('Puis les deux contrats à lire et à accepter'), icon: 'download', key: 'go', run: () => void download_() },
         ],
         back: () => open(),

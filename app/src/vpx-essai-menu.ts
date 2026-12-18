@@ -144,6 +144,7 @@ export function createVpxTrialMenu(host: VpxTrialMenuHost): { item: ProvidedSyst
           detail: current ? t('Réglages de VPX à part · choix actuel') : ready ? t('Installé à côté · réglages de VPX à part') : t('À télécharger ({size} Mo)', { size: Math.round(entry.size / 1e6) }),
           icon: ready ? 'flask' : 'download',
           tone: current ? 'ok' : undefined,
+          opens: false, // une ligne par préversion, et un choix qui ouvre une question ou un redémarrage : on indexe les réglages, pas les données
           run: () =>
             ready
               ? choose(entry)
@@ -183,6 +184,7 @@ export function createVpxTrialMenu(host: VpxTrialMenuHost): { item: ProvidedSyst
         const chosen = readTrialChoice(host.dataDir());
         return chosen ? t('Parties lancées avec {vpx}', { vpx: trialVpxLabel(chosen) }) : t('Parties lancées avec {vpx}', { vpx: ownLabel(ownVersion()) });
       },
+      screen: build,
       run: () => open(),
     },
     open,

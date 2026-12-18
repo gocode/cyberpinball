@@ -7,7 +7,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { language, newUsageLog, stripLedCount, SYSTEM_ITEMS, t, usageCardOf, usageDayOf, writeFileAtomic, type Cabinet, type CabinetLeds, type UsageHardware, type UsageOptionName } from '@cyberpinball/core';
-import type { createLibrary } from './library';
+import type { Built, createLibrary } from './library';
 import { createAnnouncer } from './annonces';
 import { USAGE_FILE, type UsageStats } from './statistiques';
 import type { SheetSurvey } from './rules-releve';
@@ -92,6 +92,7 @@ export function createUsageMenu(ctx: {
       const on = OPTIONS.filter((o) => stats.options()[o.name]).length;
       return on === OPTIONS.length ? t('Socle seul et options actives') : on === 0 ? t('Socle seul · options coupées') : t('Socle et {n} option(s) sur 4', { n: on });
     },
+    screen: buildScreen,
     run: () => openScreen(),
   });
 
@@ -110,10 +111,16 @@ export function createUsageMenu(ctx: {
     };
   }
 
+  const back = () => library.openSystem();
+
   function openScreen(at = 0): void {
-    const back = () => library.openSystem();
-    library.openCustom(
-      () => ({
+    library.openCustom(buildScreen, at);
+  }
+
+  /** La construction de l'écran, toujours la même : la recherche du Menu système la parcourt (ProvidedSystemItem.screen). */
+  function buildScreen(): Built {
+    return (
+      {
         heading: SYSTEM_ITEMS['usage-stats'].label,
         icon: SYSTEM_ITEMS['usage-stats'].icon,
         lead: [...usageSummaryLines(), ...(ctx.survey ? [surveySentence()] : [])].join('\n\n'),
@@ -132,8 +139,7 @@ export function createUsageMenu(ctx: {
           { label: t('Retour'), icon: 'back' as const, run: back },
         ],
         back,
-      }),
-      at,
+      }
     );
   }
 

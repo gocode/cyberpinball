@@ -44,6 +44,7 @@ import {
   type UnusedScreens,
 } from '@cyberpinball/core';
 import type { Action, Built, Row, SystemItem } from './library';
+import { opening } from './system-index';
 
 export interface ConfigurationsHost {
   loc: Locations;
@@ -69,6 +70,7 @@ const SCREEN_ICONS: Record<RoleId | 'auto', IconName> = { auto: 'auto', playfiel
 const UNUSED_ICONS: Record<UnusedScreens, IconName> = { black: 'moon', windows: 'desktop' };
 
 export function createConfigurationsMenu(host: ConfigurationsHost) {
+  const open = (build: () => Built, at?: number): void => host.library.openCustom(build, at);
   const set = () => loadCabinetSet(host.loc.dataDir)!;
   const active = (s: CabinetSet) => s.configurations.find((c) => c.id === s.active) ?? s.configurations[0];
   const scores = (s: CabinetSet) => chooseConfiguration(s, host.displays()).scores;
@@ -89,6 +91,7 @@ export function createConfigurationsMenu(host: ConfigurationsHost) {
         ? tn(count, 'Active : « {name} » (forcée) · {n} configuration', 'Active : « {name} » (forcée) · {n} configurations', { name: current.name })
         : tn(count, 'Active : « {name} » · {n} configuration', 'Active : « {name} » · {n} configurations', { name: current.name });
     },
+    screen: managerBuild,
     run: () => openManager(),
   };
 
@@ -124,8 +127,8 @@ export function createConfigurationsMenu(host: ConfigurationsHost) {
   }
 
   /** Liste des configurations, avec leur correspondance aux écrans branchés. */
-  function openManager(at = 0): void {
-    host.library.openCustom(() => {
+  function managerBuild(): Built {
+    {
       const s = set();
       const all = scores(s);
       const current = active(s);
@@ -139,7 +142,7 @@ export function createConfigurationsMenu(host: ConfigurationsHost) {
           action: i,
         };
       });
-      const actions: Action[] = s.configurations.map((c) => ({ label: quoted(c.name), detail: t('Utiliser, forcer, renommer, supprimer'), run: () => openConfiguration(c.id) }));
+      const actions: Action[] = s.configurations.map((c) => ({ label: quoted(c.name), detail: t('Utiliser, forcer, renommer, supprimer'), opens: false as const, /* une ligne par configuration : on indexe les réglages, pas les données */ run: () => openConfiguration(c.id) }));
       actions.push({ label: t('Nouvelle configuration'), detail: t('Assistant complet pour les écrans branchés'), icon: 'plus', run: () => host.relaunch(true) });
       if (s.forced) {
         actions.push({
@@ -153,9 +156,9 @@ export function createConfigurationsMenu(host: ConfigurationsHost) {
         });
       }
       if (s.trash?.length) {
-        actions.push({ label: t('Corbeille'), detail: tn(s.trash.length, '{n} configuration supprimée', '{n} configurations supprimées'), icon: 'trash', run: () => openTrash() });
+        actions.push({ label: t('Corbeille'), detail: tn(s.trash.length, '{n} configuration supprimée', '{n} configurations supprimées'), icon: 'trash', ...opening(open, trashBuild) });
       }
-      actions.push({ label: t('Retour'), icon: 'back', run: () => host.library.openSystem() });
+      actions.push({ label: t('Retour'), icon: 'back', opens: false as const, /* revient à l'écran d'avant */ run: () => host.library.openSystem() });
       return {
         heading: t('Configurations de la borne'),
         icon: 'layers',
@@ -172,7 +175,11 @@ export function createConfigurationsMenu(host: ConfigurationsHost) {
         actions,
         back: () => host.library.openSystem(),
       };
-    }, at);
+    }
+  }
+
+  function openManager(at = 0): void {
+    host.library.openCustom(managerBuild, at);
   }
 
   /** Écran d'une configuration ; `focus` : l'action désignée à l'arrivée (retour d'un réglage). */
@@ -211,6 +218,7 @@ export function createConfigurationsMenu(host: ConfigurationsHost) {
         label: t('Écran du navigateur intégré'),
         detail: browserScreenSummary(c),
         icon: 'monitor',
+        opens: false as const, // écran d'une configuration (par donnée) : hors de l'index
         run: () => openBrowserScreen(id, () => openConfiguration(id, t('Écran du navigateur intégré'))),
       });
       actions.push({
@@ -251,7 +259,7 @@ export function createConfigurationsMenu(host: ConfigurationsHost) {
           : t("Elle va dans la corbeille des configurations, d'où elle se restaure telle quelle."),
         sections: [],
         actions: [
-          { label: t('Annuler'), icon: 'close', run: () => openConfiguration(id) },
+          { label: t('Annuler'), icon: 'close', opens: false as const /* Annuler : revient à l'écran d'avant */, run: () => openConfiguration(id) },
           {
             label: t('Supprimer'),
             tone: 'warning',
@@ -269,12 +277,17 @@ export function createConfigurationsMenu(host: ConfigurationsHost) {
   }
 
   function openTrash(): void {
-    host.library.openCustom(() => {
+    host.library.openCustom(trashBuild);
+  }
+
+  function trashBuild(): Built {
+    {
       const s = set();
       const trash = s.trash ?? [];
       const actions: Action[] = trash.map((c) => ({
         label: t('Restaurer « {name} »', { name: c.name }),
         detail: t('Supprimée le {date}', { date: formatDateTime(c.deletedAt) }),
+        opens: false as const, // une ligne par configuration supprimée (donnée) ; Restaurer ne fait que revenir
         run: () => {
           updateCabinetSet(host.loc.dataDir, (x) => restoreConfiguration(x, c.id));
           openManager();
@@ -289,7 +302,7 @@ export function createConfigurationsMenu(host: ConfigurationsHost) {
         actions,
         back: () => openManager(),
       };
-    });
+    }
   }
 
   /** « Automatique (maintenant : Fronton) », « DMD », « DMD (pas branché : automatique) ». */
@@ -365,7 +378,10 @@ export function createConfigurationsMenu(host: ConfigurationsHost) {
       detail: unusedScreensSummary(c, observed),
       icon: 'monitor',
       ...(screensWithoutRole(c, observed).length ? {} : { tone: 'quiet' as const }),
-      run: () => openUnusedScreens(back),
+      ...opening(open, unusedBuild(back), () => {
+        const active0 = active(set());
+        return active0 ? UNUSED_SCREENS.indexOf(unusedScreensOf(active0)) : 0;
+      }),
     };
   }
 
@@ -373,8 +389,12 @@ export function createConfigurationsMenu(host: ConfigurationsHost) {
    * Écrans sans rôle de la configuration active : noirs, ou laissés à Windows (demande de joueurs sur
    * PC, 12/12/2026). Le choix vaut aussitôt, et pour les écrans branchés plus tard.
    */
-  function openUnusedScreens(back: () => void): void {
-    const build = (): Built => {
+  const unusedBuilds = new WeakMap<() => void, () => Built>();
+  /** La construction est mémorisée par `back` : openCustom et l'index comparent son identité. */
+  function unusedBuild(back: () => void): () => Built {
+    let build = unusedBuilds.get(back);
+    if (!build) {
+      build = (): Built => {
       const c = active(set());
       if (!c) return { heading: t('Configuration introuvable'), sections: [], actions: [{ label: t('Retour'), run: back }], back };
       const current = unusedScreensOf(c);
@@ -407,9 +427,10 @@ export function createConfigurationsMenu(host: ConfigurationsHost) {
         actions,
         back,
       };
-    };
-    const c = active(set());
-    host.library.openCustom(build, c ? UNUSED_SCREENS.indexOf(unusedScreensOf(c)) : 0);
+      };
+      unusedBuilds.set(back, build);
+    }
+    return build;
   }
 
   return { systemItem, openChooser, openManager, openBrowserScreen, unusedScreensItem };

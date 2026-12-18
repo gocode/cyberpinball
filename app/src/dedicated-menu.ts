@@ -283,7 +283,7 @@ export function createDedicatedMenu(host: DedicatedMenuHost) {
           icon: 'restore',
           run: () => uninstall(record),
         },
-        ...(host.shellSession ? [{ label: t('Ouvrir l’Explorateur'), detail: t('Une fenêtre de fichiers ; {keys} ramène le front-end', { keys: host.desktopKeys }), icon: 'folder' as const, run: () => host.showDesktop() }] : []),
+        ...(host.shellSession ? [{ label: t('Ouvrir l’Explorateur'), detail: t('Une fenêtre de fichiers ; {keys} ramène le front-end', { keys: host.desktopKeys }), icon: 'folder' as const, opens: false as const /* ouvre le bureau Windows, pas un écran du menu */, run: () => host.showDesktop() }] : []),
         rescueAction(),
         backAction(),
       ],
@@ -310,7 +310,7 @@ export function createDedicatedMenu(host: DedicatedMenuHost) {
       ],
       actions: [
         { label: t('Désactiver et rétablir le bureau'), detail: t('Windows demande ton autorisation ; le bureau revient à la prochaine ouverture de session'), icon: 'restore', run: () => confirmThen(t('Désactiver la borne dédiée et rétablir le bureau.'), () => deactivate(record)) },
-        ...(host.shellSession ? [{ label: t('Ouvrir l’Explorateur'), detail: t('Une fenêtre de fichiers ; {keys} ramène le front-end', { keys: host.desktopKeys }), icon: 'folder' as const, run: () => host.showDesktop() }] : []),
+        ...(host.shellSession ? [{ label: t('Ouvrir l’Explorateur'), detail: t('Une fenêtre de fichiers ; {keys} ramène le front-end', { keys: host.desktopKeys }), icon: 'folder' as const, opens: false as const /* ouvre le bureau Windows, pas un écran du menu */, run: () => host.showDesktop() }] : []),
         rescueAction(),
         backAction(),
       ],
@@ -694,7 +694,10 @@ export function createDedicatedMenu(host: DedicatedMenuHost) {
     get detail() {
       return t('Cyber Pinball est le shell : une fenêtre de fichiers, tous les écrans libérés ; {keys} ramène le front-end', { keys: host.desktopKeys });
     },
-    run: () => host.showDesktop(),
+    // Ouvre le bureau Windows : aucun écran du menu à indexer.
+    run: () => {
+      host.showDesktop();
+    },
   };
 
   return { dedicatedItem, startupItem, explorerItem, open };

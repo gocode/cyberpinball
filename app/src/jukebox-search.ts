@@ -158,9 +158,9 @@ export function createJukeboxSearch(ctx: JukeboxSearchContext) {
     // Les résultats d'abord : le curseur les parcourt, les onglets et les gestes suivent.
     let rows: Row[] = [];
     if (search.tracks.phase === 'ready' && tracks) {
-      rows = search.tracks.found.map((e) => trackRow(e, add({ label: e.title, key: `result:${e.id}`, run: () => (e.unavailable ? undefined : open(e.url)) })));
+      rows = search.tracks.found.map((e) => trackRow(e, add({ label: e.title, key: `result:${e.id}`, opens: false /* un résultat de recherche : une donnée */, run: () => (e.unavailable ? undefined : open(e.url)) })));
     } else if (search.lists.phase === 'ready' && !tracks) {
-      rows = search.lists.found.map((l) => listRow(l, add({ label: l.title, key: `list:${l.list}`, run: () => open(l.url) })));
+      rows = search.lists.found.map((l) => listRow(l, add({ label: l.title, key: `list:${l.list}`, opens: false /* une playlist trouvée : une donnée */, run: () => open(l.url) })));
     }
     const account = ctx.account.state();
     const sections: Section[] = [

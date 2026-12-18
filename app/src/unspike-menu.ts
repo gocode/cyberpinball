@@ -478,13 +478,13 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
           const found = search.found;
           act(1, { label: t('Contrôler et ranger la carte'), detail: t('{file}, {size} à écrire', { file: path.basename(found.file), size: formatSize(cardBytes(found.card)) }), tone: 'ok', icon: 'check', key: 'spike:store', run: () => store(current.dll, playable) });
         }
-        act(1, { label: t('Ouvrir la page de Stern'), detail: t('Tu acceptes le contrat et tu télécharges la carte'), ...(search.found ? {} : { tone: 'ok' as const }), icon: 'link', key: 'spike:stern', run: () => openStern(target) });
+        act(1, { label: t('Ouvrir la page de Stern'), detail: t('Tu acceptes le contrat et tu télécharges la carte'), ...(search.found ? {} : { tone: 'ok' as const }), icon: 'link', key: 'spike:stern', opens: false as const /* ouvre la page de Stern dans le navigateur intégré : pas un écran du menu */, run: () => openStern(target) });
         act(1, { label: t('Chercher à nouveau'), detail: t('Dans Téléchargements'), icon: 'refresh', key: 'spike:look', run: () => lookAndSay(target) });
       } else if (at === 2) {
         if (original) act(2, { label: t('Préparer la copie de ta table'), detail: t('Une seconde entrée dans la roue ; ta table ne change pas'), tone: 'ok', icon: 'plus', key: 'spike:prepare', run: () => prepare(table, target, card!.game) });
         else act(2, { label: t('Remettre UnSpike.vbs'), detail: t('À côté de la table'), tone: 'ok', icon: 'plus', key: 'spike:vbs', run: () => restoreVbs(table) });
       } else if (copy) {
-        act(3, { label: t('Ouvrir la fiche de la copie'), detail: copy.title, tone: 'ok', icon: 'play', key: 'spike:copy', run: () => (stopWatch(), host.library.openSheet(copy)) });
+        act(3, { label: t('Ouvrir la fiche de la copie'), detail: copy.title, tone: 'ok', icon: 'play', key: 'spike:copy', opens: false as const /* fiche de la copie de la table (donnée) */, run: () => (stopWatch(), host.library.openSheet(copy)) });
       }
       if (!job && at === 3 && playable && host.machinePending?.(playable)) {
         act(3, { label: t('Mettre en route la machine Stern'), detail: t('Environ une minute ici, plutôt qu’au début de ta première partie'), icon: 'check', key: 'spike:machine', run: () => startMachine(playable) });
@@ -642,6 +642,7 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
       detail: `${t('Essai')} · ${engineLine()} · ${t('programme des machines Stern SPIKE 2')}`,
       icon: 'flipper',
       key: 'emulateur:unspike',
+      opens: false as const, // une ligne par émulateur de la liste (donnée) ; `back` change selon la liste qui l'ouvre
       run: () => openEmulator(back),
     }),
     dispose() {
