@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.156 · 2026-12-18
+
+- Catalogue des créateurs : quand tu publies une création, chaque fichier a deux modes au choix, "Lien de téléchargement direct (recommandé)" ou "Par ma page uniquement (expérience utilisateur dégradée)". En mode page, tu donnes l'adresse de ta page ; la borne relève toujours la taille et l'empreinte du fichier sur ton PC.
+
 ### 0.2.7-essai.155 · 2026-12-18
 
 - La recherche du Menu système trouve maintenant les réglages de la borne rangés dans des sous-écrans : Mode nuit, Mode attente, volumes, ouverture au démarrage, sorties du Juke-box (volume, retard, profil), DOF, sauvegardes, configurations, écran du DMD, Configuration de la borne.

@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.156 · 2026-12-18
+
+- Creator catalogue: when you publish a creation, each file has two modes to choose from, "Direct download link (recommended)" or "Through my page only (degraded user experience)". In page mode you give your page's address; the cabinet still takes the file's size and fingerprint on your PC.
+
 ### 0.2.7-essai.155 · 2026-12-18
 
 - The system menu search now finds cabinet settings kept in sub-screens: Night mode, Attract mode, volumes, startup intro, Jukebox outputs (volume, delay, profile), DOF, backups, configurations, DMD screen, Cabinet setup.

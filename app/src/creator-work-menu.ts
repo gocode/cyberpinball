@@ -712,7 +712,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
   function askPage(i: number, back: () => void, done: () => void, later: boolean): void {
     const part = draft.parties[i];
     if (!part) return showDraft();
-    const lead = t('Colle ici l’adresse, en https, de la page où le joueur prend {file} : ta page VPUniverse, ton site, ta page de dons… Cyber Pinball l’ouvre dans son navigateur, puis installe le fichier dès qu’il arrive dans Téléchargements, après l’avoir vérifié (taille et empreinte relevées sur ton PC). Le joueur ne l’installe pas en un geste.', { file: part.nom });
+    const lead = t('Colle ici l’adresse, en https, de la page où le joueur prend {file} : ta page VPUniverse, ton site, ta page de dons… Cyber Pinball l’ouvre dans son navigateur, puis installe le fichier dès qu’il arrive dans Téléchargements, après l’avoir vérifié (taille et empreinte relevées sur ton PC).', { file: part.nom });
     ask(part.nom, t('Adresse de ta page'), part.url, (typed) => {
       const url = catalogUrl(typed);
       if (url) return edit(() => (part.url = url), done);
@@ -740,19 +740,17 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
     return {
       heading: part.nom,
       icon: 'lock',
-      subheading: t('Comment le joueur reçoit ce fichier'),
-      lead: t('Dans les deux cas, ton fichier reste chez toi : Cyber Pinball relève seulement sa taille et son empreinte, et vérifie que le joueur reçoit bien le même.'),
       sections: [
         {
           rows: [
-            { text: t('Lien de téléchargement direct'), detail: t('Le joueur installe en un geste : la borne télécharge ton fichier, le vérifie et le range. Le fichier doit déjà être en ligne'), icon: 'import', ...(page ? {} : { tone: 'ok' as const, badges: [t('Choisi')] }), action: 0, pick: true },
-            { text: t('Par ma page uniquement'), detail: t('Le joueur passe par ta page (visites, dons, compte chez toi) : pas d’installation en un geste. La borne ouvre ta page ; dès que le fichier arrive dans Téléchargements, elle le vérifie et l’installe'), icon: 'globe', ...(page ? { tone: 'ok' as const, badges: [t('Choisi')] } : {}), action: 1, pick: true },
+            { text: t('Lien de téléchargement direct (recommandé)'), icon: 'import', ...(page ? {} : { tone: 'ok' as const, badges: [t('Choisi')] }), action: 0, pick: true },
+            { text: t('Par ma page uniquement (expérience utilisateur dégradée)'), icon: 'globe', ...(page ? { tone: 'ok' as const, badges: [t('Choisi')] } : {}), action: 1, pick: true },
           ],
         },
       ],
       actions: [
-        { label: t('Lien de téléchargement direct'), detail: t('Installation en un geste pour le joueur'), icon: 'import', run: choose('telechargement') },
-        { label: t('Par ma page uniquement'), detail: t('Le joueur télécharge sur ta page, la borne l’installe à l’arrivée'), icon: 'globe', run: choose('reference') },
+        { label: t('Lien de téléchargement direct (recommandé)'), icon: 'import', run: choose('telechargement') },
+        { label: t('Par ma page uniquement (expérience utilisateur dégradée)'), icon: 'globe', run: choose('reference') },
         { label: t('Retour'), icon: 'back', run: here },
       ],
       back: here,
@@ -792,7 +790,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
               : { text: part.url || t('Lien de téléchargement direct à donner'), detail: t('Où le fichier se télécharge'), icon: 'link' as const },
             ...(own && part.url ? [{ text: t('Aperçu : le fichier lui-même'), detail: t('Un fichier image est son propre aperçu : rien à ajouter'), icon: 'check' as const }] : []),
             ...(partsWithoutPreview([part], withGallery()).length ? [{ text: t('Image d’aperçu à donner'), detail: t('Une image qui montre ce fichier'), icon: 'image' as const }] : []),
-            { text: isPagePart(part) ? t('Par ma page uniquement') : t('Lien de téléchargement direct'), detail: isPagePart(part) ? t('Pas d’installation en un geste : le joueur prend le fichier sur ta page, la borne le vérifie à son arrivée') : t('Cyber Pinball peut le télécharger pour le joueur, qui l’installe en un geste'), icon: 'check' },
+            { text: isPagePart(part) ? t('Par ma page uniquement (expérience utilisateur dégradée)') : t('Lien de téléchargement direct (recommandé)'), icon: 'check' },
           ],
         },
       ],
@@ -801,7 +799,7 @@ export function createCreatorWorkMenu(host: CreatorWorkMenuHost) {
         isPagePart(part)
           ? { label: t('Adresse de ta page…'), detail: t('La page où le joueur prend le fichier, en https'), icon: 'globe', run: () => askAddress(i, here, here) }
           : { label: t('Lien de téléchargement direct…'), detail: t('Télécharge le fichier lui-même : lien direct, en https. Le fichier doit déjà être en ligne'), icon: 'link', run: () => askAddress(i, here, here) },
-        { label: t('Mode de téléchargement…'), detail: isPagePart(part) ? t('Par ma page uniquement : le joueur passe par ta page') : t('Lien de téléchargement direct : le joueur installe en un geste'), icon: 'lock', opens: false as const, run: () => open(() => buildMode(i)) },
+        { label: t('Mode de téléchargement…'), detail: isPagePart(part) ? t('Par ma page uniquement (expérience utilisateur dégradée)') : t('Lien de téléchargement direct (recommandé)'), icon: 'lock', opens: false as const, run: () => open(() => buildMode(i)) },
         { label: t('Changer de catégorie…'), detail: KIND(part.sorte), icon: 'layers', opens: false as const, run: () => open(() => buildKindGroups(part.sorte, part.nom, (kind) => edit(() => (part.sorte = kind), here), here, open)) },
         ...(!own && part.apercus.length < WORK_PREVIEWS_MAX ? [{ label: t('Lien d’une image d’aperçu…'), detail: t('Une image qui montre ce fichier, hors de la galerie : son lien en https ; elle reste chez toi'), icon: 'image' as const, run: () => askPreview(i, here) }] : []),
         ...(!own && part.apercus.length ? [{ label: t('Retirer l’aperçu {n} ({host})', { n: part.apercus.length, host: hostOf(part.apercus.at(-1) ?? '') }), icon: 'eye-off' as const, run: () => edit(() => part.apercus.pop(), here) }] : []),

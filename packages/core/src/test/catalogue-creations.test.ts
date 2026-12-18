@@ -821,11 +821,10 @@ test('« par ma page uniquement » : une page à la place du lien direct, dépos
   s.cancel();
   await s.until(() => s.texts().includes('Pagode.directb2s'), 'fichier ajouté');
   s.choose('Pagode.directb2s');
-  // Deux choix distincts, le lien direct par défaut ; le texte dit ce que « par ma page » change pour le joueur.
+  // Deux choix distincts, le lien direct par défaut ; le libellé suffit, aucun paragraphe.
   s.choose('Mode de téléchargement…');
-  assert.ok(s.has('Lien de téléchargement direct') && s.has('Par ma page uniquement'), s.labels().join('|'));
-  assert.ok(s.texts().some((x) => x.includes('pas d’installation en un geste')), s.texts().join('|'));
-  s.choose('Par ma page uniquement');
+  assert.ok(s.has('Lien de téléchargement direct (recommandé)') && s.has('Par ma page uniquement (expérience utilisateur dégradée)'), s.labels().join('|'));
+  s.choose('Par ma page uniquement (expérience utilisateur dégradée)');
   // Une page est attendue : aucun refus « ce lien mène à une page », mais https obligatoire.
   s.type('http://pagode.example.com/telecharger');
   assert.ok(s.texts().some((x) => x.startsWith('Lien refusé')), s.texts().join('|'));
