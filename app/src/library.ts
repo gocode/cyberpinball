@@ -334,8 +334,10 @@ import { repairMojibake,
   zoneGestureText,
   hasZoneMagna,
   entriesFromPlan,
+  type ScreenRow,
 } from '@cyberpinball/core';
 import { createCreditsMenu, type CreditsDepth } from './credits-menu';
+import { rowIndex, systemIndex, type IndexStep } from './system-index';
 import { createFollowMenu } from './follow-menu';
 import { prepareImport, unpackArchive } from './archives';
 import { cleanupImportStaging } from './import-cleanup';
@@ -1068,6 +1070,65 @@ export function createLibrary(host: LibraryHost) {
     anchor = undefined;
     host.broadcast();
     return true;
+  }
+
+  /** Toutes les lignes des écrans du Menu système, relevées sur les écrans eux-mêmes (system-index.ts). */
+  function exploreSystem(): ScreenRow[] {
+    return systemIndex({ item: (id) => systemItems.get(id), shown: (id) => systemShown(id), visible: shownActions });
+  }
+
+  /**
+   * Une ligne de l'index vivant : l'entrée s'ouvre (son « Retour » ramène à `back`), puis chaque écran
+   * déclaré du chemin, par la ligne qui l'ouvre ; le curseur se pose sur la ligne. Une ligne disparue
+   * entre-temps (l'état a changé) : on reste sur l'écran atteint, et false le dit (journal).
+   */
+  async function reachSystemRow(row: ScreenRow, back: () => void): Promise<boolean> {
+    runSystemItem(row.parent, back);
+    for (const step of row.steps as readonly IndexStep[]) {
+      if (!screen) return false;
+      const built = build();
+      const index = rowIndex(built.actions, step);
+      if (index < 0) {
+        console.log(`Recherche : « ${step.label} » introuvable dans l'écran « ${built.heading} » (${row.parent}).`); // i18n-ignore : journal
+        return false;
+      }
+      const result = runAction(built.actions[index]!.run, built.back);
+      if (result instanceof Promise) await result;
+    }
+    if (!screen) return false;
+    const index = rowIndex(build().actions, row);
+    if (index < 0) {
+      console.log(`Recherche : « ${row.label} » introuvable dans l'écran atteint depuis « ${row.parent} ».`); // i18n-ignore : journal
+      return false;
+    }
+    cursor = index;
+    anchor = undefined;
+    host.broadcast();
+    return true;
+  }
+
+  /**
+   * Garde de l'index (system-index.ts) : les écrans du Menu système atteints par des lignes qui les
+   * déclarent. Une ligne d'un de ces écrans qui en ouvre un autre sans le déclarer (`opens`, ou `screen`
+   * pour une entrée) le laisse hors de la recherche : le journal le dit, une fois par ligne.
+   */
+  const indexedScreens = new WeakSet<() => Built>();
+  const undeclaredSaid = new Set<string>();
+  function watchIndex(before: Screen | undefined, selected: Action, built: Built): void {
+    if (!before || screen === before || screen?.kind !== 'custom') return;
+    const opened = (screen as Extract<Screen, { kind: 'custom' }>).build;
+    const fromSystem = before.kind === 'system' || (before.kind === 'custom' && indexedScreens.has((before as Extract<Screen, { kind: 'custom' }>).build));
+    // Un écran de geste déclaré exprès (opens: false) : ni signalé, ni suivi.
+    if (!fromSystem || selected.opens === false) return;
+    const declared = selected.opens === opened || (before.kind === 'system' && [...systemItems.values()].some((item) => item.screen === opened));
+    const wasKnown = indexedScreens.has(opened);
+    indexedScreens.add(opened);
+    // Un retour (vers l'écran d'avant, déjà connu) n'ouvre rien de nouveau.
+    if (declared || wasKnown || selected.run === built.back || selected.label === t('Retour')) return;
+    const said = `${built.heading} › ${selected.label}`;
+    if (undeclaredSaid.has(said)) return;
+    undeclaredSaid.add(said);
+    console.warn(`Index de recherche : « ${said} » ouvre un écran sans le déclarer (opens ou screen) : la recherche ne le voit pas.`); // i18n-ignore : journal
   }
 
   /**
@@ -7365,6 +7426,7 @@ export function createLibrary(host: LibraryHost) {
       const before = screen;
       const selected = built.actions[index]!;
       afterRun(runAction(fromPhone ? selected.runFromPhone ?? selected.run : selected.run, built.back, validatedOf(built, index)), before);
+      watchIndex(before, selected, built);
     }
   }
 
@@ -8084,6 +8146,8 @@ export function createLibrary(host: LibraryHost) {
     /** Mes échanges avec l'équipe : la liste des fils, un fil ; undefined sans service. */
     teamThreadsMenu,
     provideSystemItem,
+    exploreSystem,
+    reachSystemRow,
     provideCreations,
     provideUpdateFit,
     withdrawSystemItem,

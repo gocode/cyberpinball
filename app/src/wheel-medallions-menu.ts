@@ -66,8 +66,15 @@ export function createWheelMedallionsMenu(host: WheelMedallionsHost) {
     return Math.max(0, [...shown, ...hidden].indexOf(medallion));
   }
 
-  function open(back: () => void, at = 0): void {
-    host.openCustom(() => {
+  /**
+   * La construction de la liste pour ce `back`, toujours la même : la recherche du Menu système la
+   * parcourt (Action.opens, system-index.ts) et l'écran se reconnaît quand on y revient.
+   */
+  const screens = new Map<() => void, () => Built>();
+  function screen(back: () => void): () => Built {
+    const known = screens.get(back);
+    if (known) return known;
+    const build = (): Built => {
       const { shown, hidden } = medallionShelves(host.settings());
       return {
         heading: t('Médaillons de la roue'),
@@ -75,13 +82,20 @@ export function createWheelMedallionsMenu(host: WheelMedallionsHost) {
         lead: t('Valider : prendre un médaillon pour le déplacer ou le masquer. Ils se suivent dans cet ordre, les tables après le dernier ; la roue bouclant, le premier suit la dernière table.'),
         sections: sections(),
         actions: [
-          ...[...shown, ...hidden].map((m) => ({ label: medallionName(m), key: m, icon: ICONS[m], run: () => take(m, back) })),
+          // Prendre un médaillon ouvre l'écran du geste, rien à y chercher.
+          ...[...shown, ...hidden].map((m) => ({ label: medallionName(m), key: m, icon: ICONS[m], opens: false as const, run: () => take(m, back) })),
           { label: t('Retour'), icon: 'back' as const, key: 'back', run: back },
         ],
         back,
         listStart: t('prendre'),
       };
-    }, at);
+    };
+    screens.set(back, build);
+    return build;
+  }
+
+  function open(back: () => void, at = 0): void {
+    host.openCustom(screen(back), at);
   }
 
   /** Un médaillon pris : les flippers le déplacent, Valider le pose, Retour remet tout comme avant. */
@@ -137,5 +151,5 @@ export function createWheelMedallionsMenu(host: WheelMedallionsHost) {
     }, 2);
   }
 
-  return { open };
+  return { open, screen };
 }

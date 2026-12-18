@@ -22,7 +22,7 @@ import { preparerDependances } from './dependances.mjs';
 import { coordinationDir, currentBranch, recordFlaky } from './coordination.mjs';
 import { failureDetails, fichiersEnEchec, shortReport, totals } from './sortie-tests.mjs';
 import { collectTests } from './verifier.mjs';
-import { NODE_TEST_ARGS } from './tests-node.mjs';
+import { NODE_TEST_ARGS, argumentsDeTests } from './tests-node.mjs';
 import { TEST_FIGE_MS } from './veille-tests.mjs';
 import { avertissementsLents, lireDurees, reporterArgs } from './durees-tests.mjs';
 
@@ -96,7 +96,7 @@ export async function rerunAlone(files, { cwd, say = console.log, prefix = 'rela
   const debut = Date.now();
   // Trois fichiers à la fois au plus : la relance confirme un échec, elle ne doit pas retomber sur la charge qui l'a causé
   // (dix fichiers Electron ensemble, 6/12/2026 : le même test à 1 200 s au premier passage et à la relance).
-  const again = await run(process.execPath, [...NODE_TEST_ARGS, ...reporterArgs(cwd, 'relance'), `--test-timeout=${TEST_TIMEOUT_MS}`, `--test-concurrency=${RELANCE_CONCURRENCE}`, ...files], { cwd, log: path.join(cwd, 'tmp', `${prefix}.txt`), timeoutMs: TEST_TIMEOUT_MS + 60_000 });
+  const again = await run(process.execPath, [...NODE_TEST_ARGS, ...reporterArgs(cwd, 'relance'), `--test-timeout=${TEST_TIMEOUT_MS}`, `--test-concurrency=${RELANCE_CONCURRENCE}`, ...argumentsDeTests(files, cwd)], { cwd, log: path.join(cwd, 'tmp', `${prefix}.txt`), timeoutMs: TEST_TIMEOUT_MS + 60_000 });
   const echecs = echecsDuReporter(cwd, 'relance', debut);
   const lus = again.code === 0 ? { fichiers: [], nonRattaches: [] } : fichiersEnEchec({ out: again.out, echecs, files, cwd });
   const still = new Set([...lus.fichiers, ...again.hung].map((f) => path.basename(f)));
@@ -201,7 +201,7 @@ export async function runSerie({ cwd, files, log, genre = 'rapides', timeoutMs, 
   for (let essai = 1; essai <= 2; essai++) {
     // `concurrence` : fichiers lancés en même temps au plus (1 = un par un, pour confirmer un échec sans charge).
     const limite = concurrence ? [`--test-concurrency=${concurrence}`] : [];
-    const args = [...NODE_TEST_ARGS, ...reporterArgs(cwd, genre), `--test-timeout=${TEST_TIMEOUT_MS}`, ...limite, ...files.map((f) => path.relative(cwd, f))];
+    const args = [...NODE_TEST_ARGS, ...reporterArgs(cwd, genre), `--test-timeout=${TEST_TIMEOUT_MS}`, ...limite, ...argumentsDeTests(files, cwd)];
     const logFile = essai === 1 ? log : log.replace(/\.txt$/, '-2.txt');
     const debut = Date.now();
     const r = await run(process.execPath, args, { cwd, log: logFile, timeoutMs });

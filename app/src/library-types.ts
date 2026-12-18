@@ -351,6 +351,11 @@ export interface SystemItem {
   tone?: Tone;
   /** Raccourci clavier qui fait la même chose sans passer par le menu (ActionShortcut). */
   shortcut?: ActionShortcut;
+  /**
+   * La construction de l'écran que `run` ouvre : la recherche du Menu système le parcourt, lui et les
+   * écrans que ses lignes déclarent (Action.opens), sans rien valider (system-index.ts).
+   */
+  screen?: () => Built;
   run: () => void;
 }
 
@@ -625,6 +630,14 @@ export interface Action {
    * « Publier… » ou « Partager… » le déclare (garde : envoi-curseur.test.ts).
    */
   sends?: true | 'confirmation';
+  /**
+   * La construction de l'écran que cette ligne ouvre : la recherche du Menu système le parcourt sans
+   * valider la ligne (system-index.ts), et y retrouve chaque réglage. Toute ligne qui ouvre un écran le
+   * déclare ; `opening()` (system-index.ts) donne `opens` et `run` d'un coup, pour qu'ils ne divergent pas.
+   * `false` : l'écran ouvert n'a rien à chercher (un geste en cours : déplacer un médaillon, une
+   * confirmation), déclaré exprès pour que la garde de l'index ne le signale pas.
+   */
+  opens?: (() => Built) | false;
   run: () => void | Promise<void>;
   runFromPhone?: () => void | Promise<void>;
 }

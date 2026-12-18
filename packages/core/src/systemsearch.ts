@@ -37,6 +37,33 @@ export interface SearchPlace {
   readonly keywords?: LaterText;
 }
 
+/**
+ * Une ligne d'un écran du Menu système, relevée sur les écrans eux-mêmes (app/src/system-index.ts) :
+ * l'index vivant. Chaque écran déclare les sous-écrans qu'ouvrent ses lignes (Action.opens) ; la
+ * recherche les parcourt sans rien valider, et trouve ainsi toute ligne, sans liste à tenir à la main
+ * (17/12/2026 : « score » ne trouvait pas « Scores de la table », absente de la liste écrite à la main).
+ */
+export interface ScreenRow {
+  /** L'entrée dont l'écran mène à cette ligne. */
+  readonly parent: SystemItemId;
+  /** Les écrans à traverser depuis celui de l'entrée : opaques ici, l'application les rouvre. */
+  readonly steps: readonly unknown[];
+  /** Le titre de chacun de ces écrans, pour le chemin affiché. */
+  readonly headings: readonly string[];
+  /** Le libellé affiché, valeur comprise (« Scores de la table : fenêtre »). */
+  readonly label: string;
+  /** Identité stable de la ligne dans son écran (Action.key), si elle en a une. */
+  readonly key?: string;
+  /** Ce que dit la ligne sous son libellé. */
+  readonly detail?: string;
+}
+
+/** Le nom d'une ligne sans sa valeur : « Scores de la table : fenêtre » → « Scores de la table ». */
+export function rowName(label: string): string {
+  const name = label.split(/\s*:\s+/)[0]!.replace(/…$/, '').trim();
+  return name || label;
+}
+
 /** Les noms possibles d'une ligne (le premier sert dans le chemin affiché). */
 export function placeNames(step: LaterText | readonly LaterText[]): readonly LaterText[] {
   return Array.isArray(step) ? step : [step as LaterText];
@@ -51,7 +78,8 @@ export function placeTargets(place: SearchPlace): readonly LaterText[] {
 export type SearchTarget =
   | { readonly kind: 'group'; readonly id: SystemGroupId }
   | { readonly kind: 'item'; readonly id: SystemItemId }
-  | { readonly kind: 'place'; readonly place: SearchPlace };
+  | { readonly kind: 'place'; readonly place: SearchPlace }
+  | { readonly kind: 'row'; readonly row: ScreenRow };
 
 /** Une ligne de résultat, dans la langue affichée. */
 export interface SearchResult {
@@ -152,8 +180,8 @@ const hostLabel = (id: SystemItemId): string[] => {
   return host ? [SYSTEM_ITEMS[host].label] : [];
 };
 
-/** Toutes les lignes que la recherche peut trouver, dans la langue affichée. */
-export function searchCandidates(available: SearchAvailability): Candidate[] {
+/** Toutes les lignes que la recherche peut trouver, dans la langue affichée ; `rows` : l'index vivant des écrans. */
+export function searchCandidates(available: SearchAvailability, rows: readonly ScreenRow[] = []): Candidate[] {
   const out: Candidate[] = [];
   for (const id of SYSTEM_GROUP_IDS) {
     if (!available(id)) continue;
@@ -181,6 +209,30 @@ export function searchCandidates(available: SearchAvailability): Candidate[] {
       detail: '',
     });
   }
+  // L'index vivant. Une ligne que la liste écrite à la main déclare déjà (avec ses mots-clés) n'est pas
+  // proposée deux fois : la déclaration garde ses synonymes.
+  const declared = new Map<SystemItemId, string[]>();
+  for (const place of SEARCH_PLACES) declared.set(place.parent, [...(declared.get(place.parent) ?? []), ...placeTargets(place).map((n) => searchText(say(n)))]);
+  const seen = new Set<string>();
+  for (const row of rows) {
+    if (!available(row.parent) || !systemPathOf(row.parent)) continue;
+    const name = rowName(row.label);
+    const plain = searchText(row.label);
+    if (!plain || declared.get(row.parent)?.some((d) => d && plain.startsWith(d))) continue;
+    const target: SearchTarget = { kind: 'row', row };
+    const key = searchKey(target);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      target,
+      label: name,
+      path: [...groupLabels(systemPathOf(row.parent)!), ...hostLabel(row.parent), SYSTEM_ITEMS[row.parent].label, ...row.headings],
+      icon: SYSTEM_ITEMS[row.parent].icon,
+      // La valeur affichée se trouve aussi (« masqués » trouve « Scores de la table : masqués »).
+      keywords: row.label === name ? '' : row.label,
+      detail: row.detail ?? '',
+    });
+  }
   return out;
 }
 
@@ -204,15 +256,15 @@ function scoreOf(c: Candidate, terms: readonly string[], query: string): number 
   // Le nom commence par ce qui est tapé : en tête (« logo » → « Logos animés »).
   if (searchText(c.label).startsWith(searchText(query))) score += 8;
   // À note égale, ce qu'on voit dans le menu avant ce qui est rangé dans un écran.
-  if (c.target.kind !== 'place') score += 1;
+  if (c.target.kind === 'group' || c.target.kind === 'item') score += 1;
   return score;
 }
 
 /** Les lignes trouvées pour `query`, les meilleures d'abord ; aucune pour une recherche vide. */
-export function searchSystem(query: string, available: SearchAvailability): SearchResult[] {
+export function searchSystem(query: string, available: SearchAvailability, rows: readonly ScreenRow[] = []): SearchResult[] {
   const terms = searchTerms(query);
   if (!terms.length) return [];
-  return searchCandidates(available)
+  return searchCandidates(available, rows)
     .map((c) => ({ c, score: scoreOf(c, terms, query) }))
     .filter((x) => x.score > 0)
     .sort((a, b) => b.score - a.score || a.c.path.length - b.c.path.length || a.c.label.localeCompare(b.c.label))
@@ -226,6 +278,7 @@ export function searchPathText(result: Pick<SearchResult, 'path'>): string {
 
 /** Identifiant stable d'un résultat (clé de l'action, pour que le curseur le suive quand la liste change). */
 export function searchKey(target: SearchTarget): string {
+  if (target.kind === 'row') return `row:${target.row.parent}:${[...target.row.headings, target.row.key ?? rowName(target.row.label)].join('>')}`;
   if (target.kind !== 'place') return `${target.kind}:${target.id}`;
   return `place:${target.place.parent}:${[...(target.place.steps ?? []).map((s) => placeNames(s)[0]!), target.place.target].map((x) => x.key).join('>')}`;
 }
