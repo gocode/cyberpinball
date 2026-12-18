@@ -72,24 +72,6 @@ export interface NewsItem {
 /** Les nouveautés, la plus récente d'abord. */
 export const NEWS: readonly NewsItem[] = [
   {
-    // Le pack et la recherche du Catalogue des créateurs (17/12/2026). Date à poser au jour de la version finale.
-    id: 'catalogue-pack',
-    preOpening: true,
-    date: '2026-12-17',
-    version: '0.2.7',
-    get title() { return t('Catalogue : des packs de centaines de fichiers, et une recherche'); },
-    get detail() { return t('Une roue par table, des centaines d’un coup : la borne trouve toute seule les tables de chaque fichier.'); },
-    get more() {
-      return [
-        t('Choisis ton dossier ou ton archive : la borne lit chaque fichier et trouve seule les tables d’après son nom. Tu ne regardes que les cas douteux.'),
-        t('Tu donnes l’adresse en ligne du dossier : le lien de chaque fichier s’en déduit.'),
-        t('Le joueur ne télécharge que les fichiers de ses tables, et la recherche lit les noms de fichiers de chaque pack.'),
-      ];
-    },
-    get where() { return t('Nouveautés › Le Catalogue des créateurs'); },
-    reach: { kind: 'catalogue' },
-  },
-  {
     // La ligue, saison d'essai de 4 semaines (16/12/2026). Date à poser au jour de la version finale.
     id: 'ligue',
     beta: true,

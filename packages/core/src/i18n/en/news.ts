@@ -14,15 +14,6 @@ export const messages: Record<string, string> = {
   'Une table déjà sur ta borne pourra recevoir le fronton ou le PuP-Pack de son auteur, sur la bonne version.': 'A table already on your cabinet will be able to get its author’s backglass or PuP-Pack, for the right version.',
   'Le Catalogue n’est pas encore ouvert : demande à être prévenu le jour de l’ouverture. Tu es créateur ? Demande ton accès.': 'The Catalog isn’t open yet: ask to be told on opening day. Are you a creator? Ask for access.',
   'Nouveautés › Le Catalogue des créateurs': 'What’s new › The Creators’ Catalog',
-  // Le pack et la recherche du Catalogue.
-  'Catalogue : des packs de centaines de fichiers, et une recherche': 'Catalog: packs of hundreds of files, and a search',
-  'Une roue par table, des centaines d’un coup : la borne trouve toute seule les tables de chaque fichier.': 'One wheel per table, hundreds at once: the cabinet finds on its own the tables of each file.',
-  'Choisis ton dossier ou ton archive : la borne lit chaque fichier et trouve seule les tables d’après son nom. Tu ne regardes que les cas douteux.':
-    'Pick your folder or archive: the cabinet reads each file and finds the tables from its name on its own. You only look at the doubtful cases.',
-  'Tu donnes l’adresse en ligne du dossier : le lien de chaque fichier s’en déduit.':
-    'You give the online address of the folder: each file link is derived from it.',
-  'Le joueur ne télécharge que les fichiers de ses tables, et la recherche lit les noms de fichiers de chaque pack.':
-    'Players only download the files of their tables, and the search reads the file names of every pack.',
   // Écran d'attente du Catalogue (app/src/catalogue-attente.ts)
   'Tu seras prévenu à l’ouverture': 'You’ll be told when it opens',
   'Une notification sur la borne le jour où le Catalogue ouvre · Valider pour ne plus être prévenu': 'A notification on the cabinet the day the Catalog opens · Confirm to stop it',
