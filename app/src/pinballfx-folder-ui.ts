@@ -7,6 +7,7 @@
 // instance par jeu.
 
 import {
+  adminWarningFor,
   checkPinballFxFolder,
   isSteamOwnPinballFx,
   PINBALLFX_GAME,
@@ -140,7 +141,7 @@ export function createPinballFxFolderUi(host: PinballFxFolderUiHost, opts: { gam
     }
     writePinballFxFolder(host.dataDir(), install.gameDir, game);
     console.log(`${GAME} : dossier ${opts.via === 'import' ? 'reconnu dans l’ajout' : 'choisi'} ${install.gameDir} (copie ${check.copy}), lancé par ${install.launcher}.`); // i18n-ignore : journal
-    notice = `${recognized}${t('Dossier gardé : {dir}.', { dir: install.gameDir })} ${t('Les parties se lancent par « {exe} », sans passer par Steam ; si le jeu exige sa boutique, c’est lui qui refusera de s’ouvrir.', { exe: path.basename(install.launcher) })}`;
+    notice = `${recognized}${t('Dossier gardé : {dir}.', { dir: install.gameDir })} ${t('Les parties se lancent par « {exe} », sans passer par Steam ; si le jeu exige sa boutique, c’est lui qui refusera de s’ouvrir.', { exe: path.basename(install.launcher) })}${adminWarningFor(install.launcher, GAME)}`;
     if (opts.show !== false) host.reopen();
   }
 

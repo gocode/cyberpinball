@@ -5,6 +5,7 @@
 // Sans dossier choisi, rien ne change : le jeu de Steam. Branché dans library.ts (buildZen).
 
 import {
+  adminWarningFor,
   checkPinballFx3Folder,
   PINBALLFX3_BACKGLASS_PAGE,
   PINBALLFX3_BACKGLASS_TITLE,
@@ -132,9 +133,9 @@ export function createPinballFx3FolderUi(host: PinballFx3FolderUiHost) {
         tn(report.placed.length, '{n} fronton déposé', '{n} frontons déposés'),
         report.present.length ? tn(report.present.length, '{n} déjà là, gardé', '{n} déjà là, gardés') : undefined,
         report.missing.length ? tn(report.missing.length, '{n} absent du catalogue', '{n} absents du catalogue') : undefined,
-        report.failed.length ? tn(report.failed.length, '{n} en échec : réessaie, le téléchargement reprendra', '{n} en échec : réessaie, le téléchargement reprendra') : undefined,
+        report.failed.length && !report.denied ? tn(report.failed.length, '{n} en échec : réessaie, le téléchargement reprendra', '{n} en échec : réessaie, le téléchargement reprendra') : undefined,
       ].filter(Boolean);
-      backglass = parts.join(' · ');
+      backglass = report.denied ? t('Windows refuse d’écrire dans {dir} (droits insuffisants) : les frontons ne sont pas déposés. Cyber Pinball n’y touche pas ; les images se posent à la main, ou le jeu s’installe hors de « Program Files ».', { dir: path.dirname(install.tablesDir) }) : parts.join(' · ');
       console.log(
         `${GAME} : frontons, ${report.placed.length} déposé(s) dans ${install.tablesDir}, ${report.present.length} déjà là, absents du catalogue : ${report.missing.join(', ') || 'aucun'}${report.failed.length ? `, en échec : ${report.failed.map((f) => `${f.target} (${f.reason})`).join(', ')}` : ''}.`, // i18n-ignore : journal
       );
@@ -178,7 +179,7 @@ export function createPinballFx3FolderUi(host: PinballFx3FolderUiHost) {
     writePinballFx3Folder(host.dataDir(), install.gameDir);
     const n = pinballFx3InstalledTables(install).length;
     console.log(`${GAME} : dossier ${opts.via === 'import' ? 'reconnu dans l’ajout' : 'choisi'} ${install.gameDir}, ${n} table(s), lancé par ${install.launcher}.`); // i18n-ignore : journal
-    notice = `${recognized}${t('Dossier gardé : {dir}.', { dir: install.gameDir })} ${tn(n, '{n} table trouvée.', '{n} tables trouvées.')} ${t('Les parties se lancent par « {exe} », sans passer par Steam ; si le jeu exige Steam, c’est lui qui refusera de s’ouvrir.', { exe: path.basename(install.launcher) })}`;
+    notice = `${recognized}${t('Dossier gardé : {dir}.', { dir: install.gameDir })} ${tn(n, '{n} table trouvée.', '{n} tables trouvées.')} ${t('Les parties se lancent par « {exe} », sans passer par Steam ; si le jeu exige Steam, c’est lui qui refusera de s’ouvrir.', { exe: path.basename(install.launcher) })}${adminWarningFor(install.launcher, GAME)}`;
     if (opts.show !== false) host.reopen();
   }
 

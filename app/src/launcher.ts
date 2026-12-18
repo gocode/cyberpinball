@@ -15,7 +15,7 @@ import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { ADDBALL_GUARD_ENV, addBallNotice, classifyVpxWindow, DIALOG_CLASS, findCoreVbs, IniDocument, installAddBallGuard, installSpikeCore, loadCabinet, PINUP_PLAYER_PROCESSES, resolveLocations, spikeAction, spikeTableScript, repairMojibake, readTextIfExists, t,vpxClosingLogged, vpxExitName, vpxMissingLibrary, vpxPupStopSilenceMs, vpxStuckInPup, VR_PREVIEW_TITLE, VPX_HUNG_EXIT_CODE, vpxCrashFile, watchVpxShutdown, type SpikeAction, type WindowsFault } from '@cyberpinball/core';
+import { adminRefusalMessage, ADDBALL_GUARD_ENV, addBallNotice, isElevationRefusal, classifyVpxWindow, DIALOG_CLASS, findCoreVbs, IniDocument, installAddBallGuard, installSpikeCore, loadCabinet, PINUP_PLAYER_PROCESSES, resolveLocations, spikeAction, spikeTableScript, repairMojibake, readTextIfExists, t,vpxClosingLogged, vpxExitName, vpxMissingLibrary, vpxPupStopSilenceMs, vpxStuckInPup, VR_PREVIEW_TITLE, VPX_HUNG_EXIT_CODE, vpxCrashFile, watchVpxShutdown, type SpikeAction, type WindowsFault } from '@cyberpinball/core';
 import { readWindowsFault } from './windows-fault';
 import { checkResidualAudio } from './audio-residual';
 import {
@@ -52,7 +52,8 @@ const OPTIONS_CLOSE_MS = 3_000;
 /** Processus à part dont une fenêtre peut prendre le premier plan à VPX pendant la partie. */
 const FOCUS_THIEVES = [...PINUP_PLAYER_PROCESSES, 'B2SBackglassServerEXE.exe', 'dmdext.exe'];
 
-export type LaunchFailure = 'spawn' | 'timeout' | 'dialog' | 'crash';
+/** 'admin' : Windows a refusé le lancement parce que le programme exige les droits d'administrateur (jamais demandés). */
+export type LaunchFailure = 'spawn' | 'admin' | 'timeout' | 'dialog' | 'crash';
 
 export interface LaunchResult {
   ok: boolean;
@@ -483,8 +484,8 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
     };
     child.on('exit', (code) => finish(code));
     child.on('error', (error) => {
-      failure = 'spawn';
-      message = t('Impossible de lancer VPX : {error}', { error: error.message });
+      failure = isElevationRefusal(error) ? 'admin' : 'spawn';
+      message = failure === 'admin' ? adminRefusalMessage('VPX') : t('Impossible de lancer VPX : {error}', { error: error.message });
       finish(null);
     });
   });

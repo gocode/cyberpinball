@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { Rect } from '../model';
-import { classifyFx3Windows, createFx3PlacementWatch, FX3_MAX_ATTEMPTS, fx3WindowTarget, type Fx3PlacementEvents, type Fx3Window, type Fx3WindowRole } from '../pinballfx3-windows';
+import { classifyFx3Windows, createFx3DmdDiagnostic, createFx3PlacementWatch, FX3_MAX_ATTEMPTS, fx3WindowTarget, type Fx3PlacementEvents, type Fx3Window, type Fx3WindowRole } from '../pinballfx3-windows';
 
 const win = (handle: number, title: string, rect: Rect): Fx3Window => ({ handle: BigInt(handle), title, visible: true, rect });
 
@@ -144,4 +144,26 @@ test('le jeu qui déplace une fenêtre déjà confirmée la fait reposer', () =>
   // Écran rebranché : le jeu remet son fronton en (5760, 101).
   watch.tick([playfield(), backglass()], roles, h.setBounds, h.events);
   assert.equal(h.moves.length, 2);
+});
+
+test('diagnostic du DMD : une ligne, une fois par partie, sans DMD 15 s après le playfield ; rien si le DMD est là', () => {
+  const diag = createFx3DmdDiagnostic(15_000);
+  const odd = win(4, 'Pinball FX Classic DMD', { x: 3840, y: 390, width: 1920, height: 480 });
+  const windows = [playfield(), backglass(), odd];
+  assert.equal(diag.tick([], 0), undefined, 'pas de playfield : rien à mesurer');
+  assert.equal(diag.tick(windows, 1000), undefined, 'trop tôt');
+  assert.equal(diag.tick(windows, 15_999), undefined, 'moins de 15 s après le premier passage avec playfield');
+  const line = diag.tick(windows, 16_000);
+  assert.ok(line, 'une ligne');
+  assert.match(line!, /aucune fenêtre de DMD/);
+  assert.match(line!, /« Pinball FX Classic » 3856 × 2180 en 0, 0 : playfield/);
+  assert.match(line!, /« Pinball FX2 » 1920 × 1080 en 5760, 101 : backglass/);
+  assert.match(line!, /« Pinball FX Classic DMD » 1920 × 480 en 3840, 390 : ignorée \(titre « Pinball FX Classic DMD » inconnu\)/);
+  assert.equal(diag.tick(windows, 40_000), undefined, 'une seule fois par partie');
+  // DMD présent : jamais de ligne.
+  const ok = createFx3DmdDiagnostic(15_000);
+  assert.equal(ok.tick([playfield(), dmd()], 0), undefined);
+  assert.equal(ok.tick([playfield(), dmd()], 60_000), undefined);
+  // La classification n'a pas changé : un titre inconnu n'est toujours pas un DMD.
+  assert.equal(classifyFx3Windows(windows).dmd, undefined);
 });

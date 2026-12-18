@@ -13,7 +13,7 @@
 // « Future Pinball.exe » apparu après le lancement, et FPLoader, s'il reste ouvert, est fermé à la fin.
 
 import { spawn } from 'node:child_process';
-import { FUTURE_PINBALL_EXE, FUTURE_PINBALL_NAME, HoldDetector, isPinballFx3WindowTitle, PINBALLFX_WINDOW_TITLE, t, ZEN_GAMES, type ZenGameKey } from '@cyberpinball/core';
+import { adminRefusalMessage, FUTURE_PINBALL_EXE, isElevationRefusal, FUTURE_PINBALL_NAME, HoldDetector, isPinballFx3WindowTitle, PINBALLFX_WINDOW_TITLE, t, ZEN_GAMES, type ZenGameKey } from '@cyberpinball/core';
 import { allowAnyForeground, bringToFront, closeWindow, foregroundWindow, listWindows, processIdsByName, type WindowInfo } from '@cyberpinball/win-displays';
 import type { LaunchResult, RunningGame } from './launcher';
 
@@ -230,15 +230,15 @@ export function launchPinballFx(opts: PinballFxLaunchOptions): RunningGame {
   try {
     child = opts.command.cwd ? sys.launch(opts.command.file, opts.command.args, opts.command.cwd) : sys.launch(opts.command.file, opts.command.args);
   } catch (error) {
-    failure = 'spawn';
-    message = t('Impossible de lancer {game} : {error}', { game: zen.name, error: (error as Error).message });
+    failure = isElevationRefusal(error) ? 'admin' : 'spawn';
+    message = failure === 'admin' ? adminRefusalMessage(zen.name) : t('Impossible de lancer {game} : {error}', { game: zen.name, error: (error as Error).message });
     queueMicrotask(end);
     return { pid: undefined, stop, done };
   }
   if (zen.processName) loaderPid = child.pid;
   child.on('error', (error) => {
-    failure = 'spawn';
-    message = t('Impossible de lancer {game} : {error}', { game: zen.name, error: error.message });
+    failure = isElevationRefusal(error) ? 'admin' : 'spawn';
+    message = failure === 'admin' ? adminRefusalMessage(zen.name) : t('Impossible de lancer {game} : {error}', { game: zen.name, error: error.message });
     end();
   });
 

@@ -13,6 +13,13 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.4 · 2026-12-18
+
+- A game that requires administrator rights (Pinball FX3, FX, Midnight, Future Pinball, VPX) is no longer mistaken for a Steam problem: the message says the game asks for those rights, that Cyber Pinball never asks for them, and what to untick (Properties > Compatibility) or where to install the game. The setting is even flagged as soon as you pick the game's folder.
+- For a Pinball FX3 folder picked by hand, Cyber Pinball no longer writes backglasses into the game's folder during games, and a write refusal from Windows (Program Files) is no longer retried at every start.
+- The "First time Pinball FX3 opens on this PC" screen no longer appears for a folder picked by hand: its settings may be stored elsewhere, and "never opened" was wrongly claimed there.
+- Pinball FX3 in cabinet mode: if the game opens no DMD window, the log now lists its windows (title, size, position, role) 15 s after the playfield opens, to find out why the DMD is missing.
+
 ### 0.3.1-essai.3 · 2026-12-18
 
 - Future Pinball and Pinball FX tables: "DMD on the wheel" (table sheet > Manage the table…) is no longer greyed out with "VPX tables only". The DMD the wheel shows is Cyber Pinball's own, drawn for every table: you can show it, hide it or place it for these tables as you do for a VPX table.

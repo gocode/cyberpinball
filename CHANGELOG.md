@@ -15,6 +15,13 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.4 · 2026-12-18
+
+- Un jeu qui exige les droits d'administrateur (Pinball FX3, FX, Midnight, Future Pinball, VPX) n'est plus pris pour un problème de Steam : le message dit que le jeu demande ces droits, que Cyber Pinball ne les demande jamais, et quoi décocher (Propriétés > Compatibilité) ou où installer le jeu. Le réglage est même signalé dès que tu choisis le dossier du jeu.
+- Pour un dossier de Pinball FX3 choisi à la main, Cyber Pinball n'écrit plus de frontons dans le dossier du jeu pendant les parties, et un refus d'écriture de Windows (Program Files) n'est plus réessayé à chaque démarrage.
+- L'écran "Première ouverture de Pinball FX3 sur ce PC" n'apparaît plus pour un dossier choisi à la main : ses réglages peuvent être rangés ailleurs, "jamais ouvert" y était affirmé à tort.
+- Pinball FX3 en mode borne : si le jeu n'ouvre aucune fenêtre de DMD, le journal liste maintenant ses fenêtres (titre, taille, position, rôle) 15 s après l'ouverture du playfield, pour comprendre pourquoi le DMD manque.
+
 ### 0.3.1-essai.3 · 2026-12-18
 
 - Tables de Future Pinball et de Pinball FX : "DMD sur la roue" (fiche > Gérer la table…) ne reste plus grisé avec "Tables VPX seulement". Le DMD que la roue montre est celui de Cyber Pinball, dessiné pour toute table : tu peux l'afficher, le masquer ou le placer pour ces tables comme pour une table VPX.
