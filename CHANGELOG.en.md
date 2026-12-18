@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.5 · 2026-12-18
+
+- FullDMD: DMD frames already remembered by an older version of Cyber Pinball are found again the next time they are shown. Without this, a table whose media had been analysed before the fix (Masters of the Universe) kept the wrong frame: the dots still spilled over the artwork. From now on, every improvement to the frame search invalidates the remembered frames by itself.
+
 ### 0.3.1-essai.4 · 2026-12-18
 
 - A game that requires administrator rights (Pinball FX3, FX, Midnight, Future Pinball, VPX) is no longer mistaken for a Steam problem: the message says the game asks for those rights, that Cyber Pinball never asks for them, and what to untick (Properties > Compatibility) or where to install the game. The setting is even flagged as soon as you pick the game's folder.

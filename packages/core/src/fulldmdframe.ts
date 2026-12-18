@@ -283,8 +283,18 @@ export interface FrameRecord {
   height: number;
 }
 
+/**
+ * Version de l'algorithme qui repère le cadre (detectDmdFrame, frameCandidates, agreeingFrame et la
+ * façon d'extraire les images d'une vidéo). Le fichier des cadres mémorisés la porte : tout cadre
+ * calculé par une autre version est refusé et cherché à nouveau, sinon un média déjà analysé garderait
+ * pour toujours le cadre faux de l'ancien algorithme (Masters of the Universe, 18/12/2026).
+ * À INCRÉMENTER à chaque changement du résultat de l'algorithme ; le test "empreinte de l'algorithme"
+ * (fulldmdframe.test.ts) échoue tant que ce n'est pas fait.
+ */
+export const FRAME_ALGO_VERSION = 2;
+
 interface FrameCacheFile {
-  version: 1;
+  version: number;
   entries: Record<string, FrameRecord>;
 }
 
@@ -306,11 +316,11 @@ export function frameCacheKey(file: string): string | undefined {
 function readFrameCache(cacheFile: string): FrameCacheFile {
   try {
     const parsed = JSON.parse(fs.readFileSync(cacheFile, 'utf8')) as FrameCacheFile;
-    if (parsed?.version === 1 && parsed.entries && typeof parsed.entries === 'object') return parsed;
+    if (parsed?.version === FRAME_ALGO_VERSION && parsed.entries && typeof parsed.entries === 'object') return parsed;
   } catch {
     // Absent ou abîmé : on cherche à nouveau.
   }
-  return { version: 1, entries: {} };
+  return { version: FRAME_ALGO_VERSION, entries: {} };
 }
 
 /** Cadre déjà cherché pour ce média ; undefined s'il ne l'a jamais été (ou a changé depuis). */

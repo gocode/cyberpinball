@@ -4,6 +4,7 @@
 // son habillage quand il en a un, le DMD dans le cadre ; sinon rien ne change.
 
 import assert from 'node:assert/strict';
+import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -19,6 +20,8 @@ import {
   dressRecord,
   dressUpdate,
   frameCacheFile,
+  frameCacheKey,
+  FRAME_ALGO_VERSION,
   frameWindow,
   frameCandidates,
   fullDmdPlan,
@@ -26,6 +29,7 @@ import {
   storeFrame,
   tableDmdWindow,
   type FrameRect,
+  type FrameRecord,
   type FullDmdInput,
 } from '../fulldmdframe';
 import { dressingMedia, dressingOps, dressScreen, liveDressCoverage, tableDressing, type DressOptions } from '../fulldmdtable';
@@ -319,4 +323,66 @@ test('médecin : le DMD réglé sur tout l’écran pour la table cacherait l’
   const again = diagnose(t.entry(), { tablesDir, script: t.facts, dressing: fixed });
   assert.ok(!again.some((f) => f.code === 'fullDmdHidden' || f.code === 'tableWindows'), again.map((f) => f.code).join(', '));
   fs.rmSync(t.root, { recursive: true });
+});
+
+// ---------------------------------------------------------------------------
+// Cadres mémorisés et version de l'algorithme (18/12/2026, Masters of the Universe : un cadre faux
+// calculé par l'ancien detectDmdFrame serait resté dans fulldmd-cadres.json malgré la correction).
+
+/** Médias de synthèse sur lesquels l'algorithme est empreint (déterministes : graines fixes). */
+const FINGERPRINT_MEDIAS: Array<Parameters<typeof framedFullDmd>[0]> = [
+  {},
+  { dotted: true },
+  { width: 1920, height: 1080, seed: 3 },
+  { width: 1280, height: 720, dotted: true, seed: 11 },
+  { scenery: true },
+  { scenery: true, dotted: true, seed: 3 },
+  { scenery: true, width: 1920, height: 1080, seed: 11 },
+];
+
+/** Empreinte de ce que detectDmdFrame répond sur ces médias (cadres arrondis au millième). */
+function algorithmFingerprint(): string {
+  const round = (n: number) => Math.round(n * 1000) / 1000;
+  const frames = FINGERPRINT_MEDIAS.map((opts) => {
+    const f = detectDmdFrame(framedFullDmd(opts).image);
+    return f ? [round(f.x), round(f.y), round(f.width), round(f.height)] : null;
+  });
+  return crypto.createHash('sha1').update(JSON.stringify(frames)).digest('hex').slice(0, 12);
+}
+
+/** Empreinte attendue de chaque version de l'algorithme : une nouvelle ligne à chaque incrément de FRAME_ALGO_VERSION. */
+const KNOWN_ALGORITHMS: Record<number, string> = { 2: 'ef9720fd903a' };
+
+test('empreinte de l’algorithme : un changement de detectDmdFrame impose une nouvelle FRAME_ALGO_VERSION (les cadres mémorisés sont alors refaits)', () => {
+  const expected = KNOWN_ALGORITHMS[FRAME_ALGO_VERSION];
+  assert.ok(expected, `FRAME_ALGO_VERSION ${FRAME_ALGO_VERSION} sans empreinte dans KNOWN_ALGORITHMS : ajoute la ligne ${FRAME_ALGO_VERSION}: '${algorithmFingerprint()}'`);
+  assert.equal(
+    algorithmFingerprint(),
+    expected,
+    'detectDmdFrame ne répond plus comme avant : incrémente FRAME_ALGO_VERSION (fulldmdframe.ts) pour que les cadres déjà mémorisés soient refaits, puis ajoute la nouvelle empreinte à KNOWN_ALGORITHMS',
+  );
+});
+
+test('cadres mémorisés par une autre version de l’algorithme : refusés et cherchés à nouveau, puis réécrits à la version courante', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-cadres-'));
+  try {
+    const media = path.join(dir, '(FullDMD) Table.png');
+    fs.writeFileSync(media, encodePng(framedFullDmd().image));
+    const cacheFile = frameCacheFile(dir);
+    const wrong: FrameRecord = { frame: { x: 0.02, y: 0.27, width: 0.93, height: 0.66 }, width: 960, height: 540 };
+    // Le cache d'avant la correction : version 1, le cadre faux de l'ancien algorithme.
+    const key = frameCacheKey(media)!;
+    fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
+    fs.writeFileSync(cacheFile, JSON.stringify({ version: 1, entries: { [key]: wrong } }));
+    assert.equal(cachedFrame(cacheFile, media), undefined, 'un cadre d’une autre version ne doit pas être servi');
+    // Même clé, version courante : servi.
+    storeFrame(cacheFile, media, wrong);
+    assert.deepEqual(cachedFrame(cacheFile, media), wrong);
+    assert.equal(JSON.parse(fs.readFileSync(cacheFile, 'utf8')).version, FRAME_ALGO_VERSION);
+    // Une version future (retour en arrière de l'application) est refusée de même.
+    fs.writeFileSync(cacheFile, JSON.stringify({ version: FRAME_ALGO_VERSION + 1, entries: { [key]: wrong } }));
+    assert.equal(cachedFrame(cacheFile, media), undefined);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
