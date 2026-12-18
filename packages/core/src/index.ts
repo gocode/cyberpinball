@@ -397,6 +397,7 @@ export * from './jeux-catalogue';
 export * from './jeux-commandes';
 export * from './jeux-feraswheel';
 export * from './jeux-installation';
+export * from './droits-admin';
 export * from './jeux-manettes';
 export * from './rythme-boutons';
 export * from './jukebox-screens';

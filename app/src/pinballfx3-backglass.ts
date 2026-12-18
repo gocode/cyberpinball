@@ -5,6 +5,7 @@
 
 import {
   fetchResumable,
+  isElevationRefusal,
   mediaKind,
   parseBackglassMetadata,
   PINBALLFX3_HOME_IMAGE,
@@ -33,7 +34,20 @@ export interface BackglassReport {
   missing: string[];
   /** Téléchargement ou vérification en échec, avec la raison (journal). */
   failed: { target: string; reason: string }[];
+  /** Windows refuse l'écriture dans le dossier des tables (Program Files…) : rien n'est réessayé avant le prochain démarrage. */
+  denied?: boolean;
 }
+
+/**
+ * Dossiers des tables où Windows a refusé d'écrire (EPERM, EACCES) pendant ce démarrage de Cyber Pinball : un refus de droits
+ * ne passe pas en réessayant, et chaque partie ne doit pas reprendre les 90 images du catalogue pour le même refus
+ * (rapport du 17/12/2026 : « 96 en échec, repris au prochain démarrage » à chaque lancement).
+ */
+const deniedDirs = new Set<string>();
+const deniedKey = (dir: string): string => path.resolve(dir).toLowerCase();
+export const backglassDirDenied = (dir: string): boolean => deniedDirs.has(deniedKey(dir));
+/** Pour les essais. */
+export const forgetDeniedBackglassDirs = (): void => deniedDirs.clear();
 
 export interface BackglassOptions {
   /** Dossier des fichiers partiels, effacé à la fin (gardé s'il reste des échecs : la suite reprendra). */
@@ -59,6 +73,7 @@ export function placePinballFx3Backglass(
 ): { result: 'placed' | 'present' | 'no-media' | 'failed'; target: string; reason?: string } {
   const present = pinballFx3BackglassImage(install.tablesDir, name);
   if (present) return { result: 'present', target: present };
+  if (backglassDirDenied(install.tablesDir)) return { result: 'failed', target: path.join(install.tablesDir, name), reason: 'écriture refusée par Windows' }; // i18n-ignore : journal
   const ext = source ? path.extname(source).toLowerCase() : '';
   const readable = (PINBALLFX3_IMAGE_EXTENSIONS as readonly string[]).includes(ext);
   const target = path.join(install.tablesDir, name + (readable ? ext : '.png'));
@@ -76,6 +91,7 @@ export function placePinballFx3Backglass(
     writeFileAtomic(target, png);
     return { result: 'placed', target };
   } catch (error) {
+    if (isElevationRefusal(error)) deniedDirs.add(deniedKey(install.tablesDir));
     return { result: 'failed', target, reason: (error as Error).message };
   }
 }
@@ -162,6 +178,7 @@ export function backglassPlanFor(install: Pick<PinballFx3Install, 'tablesDir'>, 
 /** Télécharge et dépose les frontons manquants des tables installées (ou de `only`), et l'image de l'accueil. */
 export async function installPinballFx3Backglasses(install: Pick<PinballFx3Install, 'tablesDir'>, opts: BackglassOptions): Promise<BackglassReport> {
   const doFetch = opts.fetch ?? fetch;
+  if (backglassDirDenied(install.tablesDir)) return { placed: [], present: [], missing: [], failed: [], denied: true };
   const plan = backglassPlanFor(install, await fetchBackglassCatalog(doFetch), opts.only);
   const report: BackglassReport = { placed: [], present: plan.present, missing: plan.missing, failed: [] };
   let done = 0;
@@ -208,6 +225,13 @@ export async function installPinballFx3Backglasses(install: Pick<PinballFx3Insta
       }
     } catch (error) {
       report.failed.push({ target: step.target, reason: (error as Error).message });
+      if (isElevationRefusal(error)) {
+        // Même refus pour toutes les images : on s'arrête là, sans réessayer ni télécharger le reste.
+        deniedDirs.add(deniedKey(install.tablesDir));
+        report.denied = true;
+        fs.rmSync(part, { force: true });
+        break;
+      }
     }
     before += step.file.size ?? 0;
     opts.onProgress?.(++done, plan.steps.length);

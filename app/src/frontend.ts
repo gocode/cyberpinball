@@ -141,6 +141,7 @@ import {
   zenEntryKey,
   type PinballFxGameMode,
   pinballFx3DirectFailureHint,
+  createFx3DmdDiagnostic,
   createFx3PlacementWatch,
   pinballFx3FirstRunMessage,
   pinballFx3OrientationChange,
@@ -7762,7 +7763,9 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   // écran d'accueil. Dit avant de lancer (ses réglages sont chiffrés : rien à écrire, pinballfx3-cabinet.ts).
   const fx3Cabinet = fx3 && !firstRunSeen && !autoStopAfterMs ? loadCabinet(loc.dataDir) : undefined;
   const fx3Edge = fx3Cabinet?.playfield?.flipperEdge;
-  const firstRun = fx3 && table.pinballFx3Table !== undefined && !firstRunSeen && !autoStopAfterMs ? pinballFx3FirstRunMessage(fx3.gameDir, table.pinballFx3Table, fx3Cabinet ? pinballFx3CabinetOrientation(fx3Cabinet, observedDisplays(), playfieldOrigin()) : undefined) : undefined;
+  // Dossier choisi à la main : l'exemplaire lancé hors de Steam peut ranger ses réglages ailleurs que dans son dossier,
+  // « sans SystemConfigCache.dat » n'y prouve rien. Jamais d'écran affirmant « jamais ouvert » (rapport du 17/12/2026).
+  const firstRun = fx3 && fx3.store !== 'folder' && table.pinballFx3Table !== undefined && !firstRunSeen && !autoStopAfterMs ? pinballFx3FirstRunMessage(fx3.gameDir, table.pinballFx3Table, fx3Cabinet ? pinballFx3CabinetOrientation(fx3Cabinet, observedDisplays(), playfieldOrigin()) : undefined) : undefined;
   // FX3 déjà lancé par Cyber Pinball quand il démarrait sur l'orientation de la session (avant
   // 0.2.2-essai.10) : une fois par borne, l'ancienne et la nouvelle orientation à saisir. Le témoin
   // est posé dès la première partie de FX3, même sans rien à dire (jeu jamais ouvert compris).
@@ -7922,7 +7925,8 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   // sans elle, FX3 y écrit le chemin qu'il cherche (essai du 20/11/2026). Le fronton de la table dans
   // Cyber Pinball d'abord, sinon le catalogue d'archive.org (pinballfx3-backglass.ts). Et l'inverse : une
   // table sans fronton dans Cyber Pinball prend cette image, la roue la montre.
-  if (simulated === undefined && fx3 && table.pinballFx3Table !== undefined && loc.root) {
+  // Dossier choisi à la main : rien n'est écrit dans le dossier d'un jeu tiers (pinballfx3-folder.ts).
+  if (simulated === undefined && fx3 && fx3.store !== 'folder' && table.pinballFx3Table !== undefined && loc.root) {
     const own = resolveMedia(table, loc.root, 'Backglass');
     const source = own.source !== 'default' && own.source !== 'fallback' ? own.file : undefined;
     const ready = await preparePinballFx3Backglass(fx3, table.pinballFx3Table, { ...(source ? { own: source } : {}), workDir: path.join(loc.dataDir, 'pinballfx3-fronton-partie') });
@@ -8069,9 +8073,13 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
     simulated === undefined && command && fx3
       ? (() => {
           const watch = createFx3PlacementWatch();
+          const dmdDiagnostic = createFx3DmdDiagnostic();
           return setInterval(() => {
+            const fx3Windows = listWindows((w) => w.visible && w.className === 'PxWindowClass');
+            const dmdLine = dmdDiagnostic.tick(fx3Windows, Date.now());
+            if (dmdLine) console.log(`${zenName} (${table.id}) : ${dmdLine}`); // i18n-ignore : journal
             watch.tick(
-              listWindows((w) => w.visible && w.className === 'PxWindowClass'),
+              fx3Windows,
               (role) => {
                 const rect = roleRects.find((r) => r.role === role)?.rect;
                 if (role !== 'dmd' || !rect || !fx3DmdFrame) return rect;
@@ -8140,9 +8148,9 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   // FX3 montre aussi les images d'autres tables pendant ses transitions (essai du 20/11/2026 : un chemin
   // affiché en un éclair) : celles de toutes ses tables installées, en arrière-plan, une fois par
   // démarrage, suivies dans les téléchargements. La partie est finie : rien ne la ralentit.
-  if (simulated === undefined && fx3) {
+  if (simulated === undefined && fx3 && fx3.store !== 'folder') {
     void fetchAllPinballFx3Backglasses(fx3, { workDir: path.join(loc.dataDir, 'pinballfx3-frontons'), downloads: library.downloads.manager })?.then(
-      (r) => console.log(`${zenName} : frontons des tables installées : ${r.placed.length} déposé(s), ${r.present.length} déjà là, ${r.missing.length} absent(s) du catalogue${r.failed.length ? `, ${r.failed.length} en échec (repris au prochain démarrage)` : ''}.`), // i18n-ignore : journal
+      (r) => console.log(`${zenName} : frontons des tables installées : ${r.placed.length} déposé(s), ${r.present.length} déjà là, ${r.missing.length} absent(s) du catalogue${r.denied ? ', écriture refusée par Windows (pas réessayée avant le prochain démarrage)' : r.failed.length ? `, ${r.failed.length} en échec (repris au prochain démarrage)` : ''}.`), // i18n-ignore : journal
       (error: Error) => console.log(`${zenName} : frontons des tables installées pas reçus (${error.message}) ; repris au prochain démarrage.`), // i18n-ignore : journal
     );
   }
@@ -8208,6 +8216,8 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
         title: t('{game} n’a pas ouvert la table', { game: zenName }),
         lines: [
           ...(result.message ? [result.message] : []),
+          // Droits d'administrateur exigés : le message du lanceur dit déjà quoi faire, ni Steam ni le mode borne n'y sont pour rien.
+          ...(result.failure === 'admin' ? [] : [
           fp
             ? fp.failureHint
             : fx3?.store === 'folder'
@@ -8219,6 +8229,7 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
             : zenKey === 'pinballfx3' || zenKey === 'pinballfxmidnight'
             ? t('Vérifie que Steam est connecté, que la table est sur ce compte Steam et que le mode borne est activé dans {game}.', { game: zenName })
             : t('Vérifie que la table est achetée dans Pinball FX et que Steam (ou Epic) est connecté.'),
+          ]),
           t('Valider ou Retour : revenir au front-end.'),
         ],
       },

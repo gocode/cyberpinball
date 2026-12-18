@@ -15,8 +15,9 @@ import * as fs from 'node:fs';
 import {
   buttonKeys,
   GAME_BUTTONS,
+  exeRequiresAdmin,
   GAME_EXIT_HOLD_MS,
-  needsAdmin,
+  isElevationRefusal,
   offscreenMode,
   windowsVk,
   ZenKeyPresser,
@@ -391,8 +392,8 @@ function ended(reason: GameEndReason, detail?: string): GameSession {
 
 function refusal(error: unknown): GameSession {
   const code = (error as NodeJS.ErrnoException).code;
-  // ERROR_ELEVATION_REQUIRED arrive en EACCES : jamais d'élévation demandée, le jeu n'est pas lancé.
-  return ended(code === 'EACCES' || code === 'EPERM' ? 'admin' : code === 'ENOENT' ? 'absent' : 'echec', (error as Error).message);
+  // ERROR_ELEVATION_REQUIRED arrive en EACCES : jamais d'élévation demandée, le jeu n'est pas lancé (droits-admin.ts).
+  return ended(isElevationRefusal(error) ? 'admin' : code === 'ENOENT' ? 'absent' : 'echec', (error as Error).message);
 }
 
 export function startGame(launch: GameLaunch, at: ScreenRect, opts: GameStartOptions): GameSession {
@@ -400,7 +401,7 @@ export function startGame(launch: GameLaunch, at: ScreenRect, opts: GameStartOpt
   const log = opts.log ?? (() => undefined);
   const timing = { findMs: GAME_FIND_MS, findEveryMs: 200, replaceAtMs: [2000, 6000] as readonly number[], closeGraceMs: GAME_CLOSE_GRACE_MS, killGraceMs: GAME_KILL_GRACE_MS, quickExitMs: GAME_QUICK_EXIT_MS, ...opts.timing };
   if (!fs.existsSync(launch.exe)) return ended('absent', launch.exe);
-  if (needsAdmin(launch.exe)) return ended('admin', launch.exe);
+  if (exeRequiresAdmin(launch.exe)) return ended('admin', launch.exe);
   let child: ChildProcess;
   try {
     if (launch.saves) fs.mkdirSync(launch.saves, { recursive: true });

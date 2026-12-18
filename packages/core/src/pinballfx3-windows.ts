@@ -172,3 +172,42 @@ export function createFx3PlacementWatch(): Fx3PlacementWatch {
     },
   };
 }
+
+/** Délai après l'apparition du playfield au-delà duquel un DMD absent est signalé (FX3 ouvre ses fenêtres annexes dans les secondes qui suivent). */
+export const FX3_DMD_DIAGNOSTIC_MS = 15_000;
+
+/** Le rôle que classifyFx3Windows donnerait à cette fenêtre, ou pourquoi elle n'en a pas (journal). */
+export function describeFx3WindowRole(w: Fx3Window, found: Partial<Record<Fx3WindowRole, Fx3Window>>): string {
+  const role = (['playfield', 'backglass', 'dmd'] as const).find((r) => found[r] === w);
+  if (role) return role;
+  if (!w.visible || w.minimized || w.rect.width <= 0 || w.rect.height <= 0) return 'ignorée (cachée, réduite ou sans taille)'; // i18n-ignore : journal
+  if (!PLAYFIELD_TITLES.includes(w.title) && w.title !== PINBALLFX3_SECONDARY_TITLE) return `ignorée (titre « ${w.title} » inconnu)`; // i18n-ignore : journal
+  return 'ignorée (une plus grande a le même rôle)'; // i18n-ignore : journal
+}
+
+/**
+ * Diagnostic du DMD de FX3, une fois par partie : `FX3_DMD_DIAGNOSTIC_MS` après l'apparition du playfield, si aucune
+ * fenêtre n'a le rôle `dmd`, la liste des fenêtres visibles du jeu (titre, taille, position) et le rôle de chacune.
+ * Rapport du 17/12/2026 : le DMD de FX3 n'apparaissait pas et le journal ne disait rien. La classification n'est pas
+ * changée ici : on ne sait pas si ce build n'ouvre pas de DMD (réglage du mode borne) ou l'ouvre sous un autre titre.
+ */
+export function createFx3DmdDiagnostic(waitMs = FX3_DMD_DIAGNOSTIC_MS): { tick(windows: readonly Fx3Window[], now: number): string | undefined } {
+  let since: number | undefined;
+  let done = false;
+  return {
+    tick(windows, now) {
+      if (done) return undefined;
+      const found = classifyFx3Windows(windows);
+      if (found.dmd) {
+        done = true;
+        return undefined;
+      }
+      if (!found.playfield) return undefined;
+      since ??= now;
+      if (now - since < waitMs) return undefined;
+      done = true;
+      const list = windows.map((w) => `« ${w.title} » ${w.rect.width} × ${w.rect.height} en ${w.rect.x}, ${w.rect.y} : ${describeFx3WindowRole(w, found)}`); // i18n-ignore : journal
+      return `diagnostic : aucune fenêtre de DMD ${Math.round(waitMs / 1000)} s après l'ouverture du playfield ; fenêtres visibles du jeu (${windows.length}) : ${list.join(' ; ') || 'aucune'}.`; // i18n-ignore : journal
+    },
+  };
+}
