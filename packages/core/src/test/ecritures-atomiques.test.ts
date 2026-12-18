@@ -29,13 +29,7 @@ import { REPO_ROOT } from './i18n-scan';
 const RENAME = /\brenameSync\s*\(|\bpromises\.rename\s*\(|\bfsp?\.rename\s*\(/;
 
 /** Renommages directs admis hors d'atomicwrite.ts : fichier, extrait de la ligne, raison. */
-const EXCEPTIONS: { file: string; line: string; why: string }[] = [
-  {
-    file: 'packages/core/src/update.ts',
-    line: 'fs.renameSync(appDir, previous);',
-    why: 'swapAppDir : dossier de l’application mis de côté dans sa propre boucle de 10 s (un processus de Chromium qui finit de se fermer), plus longue que celle de renameWithRetry',
-  },
-];
+const EXCEPTIONS: { file: string; line: string; why: string }[] = [];
 
 function* sources(dir: string): Generator<string> {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {

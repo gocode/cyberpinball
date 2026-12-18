@@ -11,6 +11,16 @@ Inside a section, each test version has its own `### <version>-essai.<n> · <day
 first, added when it is published. The cabinet shows them one by one (Cyber Pinball update,
 "Version history").
 
+## 0.3.1
+
+### 0.3.1-essai.1 · 2026-12-18
+
+- Safe light update: Cyber Pinball no longer stays impossible to start after a failed update. The application files are never rewritten in place: they are replaced by renames, the old version is kept aside until the new one has proved it starts, and an intermediate state is repaired at the next startup.
+- After the update, Cyber Pinball checks that the new version really starts: if not, it puts the old version back by itself and restarts it.
+- A failed automatic update is remembered: it no longer starts again at every launch, but after 6 h, then 24 h, then 72 h if it fails again. Updating by hand is always possible.
+- During an automatic update, a screen says that Cyber Pinball restarts by itself; if you start Cyber Pinball meanwhile, it waits for the swap to end instead of getting in its way.
+- The report of the last light update is attached to the technical report and copied into the journal, to understand a failure.
+
 ## 0.3.0
 
 - Development: a minor or major final release published from a pre-release now moves the pre-releases' news under its new number (CHANGELOG section, news.ts lines, manuals review record).

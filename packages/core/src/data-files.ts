@@ -119,6 +119,7 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('relance-start/'),
   machine('defender.json', SETTINGS),
   machine('mise-a-jour.json'),
+  machine('mise-a-jour-echecs.json'),
   machine('preversions.json', SETTINGS),
   machine('migration-vpx-gere.json', SETTINGS),
   machine('reprise-sauvegardes.json', SETTINGS),

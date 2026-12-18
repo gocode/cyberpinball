@@ -27,7 +27,14 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
   type DownloadManager,
+  autoUpdateHeldBack,
   channelFetch,
+  clearUpdateFailures,
+  lastSwapLines,
+  recordUpdateFailure,
+  repairAppDir,
+  updateFiles,
+  writeFileAtomic,
   checkForUpdate,
   downloadAppPackage,
   downloadUpdate,
@@ -106,7 +113,7 @@ type State =
   | { kind: 'up-to-date'; latest: UpdateManifest }
   | { kind: 'available'; latest: UpdateManifest }
   | { kind: 'downloading'; latest: UpdateManifest; received: number; total: number; abort: AbortController; auto?: boolean }
-  | { kind: 'installing'; latest: UpdateManifest; light: boolean }
+  | { kind: 'installing'; latest: UpdateManifest; light: boolean; auto?: boolean }
   | { kind: 'error'; message: string; latest?: UpdateManifest };
 
 const leadInstall = () =>
@@ -116,6 +123,8 @@ const leadLight = () =>
 
 /** Délai entre l'écran « Installation » et la fermeture : le temps de le lire. */
 const QUIT_DELAY_MS = 2500;
+/** Mise à jour décidée par Cyber Pinball seul (au lancement) : l'écran qui le dit reste lisible avant la fermeture. */
+const AUTO_QUIT_DELAY_MS = 5000;
 /** Première recherche en arrière-plan : dès que le menu est affiché. */
 const FIRST_CHECK_MS = 2_000;
 /**
@@ -348,6 +357,12 @@ export function createUpdatesMenu(host: UpdatesHost) {
    */
   function autoInstallAllowed(latest: UpdateManifest): boolean {
     if (!loadAutoUpdate(host.loc.dataDir) || failed || !installedRoot() || plan(latest).kind === 'none') return false;
+    // Échecs mémorisés sur disque : sans eux, chaque démarrage retenterait la mise à jour qui a échoué.
+    const held = autoUpdateHeldBack(host.loc.dataDir);
+    if (held) {
+      console.log(`Mise à jour automatique au lancement : suspendue jusqu'au ${held.until} (${held.failures} échec(s), dernier ${held.last}) ; la mise à jour à la main reste possible.`); // i18n-ignore : journal
+      return false;
+    }
     if (host.busy?.()) {
       console.log('Mise à jour automatique au lancement : partie en cours, seulement signalée.'); // i18n-ignore : journal
       return false;
@@ -459,11 +474,11 @@ export function createUpdatesMenu(host: UpdatesHost) {
         job?.done();
         const staged = stagedAppDir(dir, latest);
         unpackAppPackage(file, staged, latest);
-        installLight(latest, staged, dir);
+        installLight(latest, staged, dir, auto);
       } else {
         const installer = await downloadUpdate(latest, dir, progress);
         job?.done();
-        install(latest, installer, root, how.installs);
+        install(latest, installer, root, how.installs, auto);
       }
     } catch (error) {
       if (abort.signal.aborted) job?.cancel();
@@ -475,8 +490,8 @@ export function createUpdatesMenu(host: UpdatesHost) {
     }
   }
 
-  function install(latest: UpdateManifest, installer: string, root: string, installs: string): void {
-    state = { kind: 'installing', latest, light: false };
+  function install(latest: UpdateManifest, installer: string, root: string, installs: string, auto = false): void {
+    state = { kind: 'installing', latest, light: false, ...(auto && { auto }) };
     show();
     recordPendingUpdate(host.loc.dataDir, { from: host.version, to: installs, started: new Date().toISOString(), installer });
     const args = updateInstallerArguments(root, { silent: host.silent });
@@ -509,15 +524,15 @@ export function createUpdatesMenu(host: UpdatesHost) {
     }
     setTimeout(() => {
       if (state.kind === 'installing') host.quit();
-    }, QUIT_DELAY_MS);
+    }, auto ? AUTO_QUIT_DELAY_MS : QUIT_DELAY_MS);
   }
 
   /**
    * Mise à jour légère : maj-legere.js de la nouvelle version, lancé par CyberPinball.exe en mode
    * Node, attend la fermeture, remplace app\resources\app puis relance Cyber Pinball.
    */
-  function installLight(latest: UpdateManifest, staged: string, dir: string): void {
-    state = { kind: 'installing', latest, light: true };
+  function installLight(latest: UpdateManifest, staged: string, dir: string, auto = false): void {
+    state = { kind: 'installing', latest, light: true, ...(auto && { auto }) };
     show();
     const fail = (message: string) => {
       takeUpdateOutcome(host.loc.dataDir, host.version);
@@ -562,7 +577,7 @@ export function createUpdatesMenu(host: UpdatesHost) {
     }
     setTimeout(() => {
       if (state.kind === 'installing') host.quit();
-    }, QUIT_DELAY_MS);
+    }, auto ? AUTO_QUIT_DELAY_MS : QUIT_DELAY_MS);
   }
 
   /** Pour le journal de la console : reste en français. */
@@ -681,11 +696,17 @@ export function createUpdatesMenu(host: UpdatesHost) {
       }
       case 'installing':
         return {
-          heading: t('Installation de Cyber Pinball {version}', { version: state.latest.version }),
+          heading: state.auto
+            ? t('Mise à jour vers la {version}', { version: state.latest.version })
+            : t('Installation de Cyber Pinball {version}', { version: state.latest.version }),
           subheading,
-          lead: state.light
-            ? t('Cyber Pinball se ferme, remplace ses fichiers puis redémarre dans quelques secondes.')
-            : t('Cyber Pinball se ferme pour laisser l’installeur faire, puis redémarre dans une minute environ.'),
+          lead: state.auto
+            ? state.light
+              ? t('Mise à jour automatique : Cyber Pinball se ferme, remplace ses fichiers puis redémarre tout seul dans quelques secondes. Ne le relance pas.')
+              : t('Mise à jour automatique : Cyber Pinball se ferme pour laisser l’installeur faire, puis redémarre tout seul dans une minute environ. Ne le relance pas.')
+            : state.light
+              ? t('Cyber Pinball se ferme, remplace ses fichiers puis redémarre dans quelques secondes.')
+              : t('Cyber Pinball se ferme pour laisser l’installeur faire, puis redémarre dans une minute environ.'),
           sections: [],
           actions: [],
           back: () => undefined,
@@ -738,14 +759,54 @@ export function createUpdatesMenu(host: UpdatesHost) {
   }
 
   /**
+   * Le compte rendu du dernier remplacement de fichiers (maj-legere.txt, écrit hors du dossier de données par
+   * un processus à part) : ses lignes passent au journal, et le fichier est recopié dans logs\ pour le rapport technique.
+   */
+  function echoSwapLog(to: string | undefined): void {
+    if (!host.loc.root) return;
+    try {
+      const file = updateFiles(updateDownloadsDir(layoutOf(host.loc.root).downloads)).log;
+      if (!fs.existsSync(file)) return;
+      const text = fs.readFileSync(file, 'utf8');
+      const copy = path.join(host.loc.dataDir, 'logs', 'maj-legere.txt');
+      fs.mkdirSync(path.dirname(copy), { recursive: true });
+      if (!fs.existsSync(copy) || fs.readFileSync(copy, 'utf8') !== text) writeFileAtomic(copy, text);
+      if (!to) return;
+      for (const line of lastSwapLines(text, to)) console.log(`Mise à jour légère, compte rendu : ${line}`); // i18n-ignore : journal
+    } catch (error) {
+      console.log(`Compte rendu de la mise à jour légère illisible (${(error as Error).message}).`); // i18n-ignore : journal
+    }
+  }
+
+  /**
    * Au démarrage : constat de la mise à jour lancée avant la fermeture (version attendue
    * là, ou ancienne version restée en place). Undefined s'il n'y en avait pas.
    */
   function startupNotice(): string | undefined {
+    // État intermédiaire d'une mise en place interrompue (dossiers .nouvelle, .cassee) : nettoyé, jamais laissé.
+    if (swappable()) {
+      try {
+        const repaired = repairAppDir(host.appDir);
+        if (repaired.restored || repaired.removed.length || repaired.error) console.log(`Mise à jour légère : état intermédiaire réparé (${repaired.restored ? 'ancienne version remise, ' : ''}${repaired.removed.length} dossier(s) retiré(s)${repaired.error ? `, ${repaired.error}` : ''}).`); // i18n-ignore : journal
+      } catch (error) {
+        console.log(`Mise à jour légère : réparation impossible (${(error as Error).message}).`); // i18n-ignore : journal
+      }
+    }
     // Reste d'une mise à jour légère dont l'ancienne version était encore tenue à la mise en place.
     if (swappable() && fs.existsSync(`${host.appDir}.precedente`)) removeLeftover();
     const outcome = takeUpdateOutcome(host.loc.dataDir, host.version);
+    echoSwapLog(outcome?.to);
     if (!outcome) return undefined;
+    try {
+      // L'échec est mémorisé sur disque : la mise à jour automatique au lancement ne recommence pas à chaque démarrage.
+      if (outcome.kind === 'installed') clearUpdateFailures(host.loc.dataDir);
+      else {
+        const record = recordUpdateFailure(host.loc.dataDir, outcome.to);
+        console.log(`Mise à jour automatique au lancement suspendue ${record.failures === 1 ? '6 h' : record.failures === 2 ? '24 h' : '72 h'} (échec n° ${record.failures} vers ${outcome.to}).`); // i18n-ignore : journal
+      }
+    } catch (error) {
+      console.log(`Échec de mise à jour non mémorisé (${(error as Error).message}).`); // i18n-ignore : journal
+    }
     if (outcome.kind === 'installed') installed = { from: outcome.from, to: outcome.to };
     else failed = { to: outcome.to };
     host.outcome?.(outcome.kind === 'installed' ? { installed: true, to: outcome.to, previous: outcome.from } : { installed: false, to: outcome.to, previous: outcome.current });

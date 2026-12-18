@@ -25,7 +25,8 @@ import './dedicated-session';
 // Puis la langue de l'interface, avant les modules qui affichent quelque chose.
 import './language';
 import { app } from 'electron';
-import { layoutOf, loadCabinet, scanTables, trialEnvNotice, flushInfoCache, useInfoCache, wizardStepOf } from '@cyberpinball/core';
+import { layoutOf, loadCabinet, scanTables, trialEnvNotice, flushInfoCache, useInfoCache, UPDATE_WITNESS_ENV, wizardStepOf, writeWitness } from '@cyberpinball/core';
+import { holdWhileUpdating } from './maj-gate';
 import { awaitScreens, startFrontend } from './frontend';
 import { locations } from './paths';
 import { surveyDisplays } from './medias-releve';
@@ -102,7 +103,7 @@ if (displaySurvey) {
       (error) => console.log(`Relevé des médias impossible (${(error as Error).message}).`), // i18n-ignore : journal
     )
     .finally(() => app.exit(0));
-} else if (!superviseCabinet(loc.dataDir) && !runRelaunchWatcher()) {
+} else if (!superviseCabinet(loc.dataDir) && !runRelaunchWatcher() && !holdWhileUpdating(loc.root)) {
   // Lancé par le surveillant de la borne dédiée : le pouls qui lui dit que ce processus vit.
   beatPulse();
   // Fermer le menu ou l'assistant depuis Windows ferme toute l'application ; une relève n'en est pas une fermeture.
@@ -123,6 +124,15 @@ if (displaySurvey) {
     if (decodeLine) console.log(decodeLine);
     // Le veilleur de la relance par Start sait que Cyber Pinball est ouvert : il ne relance rien.
     noteAppRunning(loc.dataDir);
+    // Relancé par maj-legere.ts : la preuve que cette version démarre, sinon l'ancienne est remise.
+    const witness = process.env[UPDATE_WITNESS_ENV];
+    if (witness) {
+      try {
+        writeWitness(witness, app.getVersion());
+      } catch (error) {
+        console.log(`Témoin de mise à jour non écrit (${(error as Error).message}).`); // i18n-ignore : journal
+      }
+    }
     // Un autre menu de borne ouvert (PinUP Popper…) : aucun écran n'est pris avant qu'il soit
     // fermé, ou que l'utilisateur choisisse de continuer quand même.
     const gate = await otherFrontendsGate();

@@ -81,6 +81,37 @@ export async function renameWithRetryAsync(from: string, to: string, opts: Renam
   }
 }
 
+export interface RenameUntilOptions {
+  /** Total time during which a busy folder is retried (10 s by default). */
+  untilMs?: number;
+  /** Wait between two attempts (250 ms by default). */
+  everyMs?: number;
+  /** For tests: the rename and the wait. */
+  rename?: (from: string, to: string) => void;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+/**
+ * Renames a folder, retried every `everyMs` for `untilMs` as long as Windows answers EPERM, EBUSY
+ * or EACCES (a Chromium process that finishes closing, the antivirus scanning a freshly unpacked
+ * folder). The first attempt is synchronous: two consecutive calls leave no gap between them.
+ * Any other error is thrown at once; the last one is thrown as is when the time is up.
+ */
+export async function renameUntil(from: string, to: string, opts: RenameUntilOptions = {}): Promise<void> {
+  const rename = opts.rename ?? ((a: string, b: string) => fs.renameSync(a, b));
+  const sleep = opts.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const end = Date.now() + (opts.untilMs ?? 10_000);
+  for (;;) {
+    try {
+      rename(from, to);
+      return;
+    } catch (error) {
+      if (!isBusyRenameError(error) || Date.now() >= end) throw error;
+      await sleep(opts.everyMs ?? 250);
+    }
+  }
+}
+
 export interface AtomicWriteOptions extends RenameRetryOptions {
   /** Encoding of a text (utf8 by default). */
   encoding?: BufferEncoding;

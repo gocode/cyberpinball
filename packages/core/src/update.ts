@@ -36,10 +36,11 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { pipeline } from 'node:stream/promises';
-import { renameWithRetry, writeFileAtomic } from './atomicwrite';
+import { renameUntil, renameWithRetry, writeFileAtomic } from './atomicwrite';
 import { copyTree } from './copytree';
 import { formatNumber, language, t, type Language } from './i18n';
 import { UPDATE_PUBLIC_KEY } from './update-key';
+import { APP_FRESH_SUFFIX, APP_BROKEN_SUFFIX, APP_PREVIOUS_SUFFIX, isAppFolder, repairAppDir } from './update-safe';
 import { fetchTextPatiently, type Patience, type PatientResponse } from './patientfetch';
 import { fetchResumable, ResumableError } from './resumable';
 import { describeNetworkError } from './netcause';
@@ -865,42 +866,120 @@ export async function waitForExit(pid: number, timeoutMs: number): Promise<boole
   }
 }
 
+export interface SwapOptions {
+  /** Time during which a held folder is retried (10 s by default); the other waits are multiples of it. */
+  retryMs?: number;
+  /** Keep <appDir>.precedente: the caller removes it (removePreviousAppSoon) once the new version has shown it runs. */
+  keepPrevious?: boolean;
+  /** For tests: the folder rename, the wait between two attempts, the waits of repairAppDir. */
+  rename?: (from: string, to: string) => void;
+  everyMs?: number;
+  repairDelaysMs?: readonly number[];
+}
+
+/** The application folder could not be put back: the old version stays in <appDir>.precedente, repairAppDir puts it back. */
+export class AppFolderMissingError extends Error {
+  readonly appMissing = true;
+}
+
 /**
- * Replaces `appDir` with `staged`: the old one becomes <appDir>.precedente for the duration of
- * the operation (attempts during `retryMs`, as long as a file stays held), put back if the
- * new one cannot take its place, deleted otherwise. On error, `appDir` is intact.
- * False if the old one could not be deleted right away (a file still held by a
- * Chromium process that is finishing closing): the update is done anyway, and
- * removePreviousApp removes it at the next startup.
+ * Replaces `appDir` with `staged`, by renames only: `appDir` is never rewritten in place, so it is
+ * never partial, and absent only between two renames made one right after the other.
+ *   1. leftovers of an interrupted swap put right (repairAppDir);
+ *   2. the unpacked package becomes <appDir>.nouvelle, next to the application (a copy if it is on
+ *      another drive): `appDir` is untouched until then;
+ *   3. `appDir` becomes <appDir>.precedente (attempts during `retryMs`, as long as a file stays
+ *      held), then <appDir>.nouvelle takes its place;
+ *   4. the old one is deleted, unless `keepPrevious`.
+ * On error `appDir` is back as it was (the old one is renamed back, with long attempts); if even
+ * that fails, AppFolderMissingError, and the next repairAppDir puts the old version back.
+ * Returns false if the old one is still there (a file held by a Chromium process that is finishing
+ * closing, or `keepPrevious`): the update is done anyway, removePreviousApp removes it at a startup.
  */
-export async function swapAppDir(appDir: string, staged: string, opts: { retryMs?: number } = {}): Promise<boolean> {
+export async function swapAppDir(appDir: string, staged: string, opts: SwapOptions = {}): Promise<boolean> {
   if (!fs.existsSync(path.join(staged, 'package.json'))) throw new Error(t('Paquet de l’application introuvable : {dir}', { dir: staged }));
-  const previous = `${appDir}.precedente`;
+  const previous = `${appDir}${APP_PREVIOUS_SUFFIX}`;
+  const fresh = `${appDir}${APP_FRESH_SUFFIX}`;
+  const retryMs = opts.retryMs ?? 10_000;
+  const move = (from: string, to: string, untilMs: number) => renameUntil(from, to, { untilMs, everyMs: opts.everyMs ?? 250, ...(opts.rename && { rename: opts.rename }) });
+  const used = (message: string) => new Error(t('{dir} reste utilisé : rien n’a été remplacé ({message}).', { dir: appDir, message }));
+
+  repairAppDir(appDir, { ...(opts.rename && { rename: opts.rename }), ...(opts.repairDelaysMs && { delaysMs: opts.repairDelaysMs }) });
   await removePreviousAppSoon(appDir, { retryMs: 5_000 });
-  const end = Date.now() + (opts.retryMs ?? 10_000);
-  for (;;) {
+  if (fs.existsSync(previous)) throw used(t('l’ancienne version est encore tenue'));
+  fs.rmSync(fresh, { recursive: true, force: true });
+
+  let copied = false;
+  try {
+    await move(staged, fresh, retryMs * 2);
+  } catch {
+    // Another drive (EXDEV), or the unpacked folder held (antivirus): copy it, the package stays as it is.
     try {
-      fs.renameSync(appDir, previous);
-      break;
+      copyTree(staged, fresh);
+      copied = true;
     } catch (error) {
-      if (Date.now() > end) throw new Error(t('{dir} reste utilisé : rien n’a été remplacé ({message}).', { dir: appDir, message: (error as Error).message }));
-      await new Promise((r) => setTimeout(r, 250));
+      fs.rmSync(fresh, { recursive: true, force: true });
+      throw error;
     }
+  }
+  /** The new version goes back where it came from: nothing has changed. */
+  const giveBack = () => {
+    try {
+      if (copied) fs.rmSync(fresh, { recursive: true, force: true });
+      else renameWithRetry(fresh, staged, { delaysMs: [], ...(opts.rename && { rename: opts.rename }) });
+    } catch {
+      // Left aside: erased by the next repairAppDir.
+    }
+  };
+
+  try {
+    await move(appDir, previous, retryMs);
+  } catch (error) {
+    giveBack();
+    throw used((error as Error).message);
   }
   try {
-    try {
-      renameWithRetry(staged, appDir);
-    } catch {
-      // Other drive (EXDEV): copy, then erase the unpacked package.
-      copyTree(staged, appDir);
-      fs.rmSync(staged, { recursive: true, force: true });
-    }
+    await move(fresh, appDir, retryMs * 1.5);
   } catch (error) {
-    fs.rmSync(appDir, { recursive: true, force: true });
-    renameWithRetry(previous, appDir);
+    try {
+      await move(previous, appDir, retryMs * 6);
+    } catch (restoreError) {
+      throw new AppFolderMissingError(t('{dir} n’a pu être remplacé ni remis en place ({message}) : l’ancienne version est dans {previous}.', { dir: appDir, message: (restoreError as Error).message, previous }));
+    }
+    giveBack();
     throw error;
   }
+  if (copied) fs.rmSync(staged, { recursive: true, force: true });
+  if (opts.keepPrevious) return !fs.existsSync(previous);
   return removePreviousAppSoon(appDir, { retryMs: 5_000 });
+}
+
+/**
+ * The new version does not run: puts the old one (<appDir>.precedente) back in the place of
+ * `appDir`, the new one going aside (<appDir>.cassee) and being erased. False if there is no whole
+ * old version to put back. Throws if a folder stays held: nothing is lost, repairAppDir finishes.
+ */
+export async function rollbackAppDir(appDir: string, opts: { retryMs?: number; rename?: (from: string, to: string) => void; everyMs?: number } = {}): Promise<boolean> {
+  const previous = `${appDir}${APP_PREVIOUS_SUFFIX}`;
+  const broken = `${appDir}${APP_BROKEN_SUFFIX}`;
+  if (!isAppFolder(previous)) return false;
+  const retryMs = opts.retryMs ?? 30_000;
+  const move = (from: string, to: string) => renameUntil(from, to, { untilMs: retryMs, everyMs: opts.everyMs ?? 250, ...(opts.rename && { rename: opts.rename }) });
+  fs.rmSync(broken, { recursive: true, force: true });
+  if (fs.existsSync(appDir)) await move(appDir, broken);
+  try {
+    await move(previous, appDir);
+  } catch (error) {
+    // Nothing is left in place: the new one (even broken) is better than no application.
+    if (!fs.existsSync(appDir)) await move(broken, appDir).catch(() => undefined);
+    throw error;
+  }
+  try {
+    fs.rmSync(broken, { recursive: true, force: true });
+  } catch {
+    // Erased by the next repairAppDir.
+  }
+  return true;
 }
 
 /**
