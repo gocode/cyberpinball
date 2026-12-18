@@ -972,6 +972,9 @@ export function diagnose(entry: TableEntry, ctx: DoctorContext): Finding[] {
   if (ownFolder && ctx.script) {
     if ('error' in ctx.script) {
       findings.push({ code: 'scriptUnreadable', severity: 'warning', title: t('Script illisible'), detail: t('La ROM n’a pas pu être vérifiée : {error}', { error: ctx.script.error }) });
+    } else if (ctx.script.usesPinmame && ctx.script.roms.length === 0 && recordedRoms(folder).length) {
+      // The script does not say which ROM it loads: the one the installation taken over gave it, noted at the import.
+      findings.push(...checkRom(folder, recordedRoms(folder), ctx.romLibrary, false));
     } else if (ctx.script.usesPinmame && ctx.script.roms.length === 0) {
       findings.push({ code: 'romUnknown', severity: 'info', title: t('ROM non vérifiée'), detail: t('La table utilise PinMAME, mais le nom de sa ROM n’apparaît pas clairement dans son script.') });
     } else if (ctx.script.usesPinmame) {
@@ -4370,6 +4373,16 @@ function checkRomFiles(folder: string, roms: string[], library: string | undefin
       .join(' '),
   });
   return findings;
+}
+
+/** ROM that the installation taken over gave to this table (.info: CyberPinball.InstallationRoms, written by the add plan). */
+function recordedRoms(folder: string): string[] {
+  const names: string[] = [];
+  for (const file of listSafe(folder).filter((f) => f.toLowerCase().endsWith('.info'))) {
+    const list = (readInfo(path.join(folder, file)).CyberPinball as { InstallationRoms?: unknown } | undefined)?.InstallationRoms;
+    if (Array.isArray(list)) for (const n of list) if (typeof n === 'string' && !names.includes(n)) names.push(n);
+  }
+  return names;
 }
 
 /**

@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.2.7
 
+### 0.2.7-essai.158 · 2026-12-18
+
+- Reprise d'une installation (PinUP Popper) : avec beaucoup de tables d'un coup, des tables arrivaient sans leur ROM quand plusieurs partageaient la même ROM et que leur script ne la nommait pas. Chaque table reçoit maintenant la ROM que son installation d'origine lui donne ; le plan avertit si une ROM n'arrive pas, et le diagnostic la vérifie ensuite. Pour les tables déjà reprises sans ROM, rejouer "Ajouter" sur l'installation les répare.
+
 ### 0.2.7-essai.156 · 2026-12-18
 
 - Catalogue des créateurs : quand tu publies une création, chaque fichier a deux modes au choix, "Lien de téléchargement direct (recommandé)" ou "Par ma page uniquement (expérience utilisateur dégradée)". En mode page, tu donnes l'adresse de ta page ; la borne relève toujours la taille et l'empreinte du fichier sur ton PC.

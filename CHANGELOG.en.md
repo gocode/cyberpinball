@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.158 · 2026-12-18
+
+- Taking over an installation (PinUP Popper): with many tables at once, some arrived without their ROM when several shared the same ROM and their script did not name it. Each table now gets the ROM its original installation gives it; the plan warns when a ROM does not arrive, and the diagnosis checks it afterwards. Tables already taken over without a ROM are repaired by running "Add" again on the installation.
+
 ### 0.2.7-essai.156 · 2026-12-18
 
 - Creator catalogue: when you publish a creation, each file has two modes to choose from, "Direct download link (recommended)" or "Through my page only (degraded user experience)". In page mode you give your page's address; the cabinet still takes the file's size and fingerprint on your PC.

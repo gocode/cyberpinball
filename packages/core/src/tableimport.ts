@@ -476,9 +476,10 @@ export function planImport(sources: ImportSource[], opts: PlanOptions): ImportPl
   const aliasTargets = new Map<Game, string[]>();
   if (opts.companions?.length) {
     const reportsOf = new Map<string, CompanionReport[]>();
-    for (const r of opts.companions) if (r.romAliases?.length) reportsOf.set(pathKey(r.vpx), [...(reportsOf.get(pathKey(r.vpx)) ?? []), r]);
+    for (const r of opts.companions) if (r.romAliases?.length || r.loadedRoms?.length) reportsOf.set(pathKey(r.vpx), [...(reportsOf.get(pathKey(r.vpx)) ?? []), r]);
     for (const g of games) {
-      const targets = g.vpx.flatMap((v) => reportsOf.get(pathKey(v.path)) ?? []).flatMap((r) => r.romAliases ?? []).map((a) => a.rom);
+      const reports = g.vpx.flatMap((v) => reportsOf.get(pathKey(v.path)) ?? []);
+      const targets = [...reports.flatMap((r) => r.romAliases ?? []).map((a) => a.rom), ...reports.flatMap((r) => r.loadedRoms ?? [])];
       if (targets.length) aliasTargets.set(g, [...new Set(targets)]);
     }
   }
@@ -1380,11 +1381,16 @@ function buildTablePlan(game: Game, opts: PlanOptions, linkedRoms: string[] = []
   const has = (r: string) => present(r) || romAliases.some((a) => a.alias.toLowerCase() === r.toLowerCase());
   const romOk = !game.roms.length || game.roms.some(has);
   if (!romOk) warnings.push(t("La ROM « {rom} » n'est pas dans l'import : la table ne démarrera pas sans elle.", { rom: game.roms[0]! }));
+  // What the installation gives this table (its script's ROM, or its menu's when the script does not say): never left silent.
+  const installationRoms = [...new Set(reports.flatMap((r) => r.loadedRoms ?? []))];
+  if (romOk && installationRoms.length && !installationRoms.some(has)) warnings.push(t('La ROM « {rom} » de l’installation reprise n’arrive pas avec la table : elle ne démarrera pas sans elle.', { rom: installationRoms[0]! }));
   // The game page will say where the ROM was looked for at the takeover; a ROM arrived since erases the note.
   const search = reports.find((r) => r.romSearch)?.romSearch;
   const cp = { ...((info.CyberPinball as Record<string, unknown> | undefined) ?? {}) };
   if (search && !romOk) cp.RomSearch = { Roms: search.roms, Dirs: search.dirs, From: search.from };
   else delete cp.RomSearch;
+  // The ROM the installation gave it, when its script does not name one: the diagnosis can then check it (and link it) later.
+  if (installationRoms.length && !game.roms.length) cp.InstallationRoms = installationRoms;
   if (Object.keys(cp).length) info.CyberPinball = cp;
   else delete info.CyberPinball;
   if (!game.isNew && !game.vpx.length && !steps.length) warnings.push(t('Rien à ajouter à cette table.'));
