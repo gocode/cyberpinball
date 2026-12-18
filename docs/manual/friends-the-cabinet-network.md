@@ -277,6 +277,7 @@ A hardware DMD alone (ZeDMD, PIN2DMD) cannot be covered.
 **On the backglass**, free or taken by the table (its B2S, its PuP-Pack; the log says which, from `occupiedRoles`, read again every 2 s), permanently: "Partie entre amis" then one card per player, side by side, name, large score, "Bille 2 sur 3" (Ball 2 of 3); at the bottom of the backglass, like an electromechanical machine's score reels, discreetly (a fifth of its height at most, never below the readable size: a short backglass otherwise sent it to the playfield); without a backglass, in the middle of the topper.
 With neither backglass nor topper, **an inset at the bottom of the playfield**, in the player's left corner, turned with the playfield: on the apron, below the outlane exits, away from the drain and the shooter lane; one line per player (name, score, ball), a tenth of the playfield height at most.
 **The player's choice**: System menu > Community > "Réglages de la communauté" (Community settings) > "Scores des amis pendant la partie" (Friends’ scores during the game) ([app/src/live-scores-menu.ts](../../app/src/live-scores-menu.ts), kept in `<data>\amis\scores-en-partie.json`): Automatic (the above), On the backglass (at the bottom, over its image, its B2S or its PuP-Pack), On the topper (in the middle, likewise), At the bottom of the playfield, On the side of the playfield (in the middle of the player's left edge).
+A last choice, "Masqués" (Hidden): nothing is shown during the game, neither the strip nor the scores on the DMD; everyone's scores arrive at the end, with the results.
 Every choice stays visible; one the cabinet does not allow is greyed with its reason (no backglass screen, no topper).
 Separately, "Scores sur le DMD : activés" (Scores on the DMD: on, the default) or "désactivés" (off: nothing on the DMD any more), Confirm to switch; greyed with its reason without a DMD screen, or while the VPX firewall rule is not allowed (the DMD cannot be read).
 The settings apply to every table (the file allows a per-table setting, `tables`, not offered yet); a place a table does not allow falls back to automatic, and the log says why.
@@ -910,7 +911,11 @@ Its poster shows your level and a dot scoreboard changing every six seconds acco
 Home leads with the urgent action, then world player standings (top three and your place), open games and possible XP.
 Your world and country positions open their standings directly; Back returns to Arena.
 Tabs navigate like Community; outside Home, flippers move directly between rows and Confirm selects without entering a block.
-Scores (trophy) shows recent tables, their leader and your country and world positions, then all tables with search, scope and period, and player standings.
+Scores (trophy) opens your tables directly, in columns, the easiest place to take first; the target table shows the two players ahead of you, the two behind and the exact gap to close.
+Confirm on a table opens its ranking around you: the flippers go up and down rank by rank, your line stays visible, and Confirm offers to play, challenge a player or change the view.
+The ranking gathers the versions of one game ("autre version" (other version) flags them) and a filter goes back to yours; XP, badges and challenges are still counted on the exact version.
+"Classement des joueurs" (Player ranking) and "Toutes les tables" (All tables) sit above your tables; "Toutes les tables" only shows tables that have a score, with your place in a column, each one's leader and the number of players, and keeps search, scope and period.
+On the wheel, the centered table shows its scores a moment after the wheel stops: see "Table scores" below.
 Today's tab shows the most played tables worldwide, in your country or among friends, the daily record, your place and the player ahead; when today is quiet it shows the week.
 Confirm launches your exact version; another version stays greyed out with Get this version from a friend who owns it.
 Daily and weekly game counts are shared per exact version with the signed public card; implausible values show a question mark.
@@ -962,3 +967,18 @@ The tables of the day opened from the Arena offer "Retour : Arène" (Back: Arena
 **Screen names.**
 "À proximité" (Nearby) is now called "Sur mon réseau local" (On my local network) (filter of the players and section of "Trouver un joueur" (Find a player)).
 "Instantanée" (Instant) is called "Parties en direct" (Live games) everywhere (menus, sheets, notes), and the generic labels of a game between friends are called "Partie entre amis" (Game with friends), so it is no longer confused with a live game.
+
+### Table scores on the wheel
+
+System menu > Tables > Wheel > "Scores de la table" (Table scores): the centered table shows its scores, a moment after the wheel stops.
+- **Window** (default): tiles above the wheel give your high score with your world place, the cabinet's high score (all profiles, with its player) and the world high score (with its name and flag), then your place in the world, your country and among your friends, and the player to beat with the gap.
+  On the desktop, the tiles stack inside the playfield frame.
+- **Full**: the three high scores, then the score to beat to win a place in the world, in your country and on the cabinet, with what you are missing.
+- **Strip**: a single compact line above the wheel.
+- **Hidden**.
+
+Nothing appears during a fast scroll, when a table loads or on a loading screen, and these scores take no flipper button.
+A never-played table shows "Pas encore joué" (Not played yet) and what it takes to enter the ranking; offline, the world high score stays visible, greyed out, with "Hors ligne" (Offline).
+In "Mes amis" (My friends) and "Depuis un ami" (From a friend), when the firewall blocks the cabinet network, "Autoriser dans le pare-feu de Windows" (Allow in the Windows firewall) is on the screen itself; an offline friend is shown there as "Injoignable" (Unreachable: cabinet off, or blocked), instead of always blaming the firewall.
+The league has its own section: [The league](the-league.md).
+The live score is read for nearly 480 more ROMs: older Bally, Stern and Gottlieb tables (4-bit memory) and recent Data East tables (Star Wars, Lethal Weapon 3…) are read in every game you play alone.

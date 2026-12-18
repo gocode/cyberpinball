@@ -43,3 +43,7 @@ Clés écrites (`vpxAnalogSettings`, format relevé dans `PlungerHandler.cpp`, `
 - Ces clés appartiennent à l'étape « Lanceur » (`isAnalogKey`) et plus à l'étape « Boutons » ; `NoAutoLayout` est aux deux.
   Comme les autres clés gérées, un réglage changé ensuite dans le menu de VPX (zone morte, par exemple) est signalé, gardé ou remis au choix.
 - Le bouton « Lanceur » (`Mapping.LaunchBall`) reste : il sert aux tables à lanceur automatique, et le Pinscape peut l'envoyer quand on pousse le lanceur vers l'avant (« ZB Launch Ball », réglé sur la carte).
+
+La vitesse du lancer n'est plus branchée d'office sur l'axe RZ de la carte (un firmware ancien donnait un tir mou) : elle n'est proposée que si un tir mesuré donne une vitesse cohérente avec la course du lanceur, sinon l'étape l'explique et la position du lanceur suffit.
+La jauge du dernier tir montre la force que VPX utilise vraiment (la vitesse de la carte quand elle est branchée, sinon celle qui se déduit de la position).
+La DudesCab et toute carte à six axes sont reconnues comme cartes d'accéléromètre et de lanceur, sans liste de modèles à jour.

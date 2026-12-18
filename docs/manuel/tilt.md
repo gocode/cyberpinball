@@ -78,3 +78,10 @@ Pendant une partie de Future Pinball, Cyber Pinball suit l'accéléromètre choi
 Une courte pause suit chaque secousse, pour que le rebond de la caisse ne compte pas deux fois ; rien ne part quand le jeu n'est pas au premier plan, ni avec « Aucun » (voir [Tables de Future Pinball](tables-de-future-pinball.md)).
 
 **Aide-mémoire « Pendant une partie »** : une seule ligne « Tilt » (l'aide-mémoire remplit déjà l'écran) : la touche ou le bouton du balancier, « secousse trop forte » quand le balancier simulé est choisi, et « slam tilt » avec sa touche s'il en a une (`gameKeys`).
+
+### Test des coups
+
+L'étape « Nudge et tilt » fait faire trois coups à la caisse (côté gauche, côté droit, de face) et en déduit le sens des axes, avec l'inversion et l'échange des axes quand la carte est tournée ; seul un coup de face vers l'avant est retenu par VPX 10.8.1.
+Si l'accéléromètre est sur les axes RX/RY au lieu de X/Y (certains Pinscape), le test les trouve tout seul et règle les bons axes, leur sens et la force, sans corriger Mapping.Nudge0 à la main ; l'axe du lanceur n'est jamais pris et l'écran dit sur quels axes l'accéléromètre a été trouvé.
+La force se règle sur tes propres coups, nettement au-dessus du plancher de VPX, et une bille simulée avec le même calcul que VPX roule à côté du pendule pour voir tout de suite l'effet du réglage.
+Les textes distinguent la force du nudge (ce que fait la caisse) et le seuil du tilt (quand la partie s'arrête).

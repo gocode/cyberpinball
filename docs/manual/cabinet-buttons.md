@@ -295,3 +295,10 @@ The confirmation or error of an action ("Name changed", "Avatar saved", "Name re
   The screen subscribes once, when created (`onGesture(() => (flash = undefined))`); an action may also replace the message with its own.
 
 Safeguards: [gesture-flash.test.ts](../../packages/core/src/test/gesture-flash.test.ts) checks that a screen redrawn without a gesture shows the same message, cleared at the next gesture, and rejects any screen in `app/src` that clears its message while reading it; [friends-menu.test.ts](../../packages/core/src/test/friends-menu.test.ts) and [profile-welcome.test.ts](../../packages/core/src/test/profile-welcome.test.ts) check it on their screens.
+
+
+The interface's Night mode button cannot be a game button (Exit, Start…): night mode also works in game, and one button would do both (every exit from a game would toggle it).
+The wizard refuses this duplicate; a game button read on that key gives it up, and the wizard says so.
+A cabinet already set up that way ignores it: map night mode to another button.
+
+On the cabinet, a list placed above a long list of actions (Publish a creation, media, downloads…) keeps its share of the height: the chosen item no longer disappears under the list banner, and an item taller than its list shows by its top, just under the frame edge.

@@ -20,3 +20,4 @@ The same parts are used everywhere: the waiting list (`NeedKind`, `PART_KINDS` i
   Every addition goes through the add plan, **targeting this table**: a pack whose name does not say the game, or a `.vpx` (another version), goes to it; "Annuler" (Cancel) goes back to the part's screen.
 - **Code**: [app/src/game-parts.ts](../../app/src/game-parts.ts) (screens), `routeReceived`, `repairWaitList`, `contentParts`, `partFits` in [packages/core/src/acquisition.ts](../../packages/core/src/acquisition.ts), `target` of `planImport` in [packages/core/src/tableimport.ts](../../packages/core/src/tableimport.ts).
   Tests: `packages/core/src/test/parties.test.ts` (two files from one page, each nature in its part, complete archive, nothing blocking, The Matrix case filed by itself, targeted plan, present parts).
+These parts are offered first through the Creators' Catalog (see [Creators' Catalog](creators-catalog.md)), then through the other sources.

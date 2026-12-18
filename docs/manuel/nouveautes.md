@@ -29,3 +29,5 @@ Ce n'est pas la liste des corrections : celle-ci reste dans les notes de chaque 
   Les textes sont écrits pour le joueur, en français et en anglais ; les captures montrent les tables inventées de Cyber Pinball, jamais un vrai jeu.
   Chaque publication, préversions comprises, rappelle les lignes de sa version et la dernière ligne, et demande si une fonction en mérite une ; rien n'est ajouté d'office (`packages/core/src/news.ts`).
 - **Mode invité** : l'écran est fermé, comme tout le menu système.
+
+Les Nouveautés gardent toutes leurs entrées : au-delà de 24, une page suivante montre les plus anciennes.

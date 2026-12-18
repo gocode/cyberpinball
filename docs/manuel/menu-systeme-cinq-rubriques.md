@@ -52,6 +52,9 @@ Les démonstrations désignent une entrée par son nom (`action:…`) : depuis l
 **Rechercher dans le Menu système** (Menu système > Aide et infos > « Rechercher », `systemsearch.ts`).
 Tape une lettre (clavier à l'écran, vrai clavier ou téléphone) : les réglages, rubriques et mots-clés qui correspondent s'affichent à chaque lettre.
 Un résultat ouvre son écran, le curseur posé sur le réglage.
+La recherche relève les réglages directement sur les écrans, et non plus dans une liste tenue à la main : ceux rangés dans des sous-écrans y sont aussi (Mode nuit, Mode attente, volumes, ouverture au démarrage, sorties du Juke-box, DOF, sauvegardes, configurations, écran du DMD, Configuration de la borne).
+Chaque choix d'un sous-écran se trouve avec sa valeur du moment : « score » trouve « Scores de la table » (Roue).
+La Fiche technique et la Santé de la borne sont explorées, leurs lignes se retrouvent en cherchant ; les écrans de tables, du catalogue, des téléchargements et des créateurs n'ont rien à indexer (un écran par table, par fichier ou par créateur).
 Le bouton de retour d'un écran ouvert après une saisie au clavier à l'écran mène à l'écran d'avant la saisie, plus au clavier.
 
 **Mode débogage** (Menu système > Ma borne > Santé et sauvegardes > « Mode débogage »).

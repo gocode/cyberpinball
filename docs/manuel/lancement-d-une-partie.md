@@ -864,6 +864,17 @@ Le calibrage se fait aux boutons devant le playfield, avec six réglages et un �
 « Roue en relief », activé avec les lunettes, met les médaillons et l'interface en profondeur ; le médaillon choisi vient devant les voisins, le fond de table et les cadres chromés du bureau restent à plat.
 Une copie des réglages est donnée à VPX pour la partie : VPinballX.ini et fichier de table ne changent pas ; SMAA, indisponible en relief, est remplacé par FXAA qualité.
 
+La Vision 3D accepte en bêta la Kinect pour Xbox One (et Kinect pour Windows v2), avec son adaptateur PC et un port USB 3 ; Cyber Pinball propose d'installer le pilote de Microsoft depuis l'écran Vision 3D.
+Elle n'est pas encore essayée sur un vrai capteur : tes retours sont les bienvenus.
+
+### Chargement : vidéo figée, fenêtre de jeu
+
+Sur un pilote graphique ancien, la vidéo et la musique de l'écran de chargement pouvaient s'arrêter de 3 à 7 secondes quand VPX ouvrait ses fenêtres.
+Cyber Pinball constate l'arrêt (un lecteur figé alors que son fichier est déjà en mémoire), le note sur cette machine seulement et démarre ensuite en décodage logiciel : seul le premier chargement qui fige reste visible.
+Le journal le dit (« Vidéo : décodage logiciel ») et note, pour chaque écran, les arrêts du chargement et les lecteurs figés ; la variable CYBERPINBALL_DECODAGE_MATERIEL=1 rétablit le décodeur de la carte, et une nouvelle version de Chromium le réessaie d'elle-même.
+Un VPX dont la fenêtre de jeu existe ne reste plus derrière l'écran de chargement : si « Visual Pinball Player » appartient à un autre processus VPX né depuis le lancement, Cyber Pinball la suit au lieu d'attendre 90 s.
+Quand la fenêtre de jeu n'apparaît pas, l'échec dit ce qui a été vu à la place (une fenêtre de jeu chez un autre processus, ou un PinUP Player déjà ouvert avant la partie, jamais fermé par Cyber Pinball).
+
 ### Première partie à ROM et retour de partie
 
 Une ROM sans mémoire est initialisée hors écran et sans son, en arrière-plan après installation ou pendant le chargement si nécessaire ; une mémoire présente n'est jamais remplacée.

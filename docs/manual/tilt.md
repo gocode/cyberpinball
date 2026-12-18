@@ -78,3 +78,10 @@ During a Future Pinball game, Cyber Pinball follows the accelerometer chosen at 
 A short pause follows each nudge, so that the cabinet's rebound doesn't count twice; nothing is sent while the game isn't in the foreground, nor with "None" (see [Future Pinball tables](future-pinball-tables.md)).
 
 **"Pendant une partie" (During a game) reminder**: a single "Tilt" line (the reminder already fills the screen): the tilt bob's key or button, "secousse trop forte" (nudging too hard) when the simulated tilt bob is chosen, and "slam tilt" with its key if it has one (`gameKeys`).
+
+### Nudge test
+
+The "Nudge and tilt" step has you give the cabinet three knocks (left side, right side, from the front) and deduces the axis direction, with axis inversion and swap when the board is rotated; only a forward knock from the front is kept by VPX 10.8.1.
+If the accelerometer is on the RX/RY axes instead of X/Y (some Pinscape boards), the test finds them on its own and sets the right axes, their direction and the strength, with no need to fix Mapping.Nudge0 by hand; the plunger axis is never taken and the screen says on which axes the accelerometer was found.
+The strength is set from your own knocks, well above VPX's floor, and a ball simulated with the same calculation as VPX rolls beside the pendulum to show the effect of the setting at once.
+The texts tell nudge strength (what the cabinet does) from tilt threshold (when the game stops).

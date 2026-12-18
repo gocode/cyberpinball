@@ -81,3 +81,10 @@ Start ouvre l'éditeur de disposition sur ce rôle, posé sur son écran enregis
 Le type choisi (DMD seul ou FullDMD) n'est plus jamais recalculé d'après la forme de la zone : un DMD placé librement en 1280x481 sur un écran 1280x720 restait DMD jusqu'à 480 lignes puis basculait en FullDMD ; il reste un DMD, quelle que soit la taille donnée à sa zone dans l'assistant ou dans Disposition des écrans.
 Un DMD placé librement dans une partie d'écran, sans que son type soit connu, fait demander « FullDMD ou DMD seul ? » pour cette place.
 Dans Configuration de la borne > Écran du DMD, « C'est un DMD seul » garde la zone placée à la main au lieu de la remplacer par une bande 4:1 ; une zone seule sur un écran large, sans type choisi, est signalée « À vérifier » quelle que soit sa forme.
+
+
+Un écran auquel tu ne donnes aucun rôle peut rester à Windows : le bureau, tes fenêtres et la barre des tâches y restent, même pendant une partie.
+L'assistant te pose la question quand un écran reste sans rôle, et le choix se change à tout moment, sans refaire l'assistant ni relancer : Menu système > Ma borne > Configuration de la borne > Écrans > « Écrans sans rôle ».
+Sans choix de ta part, ces écrans restent noirs.
+« Écrans et rôles » demande la diagonale du playfield quand sa taille est inconnue, même sans changer d'écran (certaines télés annoncent une fausse taille) ; l'avertissement « taille de l'écran inconnue » donne le chemin exact du menu où la saisir.
+Le message « Bureau Windows tourné par Cyber Pinball » ne revient plus après un passage dans l'assistant : l'orientation de jeu choisie est conservée et l'orientation de Windows ne change plus.

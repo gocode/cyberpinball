@@ -11,7 +11,9 @@ Inside a section, each test version has its own `### <version>-essai.<n> · <day
 first, added when it is published. The cabinet shows them one by one (Cyber Pinball update,
 "Version history").
 
-## 0.2.7
+## 0.3.0
+
+- Development: a minor or major final release published from a pre-release now moves the pre-releases' news under its new number (CHANGELOG section, news.ts lines, manuals review record).
 
 ### 0.2.7-essai.158 · 2026-12-18
 

@@ -62,3 +62,6 @@ Code: blocks, checks, anonymisation and report in [packages/core/src/techsheet.t
 
 **Graphics cards.**
 The tech sheet lists every graphics card in its summary and names the card concerned by each driver alert, without deducing which one the game uses.
+
+The tech sheet and the report also record what gets in the way of display: recognised overlays and capture software (RivaTuner, NVIDIA, Discord, Steam, OBS…), antivirus or overlay libraries hooked into Cyber Pinball, HDR per screen, windowed-game optimisations, the graphics card chosen for Cyber Pinball, compatibility settings, exploit protection and the display engine.
+Windows is still not asked for the antivirus list.

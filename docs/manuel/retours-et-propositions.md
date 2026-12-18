@@ -82,3 +82,11 @@ Notifications et messages en attente signalent les réponses ; durant les deux h
 Les rapports portent votre pseudo ; l'envoi anonyme reste possible et retenu, et l'équipe peut encore répondre.
 Tout reste chiffré entre borne et équipe.
 Un diagnostic sans problème s'ouvre sur la suite ou le retour : envoyer un rapport exige de parcourir l'action et décrire le souci, deux Valider ne l'envoient pas par mégarde.
+
+### Captures des écrans pour un rapport
+
+« Signaler un problème » explique comment joindre des captures des écrans : depuis le menu en partie (« Capturer les écrans pour un rapport » : playfield, fronton, DMD et topper, joints au prochain rapport, sans téléphone), ou depuis le téléphone (entrée « Captures pour un rapport » du menu ⋮, qui capture tous les écrans d'un appui, au menu comme en partie, et accepte aussi une photo prise au téléphone).
+Les vignettes s'affichent au téléphone, chacune se retire par ✕, et les captures sont gardées 2 heures en mémoire puis jointes d'elles-mêmes au prochain rapport.
+En sortant d'une table où des écrans ont été capturés, un rappel propose de reprendre le rapport ou de le faire plus tard ; le rapport indique la table où les captures ont été prises.
+Un rapport ou une idée quitté sans être envoyé reste gardé deux heures : « Reprendre ton rapport » ou « Reprendre ton idée », avec « Effacer ce brouillon ».
+Le rapport de la borne joint aussi le réglage de la dernière table jouée et les volumes que Cyber Pinball garde pour elle : un souci de son se comprend sans te demander d'autres fichiers.

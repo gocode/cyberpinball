@@ -99,3 +99,22 @@ Le playfield sous sa fréquence possible reste à vérifier ; un écran annexe s
 Un écran annexe plus lent peut brider un ancien VPX 10.8.1 ; le VPX corrigé de Cyber Pinball donne à chacun sa fréquence indépendante.
 Les arrêts dus au script ou à l'antivirus ne sont pas assimilés à ce bridage ; le rapport situe aussi le fil de rendu pendant les pauses (pilote graphique, vidéo, textures).
 Le journal mesure la fluidité de la roue : images lentes, plus longue image et rythme de l'écran.
+
+### Statistiques d'usage
+
+Cyber Pinball compte, sans te nommer et sans aucun identifiant (ni numéro d'installation, ni nom de profil, ni nom de PC, ni chemin), comment les bornes servent : le nombre de lancements, de parties, de profils actifs, les rubriques et menus ouverts, la version et, pour une installation neuve, la semaine d'installation.
+Le pays est déduit par le service ; ton adresse IP n'est pas gardée.
+Les chiffres de base partent peu après le lancement, puis toutes les 3 minutes tant que Cyber Pinball tourne : un simple signal « une borne est en ligne », additionné par minute et par pays, qui ne relie jamais deux signaux à une même borne.
+Une partie de moins de 30 secondes n'est comptée ni comme partie, ni comme joueur, ni comme table.
+Quatre options, actives par défaut, se coupent une à une dans Menu système > Ma borne > Santé et sauvegardes > Statistiques d'usage : les tables jouées et leur durée, les mises à jour et les plantages de VPX, le matériel (nombre d'écrans, borne ou bureau, casque, carte graphique, version de Windows) et les fonctions utilisées ; le détail de chaque option dit ce qui part.
+Une option coupée n'est plus comptée ni envoyée, et ce qu'elle avait déjà compté est effacé.
+Sans connexion, ou si le service refuse l'envoi, rien n'est affiché : les jours attendent dans un petit fichier local (45 jours au plus) et partent plus tard.
+Seule l'application installée envoie ; une borne lancée depuis les sources ou en essai n'envoie rien.
+Les bornes qui existaient déjà voient une annonce une seule fois, à la roue au repos (8 secondes sans entrée), jamais en pleine saisie ; une nouvelle installation la lit dans le résumé de l'assistant.
+
+### Pare-feu et écran en panne
+
+Le pare-feu de Windows a sa ligne, juste après l'exclusion de Defender : elle dit si Cyber Pinball est autorisé et si la réparation automatique est en place, et mène à l'autorisation.
+Un écran du front-end resté noir ou figé après un plantage du moteur graphique de Cyber Pinball (souvent juste après une partie) se remet tout seul : il est rechargé, sans redémarrer le PC.
+Seul l'écran en panne est touché, jamais pendant l'ouverture ni pendant une partie ; le DMD ne reste plus noir pendant l'écran d'accueil, PRESS START se redessine aussitôt.
+Si le front-end se fige plusieurs fois de suite hors partie, le journal dit ce qui l'occupait.

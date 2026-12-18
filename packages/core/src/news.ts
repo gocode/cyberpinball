@@ -76,7 +76,7 @@ export const NEWS: readonly NewsItem[] = [
     id: 'ligue',
     beta: true,
     date: '2026-12-16',
-    version: '0.2.7',
+    version: '0.3.0',
     get title() { return t('La ligue : trois tables par semaine, un seul classement'); },
     get detail() { return t('Chaque semaine, mêmes tables et même version pour tous : un point par joueur battu, un pour avoir joué.'); },
     get more() {
@@ -93,7 +93,7 @@ export const NEWS: readonly NewsItem[] = [
     // Le logo de la table sur la matrice de LED de la backboard, et des ambiances en 2D (16/12/2026).
     id: 'led-backboard-logo',
     date: '2026-12-16',
-    version: '0.2.7',
+    version: '0.3.0',
     get title() { return t('Le logo de ta table sur la backboard'); },
     get detail() { return t('Ta matrice de LED derrière le plateau affiche le logo de la table choisie, ou son titre qui défile.'); },
     get more() {
@@ -109,7 +109,7 @@ export const NEWS: readonly NewsItem[] = [
     // Les scores de l'Arène revus (13/12/2026).
     id: 'scores-arene',
     date: '2026-12-10',
-    version: '0.2.7',
+    version: '0.3.0',
     get title() { return t('Tes scores : où tu en es, et quoi viser'); },
     get detail() { return t('Tes tables côte à côte, et pour chacune le joueur juste devant toi et l’écart à combler.'); },
     get more() {
@@ -125,7 +125,7 @@ export const NEWS: readonly NewsItem[] = [
     // Jouer à plusieurs sur la même borne (13/12/2026).
     id: 'jouer-a-plusieurs',
     date: '2026-12-10',
-    version: '0.2.7',
+    version: '0.3.0',
     get title() { return t('Jouer à plusieurs sur la borne'); },
     get detail() { return t('Deux à quatre joueurs sur une partie : chacun garde son score et son XP.'); },
     get more() {
@@ -144,7 +144,7 @@ export const NEWS: readonly NewsItem[] = [
     id: 'unspike',
     beta: true,
     date: '2026-12-10',
-    version: '0.2.7',
+    version: '0.3.0',
     get title() { return t('UnSpike : les Stern SPIKE 2 (essai)'); },
     get detail() { return t('Avec UnSpike, ta table joue avec le programme et l’écran d’une Stern SPIKE 2.'); },
     get more() {
@@ -161,7 +161,7 @@ export const NEWS: readonly NewsItem[] = [
     // garder à 24. Date commune aux nouveautés de la 0.2.7, à poser au jour de la version finale.
     id: 'profils',
     date: '2026-12-10',
-    version: '0.2.7',
+    version: '0.3.0',
     get title() { return t('Chacun son profil sur la borne'); },
     get detail() { return t('À plusieurs sur la même borne : chacun garde ses scores, ses favoris et son niveau.'); },
     get more() {
@@ -180,7 +180,7 @@ export const NEWS: readonly NewsItem[] = [
     id: 'catalogue-createurs',
     preOpening: true,
     date: '2026-12-10',
-    version: '0.2.7',
+    version: '0.3.0',
     get title() { return t('Le Catalogue des créateurs'); },
     get detail() { return t('Les créateurs y publieront eux-mêmes leurs tables, PuP-Packs et médias, prêts à installer en un geste.'); },
     get more() {
@@ -197,7 +197,7 @@ export const NEWS: readonly NewsItem[] = [
     // Jeux de Feraswheel (10/12/2026) : « Un échange avec l'équipe » (0.2.3) sort de la liste pour la garder à 24.
     id: 'feraswheel',
     date: '2026-12-10',
-    version: '0.2.7',
+    version: '0.3.0',
     get title() { return t('Six jeux de Feraswheel à la roue'); },
     get detail() { return t('Des jeux gratuits d’itch.io, pensés pour une borne : ils se jouent avec ses boutons.'); },
     get more() {
@@ -216,7 +216,7 @@ export const NEWS: readonly NewsItem[] = [
     id: 'archives-completes',
     beta: true,
     date: '2026-12-10',
-    version: '0.2.7',
+    version: '0.3.0',
     get title() { return t('Une archive complète, rangée pour toi'); },
     get detail() { return t('Une archive complète s’installe d’un coup : chaque élément a déjà sa place, et tu peux la changer.'); },
     get more() {
@@ -235,7 +235,7 @@ export const NEWS: readonly NewsItem[] = [
     id: 'emulateurs',
     beta: true,
     date: '2026-12-10',
-    version: '0.2.7',
+    version: '0.3.0',
     get title() { return t('Les jeux d’arcade sur la borne'); },
     get detail() { return t('Ajoute MAME depuis Jeux : tes jeux d’arcade se jouent avec les boutons de la borne.'); },
     get more() {

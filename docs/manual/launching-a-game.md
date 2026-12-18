@@ -864,6 +864,17 @@ Calibrate with cabinet buttons in front of the playfield, using six settings and
 3D wheel, enabled with the glasses, gives medallions and interface elements depth; the selected medallion sits ahead of its neighbours, while the background and desktop chrome frames stay flat.
 VPX receives a settings copy for the game: VPinballX.ini and the table file stay unchanged; SMAA, unavailable in stereo, is replaced by quality FXAA.
 
+3D vision accepts, in beta, the Kinect for Xbox One (and Kinect for Windows v2), with its PC adapter and a USB 3 port; Cyber Pinball offers to install Microsoft's driver from the 3D vision screen.
+It has not yet been tried on a real sensor: your feedback is welcome.
+
+### Loading: frozen video, game window
+
+On an old graphics driver, the loading screen's video and music could stop for 3 to 7 seconds when VPX opened its windows.
+Cyber Pinball notices the stop (a frozen player whose file is already in memory), notes it on that machine only and then starts with software decoding: only the first loading that freezes stays visible.
+The log says so ("Video: software decoding") and notes, for each screen, the loading stops and frozen players; the CYBERPINBALL_DECODAGE_MATERIEL=1 variable restores the card's decoder, and a new Chromium version retries it on its own.
+A VPX whose game window exists no longer stays behind the loading screen: if "Visual Pinball Player" belongs to another VPX process born since the launch, Cyber Pinball follows it instead of waiting 90 s.
+When the game window does not appear, the failure says what was seen instead (a game window in another process, or a PinUP Player already open before the game, never closed by Cyber Pinball).
+
 ### First ROM game and post-game screen
 
 A ROM without memory is initialised offscreen and silently, in the background after installation or during loading if needed; existing memory is never replaced.

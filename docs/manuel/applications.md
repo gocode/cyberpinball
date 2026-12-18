@@ -22,3 +22,6 @@ Edge s'ouvre dans une fenêtre d'application, avec un profil réservé à Cyber 
 - **Traduction** : Edge ne propose plus jamais de traduire la page (plus de bulle « Traduire cette page ? » qui gênait l'usage à la borne) ; la traduction est coupée à chaque ouverture, aussi dans la connexion du Juke-box.
 - **Playfield couché** : une application ouverte sur le playfield s'affiche à l'endroit pour toi, même quand l'image du playfield est couchée ; Windows tourne l'écran le temps de l'application, puis le remet dans son orientation à sa fermeture (bouton, Edge fermé ou Cyber Pinball quitté).
 - **Téléphone** : le pavé tactile ou le miroir du téléphone pilote la fenêtre d'Edge (voir [Le téléphone comme télécommande du navigateur intégré](le-telephone-comme-telecommande-du-navigateur.md)) ; le volume de la télécommande règle aussi le son d'Edge.
+
+- **Bureau et playfield en paysage** : la grille ne passe plus par-dessus les commandes, et le QR du téléphone, inutile avec une souris et un clavier, n'y est plus affiché ; au-delà de huit cases elle se range par pages, les flippers passent de l'une à l'autre et un clic sur les points aussi.
+- **Flipper virtuel** : un thème sous « Ajouter » propose VP Spreadsheet (le répertoire des tables), DOF Config Tool et World of Virtual Pinball (WoVP).

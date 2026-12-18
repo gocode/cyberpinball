@@ -52,6 +52,10 @@ In the common tables folder, only the table's companion files (same name) belong
 The inventory is read when the game page opens, not on each button press.
 
 Code: [packages/core/src/tablecontents.ts](../../packages/core/src/tablecontents.ts) (inventory, tests `tablecontents.test.ts`), screens in [app/src/table-files.ts](../../app/src/table-files.ts), summary in `buildSheet` (`app/src/library.ts`), layout `.lib-sheet`, `.lib-files` and `.lib-facts` in `app/renderer/library.css`; lines to choose (`Row.pick`) do not repeat their action in the list.
+The page is shorter: the other ways to play are under "Other ways to play…" and the lists under "Favorites and collections…".
+"Play" says the version, the VPX and the preset that will be used; a table that exists in several versions shows "Version", and "I have this version" marks the version you already have as up to date.
+The table's credits are the last page of the booklet, and stay readable in guest mode.
+"Manage the table" groups its actions in four families.
 
 ### Target and diagnostics
 

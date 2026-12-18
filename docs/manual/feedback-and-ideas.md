@@ -82,3 +82,11 @@ Notifications and pending messages announce replies; checks run every minute for
 Reports include your nickname; anonymous sending remains available and remembered, and the team can still reply.
 Everything stays encrypted between cabinet and team.
 A diagnostic without problems opens on the next step or return: sending a report requires navigating to the action and describing the issue, so two accidental Confirm presses cannot send it.
+
+### Screen captures for a report
+
+"Report a problem" explains how to attach screen captures: from the in-game menu ("Capture the screens for a report": playfield, backglass, DMD and topper, attached to the next report, no phone needed), or from the phone (the "Captures for a report" entry of the ⋮ menu, which captures every screen in one tap, at the menu or in game, and also accepts a photo taken with the phone).
+Thumbnails show on the phone, each one removed with ✕, and the captures are kept 2 hours in memory then attached on their own to the next report.
+When leaving a table where screens were captured, a reminder offers to resume the report or do it later; the report states the table where the captures were taken.
+A report or idea left without being sent stays saved for two hours: "Resume your report" or "Resume your idea", with "Clear this draft".
+The cabinet report also attaches the last table played's setting and the volumes Cyber Pinball keeps for it: a sound problem can be understood without asking you for other files.

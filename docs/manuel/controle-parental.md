@@ -15,6 +15,10 @@ Tu y choisis un code PIN à quatre chiffres, puis tu protèges des collections e
   Un réglage les masque complètement de la roue (« Collections protégées : masquées »), ou les laisse avec un cadenas.
 - **Mode invité** : il garde ses restrictions et ne peut pas ouvrir les éléments protégés (voir [Mode invité](mode-invite.md#mode-invité)).
 - **Téléphone** : il continue de piloter les éléments ordinaires, mais ni les éléments protégés ni le menu du contrôle parental, qui se règle seulement sur la borne.
+- **Supprimer le code PIN** : Paramètres du contrôle parental > Supprimer le code PIN.
+  Sans PIN, « Qui joue ? » ouvre le profil principal sans rien demander.
+  Si un profil Enfant existe, l'écran de confirmation te prévient qu'il pourra passer sur le profil principal.
+- **Profils** : ce PIN est aussi celui du profil principal (voir [Profils de la borne](profils-de-la-borne.md)) ; il s'affiche à la bonne taille sur un plateau 4K.
 - **Code perdu ou fichier illisible** : ferme Cyber Pinball, garde une copie de `controle-parental.json` (dossier des données), retire-le, relance, choisis un nouveau code et remets tes protections.
 - **Limite** : la protection ne s'applique qu'aux accès depuis Cyber Pinball ; limite aussi l'accès à Windows, à Steam et aux autres front-ends.
 

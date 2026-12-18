@@ -98,6 +98,9 @@ The VPS game is the one the table names, otherwise the deep search when it is ce
 With the mouse, "Commandes de la partie" (Game controls) jumps to the last page.
 Code: [packages/core/src/tablerules.ts](../../packages/core/src/tablerules.ts) (reading pages, matching, cache), [app/src/table-rules.ts](../../app/src/table-rules.ts) (page order, sources), `renderHelp` in `app/renderer/library.js`.
 Tests: [tablerules.test.ts](../../packages/core/src/test/tablerules.test.ts).
+Rules sheets are cross-checked between several sources; a doubtful rule carries the mention "To be confirmed" and a provenance line says where it comes from.
+"Report an error in the sheet" and "Complete the sheet" let you leave your correction there; the sheet follows your language, "Ask for the sheet in your language" requests it, and tables with no sheet are listed automatically.
+The first page of the guide shows the video of the playfield.
 
 
 ### In the menu windows
@@ -417,6 +420,9 @@ Code: [app/src/wheel-settings.ts](../../app/src/wheel-settings.ts); everything i
   The first frame is taken once per logo (`CyberMedia.stillLogo`, [app/renderer/media.js](../../app/renderer/media.js), through `ImageDecoder`, whose header alone tells whether the file is animated: a still logo is only partly read) and laid over the animated logo (`attachStill`, [app/renderer/frontend.js](../../app/renderer/frontend.js), class `.wheel-still`); away from the centre, the stylesheet no longer draws the animated logo, so Chromium no longer animates it.
   Until the still frame is ready, the animated logo stays: never an empty spot.
   The logos of the list and of attract mode do not change.
+  The wheel no longer empties or freezes when you hold the button to race to a table: the logos of the next tables load ahead, in the direction you are going.
+  A big library (1,400 tables) no longer freezes startup or the wheel: the inventory no longer tests each .info file one by one, and profiles, image dimensions and a friend's tables are re-read only when their file changes.
+  The check of the media you share with friends is kept from one launch to the next: only the files that changed are reopened.
   For this, the menu page's security policy (`frontend.html`) allows reading media files (`connect-src cyber-media:`) and `blob:` images: without them, the reading was refused and every logo kept moving (pre-release 0.1.11-essai.12).
   A still frame that cannot be made says so in the console ("Logo animé : première image impossible"), and any Cyber Pinball page that has content refused by its security policy notes it in `<data>\logs\erreurs.txt` (`journalPolicyViolations`, [app/src/uncaught.ts](../../app/src/uncaught.ts)); the off-screen runs' layout guard then fails ("politique de sécurité de la page").
   Proof in a real off-screen Chromium, with the real page and animated APNGs: [roue-logos-chromium.test.ts](../../packages/core/src/test/roue-logos-chromium.test.ts).

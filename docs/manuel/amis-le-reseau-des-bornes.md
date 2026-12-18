@@ -277,6 +277,7 @@ Un DMD matériel seul (ZeDMD, PIN2DMD) ne peut pas être recouvert.
 **Sur le fronton**, libre ou pris par la table (son B2S, son PuP-Pack ; le journal dit lequel, d'après `occupiedRoles`, relu toutes les 2 s), en permanence : « Partie entre amis » puis une carte par joueur, côte à côte, nom, score en grand, « Bille 2 sur 3 » ; en bas du fronton, comme les compteurs d'un électromécanique, discrète (au plus un cinquième de sa hauteur, sans descendre sous la taille lisible : un fronton peu haut la rejetait sinon vers le plateau) ; sans fronton, au centre du topper.
 Sans fronton ni topper, **un encart au bas du plateau**, dans le coin gauche pour le joueur, tourné avec le plateau : sur le tablier, sous la sortie des couloirs extérieurs, loin de l'écoulement et du couloir de lancement ; une ligne par joueur (nom, score, bille), au plus un dixième de la hauteur du plateau.
 **Au choix du joueur** : Menu système > Communauté > « Réglages de la communauté » > « Scores des amis pendant la partie » ([app/src/live-scores-menu.ts](../../app/src/live-scores-menu.ts), gardé dans `<données>\amis\scores-en-partie.json`) : Automatique (ce qui précède), Sur le fronton (en bas, par-dessus son image, son B2S ou son PuP-Pack), Sur le topper (au centre, de même), En bas du plateau, Sur le côté du plateau (au milieu du bord gauche du joueur).
+Un dernier choix, « Masqués » : rien ne s'affiche pendant la partie, ni la bande ni les scores sur le DMD ; les scores de chacun arrivent à la fin, avec les résultats.
 Chaque choix reste visible ; celui que la borne ne permet pas est grisé avec sa raison (pas d'écran de fronton, pas de topper).
 À part, « Scores sur le DMD : activés » (par défaut) ou « désactivés » (plus rien sur le DMD), Valider pour basculer ; grisé avec sa raison sans écran du DMD, ou tant que le pare-feu de VPX n'est pas autorisé (le DMD ne se lit pas).
 Les réglages valent pour toutes les tables (le fichier prévoit un réglage par table, `tables`, pas encore proposé) ; une place qu'une table ne permet pas revient à l'automatique, et le journal dit pourquoi.
@@ -910,7 +911,11 @@ Son affiche montre votre niveau et un tableau à points qui change toutes les si
 L'Accueil met l'action pressante en tête, puis le classement mondial (trois premiers et votre place), les parties ouvertes et les XP possibles.
 Tes places dans le monde et ton pays ouvrent directement leur classement ; Retour revient à l'Arène.
 Les onglets suivent la navigation de la Communauté ; hors Accueil, les flippers parcourent directement les lignes et Valider choisit, sans entrer dans un bloc.
-Scores (trophée) montre les tables récentes, leur premier et vos places nationales et mondiales, puis toutes les tables avec recherche, portée et période, et le classement des joueurs.
+Scores (trophée) ouvre tes tables directement, en colonnes, la place la plus facile à prendre d'abord ; la table visée montre les deux joueurs devant toi, les deux derrière et l'écart exact à combler.
+Valider sur une table ouvre son classement autour de toi : les flippers montent et descendent rang par rang, ta ligne reste visible, et Valider propose de jouer, de défier un joueur ou de changer de vue.
+Le classement réunit les versions d'un même jeu (« autre version » les signale) et un filtre revient à la tienne ; XP, badges et défis se comptent toujours sur la version exacte.
+« Classement des joueurs » et « Toutes les tables » passent au-dessus de tes tables ; « Toutes les tables » ne montre que les tables qui ont un score, avec ta place en colonne, le premier de chacune et le nombre de joueurs, et garde recherche, portée et période.
+Sur la roue, la table centrée montre ses scores un instant après l'arrêt de la roue : voir « Scores de la table » plus bas.
 Du jour montre les tables les plus jouées au monde, dans votre pays ou entre amis, le record du jour, votre place et le joueur juste devant ; faute de parties aujourd'hui, la semaine s'affiche.
 Valider lance ta version exacte ; une autre version reste grisée, avec « Récupérer cette version » chez un ami qui l'a.
 Les nombres de parties du jour et de la semaine sont partagés par version exacte avec la carte publique signée ; les valeurs invraisemblables sont marquées « ? ».
@@ -962,3 +967,18 @@ Les tables du jour ouvertes depuis l'Arène proposent « Retour : Arène ».
 **Noms d'écrans.**
 « À proximité » s'appelle maintenant « Sur mon réseau local » (filtre des joueurs et rubrique de « Trouver un joueur »).
 « Instantanée » s'appelle « Parties en direct » partout (menus, fiches, notes), et les libellés génériques d'une partie entre amis s'appellent « Partie entre amis », pour ne plus la confondre avec une partie en direct.
+
+### Scores de la table sur la roue
+
+Menu système > Tables > Roue > « Scores de la table » : la table centrée montre ses scores, un instant après l'arrêt de la roue.
+- **Fenêtre** (défaut) : des tuiles au-dessus de la roue donnent ton record avec ta place dans le monde, le record de la borne (tous les profils, avec son joueur) et le record du monde (avec son nom et son drapeau), puis ta place dans le monde, ton pays et chez tes amis, et le joueur à battre avec l'écart.
+  Au bureau, les tuiles s'empilent dans le cadre du plateau.
+- **Complet** : les trois records, puis le score à battre pour gagner une place dans le monde, dans ton pays et sur la borne, avec ce qu'il te manque.
+- **Bande** : une seule ligne compacte au-dessus de la roue.
+- **Masqués**.
+
+Rien n'apparaît pendant un défilement rapide, au chargement d'une table ni sur un écran de chargement, et ces scores ne prennent aucun bouton des flippers.
+Une table jamais jouée affiche « Pas encore joué » et ce qu'il faut pour entrer au classement ; hors ligne, le record du monde reste visible, grisé, avec « Hors ligne ».
+Dans « Mes amis » et « Depuis un ami », quand le pare-feu bloque le réseau des bornes, « Autoriser dans le pare-feu de Windows » est sur l'écran même ; un ami hors ligne y est dit « Injoignable » (borne éteinte, ou bloquée), sans accuser toujours le pare-feu.
+La ligue a sa propre rubrique : [La ligue](la-ligue.md).
+Le score en direct est relevé pour près de 480 ROM de plus : les tables Bally, Stern et Gottlieb anciennes (mémoire de 4 bits) et les Data East récentes (Star Wars, Lethal Weapon 3…) sont relevées à chaque partie que tu joues seul.

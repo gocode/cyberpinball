@@ -224,3 +224,10 @@ Les pages de VPUniverse refusent la lecture automatique (403) : la règle reste 
 PinUP Player place ses fenêtres d'après son propre réglage (`PinUpPlayer.ini`), souvent écrit pour une autre disposition des écrans : son fronton recouvrait celui du jeu, décalé, et son DMD tombait hors de tout écran.
 Pendant la partie, Cyber Pinball pose chaque fenêtre de PinUP Player sur tout l'écran de son rôle, tel qu'il est à cet instant, d'après le titre de la fenêtre (`PUPSCREEN` ou `PUPOVERLAY` suivi du numéro d'écran de PinUP) : 0 sur le topper, 2 sur le fronton, 5 sur le FullDMD ; les autres (1, le petit DMD ; 3, le plateau ; 4, la musique) restent où PinUP les met.
 Ces écrans sont laissés au PuP-Pack comme à une fenêtre du jeu, et le réglage de PinUP n'est pas modifié (`pupScreenRole`, `pupWindowPlacement` dans [packages/core/src/futurepinball.ts](../../packages/core/src/futurepinball.ts) ; voir [Tables de Future Pinball](tables-de-future-pinball.md)).
+**Diagnostics et réparations de PuP-Pack** :
+- Un nom de PuP-Pack vide dans le script (`cPuPPack = ""`) ou le nom d'exemple « pup-pack_name » laissé par l'auteur est repéré, et le PuP-Pack n'est pas cherché sous un nom qui ne peut pas exister.
+- Les dossiers `pupvideos` vides sont signalés, et une vidéo endommagée est dite avec son nom au lieu d'un écran noir.
+- L'écran de fond `screens.pup` (underlay), `FullDMD` et `Priority.PUP` sont lus ; un patch du PuP-Pack livré avec le jeu est pris en compte.
+- Les copies d'un PuP-Pack posées sur le fronton ou le plateau sont jouées là, les flashers et le tablier (apron) aussi.
+- PinUP Player est fermé avant une partie pour qu'aucune ancienne fenêtre ne reste, et ses écrans sont réalignés sur ceux de la borne.
+- Les aperçus du cadrage montrent le PuP-Pack tel qu'il sera placé.

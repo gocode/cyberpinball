@@ -33,3 +33,7 @@ npx tsc -b packages/core && node packages/core/dist/test/i18n-scan.js app/src/wi
 ```
 
 At run time, a text requested without a translation is shown in French and the console reports it once ("Traduction manquante : …").
+
+- **Time format**: System menu > My cabinet > Configuration de la borne, right after the language, sets the time to 12 h (2:05 pm), 24 h (14:05) or automatic, following the interface language.
+  It applies at once to every displayed time: messages, games, rooms, groups, rankings, backups, downloads, cabinet schedule and DMD clock.
+  When you come back from a Cabinet configuration screen (Night mode, Language, Cabinet configurations), the selection lands on the right line.

@@ -20,3 +20,4 @@ Les mêmes parties servent partout : la liste d'attente (`NeedKind`, `PART_KINDS
   Tout ajout passe par le plan d'ajout, **ciblé sur cette table** : un pack dont le nom ne dit pas le jeu, ou un `.vpx` (une autre version), lui revient ; « Annuler » revient à l'écran de la partie.
 - **Code** : [app/src/game-parts.ts](../../app/src/game-parts.ts) (écrans), `routeReceived`, `repairWaitList`, `contentParts`, `partFits` dans [packages/core/src/acquisition.ts](../../packages/core/src/acquisition.ts), `target` de `planImport` dans [packages/core/src/tableimport.ts](../../packages/core/src/tableimport.ts).
   Tests : `packages/core/src/test/parties.test.ts` (deux fichiers d'une même fiche, chaque nature dans sa partie, archive complète, rien de bloquant, le cas de The Matrix rangé seul, plan ciblé, parties présentes).
+Ces parties se proposent d'abord par le Catalogue des créateurs (voir [Catalogue des créateurs](catalogue-des-createurs.md)), puis par les autres sources.

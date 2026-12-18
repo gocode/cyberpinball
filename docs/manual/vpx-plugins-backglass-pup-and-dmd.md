@@ -425,6 +425,33 @@ The reminder says so, "Save greyed out: nothing changed; Launch turns it back on
   Case found on *2001* (UltraDMD score, "DMD on Fulldmd" option).
 - **Limits**: without MagnaSave, the flippers only adjust the value: you cannot increase, confirm or cancel with a button in VPX's menu; the stacking order of two overlapping VPX windows (DMD on the backglass) is left to Windows.
 
+### FullDMD background, score and PuP-Pack
+
+**FullDMD background** (System menu > My cabinet > DMD et LED > "FullDMD background"): on a FullDMD screen, a table with no FullDMD video or image gets an animated background in its colours around the DMD dots, instead of black.
+The decor follows the table's theme (space, storm, abyss, speed, stage, lights, western, spell, or circuit); the table logo and name appear in the largest margin, and the dots stay still and legible.
+Choices: tables without FullDMD media (default), all tables (the background then replaces your media too) or none; your FullDMD media is never replaced without that choice.
+This background stays during the game, VPX's DMD sitting in its strip of dots, and it reacts to the table: flippers, slingshots, bumpers, targets, spinners, ramps, kickers, ball launch, extra ball, flashers, jackpot, multiball, ball loss, general lighting and tilt, each on its side.
+A table that sends no DMD (no ROM or FlexDMD) shows, after a few seconds with no VPX image, Cyber Pinball's DMD (title, records); it gives way to VPX's DMD as soon as the table draws one.
+A FullDMD media filed under the "DMD" label is recognised by its shape, with its DMD slot; the table's media always stays visible around the dots, even without a drawn DMD frame (black remains only under the dots).
+When that media has no slot for a DMD (a full-page illustration), the dots are no longer drawn over it; to show them anyway or place them: table sheet > "Manage the table…" > "DMD on the wheel".
+During loading, the DMD sits where you set it on the wheel for that table.
+
+**Score and PuP-Pack**: the "DMD score with the PuP-Pack" setting of the in-game "DMD settings" (visible only when the PuP-Pack draws in the DMD window) offers Automatic, PuP-Pack and score, PuP-Pack only or Score only, and applies at once, without restarting the table.
+A PuP-Pack that draws the whole FullDMD no longer hides the score: the pack fills the DMD area and the score is drawn over it, in the place set for the table, otherwise the frame found in the pack image, otherwise a centred 4:1 strip; the CyberPinballDmd plugin of this version is required.
+Automatic chooses "PuP-Pack and score" on a FullDMD when the table draws a DMD and the pack does not write the score itself; a Priority.PUP line you wrote in the .ini is always respected.
+"DMD position" in the in-game menu sets the score's place, kept apart: a place saved before a PuP-Pack was installed no longer shrinks the pack.
+A pack's own game FullDMD (Stranger Things 4 LPE) fills the whole screen without being locked into a small strip; the case is detected even when the pack leaves its screen 5 off, and the diagnosis says why the table is not dressed.
+The .directb2s FullDMD that has its own score displays ("Destination Time" in Back to the Future) is no longer covered by the PuP-Pack, and the small dot DMD no longer comes back doubled on it.
+Tables whose .directb2s already draws the score on its background (alphanumeric, electromechanical) have their DMD hidden by default, once; it shows again from the in-game menu.
+If a front-end window comes in front of VPX's backglass, DMD or topper during a game, it goes back behind on its own, and the log notes it.
+
+**dmdext DMD**: the "Virtual DMD" window opens on the cabinet's DMD screen with every VPX, including the managed copies of VPX 10.6 and 10.7, without touching a file or the registry.
+With a classic VPX (10.6, 10.7), both MagnaSave buttons open the in-game settings: the dmdext DMD position is set live and saved for the table; sound, rules, 3D Vision and the VPX menu are not there.
+**Unlit dot colour** (Settings > DMD) is written for all seven DMD styles at once: VPX uses a grey (404040) that draws a light grid on colour DMDs, 141414 makes it disappear.
+
+**DMD videos**: the diagnosis only announces that a video will be reduced if Cyber Pinball can really read it (H.264 in an mp4, m4v or mov, judged on the file content).
+For wmv, avi, mkv, flv and mpg, the "DMD videos too large" finding offers "Repair these videos (downloads ffmpeg, about 79 MB)": after your confirmation, ffmpeg is downloaded once (LGPL build checked by SHA-256), the videos are brought down to 128 × 32 under the same name and the originals go to the recycle bin; nothing is ever downloaded when a game starts.
+
 ### DMD colours and ROM names
 
 A standalone colourisation is stored under the played ROM's name: Serum uses <rom>.cRZ, PIN2DMD pin2dmd.pal and pin2dmd.vni.
@@ -471,3 +498,9 @@ What each series of the patched VPX 10.8.1 fixes for the player:
 - **Series 21**: `ShowPOV` action (`[Input] Mapping.ShowPOV`), which opens the Point Of View page directly (the VR settings in the headset).
 - **Series 22**: smoother games with a PuP-Pack's videos on the backglass or DMD, especially with a 60 Hz screen beside a 120 Hz playfield: each video frame is sent to the graphics card after the playfield has been shown.
   Videos run one frame late (about 8 ms), without skips; there is nothing to set and every screen stays on.
+**B2S backglass and DMD, reminders**:
+- A B2S backglass that stays black because the B2S server declares itself "multiple" is spotted and fixed; B2SSetData values are read one by one.
+- Oversized DMD videos are shrunk with ffmpeg ("Repair these videos").
+- The color of the DMD's unlit dots is adjustable; the DMD is hidden by default when the .directb2s already shows the score, and dmdext is placed on the DMD screen.
+- With a PuP-Pack, "DMD score with the PuP-Pack" keeps the score visible.
+- A table with no ROM has its score read from the script's variables, with the corrected VPX of series 27.

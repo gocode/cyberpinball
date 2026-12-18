@@ -22,3 +22,6 @@ Edge opens in an app window, with a profile reserved for Cyber Pinball: you sign
 - **Translation**: Edge never offers to translate the page anymore (no more "Translate this page?" bubble getting in the way at the cabinet); translation is switched off at every opening, in the Jukebox's sign-in too.
 - **Tilted playfield**: an application opened on the playfield is shown the right way up for you, even when the playfield image is tilted; Windows rotates the screen for the time of the application, then puts it back in its orientation when it closes (button, Edge closed or Cyber Pinball quit).
 - **Phone**: the phone's touchpad or mirror drives the Edge window (see [The phone as a remote for the built-in browser](the-phone-as-a-remote-for-the-built-in-browser.md)); the remote's volume also sets Edge's sound.
+
+- **Desktop and landscape playfield**: the grid no longer sits over the controls, and the phone QR, useless with a mouse and keyboard, is no longer shown; beyond eight tiles it is arranged in pages, the flippers move from one to the next and a click on the dots does too.
+- **Virtual pinball**: a theme under "Add" offers VP Spreadsheet (the table directory), DOF Config Tool and World of Virtual Pinball (WoVP).

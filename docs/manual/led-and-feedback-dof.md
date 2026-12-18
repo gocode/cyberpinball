@@ -185,3 +185,22 @@ Only scripts that use `controller.vbs` read them.
 
 Tests: [dof.test.ts](../../packages/core/src/test/dof.test.ts) (IDs, ROM rules, folder reading, Cabinet.xml written then read back, hand-written files never replaced, findings from the real case to the fixed one, import, `[Plugin.DOF] Enable`) and three trap tables in [doctor-traps.test.ts](../../packages/core/src/test/doctor-traps.test.ts).
 In a sandbox, the DOF folder is `<sandbox>\sandbox\directoutputconfig` (`CYBERPINBALL_DOF_DIR` for another one); `CYBERPINBALL_USB_DEVICES` simulates the controllers.
+
+### Table logo on the backboard
+
+When your cabinet has an LED matrix (a strip described over several columns and rows: 32 × 8, 32 × 16, 96 × 16…), the wheel shows the chosen table's logo on it, scaled to the matrix size, contrast raised and black background turned off, with a fade from one table to the next.
+With no logo legible at that size, the table title scrolls in small letters; when nobody touches the cabinet any more, the ambience comes back.
+Setting: "Table logo on the backboard" in "LED animations", visible only with a matrix.
+In game nothing changes: the port belongs to DOF.
+LED ambiences are true 2D on a matrix (breathing from the centre, diagonal gradient, ring wave, rising embers, per-pixel sparks); a simple strip keeps exactly its rendering.
+
+### DOFLinx for Pinball FX
+
+DOFLinx installs from Cyber Pinball (System menu > My cabinet > DMD et LED > "LED and feedback (DOF)" > "DOFLinx: LED and feedback for Pinball FX…", or from the tables screen of those games), so the cabinet's LEDs, solenoids and motors also work with Pinball FX, Pinball FX Midnight and Pinball FX3.
+It is taken from its authors (about 51 MB, checked by fingerprint) and set up on its own with the "LED and feedback (DOF)" configuration, re-read before every game; the entry appears if the cabinet has a recognised controller or a DOF configuration.
+"Enable for Pinball FX" (or "for Pinball FX Midnight") copies the only file DOFLinx asks for into the game folder, "Disable" removes it, and "Update DOFLinx" is for when a game update turns the LEDs off; a DOFLinx you installed yourself is never modified.
+One setting remains to be made once in the game: Settings > Cabinet, DOFLinx enabled; when DOFLinx is off in the game settings, the "DOFLinx" screen says so and "Enable for Pinball FX" turns it back on.
+If it is installed (C:\DOFLinx) and not already running, Cyber Pinball starts it before the game and closes it after, only for a game you enabled on its screen; Pinball FX3 is also tracked under its new name, "Pinball FX Classic".
+The game's tables screen says what is missing from the configuration for Pinball FX and Midnight (the game's line in DOFLinx.INI, DOFLinxTrigger.dll next to the game), without changing anything; for Pinball FX3, DOFLinx does not document its settings, so they are not checked.
+Cyber Pinball hands the LED port back to DOFLinx before starting it and takes it again only once DOFLinx is closed.
+Toys and LEDs also work on ROM-less tables whose score is shown on the DMD screen.
