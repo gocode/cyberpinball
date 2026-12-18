@@ -41,8 +41,21 @@ In "Settings for this table", the "Machine" tab sets up the machine itself, with
 
 ### Quality presets (beta)
 
-System menu > My cabinet > VPX > "Presets" offers Auto, Performance, Balanced, Quality, Ultra and Custom; the active choice has a checkmark and contrasting badge.
+System menu > My cabinet > VPX > "Presets" offers Auto, Light, Performance, Balanced, Quality, Ultra and Custom; the active choice has a checkmark and contrasting badge.
 After an update, an existing cabinet stays in Custom and keeps its settings until you choose.
 Auto starts conservatively from the graphics card and playfield, then adjusts quality between games using GPU render time measured by patched VPX, never during a game.
 VR profiles, per-table overrides and cabinet configurations remain independent.
 Custom restores the settings kept before the first preset; manually changing a graphics setting also disables automatic adaptation.
+**Light** is smoother than Performance, for a graphics card that saturates (4K playfield, heavy tables): the image is rendered at 75% then scaled up, and textures are capped at 2048 pixels, which greatly reduces video memory, at the cost of a slightly less sharp image.
+When you leave Light, your own texture limit comes back.
+Auto mode can drop to Light when the graphics card still saturates in Performance, and climb back as soon as headroom returns; it never starts in Light.
+Each table can have its own preset (Auto, Light, Performance, Balanced, Quality, Ultra or Custom), otherwise it stays "Like the cabinet"; the choice is made on the table sheet, in the in-game menu (for the next game) or in System menu > My cabinet > VPX > Presets > Per table.
+The cabinet setting is never modified for a table: the game is played with a copy of the VPX settings, and what you change in VPX during the game is then taken back by the cabinet.
+In Auto mode, each table learns its own level: a heavy table drops on its own without making the others less beautiful, and a table set to a fixed mode is never measured.
+When a table lags because the graphics card is saturated, the diagnosis says so with its load, and offers a button that moves that table alone to a lighter mode.
+
+### Ball
+
+A "Ball" group in the Essentials tab sets motion blur, an always-round ball, ball lighting, the trail and its intensity, described in your language.
+As long as you have chosen nothing, Cyber Pinball turns off the ball's motion blur ("Disable Motion Blur") on every cabinet and in every quality mode: the ball no longer has a cut-off reflection.
+The patched VPX also erases the reflection the ball made of itself on a cabinet in automatic framing.

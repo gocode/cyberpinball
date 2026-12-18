@@ -18,6 +18,11 @@ L'écran des tables s'ouvre verrouillé, et le reste jusqu'au déverrouillage, m
   Elle n'est jamais écrite sur le front-end au-delà de ces dix secondes ni pendant la partie.
   Elle suit les boutons relevés à l'étape « Boutons » ; une MagnaSave non relevée est tenue par Ctrl gauche ou Ctrl droit d'un clavier (l'écran de l'entrée le dit), et les touches par défaut d'un clavier (Maj et Ctrl, gauche et droite) déverrouillent aussi tant qu'aucun autre bouton ne les a prises.
   Le premier bouton appuyé fait ce qu'il fait d'habitude (un flipper déplace la sélection d'un cran) ; les suivants, tenus avec lui, rien d'autre.
+- **Éteindre, redémarrer, quitter** : le profil principal choisit, dans « Ce que l'invité peut faire » (écran « Mode invité »), si l'invité peut éteindre la borne, la redémarrer ou quitter Cyber Pinball.
+  Par défaut, éteindre et redémarrer sont permis, car ils ramènent au même mode invité et évitent de couper le courant ; quitter est refusé, car il mène au bureau Windows, où tout est ouvert.
+  Retour depuis « Qui joue ? » (ou depuis l'écran des tables quand les profils sont éteints) ouvre « Éteindre ou quitter », avec seulement ce que le profil principal a permis ; chaque sortie est revérifiée au moment d'agir.
+- **Crédits d'une table** : ils s'ouvrent en mode invité (l'entrée répondait « Verrouillé » à tort).
+- **Profil** : le mode invité est un profil comme les autres (voir [Profils de la borne](profils-de-la-borne.md)) ; on en sort aussi par « Qui joue ? » en choisissant un profil.
 - **Dépannage** : sans les boutons (MagnaSave en panne), Cyber Pinball fermé, supprimer `mode-invite.json` du dossier des données.
 
 **Portes d'entrée.**

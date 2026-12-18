@@ -33,3 +33,7 @@ npx tsc -b packages/core && node packages/core/dist/test/i18n-scan.js app/src/wi
 ```
 
 En partie, un texte demandé sans traduction s'affiche en français et la console le signale une fois (« Traduction manquante : … »).
+
+- **Format de l'heure** : Menu système > Ma borne > Configuration de la borne, juste après la langue, choisit l'heure sur 12 h (2:05 pm), sur 24 h (14:05) ou en automatique, selon la langue de l'interface.
+  Il vaut tout de suite pour toutes les heures affichées : messages, parties, salons, groupes, classements, sauvegardes, téléchargements, horaire de la borne et horloge du DMD.
+  En revenant d'un écran de la Configuration de la borne (Mode nuit, Langue, Configurations de la borne), la sélection retombe sur la bonne ligne.

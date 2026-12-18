@@ -45,3 +45,5 @@ Le diagnostic s'en sert de trois façons :
   Le parcours « Ce qu'il manque pour jouer » propose ces corrections sur place, avant toute recherche.
 
 Supprimer une table ne met à la corbeille que son lien : la ROM reste dans la bibliothèque, et la vue globale la propose ensuite comme inutilisée si plus aucune table ne la joue.
+Une ROM clone (une variante d'un jeu) est livrée avec sa ROM parente, et avec la parente de sa parente s'il y en a une, sans quoi PinMAME ne la lit pas.
+Le diagnostic « ROM clone sans sa parente » repère une ROM clone dont la parente manque et la propose à l'ajout.

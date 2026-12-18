@@ -108,3 +108,5 @@ Chacune a dans le dossier des tables un dossier « Titre (Fabricant Année) » a
   Le script d'une table n'est lu que dans un `.vpx` (`app/src/vbs.ts`) : une fiche n'a ni ROM ni PuP-Pack.
   Tests : `pinballfx.test.ts`, `pinballfx-launcher.test.ts` (système simulé), `pinballfx-cabinet.test.ts`, `gamescreens.test.ts`.
   Démonstration interne hors écran avec un faux Steam (`CYBERPINBALL_STEAM_SIMULE`).
+Le dossier du jeu (Pinball FX ou Midnight) se choisit à la main s'il n'est pas détecté.
+DOFLinx s'installe depuis Cyber Pinball et s'active ou se désactive à volonté ; il n'est jamais lancé tant qu'il n'est pas activé.

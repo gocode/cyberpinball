@@ -62,3 +62,6 @@ Code : blocs, contrôles, anonymisation et rapport dans [packages/core/src/techs
 
 **Cartes graphiques.**
 La fiche technique cite toutes les cartes graphiques dans son résumé et nomme la carte concernée par chaque alerte de pilote, sans déduire laquelle est utilisée par la partie.
+
+La fiche technique et le rapport relèvent aussi ce qui gêne l'affichage : surcouches et logiciels de capture reconnus (RivaTuner, NVIDIA, Discord, Steam, OBS…), bibliothèques d'un antivirus ou d'une surcouche accrochées à Cyber Pinball, HDR par écran, optimisations pour les jeux fenêtrés, carte graphique choisie pour Cyber Pinball, réglages de compatibilité, protection contre les exploits et moteur d'affichage.
+Windows n'est toujours pas interrogé sur la liste des antivirus.

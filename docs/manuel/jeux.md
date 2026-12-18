@@ -18,6 +18,9 @@ Chacun se télécharge chez son auteur (Cyber Pinball n'en héberge aucun), sa t
 Retour laisse le téléchargement continuer en arrière-plan, Valider maintenu 1 s l'annule ; il figure dans le gestionnaire de téléchargements et peut reprendre.
 Les jeux s'installent dans `<racine>\Jeux` et leurs sauvegardes sont conservées.
 Un jeu marqué « À mettre à jour » demande à être mis à jour depuis le catalogue.
+Six jeux de Feraswheel (itch.io) s'ajoutent au catalogue ; chacun choisit lui-même ses écrans, et les réglages sont posés avant son lancement.
+Le catalogue propose aussi des émulateurs d'arcade (MAME) : le jeu se lance avec la manette de la borne, les boutons de Cyber Pinball (Exit maintenu ferme, un bouton met en pause) et l'orientation de l'écran du jeu ; un jeu qui exige un joystick le dit avant de partir (« Joystick requis »).
+UnSpike (flippers Stern SPIKE 2) s'installe ici aussi : voir [UnSpike : les flippers Stern SPIKE 2](unspike-les-flippers-stern-spike-2.md).
 
 ### Ajouter un jeu déjà installé
 
@@ -54,6 +57,8 @@ Diapason n'a que sa place dans la liste et ne se retire pas.
 
 Diapason est un jeu de rythme intégré, sans rien à installer : Valider l'ouvre sur le playfield, le fronton et le DMD, et la musique du Juke-box s'arrête.
 Ses menus se parcourent avec les boutons de navigation du front-end ; Retour sur son accueil ramène à la roue.
+Les boutons de chaque couloir se choisissent comme dans les autres jeux : dans ses réglages (rubrique Jeux, « Commandes ») ou à l'accueil (« Boutons »), choisis un couloir puis appuie sur le bouton qui doit le jouer ; un bouton déjà pris s'échange, et la piste affiche le nom du bouton choisi.
+Un bouton de volume ou du mode nuit peut jouer un couloir ; pendant un morceau, il ne touche plus au son ni au mode nuit.
 L'accueil propose **Jouer**, **Décalage du son et de l'image** et **Quitter**.
 
 #### Les morceaux et le jeu
@@ -82,6 +87,7 @@ Les rangs sont Virtuose, Soliste, Musicien, Apprenti et Auditeur.
 Crescendo (×2) arrive à 10 notes réussies d'affilée, Fortissimo (×4) à 25, Apothéose (×8) à 50, chacun annoncé en grand sur la piste, le fronton et le DMD avec son jingle, pendant que les bords de la piste s'enflamment.
 Toutes les 100 notes sans faute, c'est l'Ovation : le public se lève et acclame.
 Un combo rompu vole en éclats (« Combo perdu, retour à ×1 »).
+Les boutons de couloir de Diapason suivent ceux que tu as réglés pour les flippers, et le volume du jeu suit celui de la borne (mode nuit compris).
 
 #### Pause et réglages
 

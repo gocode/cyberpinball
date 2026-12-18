@@ -94,3 +94,5 @@ What differs from one game to the other is described here.
 - **Observed on a real cabinet**: the encrypted settings, the first opening on the home screen in landscape, the 1080p full screen that changes the playfield's resolution, the path written in the backglass window without a picture, the orientation to enter on the Windows orientation.
   **Not yet checked**: direct launch of a table, `-class`, "Pinball FX Classic" window title, closing by holding Exit, short-game message.
   File names come from the published Steam manifest, not from a folder read on a cabinet.
+The cabinet's buttons also act in Pinball FX3's second window.
+DOFLinx is set up as for Pinball FX (installation from Cyber Pinball, "DOFLinx" screen, "Pinball FX Classic").

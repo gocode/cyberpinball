@@ -45,3 +45,5 @@ The diagnosis uses it in three ways:
   The "Ce qu'il manque pour jouer" (What's missing to play) journey offers these fixes on the spot, before any search.
 
 Deleting a table only sends its link to the recycle bin: the ROM stays in the library, and the overall view then offers it as unused if no table plays it anymore.
+A clone ROM (a variant of a game) is delivered with its parent ROM, and with its parent's parent if there is one, without which PinMAME cannot read it.
+The diagnostic "Clone ROM without its parent" spots a clone ROM whose parent is missing and offers to add it.

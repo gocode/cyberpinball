@@ -81,3 +81,10 @@ Start opens the layout editor on that role, placed on its saved screen (otherwis
 The chosen type (DMD only or FullDMD) is never recalculated from the shape of the area: a DMD placed freely at 1280x481 on a 1280x720 screen stayed a DMD up to 480 lines then switched to FullDMD; it stays a DMD, whatever size its area is given in the wizard or in Screen layout.
 A DMD placed freely in part of a screen, with its type unknown, makes the wizard ask "FullDMD ou DMD seul ?" (FullDMD or DMD only?) for that place.
 In Cabinet configuration > DMD screen, "C'est un DMD seul" (It is a DMD only) keeps the area placed by hand instead of replacing it with a 4:1 strip; a lone area on a wide screen, with no type chosen, is flagged "À vérifier" (To check) whatever its shape.
+
+
+A screen you give no role can stay with Windows: the desktop, your windows and the taskbar stay there, even during a game.
+The wizard asks when a screen is left without a role, and the choice can be changed at any time, without redoing the wizard or restarting: System menu > My cabinet > Configuration de la borne > Screens > "Screens without a role".
+Without a choice from you, these screens stay black.
+"Screens and roles" asks for the playfield diagonal when its size is unknown, even without changing screen (some TVs report a wrong size); the "screen size unknown" warning gives the exact menu path where to enter it.
+The "Windows desktop rotated by Cyber Pinball" message no longer comes back after a pass through the wizard: the chosen game orientation is kept and the Windows orientation no longer changes.

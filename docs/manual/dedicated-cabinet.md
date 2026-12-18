@@ -128,3 +128,5 @@ Tests: [windowssettings.test.ts](../../packages/core/src/test/windowssettings.te
 - **Installer "at Windows startup" shortcut**: no effect on a dedicated cabinet (the Startup folder is launched by Explorer).
   It is the same one as "Lancer au démarrage de Windows" (Launch at Windows startup) makes (`Cyber Pinball.lnk`); the screen flags it and offers "Retirer le lancement au démarrage" (Remove the launch at startup).
 - **Uninstalling**: if `etat.json` or `reglages-windows.json` is still there, the uninstaller warns (without Cyber Pinball, the session could open on a black screen) and only goes on if asked to: it lacks the rights to undo these settings.
+
+- **Windows in a language other than English**: your second administrator account is recognised whatever the Windows language ("Replace the desktop for this account" used to stay blocked on "No other administrator account"), and a refusal of the Windows authorisation is understood in every language.

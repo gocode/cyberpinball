@@ -25,3 +25,5 @@ Indexes (`vpsdb.json`, `vpinmdb.json`…), records, site thumbnails and download
 - **Invariant**: a test (`packages/core/src/test/downloads.test.ts`) refuses any `showOpenDialog` or `showSaveDialog` in `app/src`.
 - **Code**: `packages/core/src/downloads.ts` (inventory, origin, link to the waiting list, to site records and to the VPinMediaDB index, log, trash) and `packages/core/src/filepicker.ts` (places, drives, filters, folder content, going up), tests in `packages/core/src/test/downloads.test.ts`; screens in `app/src/downloads-screen.ts` and `app/src/file-picker.ts` (`lib-picker` and `lib-downloads` layout, `app/renderer/library.css`).
   Mock-ups: design system, "Téléchargements, borne" and "Sélecteur de fichiers, bureau / borne".
+The "Downloaded files" screen has a "Recent" view, and the file picker opens on "Recent": thumbnails and previews of files appear as they load, and reading a big folder no longer blocks the screen.
+Exotic videos are converted with ffmpeg when it is installed.

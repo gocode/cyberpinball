@@ -185,3 +185,22 @@ Seuls les scripts qui utilisent `controller.vbs` les lisent.
 
 Essais : [dof.test.ts](../../packages/core/src/test/dof.test.ts) (identifiants, règles des ROM, lecture du dossier, Cabinet.xml écrit puis relu, fichiers à la main jamais remplacés, constats du cas réel au cas réglé, import, `[Plugin.DOF] Enable`) et trois tables piégées de [doctor-traps.test.ts](../../packages/core/src/test/doctor-traps.test.ts).
 En bac à sable, le dossier de DOF est `<bac à sable>\sandbox\directoutputconfig` (`CYBERPINBALL_DOF_DIR` pour un autre) ; `CYBERPINBALL_USB_DEVICES` simule les contrôleurs.
+
+### Logo de la table sur la backboard
+
+Quand ta borne a une matrice de LED (une bande décrite sur plusieurs colonnes et plusieurs lignes : 32 × 8, 32 × 16, 96 × 16…), la roue y affiche le logo de la table choisie, réduit à la taille de la matrice, contraste relevé et fond noir éteint, avec un fondu d'une table à l'autre.
+Sans logo lisible à cette taille, le titre de la table défile en petites lettres ; quand plus personne ne touche à la borne, l'ambiance revient.
+Réglage : « Logo de la table sur la backboard » dans « Animations des LED », visible seulement avec une matrice.
+En partie rien ne change : le port appartient à DOF.
+Les ambiances des LED sont en vraie 2D sur une matrice (respiration qui part du centre, dégradé en diagonale, vague en anneaux, braises qui montent, étincelles par pixel) ; une bande simple garde exactement son rendu.
+
+### DOFLinx pour Pinball FX
+
+DOFLinx s'installe depuis Cyber Pinball (Menu système > Ma borne > DMD et LED > « LED et retours (DOF) » > « DOFLinx : LED et retours de Pinball FX… », ou depuis l'écran des tables de ces jeux), pour que les LED, les solénoïdes et les moteurs de la borne servent aussi avec Pinball FX, Pinball FX Midnight et Pinball FX3.
+Il est pris chez ses auteurs (environ 51 Mo, vérifiés par empreinte) et réglé tout seul avec la configuration de « LED et retours (DOF) », relue avant chaque partie ; l'entrée apparaît si la borne a un contrôleur reconnu ou une configuration DOF.
+« Activer pour Pinball FX » (ou « pour Pinball FX Midnight ») copie le seul fichier que DOFLinx demande dans le dossier du jeu, « Désactiver » le retire, et « Mettre DOFLinx à jour » sert quand une mise à jour du jeu éteint les LED ; un DOFLinx que tu as installé toi-même n'est jamais modifié.
+Reste un réglage à faire une fois dans le jeu : Réglages > Cabinet, DOFLinx activé ; quand DOFLinx est coupé dans les réglages du jeu, l'écran « DOFLinx » le dit et « Activer pour Pinball FX » le rallume.
+S'il est installé (C:\DOFLinx) et ne tourne pas déjà, Cyber Pinball le lance avant la partie et le ferme après, seulement pour un jeu que tu as activé sur son écran ; Pinball FX3 est suivi aussi sous son nouveau nom, « Pinball FX Classic ».
+L'écran des tables du jeu dit ce qui manque à la configuration pour Pinball FX et Midnight (la ligne du jeu dans DOFLinx.INI, DOFLinxTrigger.dll à côté du jeu), sans rien modifier ; pour Pinball FX3, DOFLinx ne documente pas ses réglages, ils ne sont pas vérifiés.
+Cyber Pinball rend à DOFLinx le port des LED avant de le lancer et ne le reprend qu'une fois DOFLinx fermé.
+Les toys et les LED marchent aussi sur les tables sans ROM dont le score s'affiche sur l'écran du DMD.

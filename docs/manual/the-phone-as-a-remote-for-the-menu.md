@@ -52,3 +52,17 @@ A touch on a screen that has truly changed is still ignored.
 
 - **Tests**: `remote.test.ts` (buttons, text, transfer: closed messages, cleaned names, sealed chunks refused from elsewhere, large chunks correct and fast); `telecommande.test.ts` replays the scenario end to end: the real table management off screen, the QR read **from the screenshot of the screen itself**, the real phone page accepted by Start, Exit and a held flipper on the phone, typing and confirming, a file sent byte for byte, then the refusals (over 2 GB, guest mode, name climbing folders, chunk from another connection, replayed chunk, other host), a game, "Récupérer" taking and giving back the phone, the on-screen keyboard's QR, inactivity, Disconnect, closing; the layout guard rereads every cabinet screen.
   `guestmode.test.ts` pins the path through `handleKey` and the `phone.files` door.
+
+### Firewall and screenshots for a report
+
+**Firewall.**
+The Windows firewall authorization is judged on the network actually in use: when Windows itself creates its "Allow the connection" rule on a single profile (most often Public), it is no longer judged "partial" if that is the profile of your active network; the domain is no longer required on a PC outside a domain, and a blocking rule only counts on the profiles it covers.
+The remote reads the firewall again at each listening attempt (a rule added by hand in Windows shows up without restarting Cyber Pinball), states the real status and profile ("allowed only on the public network, your network is private") and offers "Autoriser dans le pare-feu de Windows" (Allow in the Windows firewall) from its screen, then retries at once.
+When the authorization fails, the message names the real cause: the application or VPX, judged separately.
+Two copies of Cyber Pinball on the same PC (moved folder, trial copy) each keep their own rule: allowing one no longer removes the other's.
+If Windows asks for network access at every startup, the "Windows firewall" screen opens by itself, once, and offers the authorization.
+
+**Screenshots for a report.**
+The phone's ⋮ menu offers "Captures pour un rapport" (Screenshots for a report): with one tap, the cabinet captures all its screens (playfield, backglass, DMD, topper), at the menu as well as in a game, and you can also attach a photo taken with the phone.
+Thumbnails show on the phone, each one is removed with ✕, and the screenshots join the next "Signaler un problème" (Report a problem) by themselves (kept 2 hours in memory); the button becomes "Reprendre ton rapport" (Resume your report).
+"Signaler un problème" explains how to attach them: from the in-game menu, or from the phone ("Connecter un téléphone" if none is connected).

@@ -254,6 +254,52 @@ The online catalog (**"Trouver une table en ligne" (Find a table online)**) show
   Tests: `youtube-account.test.ts` (arguments, sorted cookies, service with a fake Edge).
 - **Code**: `packages/core/src/acquisition.ts` (hosts, catalog, recommendation, what it takes, waiting list, matching, origin, updates), tests in `packages/core/src/test/acquisition.test.ts`; screens in `app/src/catalog.ts`, window in `app/src/acquire-window.ts` (banner `app/renderer/acquire.*`), watching in `app/src/downloads-watch.ts`, accounts and download probes in `packages/core/src/sitesessions.ts` (tests `sitesessions.test.ts`).
   Browser screen: `packages/core/src/browser-screen.ts` (tests `browser-screen.test.ts`), `app/src/browser-screen.ts`, choice in `app/src/configurations-menu.ts`.
+- **Big imports**: past 3 questions (VPS database game, a PuP-Pack option, the version of a table already installed) or 3 tables, the plan no longer offers per-table actions (change the game, the VPX, the PuP-Pack option) and details only 12 tables, saying how many more follow.
+  "Install" then takes the proposed choice for every question without stopping.
+  "Tables to confirm" (in "Add a table") takes these questions up afterwards, one by one or all at once, without re-importing anything.
+  After an import of more than 3 tables you choose: check each table before its first game (repairs that ask nothing are applied, and the game stops only if a question blocks it), or check now, table by table.
+- **Fast analysis**: each table's script is read straight from the `.vpx`, without launching VPX or copying the table when it comes from another drive; VPX is used only for the rare protected scripts.
+  The screen shows progress ("12/480").
+- **Taking over an installation: disk space**: as soon as you tick tables, before any analysis, Cyber Pinball says what the import will do to the disk.
+  Same NTFS drive: hard links, almost no extra space.
+  Another drive: files are duplicated, with the estimated size, the free space before and after ("C: will go from about 820 GB free to 340 GB") and the way to avoid the copy.
+  The estimate appears after 3 seconds, marked "Estimate in progress", from tables sampled across the whole list; the measurement continues in the background without blocking the screen, then the full figure replaces it.
+  Ticking one more table no longer rereads any folder; the add plan keeps the exact calculation.
+  On a drive without hard links (exFAT, FAT32, network folder), the announcement and the plan say so, the space to write is counted in full, and the advice to install Cyber Pinball on the other drive is no longer given when it would be useless.
+- **Taking over an installation: ROMs, aliases and PuP-Packs**: each table receives the ROM its original installation gives it, even when several tables share the same one and their script does not name it.
+  The plan warns when a ROM does not arrive and the diagnostic checks it afterwards; for tables already taken over without a ROM, replaying "Add" on the installation repairs them.
+  A `VPMAlias.txt` alias (Predator, WaynesWorld…) is no longer lost when another table already shared the ROM, and every alias or ROM archive set aside is explained in the plan.
+  The PuP-Pack name read from the script is the one in force when `B2SInit` is called (the last assignment before the call); a sample name from the script template ("pup-pack_name") never serves as a destination folder, and a PuP-Pack folder with no file is neither copied nor created: the import warns and takes the folder that has files among those the script names.
+  A file in a subfolder with no known table or place is never poured flat into a table's folder: it is not imported, and the plan says so in one line per folder.
+  Importing a whole Tables folder from another installation no longer files dozens of games under one name: one table's backglass no longer makes the others recognised as that game, and the diagnostic flags a folder where an old import mixed several games and gives each its folder back in a single repair.
+- **Taking over an installation: Popper lists**: "Also create collections from its lists" (yes by default) creates, after installation, one collection per PinUP Popper list that has a table taken over, under the same name, with the list's tables already in the cabinet in Popper's order; a collection of the same name is completed, never overwritten.
+  For tables already in the cabinet: System menu > Tables > Collections > "Take over Popper lists…" rereads the lists of the installation found (or of a chosen folder), creates the collections all at once or list by list, and says which tables of each list are not in the cabinet.
+  The version your menu had noted (`GAMEVER`) is taken over and comes before the one written in the `.vpx`, which authors forget to change; the game noted by the menu (`WEBGameID` or `CUSTOM3`) also links the table to the VPS database.
+- **Interrupted installation, then resumed**: added tables are installed one by one, with a journal written to disk after each step; a cut (full disk, closing, crash, sleep) leaves no half-installed table.
+  At the next launch, and in "Add a table", "Resume the import" restarts exactly where the copy stopped: what is finished is not redone, and the interrupted table is completed without duplicates.
+  After the copy, the original framing, the PuP-Pack repairs, the original menu's version, the VPinMediaDB media and the Popper list collections are redone for the tables taken over, as in an uninterrupted import; these steps are recorded one by one, and if the copy was finished but not its steps, "Resume the import" is offered anyway, with the number of tables concerned.
+  "Abandon the import" keeps what is installed and erases the trace of the steps.
+  Progress shows the current table ("table 12 of 480") and the size already processed; files are copied under a temporary name and then renamed, so no truncated file appears under its real name, and the diagnostic removes the temporary files of an interrupted copy.
+  Your original installation is never modified.
+  When a long operation stops, the message says why, in plain language and with what to do ("Drive D: is full: free some space, then try again.": full disk, access denied, file in use by another program, file gone, drive responding badly, drive change impossible); an unknown code keeps its original text, preceded by "System error (code)", and the import journal always keeps the raw text.
+- **Updates: "I have this version"**: on the table's page and the update screen, "I have this version" takes the table off the list until a newer VPS version appears; "Mark all up to date" (the "Table updates" list, with confirmation) does it for all of them.
+  After an import from PinUP Popper or VPin Studio, the version your menu had noted comes before the `.vpx`'s: no more false updates in a flood.
+  A table's update screen also offers "Add-ons for this version" (see [Creators' Catalog](creators-catalog.md#creators-catalog)).
+- **Creators' Catalog**: a table's add plan offers the Catalog creations that go with it (backglass, PuP-Pack, colors, sounds, point of view…), the same table version first, then newer versions, three by default then "See all"; a file "through the creator's page" is flagged without being installed automatically (see [Creators' Catalog](creators-catalog.md#creators-catalog)).
+- **"Récupérer" and the Cloudflare check**: on VPForums and VPUniverse, the check ("Just a moment…", "Verify you are human" box) no longer stays stuck: the built-in browser presents itself as it is, and the box passes after your click, often by itself.
+  If it keeps coming back (3 times, or more than 30 seconds), the banner says so and offers "Open in my browser": download the file there, and "Watch Downloads" picks it up; the finding is noted in the journal.
+  A "Récupérer" or sign-in window that stays all black repairs itself: when the paint check finds it black, it tries other presentations (placed on the screen without full screen, then without absolute top, then recreated), measures again after each and keeps the one that renders the image.
+  The "Compatible display" setting (Site accounts) forces that path when the screen stays black while the check sees nothing abnormal.
+  The journal gives the presentation used, the graphics driver and which presentation rendered the image, and the front-end says which screen the sign-in window opened on.
+- **Archive contents**: as soon as an archive holds several items (from Downloads, "Game parts" or the catalog), the "Archive contents" screen shows each item with its preview and the place chosen for it; Start changes the place (PuP-Pack, backglass, wheel, DMD, FullDMD, topper, playfield, music, alternative sounds, colors, ROM, POV, UltraDMD or FlexDMD folder, or "Ignore"), then "Confirm" installs everything at once.
+  Each item is recognised by its content, wherever it is stored: a folder that is not itself an item is opened, never taken as a block (in a "VR pack", "Options" gives the two-screen variant of the PuP-Pack and the decorative backglass stored inside it, and the real PuP-Pack, in "Tables/pupvideos", is installed).
+  For an "all-in-one" archive (table, PuP-Pack, several backglasses, music, UltraDMD folder, screen options), the PuP-Pack is installed in the right place; two PuP-Packs for one table: the more complete one is kept, the other set aside with the reason.
+  Several backglasses: the decorative one is taken when the PuP-Pack shows the scores on a FullDMD your cabinet has, otherwise the main one, and you can change this choice.
+  Loose images with no meaningful name go by their shape (square or cut out: wheel; about 4:1: DMD; 4:3 or 16:9: backglass); a table identical to the one already installed is proposed as "Ignore"; screen options delivered separately (a folder with only a `screens.pup`) become options of the PuP-Pack, chosen to suit your cabinet.
+  The destination you choose always applies; otherwise the line says why and what to choose instead.
+  A PuP-Pack patch (translation, redone videos) dropped on a table melts into `pupvideos\<pack>` with its tree, and replaced videos go to the recycle bin.
+  Items with no known place and choices against the proposal are noted in the journal.
+  The diagnostic repairs PuP-Packs already installed wrongly, moving them back to their place without overwriting anything.
 
 ### Content advertised as bundled with a table
 

@@ -128,3 +128,5 @@ Tests : [windowssettings.test.ts](../../packages/core/src/test/windowssettings.t
 - **Raccourci « au démarrage de Windows » de l'installeur** : sans effet en borne dédiée (le dossier Démarrage est lancé par l'Explorateur).
   C'est le même que celui de « Lancer au démarrage de Windows » (`Cyber Pinball.lnk`) ; l'écran le signale et propose « Retirer le lancement au démarrage ».
 - **Désinstallation** : si `etat.json` ou `reglages-windows.json` est encore là, le désinstalleur prévient (sans Cyber Pinball, la session pourrait s'ouvrir sur un écran noir) et ne continue qu'à la demande : il n'a pas les droits pour défaire ces réglages.
+
+- **Windows dans une autre langue que l'anglais** : ton deuxième compte administrateur est reconnu quelle que soit la langue de Windows (« Remplacer le bureau pour ce compte » restait bloqué sur « Aucun autre compte administrateur »), et un refus de l'autorisation de Windows est compris dans toutes les langues.

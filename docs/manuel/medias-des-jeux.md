@@ -98,6 +98,9 @@ Le jeu VPS est celui que la table désigne, sinon la recherche approfondie quand
 À la souris, « Commandes de la partie » saute à la dernière page.
 Code : [packages/core/src/tablerules.ts](../../packages/core/src/tablerules.ts) (lecture des pages, rapprochement, cache), [app/src/table-rules.ts](../../app/src/table-rules.ts) (ordre des pages, sources), `renderHelp` de `app/renderer/library.js`.
 Tests : [tablerules.test.ts](../../packages/core/src/test/tablerules.test.ts).
+Les fiches de règles sont recoupées entre plusieurs sources ; une règle douteuse porte la mention « À confirmer » et une ligne de provenance dit d'où elle vient.
+« Signaler une erreur dans la fiche » et « Compléter la fiche » t'y laissent ta correction ; la fiche suit ta langue, « Demander la fiche dans ta langue » la réclame, et les tables sans fiche sont relevées automatiquement.
+La première page du guide montre la vidéo du plateau.
 
 
 ### Dans les fenêtres du front-end
@@ -417,6 +420,9 @@ Code : [app/src/wheel-settings.ts](../../app/src/wheel-settings.ts) ; tout est g
   La première image est tirée une fois par logo (`CyberMedia.stillLogo`, [app/renderer/media.js](../../app/renderer/media.js), par `ImageDecoder`, dont l'en-tête suffit à dire si le fichier est animé : un logo fixe n'est lu qu'en partie) et posée sur le logo animé (`attachStill`, [app/renderer/frontend.js](../../app/renderer/frontend.js), classe `.wheel-still`) ; hors du centre, la feuille de style ne dessine plus le logo animé, donc Chromium ne l'anime plus.
   Tant que l'image fixe n'est pas prête, le logo animé reste : jamais de place vide.
   Les logos de la liste et du mode attente ne changent pas.
+  La roue ne se vide ni ne se fige plus quand tu gardes le bouton appuyé pour filer vers une table : les logos des tables suivantes se chargent d'avance, dans le sens où tu vas.
+  Une grosse bibliothèque (1 400 tables) ne fige plus le démarrage ni la roue : l'inventaire ne teste plus chaque fichier .info un par un, et les profils, les dimensions des images et les tables d'un ami ne sont relus que quand leur fichier change.
+  Le contrôle des médias que tu partages avec tes amis est gardé d'un lancement à l'autre : seuls les fichiers qui ont changé sont rouverts.
   La politique de sécurité de la page du front-end (`frontend.html`) permet pour cela la lecture des fichiers de médias (`connect-src cyber-media:`) et les images `blob:` : sans elles, la lecture était refusée et tous les logos restaient animés (préversion 0.1.11-essai.12).
   Une image fixe impossible le dit dans la console (« Logo animé : première image impossible »), et toute page de Cyber Pinball qui se voit refuser un contenu par sa politique de sécurité le note dans `<données>\logs\erreurs.txt` (`journalPolicyViolations`, [app/src/uncaught.ts](../../app/src/uncaught.ts)) ; le garde-fou des essais hors écran échoue alors (« politique de sécurité de la page »).
   Preuve dans un vrai Chromium hors écran, avec la vraie page et des APNG animées : [roue-logos-chromium.test.ts](../../packages/core/src/test/roue-logos-chromium.test.ts).

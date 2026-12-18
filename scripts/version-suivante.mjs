@@ -10,6 +10,8 @@
 //                                                   0.1.2-essai.1 devient 0.1.2-essai.2 ; ses nouveautés
 //                                                   vont sous « ## 0.1.2 » (la version finale)
 //   (depuis une préversion, le correctif est sa version finale : 0.1.2-essai.2 devient 0.1.2)
+//   (depuis une préversion 0.2.7-essai.N, mineure ou majeure renomme « ## 0.2.7 » en « ## 0.3.0 », avec news.ts)
+//   --racine <dossier> : autre dépôt (essais)
 //   node scripts/version-suivante.mjs --verifier -> les nouveautés de la version (ou en attente) sont-elles écrites ?
 // Rien n'est enregistré dans git ici : le lanceur (action « version ») le fait une fois les
 // nouveautés relues.
@@ -26,6 +28,16 @@ const CHANGELOGS = { fr: 'CHANGELOG.md', en: 'CHANGELOG.en.md' };
 
 /** Une préversion (0.1.2-essai.1) écrit ses nouveautés sous sa version finale (## 0.1.2). */
 export const notesVersion = (version) => version.replace(/-.*$/, '');
+
+/**
+ * Section de nouveautés à renommer quand une version finale suit une préversion d'un autre numéro
+ * (0.2.7-essai.158 -> mineure 0.3.0 : « ## 0.2.7 » devient « ## 0.3.0 »), sinon undefined.
+ */
+export function sectionToRename(current, next) {
+  if (!current.includes('-') || next.includes('-')) return undefined;
+  const from = notesVersion(current);
+  return from === next ? undefined : from;
+}
 
 /** Version suivante d'une version : `kind` = correctif (par défaut), mineure, majeure ou essai. */
 export function nextVersion(current, kind = 'correctif') {
@@ -60,6 +72,61 @@ export function applyVersion(version, root = repo) {
     if (lock.packages?.['']) lock.packages[''].version = version;
     fs.writeFileSync(lockFile, keepEol(lockFile, `${JSON.stringify(lock, null, 2)}\n`));
   }
+}
+
+export const NEWS_FILE = 'packages/core/src/news.ts';
+export const REVISED_FILE = 'scripts/manuels-revises.json';
+const esc = (v) => v.replace(/\./g, '\\.');
+
+/**
+ * Les nouveautés des préversions de `from` passent sous le numéro final `to` : titre « ## from » des deux
+ * CHANGELOG (les sous-titres d'essai restent), lignes `version: 'from'` de news.ts, étiquette de section de
+ * scripts/manuels-revises.json (les empreintes ne changent pas, les manuels relus le restent). Si `to`
+ * existe déjà à la place de `from` (publication relancée), rien à faire ; si les deux existent : refus,
+ * on ne mélange pas. Rend { changelogs, news } : CHANGELOG renommés et lignes de news.ts changées.
+ */
+export function renameVersionNotes(from, to, root = repo) {
+  const result = { changelogs: [], news: 0 };
+  if (!from || from === to) return result;
+  const heading = (v) => new RegExp(`^## ${esc(v)}[ \\t]*$`, 'm');
+  const entry = (v) => new RegExp(`^([ \\t]+version: ')${esc(v)}(')`, 'gm');
+  const files = Object.values(CHANGELOGS).map((name) => ({ name, file: path.join(root, name) })).filter((c) => fs.existsSync(c.file));
+  const newsFile = path.join(root, NEWS_FILE);
+  const newsText = fs.existsSync(newsFile) ? fs.readFileSync(newsFile, 'utf8') : '';
+  for (const { name, file } of files) {
+    const text = fs.readFileSync(file, 'utf8');
+    if (heading(from).test(text) && heading(to).test(text)) throw new Error(`${name} a déjà une section « ## ${to} » en plus de « ## ${from} » : fusionnez-les à la main avant de publier.`);
+  }
+  if (entry(from).test(newsText) && entry(to).test(newsText)) throw new Error(`${NEWS_FILE} a déjà des lignes de la ${to} en plus de celles de la ${from} : corrigez-les à la main avant de publier.`);
+  for (const { name, file } of files) {
+    const text = fs.readFileSync(file, 'utf8');
+    if (!heading(from).test(text)) continue;
+    fs.writeFileSync(file, text.replace(heading(from), () => `## ${to}`));
+    result.changelogs.push(name);
+  }
+  if (newsText) {
+    const changed = newsText.replace(entry(from), (_all, a, b) => {
+      result.news++;
+      return `${a}${to}${b}`;
+    });
+    if (result.news) fs.writeFileSync(newsFile, changed);
+  }
+  const revised = path.join(root, REVISED_FILE);
+  if (fs.existsSync(revised)) {
+    const raw = fs.readFileSync(revised, 'utf8');
+    let json;
+    try {
+      json = JSON.parse(raw);
+    } catch {
+      json = undefined; // relevé illisible : le contrôle des manuels le dira
+    }
+    if (json?.section === from) {
+      json.section = to;
+      const out = `${JSON.stringify(json, null, 2)}\n`;
+      fs.writeFileSync(revised, raw.includes('\r\n') ? out.replace(/\n/g, '\r\n') : out);
+    }
+  }
+  return result;
 }
 
 /** Texte d'un fichier de nouveautés en attente. */
@@ -164,17 +231,25 @@ export function verify(root = repo) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const arg = process.argv[2];
+  const args = process.argv.slice(2);
+  // --racine <dossier> : autre dépôt (essais)
+  const at = args.indexOf('--racine');
+  const root = at >= 0 ? path.resolve(args[at + 1]) : repo;
+  if (at >= 0) args.splice(at, 2);
+  const arg = args[0];
   try {
     if (arg === '--verifier') {
-      const { ok, message } = verify();
+      const { ok, message } = verify(root);
       (ok ? console.log : console.error)(message);
       process.exit(ok ? 0 : 1);
     }
-    const next = nextVersion(currentVersion(), arg);
+    const next = nextVersion(currentVersion(root), arg);
     const section = notesVersion(next);
-    applyVersion(next);
-    const folded = foldFragments(next);
+    const from = sectionToRename(currentVersion(root), next);
+    const renamed = renameVersionNotes(from, next, root);
+    if (from) console.log(`Nouveautés de la ${from} passées sous « ## ${next} » (${renamed.changelogs.join(', ') || 'aucun CHANGELOG'} ; ${renamed.news} ligne(s) de news.ts).`);
+    applyVersion(next, root);
+    const folded = foldFragments(next, root);
     console.log(`Version ${next} : ${folded.files.length ? `${folded.fr} nouveauté(s) de ${folded.files.length} fichier(s) de ${FRAGMENTS_DIR}/ rassemblée(s)` : 'aucune nouveauté en attente'} sous « ## ${section} » de CHANGELOG.md et CHANGELOG.en.md (à relire).`);
   } catch (error) {
     console.error(`Version suivante : ${error.message}`);

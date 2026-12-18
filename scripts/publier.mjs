@@ -73,7 +73,7 @@ import { toReview } from './manuels-a-reviser.mjs';
 import { releaseBody } from './page-release.mjs';
 import { signatureConfigured } from './signature.mjs';
 import { bulletPoints, fragmentNotes } from './traductions.mjs';
-import { FRAGMENTS_DIR, applyVersion, foldFragments, nextVersion, notesVersion } from './version-suivante.mjs';
+import { FRAGMENTS_DIR, NEWS_FILE, REVISED_FILE, applyVersion, foldFragments, nextVersion, notesVersion, renameVersionNotes, sectionToRename } from './version-suivante.mjs';
 
 outilsWindowsEnTete();
 const require = createRequire(import.meta.url);
@@ -185,13 +185,35 @@ if (bump) {
   // Une publication interrompue a pu poser un numéro plus haut sans le publier : il est repris.
   if (!published.includes(pkg.version) && update.compareAppVersions(pkg.version, next) > 0) next = pkg.version;
   console.log(`Dernière version publiée : ${latest}${secret ? ` (dépôt public et canal d'essai)` : ''}. Version de cette publication : ${next}.`);
+  // Version finale d'un autre numéro que la préversion (0.2.7-essai.158 -> mineure 0.3.0) : les nouveautés
+  // des préversions (## 0.2.7, lignes de news.ts, relevé des manuels) passent sous le nouveau numéro.
+  let renamedNews = 0;
+  const renameFrom = bump === 'essai' ? undefined : sectionToRename(latest, next);
+  if (renameFrom) {
+    try {
+      const renamed = renameVersionNotes(renameFrom, next);
+      renamedNews = renamed.news;
+      console.log(`Nouveautés de la ${renameFrom} passées sous « ## ${next} » : ${renamed.changelogs.join(', ') || 'aucun CHANGELOG à renommer (déjà fait)'} ; ${renamed.news} ligne(s) de packages/core/src/news.ts.`);
+    } catch (error) {
+      fail(error.message);
+    }
+  }
   if (next !== pkg.version) applyVersion(next);
   const folded = foldFragments(next);
   if (folded.files.length) console.log(`Nouveautés rassemblées sous « ## ${notesVersion(next)} » : ${folded.fr} point(s), de ${folded.files.join(', ')}.`);
-  if (git(['status', '--porcelain', '--', 'package.json', 'package-lock.json', 'CHANGELOG.md', 'CHANGELOG.en.md', FRAGMENTS_DIR]).trim()) {
-    git(['add', '-A', '--', 'package.json', 'package-lock.json', 'CHANGELOG.md', 'CHANGELOG.en.md', FRAGMENTS_DIR]);
+  const versionFiles = ['package.json', 'package-lock.json', 'CHANGELOG.md', 'CHANGELOG.en.md', NEWS_FILE, REVISED_FILE, FRAGMENTS_DIR];
+  if (git(['status', '--porcelain', '--', ...versionFiles]).trim()) {
+    git(['add', '-A', '--', ...versionFiles]);
     git(['commit', '-q', '-m', `Version ${next}`]);
     console.log(`Commit « Version ${next} » : ${git(['rev-parse', '--short', 'HEAD']).trim()}.`);
+  }
+  // news.ts a changé : les nouveautés compilées (dist/news.js) doivent suivre avant leur lecture plus bas.
+  if (renamedNews) {
+    try {
+      compileOnce(repo);
+    } catch (error) {
+      fail(error.message);
+    }
   }
   version = next;
 }

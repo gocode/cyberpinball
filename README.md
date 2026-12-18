@@ -81,6 +81,7 @@ Your cabinet is no longer an island. Cyber Pinball links cabinets directly to ea
 - **From your cabinet to the whole world.** The MagnaSaves switch from "This cabinet" to "Friends", "National" and "World". Your place is shown under each ranking, even far from the top rows.
 - **A fair comparison.** A score is only compared with those of the same table version, played with the same number of balls.
 - **Still no server.** Each score leaves signed by its player's key and travels from cabinet to cabinet. Every player is shown with their country's flag, their avatar and their presence; one setting stops publishing yours.
+- **A weekly league.** Three tables a week, the same version for everyone: one point per player beaten, one for playing. Your two best games count, and your cabinet tells you when a version or a ball count does not fit.
 
 ## A menu with real cabinet presence
 
@@ -128,6 +129,7 @@ Your cabinet is no longer an island. Cyber Pinball links cabinets directly to ea
 - **Sound where it belongs.** One step plays a sound on every output, lets you pick the backglass and playfield outputs, and tests each speaker of a 5.1 or 7.1 card. The menu, its music and every video go through the cabinet speakers.
 - **Several setups, one install.** The same installation serves a cabinet and a desk PC: the connected setup is recognised on its own, each with its screens, sound, buttons and `VPinballX.ini`.
 - **Cabinet LEDs and feedback (DOF).** Controllers (Pinscape, LedWiz, Teensy…) are recognised, the configtool configuration imports itself, and your addressable LED strips are described on screen: Cyber Pinball writes the `Cabinet.xml` and tells you what keeps an LED from lighting.
+- **The table's logo on the backboard.** An LED matrix behind the playfield shows the logo of the selected table, or its scrolling title, and the ambiance returns when nobody touches the cabinet.
 - **VPX settings without the `.ini`.** Every VPX setting, read from VPX's own source code, is editable globally or table by table. Framing and the position of the backglass, DMD and topper are adjusted on the running table, from VPX's menu.
 
 <p align="center"><img src="docs/images/en/vpx-settings.webp?v=facacf2474" width="760" alt="The VPX settings screen: the Essentials tab with table view and sound settings, the values managed by Cyber Pinball, and the description of the selected setting."></p>
@@ -145,6 +147,7 @@ Your cabinet is no longer an island. Cyber Pinball links cabinets directly to ea
 - **"Add a table" gathers every way in.** An import folder, a USB stick, the PC, your Downloads folder, your phone or the [Virtual Pinball Spreadsheet](https://github.com/VirtualPinballSpreadsheet/vps-db) catalogue: every game, its versions and what this cabinet still needs to play it. Each table is named from that database.
 - **"What's missing to play".** A step-by-step path, from a missing ROM or backglass to the right download page, then the install of what you fetched, ending on "Play". Only the table and its ROM are required; the rest is offered as extras.
 - **Every file goes where it belongs.** A file you download is recognised by its content (table, backglass, ROM, PuP-Pack, DMD colours, sounds, music…) and filed into that part of the game, even when something else was expected. A table's "Game parts" lets you add, replace, reassign or remove each part.
+- **A whole archive, sorted for you.** A complete archive installs in one go: each item, from the table to the PuP-Pack, backglass and music, is shown with its preview and the place it will go, and you can change or skip any line. The Creators Catalogue, soon open, will bring creators' own tables and media.
 - **Rules found on their own.** The flyer and the rules make one booklet you leaf through with the flippers: the card and text the author stored in the table, a public rule sheet for more than 800 machines, an explanation video to open on your phone.
 - **Rules and machine settings a button away (beta).** The rules open in the middle of a game, paused while you read; the ROM settings (balls, tilt, extra balls, language) are changed from the game page of supported tables, without the service menu.
 - **Table diagnosis.** "Diagnose and fix" explains in plain words why a table fails, and repairs what it can: a ROM in the wrong folder, a PuP-Pack its script keeps switched off or that is missing files, a backglass on the wrong screen.

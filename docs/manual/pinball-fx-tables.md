@@ -108,3 +108,5 @@ Each one gets a "Title (Manufacturer Year)" folder in the tables folder with an 
   A table's script is only read from a `.vpx` (`app/src/vbs.ts`): an entry file has no ROM or PuP-Pack.
   Tests: `pinballfx.test.ts`, `pinballfx-launcher.test.ts` (simulated system), `pinballfx-cabinet.test.ts`, `gamescreens.test.ts`.
   Internal off-screen demonstration with a fake Steam (`CYBERPINBALL_STEAM_SIMULE`).
+The game's folder (Pinball FX or Midnight) is chosen by hand if it is not detected.
+DOFLinx is installed from Cyber Pinball and turned on or off at will; it is never launched while it is not turned on.

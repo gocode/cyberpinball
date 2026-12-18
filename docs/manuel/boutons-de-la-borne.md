@@ -295,3 +295,10 @@ La confirmation ou l'erreur d'une action (« Nom changé », « Avatar enregistr
   L'écran s'abonne une fois, à sa création (`onGesture(() => (flash = undefined))`) ; une action peut aussi remplacer le message par le sien.
 
 Garde-fous : [gesture-flash.test.ts](../../packages/core/src/test/gesture-flash.test.ts) vérifie qu'un écran redessiné sans geste montre le même message, effacé au geste suivant, et refuse tout écran de `app/src` qui efface son message en le lisant ; [friends-menu.test.ts](../../packages/core/src/test/friends-menu.test.ts) et [profile-welcome.test.ts](../../packages/core/src/test/profile-welcome.test.ts) le vérifient sur leurs écrans.
+
+
+Le bouton Mode nuit de l'interface ne peut pas être un bouton du jeu (Exit, Start…) : le mode nuit marche aussi en partie, et un même bouton ferait les deux (chaque sortie de partie le basculerait).
+L'assistant refuse ce doublon ; un bouton du jeu relevé sur cette touche la reprend, et l'assistant le dit.
+Une borne déjà réglée ainsi n'en tient plus compte : relève le mode nuit sur un autre bouton.
+
+En borne, une liste placée au-dessus d'une longue liste d'actions (Publier une création, médias, téléchargements…) garde sa part de la hauteur : l'élément choisi ne disparaît plus sous le bandeau de la liste, et un élément plus haut que sa liste s'y montre par son haut, juste sous le bord du cadre.

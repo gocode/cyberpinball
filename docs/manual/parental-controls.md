@@ -15,6 +15,10 @@ There you choose a four-digit PIN, then protect whole collections or tables one 
   A setting hides them completely from the wheel ("Collections protégées : masquées", Protected collections: hidden), or leaves them with a padlock.
 - **Guest mode**: it keeps its restrictions and cannot open protected items (see [Guest mode](guest-mode.md#guest-mode)).
 - **Phone**: it keeps driving ordinary items, but neither protected items nor the parental-controls menu, which can only be set on the cabinet.
+- **Removing the PIN**: parental controls settings > Supprimer le code PIN (Remove the PIN).
+  Without a PIN, "Qui joue ?" opens the main profile without asking anything.
+  If a Child profile exists, the confirmation screen warns you that it will be able to switch to the main profile.
+- **Profiles**: this PIN is also the main profile's PIN (see [Cabinet profiles](cabinet-profiles.md)); it is shown at the right size on a 4K playfield.
 - **Lost code or unreadable file**: close Cyber Pinball, keep a copy of `controle-parental.json` (data folder), remove it, restart, choose a new code and set your protections again.
 - **Limit**: the protection only applies to access from Cyber Pinball; also limit access to Windows, Steam and other front-ends.
 

@@ -43,3 +43,7 @@ Keys written (`vpxAnalogSettings`, format read in `PlungerHandler.cpp`, `Physics
 - These keys belong to the "Lanceur" step (`isAnalogKey`) and no longer to the "Boutons" (Buttons) step; `NoAutoLayout` belongs to both.
   Like the other managed keys, a setting later changed in VPX's menu (the dead zone, for example) is reported, then kept or reset as you choose.
 - The "Lanceur" (Launch) button (`Mapping.LaunchBall`) stays: it serves tables with an automatic plunger, and the Pinscape can send it when the plunger is pushed forward ("ZB Launch Ball", set on the board).
+
+The launch speed is no longer wired by default to the board's RZ axis (an old firmware gave a soft shot): it is offered only if a measured shot gives a speed consistent with the plunger travel, otherwise the step explains and the plunger position is enough.
+The last-shot gauge shows the force VPX really uses (the board's speed when wired, otherwise the one deduced from the position).
+The DudesCab and any six-axis board are recognised as accelerometer and plunger boards, without an up-to-date model list.

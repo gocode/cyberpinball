@@ -9,6 +9,10 @@ Le compte, c'est la clé du joueur de la borne (voir « Identité » dans [Commu
 Il vit dans le dossier des données de Cyber Pinball ; la copie de secours, le code de récupération et le mot de passe le gardent aussi ailleurs, pour une réinstallation ou un autre PC.
 En mode invité, ces écrans sont fermés, comme tout le menu système.
 Sur une borne qui joue en local (Menu système > Communauté > Réglages de la communauté > Jouer en local), Mon niveau, Mes badges, Historique des parties et Confidentialité (Mon profil public, Ce que voient les autres) sont retirés ; Modifier mon profil et Mon compte restent, et tout revient avec la communauté (voir « Jouer en local » dans [Communauté : le réseau des bornes](amis-le-reseau-des-bornes.md#communauté--le-réseau-des-bornes)).
+« Supprimer mon compte » efface aussi ton niveau et ton XP, les copies de secours de ce compte et, pour un créateur du Catalogue, son compte de créateur (son nom est libéré) ; le compte neuf commence au niveau 0, sans niveau de départ calculé d'après les parties déjà jouées sur la borne.
+Ton niveau et ton XP font partie de la copie de secours et du coffre, et reviennent quand tu reprends ton compte ; un niveau laissé de côté par une ancienne reprise est récupéré au démarrage.
+Aux comptes de créateur du Catalogue, « Mon profil » propose « Mon espace créateur » pour déposer et suivre ses créations.
+Chaque profil de la borne peut avoir son propre compte en ligne : voir [Profils de la borne](profils-de-la-borne.md).
 
 | Entrée (dans Mon profil) | Ce qu'elle fait |
 | --- | --- |

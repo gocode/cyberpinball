@@ -41,8 +41,21 @@ Dans « Réglages de cette table », l'onglet « Machine » règle la machine el
 
 ### Pré-réglages de qualité (bêta)
 
-Menu système > Ma borne > VPX > « Pré-réglages » propose Auto, Performance, Équilibré, Qualité, Ultra et Personnalisé ; le choix actif porte une coche et un badge contrasté.
+Menu système > Ma borne > VPX > « Pré-réglages » propose Auto, Léger, Performance, Équilibré, Qualité, Ultra et Personnalisé ; le choix actif porte une coche et un badge contrasté.
 Après mise à jour, une borne existante reste en Personnalisé et garde ses réglages jusqu'à votre choix.
 Auto part prudemment de la carte graphique et du playfield, puis ajuste la qualité entre les parties selon le temps de rendu GPU mesuré par VPX corrigé, jamais en partie.
 Les profils VR, les réglages propres à une table et les configurations de borne restent indépendants.
 Personnalisé retrouve les réglages conservés avant le premier pré-réglage ; changer un réglage graphique à la main désactive aussi l'adaptation automatique.
+**Léger** est plus fluide que Performance, pour une carte graphique qui sature (playfield 4K, tables lourdes) : l'image est calculée à 75 % puis agrandie, et les textures sont limitées à 2048 pixels, ce qui réduit beaucoup la mémoire vidéo, au prix d'une image un peu moins nette.
+En quittant Léger, ta propre limite de textures revient.
+Le mode Auto peut descendre jusqu'à Léger quand la carte graphique sature encore en Performance, et remonter dès que la marge revient ; il ne démarre jamais en Léger.
+Chaque table peut avoir son propre pré-réglage (Auto, Léger, Performance, Équilibré, Qualité, Ultra ou Personnalisé), sinon elle reste « Comme la borne » ; le choix se fait sur la fiche de la table, dans le menu en partie (pour la partie suivante) ou dans Menu système > Ma borne > VPX > Pré-réglages > Par table.
+Le réglage de la borne n'est jamais modifié pour une table : la partie se joue avec une copie des réglages de VPX, et ce que tu changes dans VPX pendant la partie est ensuite repris par la borne.
+En mode Auto, chaque table apprend son propre niveau : une table lourde descend seule sans rendre les autres moins belles, et une table réglée sur un mode fixe n'est jamais mesurée.
+Quand une table rame parce que la carte graphique est saturée, le diagnostic le dit avec sa charge, et propose un bouton qui passe cette table seule en mode plus léger.
+
+### Bille
+
+Un groupe « Bille » de l'onglet Essentiels règle le flou de mouvement, la bille toujours ronde, l'éclairage de la bille, la traînée et son intensité, décrits dans ta langue.
+Tant que tu n'as rien choisi, Cyber Pinball coupe le flou de mouvement de la bille (« Disable Motion Blur ») sur toutes les bornes et dans tous les modes de qualité : la bille n'a plus de reflet tronqué.
+Le VPX corrigé efface aussi le reflet que la bille faisait d'elle-même sur une borne en recadrage automatique.

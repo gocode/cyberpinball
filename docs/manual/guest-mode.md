@@ -18,6 +18,11 @@ The table menu opens locked, and stays so until unlocked, even after a restart (
   The combination is otherwise only written on the entry's screen, never on the menu nor during a game.
   It follows the buttons recorded in the "Buttons" step; a MagnaSave that was not recorded is held with a keyboard's Left Ctrl or Right Ctrl (the entry's screen says so), and a keyboard's default keys (Shift and Ctrl, left and right) also unlock as long as no other button has taken them.
   The first button pressed does what it usually does (a flipper moves the selection by one); the next ones, held with it, nothing else.
+- **Turning off, restarting, quitting**: the main profile chooses, in "Ce que l'invité peut faire" (What the guest can do, on the guest mode screen), whether the guest may turn the cabinet off, restart it or quit Cyber Pinball.
+  By default, turning off and restarting are allowed, because they bring back the same guest mode and avoid cutting the power; quitting is refused, because it leads to the Windows desktop, where everything is open.
+  Back from "Qui joue ?" (or from the table menu when profiles are off) opens "Éteindre ou quitter" (Turn off or quit), with only what the main profile has allowed; each exit is checked again at the moment it is used.
+- **A table's credits**: they open in guest mode (the entry wrongly answered "Locked").
+- **Profile**: guest mode is a profile like the others (see [Cabinet profiles](cabinet-profiles.md)); you also leave it through "Qui joue ?" by choosing a profile.
 - **Troubleshooting**: without the buttons (broken MagnaSave), with Cyber Pinball closed, delete `mode-invite.json` from the data folder.
 
 **Entry points.**

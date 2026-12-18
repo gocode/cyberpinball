@@ -94,3 +94,5 @@ Ce qui change d'un jeu à l'autre est décrit ici.
 - **Relevé sur une vraie borne** : les réglages chiffrés, la première ouverture sur l'écran d'accueil en paysage, le plein écran 1080p qui change la définition du playfield, le chemin écrit dans la fenêtre du fronton sans image, l'orientation à saisir sur l'orientation de Windows.
   **Pas encore vérifié** : lancement direct d'une table, `-class`, titre de la fenêtre « Pinball FX Classic », fermeture par Exit tenu, message de partie courte.
   Les noms de fichiers viennent du manifeste Steam publié, pas d'un dossier relu sur une borne.
+Les boutons de la borne agissent aussi dans la seconde fenêtre de Pinball FX3.
+DOFLinx se règle comme pour Pinball FX (installation depuis Cyber Pinball, écran « DOFLinx », « Pinball FX Classic »).

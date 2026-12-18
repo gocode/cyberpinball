@@ -224,3 +224,10 @@ VPUniverse pages refuse automated reading (403): the rule still needs confirming
 PinUP Player places its windows according to its own setting (`PinUpPlayer.ini`), often written for another screen layout: its backglass covered the game's, shifted, and its DMD fell outside every screen.
 During the game, Cyber Pinball places each PinUP Player window over the whole screen of its role, as it is at that moment, from the window's title (`PUPSCREEN` or `PUPOVERLAY` followed by PinUP's screen number): 0 on the topper, 2 on the backglass, 5 on the FullDMD; the others (1, the small DMD; 3, the playfield; 4, the music) stay where PinUP puts them.
 These screens are left to the PuP-Pack as to a game window, and PinUP's setting isn't changed (`pupScreenRole`, `pupWindowPlacement` in [packages/core/src/futurepinball.ts](../../packages/core/src/futurepinball.ts); see [Future Pinball tables](future-pinball-tables.md)).
+**PuP-Pack diagnostics and repairs**:
+- An empty PuP-Pack name in the script (`cPuPPack = ""`) or the example name "pup-pack_name" left by the author is spotted, and the PuP-Pack is not looked for under a name that cannot exist.
+- Empty `pupvideos` folders are flagged, and a damaged video is named instead of giving a black screen.
+- The background screen `screens.pup` (underlay), `FullDMD` and `Priority.PUP` are read; a PuP-Pack patch delivered with the game is taken into account.
+- Copies of a PuP-Pack placed on the backglass or playfield are played there, flashers and the apron too.
+- PinUP Player is closed before a game so that no old window remains, and its screens are realigned with the cabinet's.
+- The framing previews show the PuP-Pack as it will be placed.

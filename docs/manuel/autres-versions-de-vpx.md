@@ -62,3 +62,14 @@ Cyber Pinball compare ce format à celui que lit le VPX qui jouerait la table, l
 - **Le script** d'une telle table est lu directement dans le `.vpx`, sans lancer un VPX qui ne sait pas l'ouvrir et resterait bloqué sur sa fenêtre d'erreur (`app/src/vbs.ts`).
 
 Code : [packages/core/src/autres-vpx.ts](../../packages/core/src/autres-vpx.ts) (liste, choix d'une table, vérification de l'exécutable, reprise d'une autre installation, table trop récente), [packages/core/src/vpx-format.ts](../../packages/core/src/vpx-format.ts) (format lu par chaque version), [app/src/autres-vpx-menu.ts](../../app/src/autres-vpx-menu.ts) (écrans) ; tests `autres-vpx.test.ts` et `vpx-format.test.ts`.
+
+### Bêta officielle de VPX 10.9
+
+Dans Menu système > Ma borne, l'entrée VPX permet d'essayer la bêta officielle de VPX 10.9.0 : le VPX de Cyber Pinball reste celui par défaut et tu y reviens quand tu veux.
+La bêta se télécharge depuis Cyber Pinball (environ 120 Mo) avec ses réglages de VPX à part ; la reprise de tes réglages se propose au moment où tu choisis la bêta (la première fois, elle part d'une copie sans rien demander), et un bouton les recopie ensuite.
+Elle garde ses propres réglages de table et ses propres scores locaux, que le retour au VPX de Cyber Pinball retrouve comme avant ; les scores faits avec elle ne sont pas publiés.
+L'image du menu n'y est pas encore disponible sur un DMD réel ; VPX continue de le piloter en partie.
+
+### Copie des VPX installés
+
+Cyber Pinball garde une copie inchangée de chaque VPX qu'il installe et la prend quand l'adresse officielle ne répond plus (les auteurs de VPX ont retiré de leur page la 10.8.1-5436 et la bêta 10.9.0-7267) ; l'empreinte du fichier est toujours vérifiée.

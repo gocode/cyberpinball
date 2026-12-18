@@ -29,3 +29,5 @@ It is not the list of fixes: that one stays in each version's notes ("Mise à jo
   The texts are written for the player, in French and English; the screenshots show Cyber Pinball's invented tables, never a real game.
   Each release, pre-releases included, recalls the lines of its version and the latest line, and asks whether a feature deserves one; nothing is added automatically (`packages/core/src/news.ts`).
 - **Guest mode**: the screen is closed, like the whole system menu.
+
+The What's new screen keeps all its entries: beyond 24, a next page shows the oldest ones.

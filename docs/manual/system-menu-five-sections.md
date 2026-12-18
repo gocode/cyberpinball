@@ -52,6 +52,9 @@ Demonstrations name an entry (`action:…`): from the system menu, the autopilot
 **Searching the System menu** (System menu > Help and info > "Rechercher" (Search), `systemsearch.ts`).
 Type a letter (on-screen keyboard, real keyboard or phone): the settings, sections and keywords that match appear at each letter.
 A result opens its screen, with the cursor on the setting.
+The search reads the settings straight off the screens instead of a hand-kept list: those filed in sub-screens are included (Night mode, Standby mode, volumes, opening at startup, Jukebox outputs, DOF, backups, configurations, DMD screen, Cabinet configuration).
+Every choice of a sub-screen is found with its current value: "score" finds "Table scores" (Wheel).
+The Tech sheet and Cabinet health are explored, so their lines turn up when you search; the screens of tables, catalogue, downloads and creators have nothing to index (one screen per table, file or creator).
 The Back button of a screen opened after typing on the on-screen keyboard leads to the screen before the typing, no longer to the keyboard.
 
 **Debug mode** (System menu > My cabinet > Health and backups > "Mode débogage" (Debug mode)).

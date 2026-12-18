@@ -18,6 +18,9 @@ Each one is downloaded from its author (Cyber Pinball hosts none), and its size 
 Back leaves the download running in the background, Confirm held for 1 s cancels it; it appears in the download manager and can resume.
 Games are installed in `<root>\Jeux` and their saves are kept.
 A game marked "Needs update" is to be updated from the catalog.
+Six Feraswheel games (itch.io) are added to the catalog; each one picks its own screens, and the settings are put in place before it launches.
+The catalog also offers arcade emulators (MAME): the game launches with the cabinet's controller, Cyber Pinball's buttons (Exit held closes, a button pauses) and the game screen's orientation; a game that requires a joystick says so before starting ("Joystick required").
+UnSpike (Stern SPIKE 2 pinball machines) is installed here too: see [UnSpike: Stern SPIKE 2 pinball machines](unspike-stern-spike-2-pinball-machines.md).
 
 ### Adding an installed game
 
@@ -54,6 +57,8 @@ Diapason only has its place in the list and cannot be removed.
 
 Diapason is a built-in rhythm game with nothing to install: Confirm opens it on the playfield, the backglass and the DMD, and the Jukebox music stops.
 Its menus are browsed with the front-end navigation buttons; Back on its home screen returns to the wheel.
+Each lane's button is chosen as in the other games: in its settings (Games section, "Controls") or on the home screen ("Buttons"), pick a lane then press the button that should play it; a button already taken is swapped, and the track shows the chosen button's name.
+A volume or night-mode button can play a lane; during a song, it no longer touches the sound or night mode.
 The home screen offers **Play**, **Audio and video offset** and **Quit**.
 
 #### Songs and gameplay
@@ -82,6 +87,7 @@ The ranks are Virtuoso, Soloist, Musician, Apprentice and Listener.
 Crescendo (×2) comes at 10 hits in a row, Fortissimo (×4) at 25, Apotheosis (×8) at 50, each announced big on the track, the backglass and the DMD with its jingle, while the edges of the track catch fire.
 Every 100 flawless hits brings the Ovation: the crowd stands up and cheers.
 A broken combo shatters ("Combo lost, back to ×1").
+Diapason's lane buttons follow the ones you set for the flippers, and the game's volume follows the cabinet's (night mode included).
 
 #### Pause and settings
 

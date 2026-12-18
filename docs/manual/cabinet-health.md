@@ -99,3 +99,22 @@ A playfield below its available refresh rate remains worth checking; a secondary
 A slower secondary screen may limit an older VPX 10.8.1; Cyber Pinball's patched VPX gives each screen its independent refresh rate.
 Script or antivirus stalls are not classified as this limit; the report also locates the render thread during pauses (graphics driver, video, textures).
 The log measures wheel smoothness: slow frames, longest frame and screen cadence.
+
+### Usage statistics
+
+Cyber Pinball counts, without naming you and without any identifier (no installation number, profile name, PC name or path), how cabinets are used: the number of launches, games and active profiles, the sections and menus opened, the version and, for a new installation, the installation week.
+The country is deduced by the service; your IP address is not kept.
+The basic figures go out shortly after launch, then every 3 minutes while Cyber Pinball runs: a plain "a cabinet is online" signal, added up per minute and per country, which never links two signals to the same cabinet.
+A game shorter than 30 seconds counts neither as a game, nor as a player, nor as a table.
+Four options, on by default, can each be turned off in System menu > My cabinet > Health and backups > Usage statistics: tables played and their duration, VPX updates and crashes, hardware (number of screens, cabinet or desktop, headset, graphics card, Windows version) and functions used; each option's detail says what goes out.
+A turned-off option is no longer counted or sent, and what it had already counted is erased.
+Without a connection, or if the service refuses the upload, nothing is shown: the days wait in a small local file (45 days at most) and go out later.
+Only the installed application sends; a cabinet started from the sources or in a test sends nothing.
+Cabinets that already existed see an announcement once, when the wheel is at rest (8 seconds without input), never in the middle of typing; a new installation reads it in the wizard's summary.
+
+### Firewall and a failed screen
+
+The Windows firewall has its own line, right after the Defender exclusion: it says whether Cyber Pinball is allowed and whether the automatic repair is in place, and leads to the authorisation.
+A front-end screen left black or frozen after a crash of Cyber Pinball's graphics engine (often right after a game) recovers on its own: it is reloaded, without restarting the PC.
+Only the failed screen is touched, never during opening or during a game; the DMD no longer stays black during the home screen, PRESS START is redrawn at once.
+If the front-end freezes several times in a row outside a game, the log says what was keeping it busy.

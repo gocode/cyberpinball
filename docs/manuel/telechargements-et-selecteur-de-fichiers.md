@@ -25,3 +25,5 @@ Les index (`vpsdb.json`, `vpinmdb.json`…), les relevés, les aperçus des site
 - **Invariant** : un test (`packages/core/src/test/downloads.test.ts`) refuse tout `showOpenDialog` ou `showSaveDialog` dans `app/src`.
 - **Code** : `packages/core/src/downloads.ts` (inventaire, provenance, rattachement à la liste d'attente, aux relevés des sites et à l'index de VPinMediaDB, journal, corbeille) et `packages/core/src/filepicker.ts` (emplacements, lecteurs, filtres, contenu d'un dossier, remontée), tests dans `packages/core/src/test/downloads.test.ts` ; écrans dans `app/src/downloads-screen.ts` et `app/src/file-picker.ts` (mise en page `lib-picker` et `lib-downloads`, `app/renderer/library.css`).
   Maquettes : design system, « Téléchargements, borne » et « Sélecteur de fichiers, bureau / borne ».
+L'écran « Fichiers téléchargés » a une vue « Récents », et le sélecteur de fichiers s'ouvre sur « Récents » : les vignettes et l'aperçu des fichiers s'affichent à mesure, et la lecture d'un gros dossier ne bloque plus l'écran.
+Les vidéos exotiques se convertissent avec ffmpeg quand il est installé.

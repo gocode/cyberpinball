@@ -52,3 +52,17 @@ Un toucher sur un écran vraiment changé reste ignoré.
 
 - **Essais** : `remote.test.ts` (boutons, texte, envoi : messages fermés, noms nettoyés, morceaux scellés et refusés d'ailleurs, gros morceaux justes et rapides) ; `telecommande.test.ts` rejoue le parcours de bout en bout : la vraie gestion des tables hors écran, le QR lu **sur la capture même de l'écran**, la vraie page du téléphone acceptée par Start, Exit et un flipper tenu au téléphone, la saisie et sa validation, un fichier envoyé octet pour octet, puis les refus (plus de 2 Go, mode invité, nom qui remonte les dossiers, morceau d'une autre connexion, morceau rejoué, autre hôte), une partie, « Récupérer » qui prend et rend le téléphone, le QR du clavier à l'écran, l'inactivité, Déconnecter, la fermeture ; le garde-fou de mise en page relit chaque écran.
   `guestmode.test.ts` fixe le passage par `handleKey` et la porte `phone.files`.
+
+### Pare-feu et captures pour un rapport
+
+**Pare-feu.**
+L'autorisation du pare-feu de Windows se juge sur le réseau réellement utilisé : quand Windows pose lui-même sa règle « Autoriser l'accès » sur un seul profil (Public le plus souvent), elle n'est plus jugée « partielle » si c'est le profil de ton réseau actif ; le domaine n'est plus exigé sur un PC hors domaine, et une règle bloquante ne compte que sur les profils qu'elle couvre.
+La télécommande relit le pare-feu à chaque essai d'écoute (une règle ajoutée à la main dans Windows se voit sans relancer Cyber Pinball), dit l'état réel et le profil (« autorisé que sur le réseau public, ton réseau est privé ») et propose « Autoriser dans le pare-feu de Windows » depuis son écran, puis réessaie aussitôt.
+Quand l'autorisation échoue, le message nomme la vraie cause : l'application ou VPX, jugés séparément.
+Deux copies de Cyber Pinball sur le même PC (dossier déplacé, copie d'essai) gardent chacune leur règle : autoriser l'une ne retire plus celle de l'autre.
+Si Windows te demande l'accès au réseau à chaque démarrage, l'écran « Pare-feu de Windows » s'ouvre de lui-même, une seule fois, et propose l'autorisation.
+
+**Captures pour un rapport.**
+Le menu ⋮ du téléphone propose « Captures pour un rapport » : d'un appui, la borne capture tous ses écrans (playfield, fronton, DMD, topper), au menu comme en partie, et tu peux joindre une photo prise au téléphone.
+Les vignettes s'affichent au téléphone, chacune se retire par ✕, et les captures rejoignent d'elles-mêmes le prochain rapport « Signaler un problème » (gardées 2 heures en mémoire) ; le bouton devient « Reprendre ton rapport ».
+« Signaler un problème » explique comment les joindre : depuis le menu en partie, ou depuis le téléphone (« Connecter un téléphone » s'il n'y en a pas).

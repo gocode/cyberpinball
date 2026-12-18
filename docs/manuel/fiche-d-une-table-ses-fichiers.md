@@ -52,6 +52,10 @@ Dans le dossier commun des tables, seuls les fichiers compagnons de la table (m�
 L'inventaire est lu à l'ouverture de la fiche, pas à chaque bouton.
 
 Code : [packages/core/src/tablecontents.ts](../../packages/core/src/tablecontents.ts) (inventaire, tests `tablecontents.test.ts`), écrans dans [app/src/table-files.ts](../../app/src/table-files.ts), résumé dans `buildSheet` (`app/src/library.ts`), mise en page `.lib-sheet`, `.lib-files` et `.lib-facts` dans `app/renderer/library.css` ; les lignes à choisir (`Row.pick`) ne répètent pas leur action dans la liste.
+La fiche est plus courte : les autres façons de jouer sont sous « Autres façons de jouer… » et les listes sous « Favoris et collections… ».
+« Jouer » dit la version, le VPX et le pré-réglage qui seront utilisés ; une table qui existe en plusieurs versions montre « Version », et « J'ai cette version » marque la version que tu as déjà comme à jour.
+Les crédits de la table sont la dernière page du livret, et restent lisibles en mode invité.
+« Gérer la table » regroupe ses actions en quatre familles.
 
 ### Objectif et diagnostic
 

@@ -9,6 +9,10 @@ The account is the cabinet's player key (see "Identity" in [Community: the cabin
 It lives in Cyber Pinball's data folder; the backup copy, the recovery code and the password also keep it elsewhere, for a reinstallation or another PC.
 In guest mode, these screens are closed, like the whole system menu.
 On a cabinet that plays locally (System menu > Community > Community settings > Local play), My level, My badges, Game history and Privacy (My public profile, What others see) are removed; Edit my profile and My account stay, and everything comes back with the community (see "Local play" in [Community: the cabinet network](friends-the-cabinet-network.md#community-the-cabinet-network)).
+"Supprimer mon compte" (Delete my account) also erases your level and XP, the backup copies of this account and, for a Catalog creator, their creator account (the name is freed); the new account starts at level 0, with no starting level worked out from the games already played on the cabinet.
+Your level and XP are part of the backup copy and the vault, and come back when you take your account back; a level left aside by an old recovery is recovered at startup.
+For Catalog creator accounts, "My profile" offers "Mon espace créateur" (My creator space) to submit and follow their creations.
+Each cabinet profile can have its own online account: see [Cabinet profiles](cabinet-profiles.md).
 
 | Entry (in My profile) | What it does |
 | --- | --- |
