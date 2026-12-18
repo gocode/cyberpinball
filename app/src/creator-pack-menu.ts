@@ -8,6 +8,7 @@
 //
 // Sans electron à l'exécution : les tests du cœur chargent ce module avec un service en mémoire.
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
@@ -271,7 +272,7 @@ export function createCreatorPackMenu(host: CreatorPackHost) {
     ];
     const actions: Action[] = [
       ...(doubtful(s).length
-        ? [{ label: t('Regarder les cas douteux…'), detail: open_ ? tn(open_, '{n} fichier attend', '{n} fichiers attendent') : t('Tout est regardé : tu peux encore changer d’avis'), icon: 'filter' as const, run: () => showDoubts(s, opts, 0) }]
+        ? [{ label: t('Regarder les cas douteux…'), detail: open_ ? tn(open_, '{n} fichier attend', '{n} fichiers attendent') : t('Tout est regardé : tu peux encore changer d’avis'), icon: 'filter' as const, opens: false as const, run: () => showDoubts(s, opts, 0) }]
         : []),
       { label: t('Adresse du dossier en ligne…'), detail: t('Le lien de chaque fichier est cette adresse suivie de son nom'), icon: 'link', run: () => askBase(s, opts) },
       { label: t('Importer une liste de liens…'), detail: t('Un fichier texte ou CSV : un nom, un point-virgule, un lien par ligne (Google Drive…)'), icon: 'import', run: () => void importList(s, opts) },
@@ -386,8 +387,8 @@ export function createCreatorPackMenu(host: CreatorPackHost) {
         };
       });
       const none = list.filter((m) => m.etat === 'aucun' && !s.decisions.has(m.nom));
-      if (at > 0) actions.push({ label: t('Page précédente'), run: () => showDoubts(s, opts, at - 1) });
-      if (at < last) actions.push({ label: t('Page suivante'), detail: t('Page {n} sur {total}', { n: at + 2, total: last + 1 }), run: () => showDoubts(s, opts, at + 1) });
+      if (at > 0) actions.push({ label: t('Page précédente'), opens: false as const, run: () => showDoubts(s, opts, at - 1) });
+      if (at < last) actions.push({ label: t('Page suivante'), detail: t('Page {n} sur {total}', { n: at + 2, total: last + 1 }), opens: false as const, run: () => showDoubts(s, opts, at + 1) });
       if (none.length)
         actions.push({
           label: t('Écarter les fichiers sans correspondance'),

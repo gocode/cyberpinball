@@ -3,6 +3,7 @@
 // (auteur et version). La fiche garde l'identifiant VPS : à l'installation, la borne retrouve la table du joueur
 // par cet identifiant, ou dit laquelle installer d'abord.
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import { searchVps, t, tn, vpsLabel, WORK_TABLES_MAX, type FitLevel, type FitSubject, type VpsDb, type VpsGame, type VpsTableFile, type WorkTarget } from '@cyberpinball/core';
 import type { Action, Built, PromptOptions, Row } from './library';
 
@@ -143,7 +144,7 @@ export function createCreatorTargets(host: TargetsHost) {
       subheading: text,
       sections: [{ rows: found.length ? found.map((c, i) => ({ text: vpsLabel(c.game), detail: tn(vpsTableVersions(c.game).length, '{n} version de table', '{n} versions de table'), icon: 'tables' as const, action: i, pick: true })) : [{ text: t('Aucun jeu ne ressemble à « {text} »', { text }), tone: 'quiet' as const }] }],
       actions: [
-        ...found.map((c, i) => ({ label: vpsLabel(c.game), key: `jeu-${i}`, run: () => open(() => buildGame(editor, db, text, c.game)) })),
+        ...found.map((c, i) => ({ label: vpsLabel(c.game), key: `jeu-${i}`, opens: false as const, run: () => open(() => buildGame(editor, db, text, c.game)) })),
         { label: t('Chercher autre chose…'), icon: 'search' as const, run: () => ask(editor, text) },
         { label: t('Retour'), icon: 'back' as const, run: back },
       ],

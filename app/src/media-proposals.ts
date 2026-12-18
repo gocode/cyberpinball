@@ -25,6 +25,7 @@
 // VPinMediaDB est téléchargé et vérifié au moment du choix, puis rangé à
 // l'enregistrement avec sa provenance dans le .info.
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
@@ -792,7 +793,7 @@ export function createProposals(ctx: ProposalsContext) {
         label: t('Propositions : {label}', { label: mediaTypeInfo(partner).label }),
         detail: t('Le média que ta borne montre'),
         tone: 'ok',
-        run: () => open(table, partner),
+        opens: false as const, run: () => open(table, partner),
       });
     }
     // Un média après l'autre, sans revenir à la vue d'ensemble : les choix restent dans le brouillon.
@@ -806,7 +807,7 @@ export function createProposals(ctx: ProposalsContext) {
         key,
         label: key === 'next-type' ? t('Média suivant : {label}', { label }) : t('Média précédent : {label}', { label }),
         detail: pending(table, other) ? t('Un choix en attente d’enregistrement') : t('Tes choix restent dans le brouillon'),
-        run: () => open(table, other),
+        opens: false as const, run: () => open(table, other),
       });
     }
     if (choices.some((c) => c.site?.hit.downloads !== undefined)) {
@@ -894,7 +895,7 @@ export function createProposals(ctx: ProposalsContext) {
         detail: ctx.web.detail(table, type, st.query, refineFor(st, type)),
         web: 'medias.proposals',
         tone: choices.length ? undefined : 'ok',
-        run: () => openWeb(table, type),
+        opens: false as const, run: () => openWeb(table, type),
       });
     }
     actions.push(
@@ -904,7 +905,7 @@ export function createProposals(ctx: ProposalsContext) {
           kept: tn(games, '{n} jeu retenu', '{n} jeux retenus'),
           found: tn(st.games.length, '{n} trouvé', '{n} trouvés'),
         }),
-        run: () => openGames(table, type),
+        opens: false as const, run: () => openGames(table, type),
       },
       { label: t('Chercher un autre titre…'), detail: t('Titre cherché : « {query} » · titre en anglais, initiales ou nom de ROM', { query: baseQuery(st, table) }), run: () => askTitle(table, type, () => ctx.show(() => build(type))) },
       { label: t('Retour : {label}', { label: info.label }), run: back },

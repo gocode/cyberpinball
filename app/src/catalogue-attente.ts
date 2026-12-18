@@ -5,6 +5,7 @@
 // demander son accès. Le portail des créateurs n'a pas encore d'adresse : la demande passe par
 // Retours et propositions, lus par l'équipe. Vocabulaire : publier, installer, jamais « partager ».
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import { t, writeFileAtomic } from '@cyberpinball/core';
@@ -72,7 +73,7 @@ export function createCatalogueWait(host: CatalogueWaitHost): CatalogueWait {
       state.notify
         ? { label: t('Tu seras prévenu à l’ouverture'), detail: t('Une notification sur la borne le jour où le Catalogue ouvre · Valider pour ne plus être prévenu'), icon: 'check', tone: 'ok', run: toggleNotify }
         : { label: t('Me prévenir à l’ouverture'), detail: t('Une notification sur la borne le jour où le Catalogue ouvre'), icon: 'bell', run: toggleNotify },
-      { label: t('Tu es créateur ? Demande ton accès'), detail: t('Tables, PuP-Packs, médias : les premiers créateurs s’installent sur invitation'), icon: 'account', run: () => host.library.openCustom(buildCreator, 0) },
+      { label: t('Tu es créateur ? Demande ton accès'), detail: t('Tables, PuP-Packs, médias : les premiers créateurs s’installent sur invitation'), icon: 'account', opens: false as const, run: () => host.library.openCustom(buildCreator, 0) },
       ...(host.preview ? [{ label: t('J’ai une clé d’invitation…'), detail: t('Donnée par Cyber Pinball aux créateurs qui préparent l’ouverture'), icon: 'lock' as const, tone: 'ok' as const, run: () => host.preview!.askKey(() => (host.preview!.invited() ? leave() : host.library.openCustom(buildHome, 2))) }] : []),
       ...(host.preview ? [{ label: t('Récupérer mon compte de créateur…'), detail: t('Avec un code de récupération, ou la clé que l’équipe t’a rendue'), icon: 'refresh' as const, run: () => host.preview!.askRecovery(() => (host.preview!.invited() ? leave() : host.library.openCustom(buildHome, 3))) }] : []),
       { label: t('Retour'), icon: 'back', run: () => leave() },
@@ -101,7 +102,7 @@ export function createCatalogueWait(host: CatalogueWaitHost): CatalogueWait {
     const home = () => host.library.openCustom(buildHome, 1);
     const actions: Action[] = [
       host.writeToTeam()
-        ? { label: t('Écrire à l’équipe'), detail: t('Retours et propositions : dis ce que tu crées et où le trouver'), icon: 'message', tone: 'ok', run: () => host.openTeam(() => host.library.openCustom(buildCreator, 0)) }
+        ? { label: t('Écrire à l’équipe'), detail: t('Retours et propositions : dis ce que tu crées et où le trouver'), icon: 'message', tone: 'ok', opens: false as const, run: () => host.openTeam(() => host.library.openCustom(buildCreator, 0)) }
         : { label: t('Écrire à l’équipe'), detail: t('Retours et propositions est indisponible sur cette borne'), icon: 'message', tone: 'quiet', run: () => undefined },
       { label: t('Retour'), icon: 'back', run: home },
     ];

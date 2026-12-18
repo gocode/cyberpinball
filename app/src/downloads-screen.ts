@@ -10,6 +10,7 @@
 // « Tout vider » met la zone à la corbeille de Cyber Pinball, après confirmation, jamais ce qui
 // est rangé ailleurs. Cœur : packages/core/src/recents.ts, downloads.ts.
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import * as path from 'node:path';
 import {
   CONTENT_LABELS,
@@ -115,7 +116,7 @@ export function createDownloadsScreen(ctx: DownloadsScreenContext) {
     const actions: Action[] = [];
     const row = (e: DownloadEntry): Row => {
       const action = actions.length;
-      actions.push({ label: e.label ?? e.name, run: () => openFile(e.file) });
+      actions.push({ label: e.label ?? e.name, opens: false as const, run: () => openFile(e.file) });
       return { text: e.label ?? e.name, detail: downloadLine(e), badges: [DOWNLOAD_KIND_LABELS[e.kind], ...originBadge(e)], note: stateNote(e), action, pick: true, ...ctx.thumbs.row(e.file, e.kind, e.size, e.mtimeMs) };
     };
     const sections: Section[] = [...flashSection()];
@@ -209,7 +210,7 @@ export function createDownloadsScreen(ctx: DownloadsScreenContext) {
         const part = parts[0];
         actions.push({ label: t('Rattacher à {game}', { game: game.label }), detail: t('{part} · liste d’attente', { part: NEED_LABELS[part] }), icon: 'inbox', tone: 'ok', run: () => ctx.attachToGame(e.file, game.gameId, part, () => openFile(file)) });
       }
-      actions.push({ label: t('Ajouter à un autre jeu…'), detail: t('Une table installée, ou un jeu attendu'), icon: 'tables', run: () => openGames(e) });
+      actions.push({ label: t('Ajouter à un autre jeu…'), detail: t('Une table installée, ou un jeu attendu'), icon: 'tables', opens: false as const, run: () => openGames(e) });
       if (!seen || seen.content === 'unknown' || parts.includes('table')) actions.push({ label: t('Installer comme nouvelle table'), detail: t('Plan d’ajout à valider ; le fichier reste ici'), icon: 'table-add', run: () => ctx.install([e.file]) });
     }
     // Rangé à sa place (dossier d'une table, médias) : il sert peut-être déjà, il ne part pas d'ici.

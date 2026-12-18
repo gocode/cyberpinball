@@ -5,6 +5,7 @@
 //
 // Vocabulaire : installer, jamais « partager ».
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import { searchCatalog, searchWords, t, tn, type CatalogWork, type CatalogSearchResult, type PackHit, type SearchVia } from '@cyberpinball/core';
 import type { CreatorCatalog } from './creator-catalog';
 import type { Action, Built, PromptOptions } from './library';
@@ -70,7 +71,7 @@ export function createCreatorSearch(host: CreatorSearchHost) {
     const build = (): Built => {
       const actions: Action[] = [];
       const cards: MediaCard[] = found.map((r) => {
-        const action = actions.push({ label: r.work.titre, key: r.work.id, run: () => host.works.openWork(r.work, r.creator, () => here(action)) }) - 1;
+        const action = actions.push({ label: r.work.titre, key: r.work.id, opens: false as const, run: () => host.works.openWork(r.work, r.creator, () => here(action)) }) - 1;
         const more = r.total > r.fichiers.length ? tn(r.total - r.fichiers.length, 'et {n} autre fichier', 'et {n} autres fichiers') : '';
         return {
           action,

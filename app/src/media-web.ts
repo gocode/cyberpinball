@@ -17,6 +17,7 @@
 // - Un son se découpe d'abord (début, fin, fondu de fin) : l'extrait s'écoute sur sa carte
 //   et la forme d'onde montre la partie gardée.
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
@@ -239,7 +240,7 @@ export function createWebSearch(ctx: WebSearchContext) {
         back,
       };
     }
-    const actions: Action[] = list.map((u) => ({ label: path.basename(u.file), detail: statusOf(r.type, u).label, run: () => ctx.show(() => buildFile(key, u)) }));
+    const actions: Action[] = list.map((u) => ({ label: path.basename(u.file), detail: statusOf(r.type, u).label, opens: false as const, run: () => ctx.show(() => buildFile(key, u)) }));
     actions.push({ label: t('Retour à la recherche'), detail: t('Reprend la page où tu en étais'), run: research }, { label: t('Garder pour plus tard'), detail: t('Restent proposés dans « Voir les propositions »'), run: back });
     return {
       heading: t('Reçu pour « {label} » : {n} fichiers', { label, n: list.length }),
@@ -347,7 +348,7 @@ export function createWebSearch(ctx: WebSearchContext) {
       ctx.back(type, message);
     };
     if (isAudioType(type)) {
-      actions.push({ label: t('Découper puis affecter…'), detail: t('Début, fin, fondu de fin : l’extrait s’écoute avant d’être écrit'), tone: 'ok', run: () => openTrim(key, u) });
+      actions.push({ label: t('Découper puis affecter…'), detail: t('Début, fin, fondu de fin : l’extrait s’écoute avant d’être écrit'), tone: 'ok', opens: false as const, run: () => openTrim(key, u) });
       const whole = duration(u.file) ? t('Le son entier : {length}', { length: formatClock(duration(u.file)!) }) : t('Le son entier');
       if (isMp4(u)) actions.push({ label: t('Prendre son son tel quel (.m4a) et affecter'), detail: t('Sans réencodage ; le son entier'), run: () => takeMp4Sound(key, u, commit) });
       if (!u.convert) actions.push({ label: t('Affecter tel quel et enregistrer'), detail: whole, run: () => commit(u.file) });

@@ -3,6 +3,7 @@
 // (catalogue-avis.mjs) ; chaque demande rend l'état à jour.
 // Sans electron à l'exécution : les tests du cœur chargent ce module avec un service en mémoire.
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import { WORK_COMMENT_MAX, WORK_REACTIONS, formatDate, say, t, tLater, tn, type ReviewsAnswer, type WorkComment, type WorkReaction, type WorkReviews } from '@cyberpinball/core';
 import type { CatalogRefusal, CatalogResult, CreatorCatalog } from './creator-catalog';
 import type { Action, Built, PromptOptions, Row, Section } from './library';
@@ -86,7 +87,7 @@ export function createCreatorReviews(host: CreatorReviewsHost) {
       section: { title: t('Avis'), rows: [row] },
       actions: [
         { label: t('Réagir…'), detail: r?.moi ? REACTION[r.moi].label() : t('J’aime, J’adore, Bravo ou Drôle'), icon: 'thumb-up', run: () => chooseReaction(id, title, back) },
-        { label: t('Commentaires ({n})…', { n }), icon: 'message', run: () => showComments(id, title, back) },
+        { label: t('Commentaires ({n})…', { n }), icon: 'message', opens: false as const, run: () => showComments(id, title, back) },
       ],
     };
   }
@@ -144,7 +145,7 @@ export function createCreatorReviews(host: CreatorReviewsHost) {
         ],
         actions: [
           { label: t('Écrire un commentaire…'), icon: 'edit', run: () => write(id, title, undefined, () => again(0)) },
-          ...list.map((c, i) => ({ label: c.nom, key: c.id, run: () => showOne(id, title, c.id, () => again(i + 1)) })),
+          ...list.map((c, i) => ({ label: c.nom, key: c.id, opens: false as const, run: () => showOne(id, title, c.id, () => again(i + 1)) })),
           { label: t('Retour'), icon: 'back', run: back },
         ],
         back,

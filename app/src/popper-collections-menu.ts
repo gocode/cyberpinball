@@ -6,6 +6,7 @@
 //   une collection par liste dont au moins une table vient d'être reprise.
 // Une collection du même nom est complétée (jamais écrasée), les tables de la liste introuvables dans la borne sont dites.
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import * as path from 'node:path';
 import {
   findInstallation,
@@ -58,7 +59,7 @@ export function createPopperCollections(host: PopperCollectionsHost) {
   }
 
   function buildPlaces(found: InstallationLayout[], back: () => void): Built {
-    const actions: Action[] = found.map((f) => ({ label: f.root, detail: tn(popperListsOf(f).length, '{n} liste de lecture', '{n} listes de lecture'), run: () => openLists(f, back) }));
+    const actions: Action[] = found.map((f) => ({ label: f.root, detail: tn(popperListsOf(f).length, '{n} liste de lecture', '{n} listes de lecture'), opens: false as const, run: () => openLists(f, back) }));
     actions.push(
       { label: t('Choisir un dossier…'), detail: t('La racine de l’installation ou son dossier PinUPSystem'), icon: 'folder', run: () => void choose(back) },
       { label: t('Retour'), icon: 'back', run: back },

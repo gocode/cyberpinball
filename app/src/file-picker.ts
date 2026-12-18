@@ -9,6 +9,7 @@
 // téléchargements de Cyber Pinball sont proposés en premier quand ils ont ce qu'on
 // cherche : on reprend un fichier déjà reçu sans le télécharger de nouveau.
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import { execFile } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -303,7 +304,7 @@ export function createFilePicker(ctx: FilePickerContext) {
       for (const e of listing?.entries ?? []) {
         if (e.dir) {
           const action = actions.length;
-          actions.push({ label: e.name, run: () => openDir(s, e.path) });
+          actions.push({ label: e.name, opens: false as const, run: () => openDir(s, e.path) });
           rows.push({ text: e.name, detail: t('Dossier · {date}', { date: day(e.mtimeMs) }), thumb: 'folder', action, pick: true });
         } else rows.push(fileRow(s, e.path, { name: e.name, kind: DOWNLOAD_KIND_LABELS[e.kind], detail: `${formatSize(e.size)} · ${day(e.mtimeMs)}`, matches: e.matches, thumb: ctx.thumbs.row(e.path, e.kind, e.size, e.mtimeMs) }, actions, multiple));
       }
@@ -334,10 +335,10 @@ export function createFilePicker(ctx: FilePickerContext) {
     if ((r.mode === 'folder' || r.mode === 'files-or-folder') && s.dir && s.place.kind !== 'cp-downloads' && !error)
       gestures.push({ label: t('Prendre ce dossier entier'), detail: t('« {name} » et ses sous-dossiers', { name: path.basename(s.dir) || s.dir }), icon: 'folder', tone: r.mode === 'folder' ? 'ok' : undefined, run: () => finish(s, [s.dir!]) });
     const up = s.dir && s.place.kind !== 'cp-downloads' ? parentWithin(s.dir, s.place.kind === 'drive' ? undefined : s.place.path) : undefined;
-    if (up) gestures.push({ label: t('Dossier parent'), detail: shortPath(up, 48), icon: 'chevron-left', run: () => openDir(s, up) });
+    if (up) gestures.push({ label: t('Dossier parent'), detail: shortPath(up, 48), icon: 'chevron-left', opens: false as const, run: () => openDir(s, up) });
     if (r.filter && r.mode !== 'folder') gestures.push({ label: s.showAll ? t('Seulement ce qui convient') : t('Afficher tous les fichiers'), detail: s.showAll ? r.filter.label : t('Filtre : {label}', { label: r.filter.label }), icon: 'filter', run: () => ((s.showAll = !s.showAll), ctx.broadcast(), load(s)) });
     gestures.push({ label: s.sort === 'date' ? t('Trier par nom') : t('Trier par date'), detail: s.sort === 'date' ? t('Aujourd’hui : les plus récents d’abord') : t('Aujourd’hui : par nom'), icon: 'sort', run: () => ((s.sort = s.sort === 'date' ? 'name' : 'date'), ctx.broadcast(), load(s)) });
-    if (error) gestures.push({ label: t('Réessayer'), icon: 'refresh', run: () => openDir(s, s.dir!) });
+    if (error) gestures.push({ label: t('Réessayer'), icon: 'refresh', opens: false as const, run: () => openDir(s, s.dir!) });
     gestures.push({ label: t('Annuler'), icon: 'close', run: () => (close(s), r.cancel()) });
     actions.push(...gestures);
 

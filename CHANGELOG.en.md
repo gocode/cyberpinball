@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.2.7
 
+### 0.2.7-essai.152 · 2026-12-18
+
+- System menu search: the Tech sheet and the cabinet's Health page are now explored, so you can find their rows by searching. The table, catalogue, download and creator screens declare that they have nothing to index (one screen per table, file or creator).
+
 ### 0.2.7-essai.151 · 2026-12-18
 
 - System Menu search: settings are now read straight from the screens instead of a hand-kept list. "score" finds "Table scores" (Wheel), and every choice in its sub-screens can be found too, with its current value.

@@ -15,6 +15,7 @@
 //   n'était pas encore installée) ; un fichier sauté est dit, avec sa raison ;
 // - « Récents », en tête : tout fichier reçu, où qu'il ait été rangé (downloads-screen.ts, recents.ts).
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import * as path from 'node:path';
 import {
   downloadClock,
@@ -169,14 +170,14 @@ export function createDownloadCenter(ctx: DownloadCenterContext): DownloadCenter
     for (const j of m.jobs()) if (!isActive(j)) m.seen(j.id);
     const jobs = new Map(m.jobs().map((j) => [j.id, j]));
     // Récents en tête : tout fichier reçu, où qu'il ait été rangé, en un geste (15/12/2026).
-    const actions: Action[] = [{ label: t('Récents'), detail: ctx.files.detail(), icon: 'history', key: 'files', run: () => ctx.files.open(() => open('files')) }];
+    const actions: Action[] = [{ label: t('Récents'), detail: ctx.files.detail(), icon: 'history', key: 'files', opens: false as const, run: () => ctx.files.open(() => open('files')) }];
     const recents: Section = { rows: [{ text: t('Récents'), detail: t('Tout ce que tu as téléchargé, du plus récent au plus ancien, où qu’il ait été rangé'), note: { sign: '→', text: ctx.files.detail(), tone: 'info' }, icon: 'history', action: 0, pick: true }] };
     const rowsOf = (ids: string[]) =>
       ids
         .map((id) => jobs.get(id))
         .filter((j): j is DownloadJob => !!j)
         .map((j) => {
-          const index = actions.push({ label: say(j.title), key: `job:${j.id}`, run: () => openJob(j.id) }) - 1;
+          const index = actions.push({ label: say(j.title), key: `job:${j.id}`, opens: false as const, run: () => openJob(j.id) }) - 1;
           return row(j, index);
         });
     const sections: Section[] = [];
@@ -337,7 +338,7 @@ export function createDownloadCenter(ctx: DownloadCenterContext): DownloadCenter
         icon: 'close',
         sections: [{ rows: [{ text: t('Reçu'), detail: downloadVolume(j) }, { text: t('Après l’annulation'), detail: t('Ce qui est reçu est effacé ; il faudra tout recevoir de nouveau.'), tone: 'warning' }] }],
         actions: [
-          { label: t('Garder le téléchargement'), icon: 'back', run: () => openJob(id) },
+          { label: t('Garder le téléchargement'), icon: 'back', opens: false as const, run: () => openJob(id) },
           { label: t('Annuler le téléchargement'), icon: 'close', tone: 'error', run: () => (m.cancel(id), openJob(id)) },
         ],
         back: () => openJob(id),

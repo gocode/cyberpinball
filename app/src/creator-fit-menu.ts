@@ -11,6 +11,7 @@
 //
 // Vocabulaire : installer, jamais « partager ».
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import { fitIdentityOf, firstSuggestions, suggestionsFor, t, tn, workKindLabel, type FitEntry, type FitSubject, type GamePart, type TableInfoFile, type VpsDb, type VpsGame, type VpsTableFile } from '@cyberpinball/core';
 import type { CreatorCatalog } from './creator-catalog';
 import type { CreatorWorkMenu } from './creator-work-menu';
@@ -74,7 +75,7 @@ export function createCreatorFit(host: CreatorFitHost) {
   const actionOf = (e: FitEntry, back: () => void, table?: InstalledTable): Action => ({
     label: t('Catalogue : {title}', { title: e.work.titre }),
     detail: [e.creator, fitLabel(e.fit.level).label].filter(Boolean).join(' · '),
-    run: () => host.works.openWork(e.work, e.creator, back, table ? { table } : {}),
+    opens: false as const, run: () => host.works.openWork(e.work, e.creator, back, table ? { table } : {}),
   });
 
   /**
@@ -88,7 +89,7 @@ export function createCreatorFit(host: CreatorFitHost) {
       const facts = tn(more, '{n} autre création', '{n} autres créations');
       out.push({
         card: { group: group(), title: t('Voir tout'), source: { label: t('Catalogue') }, facts, thumb: { kind: 'fallback', rotation: 0, text: `+${more}` } },
-        action: { label: t('Catalogue : voir tout'), detail: facts, run: () => openAll(subject, part, back, table) },
+        action: { label: t('Catalogue : voir tout'), detail: facts, opens: false as const, run: () => openAll(subject, part, back, table) },
       });
     }
     return out;

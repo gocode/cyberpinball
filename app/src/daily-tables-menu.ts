@@ -10,6 +10,7 @@
 //
 // Sans electron à l'exécution : les tests du cœur chargent ce module avec un service d'essai.
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import { countryName, DAILY_SCOPES, formatNumber, lastRunOf, locale, t, tn, type DailyBoard, type DailyLine, type DailyScope, type FlagView, flagView, type TableEntry } from '@cyberpinball/core';
 import type { DailyTablesService, LocalMatch } from './daily-tables';
 import type { Action, Built, Row, Section } from './library';
@@ -152,7 +153,7 @@ export function createDailyTablesMenu(host: DailyTablesMenuHost): DailyTablesMen
     const board = boards.get(scope);
     if (why || !board) {
       sections.push({ rows: [{ text: why ?? t('Indisponible'), icon: 'info', tone: 'quiet' }] });
-      if (svc.unavailable()) actions.push({ label: t('Partage et réseau'), icon: 'network', run: () => host.openSharing(here) });
+      if (svc.unavailable()) actions.push({ label: t('Partage et réseau'), icon: 'network', opens: false as const, run: () => host.openSharing(here) });
     } else if (!board.lines.length) {
       sections.push({ rows: calmRows(board, actions) });
     } else {

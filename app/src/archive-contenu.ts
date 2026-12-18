@@ -6,6 +6,7 @@
 // « Parties du jeu », catalogue) : décision du 10/12/2026, après le PuP-Pack de Dark Princess
 // copié d'un bloc avec toute l'archive autour de lui.
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import path from 'node:path';
 import { destLabel, formatSize, mediaKind, mediaUrl, pathKey, t, tn, type ArchiveDest, type ArchiveLine } from '@cyberpinball/core';
 import { allowPreview } from './media-protocol';
@@ -126,7 +127,7 @@ export function createArchiveContent(ctx: ArchiveContentContext) {
         key: keyOf(line),
         label: line.name,
         detail: t('Valider : changer sa destination'),
-        run: () => ctx.show(picker(line)),
+        opens: false as const, run: () => ctx.show(picker(line)),
       }) - 1;
       return rowOf(line, previews, at);
     });

@@ -11,6 +11,7 @@
 // <données>\cache\fiche.json, et le refait. La santé de la borne s'en sert pour son groupe « PC et
 // Windows » (health.ts).
 
+// Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -157,8 +158,8 @@ export function createTechSheet(ctx: TechSheetContext) {
     const blocks = facts ? techBlocks(facts) : [];
     const checks = blocks.filter((b) => b.state !== 'ok').length;
     const rows: Row[] = blocks.map((b, i) => ({ action: i, pick: true, icon: b.icon, text: b.title, detail: b.summary, tone: b.state === 'ok' ? 'ok' : b.state === 'check' ? 'warning' : 'error', badges: [stateBadge(b.state)] }));
-    const actions: Action[] = blocks.map((b) => ({ label: b.title, key: `sheet:${b.id}`, run: () => openBlock(b.id) }));
-    actions.push({ label: t('Envoyer un rapport'), sends: true, detail: ctx.feedback ? t('À l’équipe, au téléphone, sur une clé USB ou à un ami · anonymisé') : t('Au téléphone, sur une clé USB ou à un ami · anonymisé'), icon: 'upload', tone: 'ok', key: 'sheet:report', run: () => openReport() });
+    const actions: Action[] = blocks.map((b) => ({ label: b.title, key: `sheet:${b.id}`, opens: false as const, run: () => openBlock(b.id) }));
+    actions.push({ label: t('Envoyer un rapport'), sends: true, detail: ctx.feedback ? t('À l’équipe, au téléphone, sur une clé USB ou à un ami · anonymisé') : t('Au téléphone, sur une clé USB ou à un ami · anonymisé'), icon: 'upload', tone: 'ok', key: 'sheet:report', opens: false as const, run: () => openReport() });
     actions.push({ label: SYSTEM_ITEMS.health.label, icon: SYSTEM_ITEMS.health.icon, key: 'sheet:health', run: () => ctx.runSystemItem('health', () => open(false)) });
     actions.push({ label: running ? t('Relevé en cours…') : t('Relever à nouveau'), icon: 'refresh', tone: running ? 'quiet' : undefined, key: 'sheet:refresh', run: () => void refresh() });
     actions.push({ label: t('Retour'), icon: 'back', run: back });
@@ -255,7 +256,7 @@ export function createTechSheet(ctx: TechSheetContext) {
           { label: t('Sur la clé {letter}', { letter: d.letter }), key: `report:usb:${d.letter}`, run: () => sendFolder(path.join(d.path ?? `${d.letter}\\`, t('Rapports Cyber Pinball')), d) },
         );
       if (!drives.length) pick({ icon: 'usb', text: t('Sur une clé USB'), detail: t('Aucune clé branchée : elle apparaît ici dès qu’elle l’est'), tone: 'quiet' }, { label: t('Sur une clé USB'), key: 'report:usb', run: self });
-      if (friends?.length) pick({ icon: 'message', text: t('À un ami'), detail: t('Le résumé, dans la messagerie · {online}', { online: tn(friends.filter((f) => f.online).length, '{n} ami en ligne', '{n} amis en ligne') }) }, { label: t('À un ami'), key: 'report:friend', run: () => openFriends() });
+      if (friends?.length) pick({ icon: 'message', text: t('À un ami'), detail: t('Le résumé, dans la messagerie · {online}', { online: tn(friends.filter((f) => f.online).length, '{n} ami en ligne', '{n} amis en ligne') }) }, { label: t('À un ami'), key: 'report:friend', opens: false as const, run: () => openFriends() });
       else pick({ icon: 'message', text: t('À un ami'), detail: friends ? t('Aucun ami pour l’instant : Menu système > Communauté > Joueurs > Trouver un joueur') : t('Réseau des amis coupé'), tone: 'quiet' }, { label: t('À un ami'), key: 'report:friend', run: self });
       pick({ icon: 'folder', text: t('Dans un dossier de la borne'), detail: t('{dir} · à copier toi-même', { dir: reportDir() }) }, { label: t('Dans un dossier de la borne'), key: 'report:folder', run: () => sendFolder(reportDir()) });
       const contents: Row[] = [
@@ -278,7 +279,7 @@ export function createTechSheet(ctx: TechSheetContext) {
             self();
           }, t('Ce qui se passe, sur quelle table, depuis quand. Il part dans le rapport, anonymisé.')),
       });
-      actions.push({ label: t('Voir le contenu du rapport'), detail: tn(r.files.length, '{n} fichier', '{n} fichiers'), icon: 'eye', key: 'report:contents', run: () => openContents() });
+      actions.push({ label: t('Voir le contenu du rapport'), detail: tn(r.files.length, '{n} fichier', '{n} fichiers'), icon: 'eye', key: 'report:contents', opens: false as const, run: () => openContents() });
       actions.push({ label: t('Retour'), icon: 'back', run: back });
       return {
         heading: t('Envoyer un rapport'),
@@ -334,7 +335,7 @@ export function createTechSheet(ctx: TechSheetContext) {
       icon,
       subheading,
       sections: [{ rows }],
-      actions: [...extra, { label: t('Retour à la fiche technique'), icon: 'report', tone: extra.length ? undefined : 'ok', run: back }, { label: t('Retour au front-end'), icon: 'back', run: () => ctx.openSystem() }],
+      actions: [...extra, { label: t('Retour à la fiche technique'), icon: 'report', tone: extra.length ? undefined : 'ok', run: back }, { label: t('Retour au front-end'), icon: 'back', opens: false as const, run: () => ctx.openSystem() }],
       back,
     }));
   }
@@ -455,6 +456,8 @@ export function createTechSheet(ctx: TechSheetContext) {
 
   return {
     open,
+    /** La construction de la page, stable : l'entrée du Menu système la déclare (screen) pour la recherche. */
+    build,
     openBlock,
     refresh,
     watch,
