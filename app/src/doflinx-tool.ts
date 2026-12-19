@@ -51,7 +51,7 @@ export interface DofLinxProgress {
 /** Délai de l'extraction (3 190 fichiers sur un disque lent, relus par l'antivirus). */
 const EXTRACT_TIMEOUT_MS = 10 * 60_000;
 
-function sha256(file: string): Promise<string> {
+export function sha256(file: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const hash = crypto.createHash('sha256');
     fs.createReadStream(file)

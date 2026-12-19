@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.8 · 2026-12-19
+
+- Future Pinball : les toys et les LED de la borne marchent enfin en partie. Au premier lancement d'une table, si ta borne a ses réglages "LED et retours (DOF)", Cyber Pinball installe le DOF officiel (une fois, environ 11 Mo, vérifié) et le branche sur tes réglages ; un DOF que tu as installé toi-même et qui marche n'est pas touché.
+- Future Pinball : pendant la partie, les LED du menu laissent le port à DOF, puis reprennent après ; avant, Cyber Pinball le gardait et DOF ne pouvait pas l'ouvrir ("COM3 est déjà utilisé").
+- Future Pinball : si une table n'allume rien, le journal dit pourquoi (objet DOF muet, table qui n'appelle pas DOF, nom de configuration inconnu de tes réglages DOF...).
+
 ### 0.3.1-essai.7 · 2026-12-19
 
 - Son de la borne : sur une carte son réglée en 7.1, le surround de VPX coupait les sons que beaucoup de tables jouent sans place (bumpers, cibles, slingshots). Le test des haut-parleurs reconnaît maintenant une borne SSF même quand la paire du fronton a été entendue côté fronton, et la santé de la borne signale un mixage qui coupe ces sons, avec la marche à suivre.

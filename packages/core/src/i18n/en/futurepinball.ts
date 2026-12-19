@@ -5,6 +5,8 @@ export const messages: Record<string, string> = {
   // packages/core/src/futurepinball.ts
   '« {file} » n’est pas une table de Future Pinball (.fpt).': '"{file}" isn’t a Future Pinball table (.fpt).',
   '« {file} » est introuvable.': '"{file}" can’t be found.',
+  // app/src/futurepinball-dof.ts
+  'DOF {version}': 'DOF {version}',
   // app/src/futurepinball-play.ts
   'Le cadrage d’une table de {game} se règle dans le jeu (Préférences, Vidéo).': 'A {game} table’s framing is set in the game (Preferences, Video).',
   '{game} est introuvable sur ce PC. Menu système > Tables > Ajouter une table > « Tables de {game} » : choisir son dossier.': '{game} can’t be found on this PC. System menu > Tables > Add a table > "{game} tables": choose its folder.',
