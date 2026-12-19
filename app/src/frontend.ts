@@ -7,7 +7,7 @@ import { ParentalControl, b2sCacheDir, collapseVersions, representativeIn, romAu
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { networkInterfaces } from 'node:os';
-import { firewallStateText, pickLanAddress } from '@cyberpinball/core';
+import { firewallStateText, pickLanAddress, tapAppliesTo } from '@cyberpinball/core';
 import { app, BrowserWindow, clipboard, contentTracing, globalShortcut, ipcMain, net,powerMonitor, safeStorage, screen as electronScreen, session, shell, webContents, type Input, type Rectangle, type WebContents } from 'electron';
 import { completeFromOrigins, completeVp10Registry, createManagedPort, migrateToManagedVpx, type ManagedHost } from './vpx-gere';
 import {
@@ -434,6 +434,7 @@ import { logFuturePinballLaunch, logFuturePinballLibraries, logFuturePinballView
 import { tuneGameProcess } from './fluidite-partie';
 import { dofLinxRunning, startDofLinx } from './doflinx-run';
 import { createDofLinxTool } from './doflinx-tool';
+import { createFuturePinballDof } from './futurepinball-dof';
 import { watchPupVpxPlacement } from './pup-vpx-placement';
 import { watchVirtualDmdPlacement } from './virtual-dmd-placement';
 import { closePupStartedDuringGame, detectFuturePinball, futurePinballBamMenu, futurePinballButtonKeys, futurePinballNudgeKeys, futurePinballPlan, placeDmdMirror, placeFuturePinballWindow, placePupWindows, placeVirtualDmd, startDmdMirror } from './futurepinball-play';
@@ -2123,6 +2124,9 @@ const ledService = createLedService({
     return dudesCabMxDevice.open();
   },
 });
+// DOF des tables de Future Pinball (futurepinball-dof.ts) : le DOF officiel 32 bits, son objet COM et la configuration de la borne,
+// prêts avant la table ; le port des LED est rendu à DOF pour la partie.
+const futurePinballDof = createFuturePinballDof({ root: () => loc.root, setup: () => readDof(loc), releaseLeds: () => ledService.gameStarted(), log: (line) => console.log(line), downloads: () => library.downloads.manager });
 function dudesCabMxMenuAllowed(): boolean {
   return process.platform === 'win32' && !OFFSCREEN && !closing && !desktop.active && !launchReservation.busy && !nightMode?.on() &&
     state.phase !== 'loading' && state.phase !== 'playing';
@@ -8104,6 +8108,8 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   // Celui de la partie d'avant finit d'abord de se fermer : sinon il passerait pour un DOFLinx déjà lancé par le joueur.
   await dofLinxClosing;
   const dofLinx = simulated === undefined && command && zenKey ? await startDofLinx(zenKey, (fx ?? midnight ?? fx3)?.gameDir, zenName, { tool: dofLinxTool, releaseLeds: () => ledService.gameStarted() }) : undefined;
+  // Future Pinball : DOF prêt avant la table (objet COM 32 bits, configuration de la borne, port des LED rendu), son journal lu après.
+  const fpDof = simulated === undefined && command && fp ? await futurePinballDof.prepare({ tableId: table.id, gameDir: detectFuturePinball(loc.dataDir, loc.root)?.gameDir }) : undefined;
   const game =
     simulated !== undefined || !command
       ? simulateVpx({ onPlaying, onForeground })
@@ -8127,6 +8133,7 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   }
   if (simulated === undefined) globalShortcut.register(accelerator(SHORTCUTS.forceStop), () => rights.peut('game.force-stop') && game.stop());
   const result = await game.done;
+  fpDof?.finish();
   // Les LED du menu ne reprennent leur port qu'une fois DOFLinx parti (broadcast) : il le tient jusque-là.
   if (dofLinx) {
     dofLinxClosing = dofLinx.stop().catch(() => undefined).then(() => {
@@ -11313,7 +11320,7 @@ function broadcast(): void {
   nightMode?.game(gameOn); // variante DOF du mode nuit posée avant le lancement de VPX, remise à la fin
   const tapTable = gameOn ? (playing ?? tables[state.index]) : undefined;
   // Partie lancée : ce qu'elle a décidé (et changé en route : relais en échec, PinMAME absent ou présent).
-  const tapOwns = gameLeds !== undefined ? gameLeds !== 'dof' && gameLeds.ownsLeds() : Boolean(tapTable && tapPlanned(dofTapDeps, hasRomOf(tapTable), b2sNameOf(tapTable), !hasRomOf(tapTable) && tableCallsNoDof(tapTable), cachedScript(tapTable.file, loc.dataDir)?.spike?.engine === 'unspike'));
+  const tapOwns = gameLeds !== undefined ? gameLeds !== 'dof' && gameLeds.ownsLeds() : Boolean(tapTable && tapAppliesTo(tapTable.emulator) && tapPlanned(dofTapDeps, hasRomOf(tapTable), b2sNameOf(tapTable), !hasRomOf(tapTable) && tableCallsNoDof(tapTable), cachedScript(tapTable.file, loc.dataDir)?.spike?.engine === 'unspike'));
   if (gameOn && !tapOwns) void ledService.gameStarted();
   else if (!gameOn && !dofLinxClosing) ledService.gameEnded();
   if (!gameOn && !dudesCabMxMenuAllowed() && isDudesCabMx(ledService.leds) && ledService.status().state === 'running') void ledService.stop();

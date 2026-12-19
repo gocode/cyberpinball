@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.8 · 2026-12-19
+
+- Future Pinball: your cabinet's toys and LEDs now work during a game. On the first table launch, if your cabinet has its "LEDs and feedback (DOF)" settings, Cyber Pinball installs the official DOF (once, about 11 MB, verified) and hooks it to your settings; a working DOF you installed yourself is left alone.
+- Future Pinball: during a game the menu LEDs now hand the port over to DOF, then take it back afterwards; before, Cyber Pinball kept it and DOF could not open it ("COM3 is already in use").
+- Future Pinball: when a table lights nothing, the log now says why (silent DOF object, table that never calls DOF, configuration name unknown to your DOF settings...).
+
 ### 0.3.1-essai.7 · 2026-12-19
 
 - Cabinet sound: on a sound card set to 7.1, VPX's surround muted the sounds many tables play without a position (bumpers, targets, slingshots). The speaker test now recognizes an SSF cabinet even when the backbox pair was heard on the backbox side, and the cabinet health page flags a mix that mutes these sounds, with what to do.

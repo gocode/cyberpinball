@@ -447,6 +447,7 @@ export * from './vpx-format';
 export * from './futurepinball';
 export * from './futurepinball-archive';
 export * from './futurepinball-diagnostics';
+export * from './futurepinball-dof';
 export * from './game-audio-route';
 export * from './futurepinball-libraries';
 export * from './futurepinball-view';
