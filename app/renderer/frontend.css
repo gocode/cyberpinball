@@ -59,6 +59,7 @@ body {
 #stop,
 #game-return,
 #wheel-scores,
+#wheel-quick,
 #parental-pin,
 #who,
 #level-moment {
@@ -110,6 +111,9 @@ html[data-rotation='270'] #game-return,
 html[data-rotation='90'] #wheel-scores,
 html[data-rotation='180'] #wheel-scores,
 html[data-rotation='270'] #wheel-scores,
+html[data-rotation='90'] #wheel-quick,
+html[data-rotation='180'] #wheel-quick,
+html[data-rotation='270'] #wheel-quick,
 html[data-rotation='90'] #level-moment,
 html[data-rotation='180'] #level-moment,
 html[data-rotation='270'] #level-moment,
@@ -1884,6 +1888,11 @@ html.menu-desktop .menu-band .menu-frame.fronton {
   color: var(--signal);
 }
 
+/* Le repère du geste des réglages rapides de la roue (frontend.ts, menuFooter) : au bureau seulement, la barre d'une borne passe déjà sur deux lignes. */
+html.menu-cab .footer .hint.desk-only {
+  display: none;
+}
+
 /* Menu des tables : pas de bandeau en borne (la table reste la vedette) ; au bureau, sous les informations, le compteur à droite. */
 html.menu-cab .footer.menu-help {
   display: none;
@@ -1912,6 +1921,13 @@ html.menu-desktop .footer.menu-help .cap {
   height: calc(32 * var(--u));
   padding: 0 calc(8 * var(--u));
   font-size: calc(20 * var(--u));
+}
+
+/* Liste au bureau : la ligne des commandes est plus courte (elle commence sous la liste) ; avec le repère des réglages rapides de la roue, elle passe sur deux lignes plutôt que de sortir de l'écran. */
+html.menu-desktop:not([data-menu-band]) .footer.menu-help {
+  flex-wrap: wrap;
+  align-content: center;
+  row-gap: calc(10 * var(--u));
 }
 
 /*

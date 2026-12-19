@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.14 · 2026-12-19
+
+- Quick wheel settings: on the table screen, a short press of both MagnaSave buttons together (Credit and Start on a cabinet without MagnaSave) opens a panel over the wheel. Layout, scores, table order, animated logos, each table's color, Confirm on the wheel, start-up table and medallions are set with the flippers and Confirm, and the wheel changes at once. Back or the same gesture closes it. A single MagnaSave press keeps its usual effect.
+- Under "Sound", the panel also sets the front-end video sound, the music volume and the launch volume, in 10% steps, without touching the Windows sound. Videos and music are heard at once on the wheel; the launch volume plays a short clip of the selected table's launch sound. On a cabinet whose MagnaSave buttons are Confirm and Back, Confirm on a volume starts adjusting it, and the flippers lower or raise it.
+
 ### 0.3.1-essai.13 · 2026-12-19
 
 - Scores: ROM tables whose memory does not give the score (Old Coney Island, Fox Lady, Paragon, Flash Gordon, Buck Rogers, Sinbad...) are now read from PinMAME's segment displays, as you see them on the backglass. This is a last resort only: a table whose memory map or script already gives the score is unchanged. Patched VPX moves to series 31 (read-only /api/segs page on its inspector); with the old VPX, nothing changes.

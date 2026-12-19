@@ -7968,7 +7968,8 @@ export function createLibrary(host: LibraryHost) {
    * le guet des dossiers, mediawatch.ts, doit le faire voir sans redémarrer), « hold:code » et
    * « release:code » (bouton tenu puis relâché : combinaison de déverrouillage du mode invité ;
    * une touche simple est appuyée puis relâchée), « press:code:n » (n appuis courts), « repeat:code:n » (bouton maintenu : n appuis,
-   * les suivants en répétition du clavier, qui accélèrent un réglage).
+   * les suivants en répétition du clavier, qui accélèrent un réglage), « chord:code|code » (boutons appuyés
+   * ensemble puis relâchés ensemble 150 ms plus tard, sans capture entre deux).
    * Le garde-fou de mise en page inspecte chaque écran, pas seulement le playfield.
    */
   async function autopilot(steps: string[], captureDir: string | undefined, pressKey: (input: Input) => void, phase: () => string, extra?: (step: string) => Promise<boolean>): Promise<void> {
@@ -8052,6 +8053,14 @@ export function createLibrary(host: LibraryHost) {
           for (let n = 0; n < Math.max(1, Number(count) || 1); n++) key(code);
         }
         else if (step.startsWith('release:')) send('keyUp', step.slice(8));
+        // Boutons appuyés ensemble puis relâchés ensemble 150 ms plus tard (« chord:ControlLeft|ControlRight », les réglages
+        // rapides de la roue) : sans capture entre deux, qui ferait dépasser l'attente d'un bouton seul (wheel-chord.ts).
+        else if (step.startsWith('chord:')) {
+          const codes = step.slice(6).split('|');
+          for (const code of codes) send('keyDown', code);
+          await delay(150);
+          for (const code of codes) send('keyUp', code);
+        }
         // Suite de touches rapide (« keys:ShiftLeft|ShiftRight ») : une combinaison de flips, 120 ms entre deux appuis.
         else if (step.startsWith('keys:')) {
           for (const code of step.slice(5).split('|')) {

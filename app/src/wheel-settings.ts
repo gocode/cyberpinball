@@ -39,11 +39,13 @@ export interface WheelSettingsHost {
   /** Boutons de la borne et médaillons retirés pour un moment (« Médaillons de la roue »). */
   keys: WheelMedallionsHost['keys'];
   blocked: WheelMedallionsHost['blocked'];
+  /** Les boutons des réglages rapides de la roue (« les deux MagnaSave »), dits en tête de l'écran. */
+  chordPhrase?: () => string;
 }
 
 const heading = () => t('Roue');
 
-const ORDER_DETAILS: Record<TableOrder, string> = {
+export const ORDER_DETAILS: Record<TableOrder, string> = {
   get title() {
     return t('De A à Z, comme les noms des tables');
   },
@@ -64,7 +66,7 @@ const ORDER_DETAILS: Record<TableOrder, string> = {
   },
 };
 
-const START_DETAILS: Record<StartTable, string> = {
+export const START_DETAILS: Record<StartTable, string> = {
   get first() {
     return t('La première table dans l’ordre choisi');
   },
@@ -76,7 +78,7 @@ const START_DETAILS: Record<StartTable, string> = {
   },
 };
 
-const LAYOUT_DETAILS: Record<MenuLayout, string> = {
+export const LAYOUT_DETAILS: Record<MenuLayout, string> = {
   get medaillons() {
     return t('Médaillons sur un bandeau de verre éclairé au néon, la table choisie au centre dans un anneau vert');
   },
@@ -94,7 +96,7 @@ const LAYOUT_DETAILS: Record<MenuLayout, string> = {
   },
 };
 
-const SCORES_DETAILS: Record<WheelScores, string> = {
+export const SCORES_DETAILS: Record<WheelScores, string> = {
   get window() {
     return t('Trois tuiles au-dessus de la roue : ton record, celui de la borne et celui du monde, avec ta place et le joueur à battre');
   },
@@ -109,8 +111,27 @@ const SCORES_DETAILS: Record<WheelScores, string> = {
   },
 };
 
+/**
+ * Ce que fait la valeur actuelle des réglages à deux valeurs, et ce que Valider en ferait : l'écran
+ * Roue et les réglages rapides (wheel-quick.ts) disent la même chose, et Valider y bascule pareil.
+ */
+export const wheelStartDetail = (v: MenuMediaSettings) =>
+  v.wheelStart === 'play'
+    ? t('Valider lance la table choisie ; sa fiche s’ouvre à Valider maintenu, ou F6 d’un clavier (Valider : ouvrir plutôt la fiche)')
+    : t('Valider ouvre la fiche de la table (Jouer, Prospectus…), un second Valider la lance (Valider : jouer directement)');
+export const wheelMotionDetail = (v: MenuMediaSettings) =>
+  v.wheelMotion === 'selected'
+    ? t('Seul le logo de la table choisie s’anime ; les autres restent fixes, sur leur première image (Valider : animer tous les logos)')
+    : t('Chaque logo animé de la roue joue son animation, même loin du centre (Valider : seulement la table choisie)');
+export const tableColorDetail = (v: MenuMediaSettings) =>
+  v.tableColor
+    ? t('La lumière du bandeau de la roue, le halo des cadres et le fond des affichages par défaut prennent la couleur du fronton de la table ; la table choisie reste en vert (Valider : couper)')
+    : t('Le front-end garde la sarcelle de Cyber Pinball pour toutes les tables (Valider : la couleur de chaque table)');
+export const medallionsDetail = () =>
+  t('L’ordre du Juke-box, des Applications, des Jeux, de la Communauté, de l’Arène et des Collections dans la roue, et ceux qu’on masque (Valider : ranger)');
+
 /** Libellé d'une présentation en tête de ligne : « roue Médaillons » devient « Roue Médaillons ». */
-const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
+export const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
 
 /**
  * Lignes de l'écran, dans l'ordre : un sous-écran revient sur sa ligne par son rang, tiré
@@ -120,7 +141,12 @@ export const WHEEL_SETTINGS_ROWS = ['menuLayout', 'tableOrder', 'startTable', 'w
 type Row = (typeof WHEEL_SETTINGS_ROWS)[number];
 const row = (key: Row) => WHEEL_SETTINGS_ROWS.indexOf(key);
 
-export function createWheelSettings(host: WheelSettingsHost): ProvidedSystemItem {
+export interface WheelSettings extends ProvidedSystemItem {
+  /** Ouvre « Médaillons de la roue » seul ; son Retour mène à `back` (les réglages rapides, wheel-quick.ts). */
+  openMedallions(back: () => void): void;
+}
+
+export function createWheelSettings(host: WheelSettingsHost): WheelSettings {
   const s = () => host.settings();
   const set = (patch: Partial<MenuMediaSettings>) => host.save({ ...s(), ...patch });
   const medallions = createWheelMedallionsMenu({
@@ -158,20 +184,14 @@ export function createWheelSettings(host: WheelSettingsHost): ProvidedSystemItem
       },
       wheelStart: {
         label: t('Valider sur la roue : {start}', { start: WHEEL_START_LABELS[v.wheelStart] }),
-        detail:
-          v.wheelStart === 'play'
-            ? t('Valider lance la table choisie ; sa fiche s’ouvre à Valider maintenu, ou F6 d’un clavier (Valider : ouvrir plutôt la fiche)')
-            : t('Valider ouvre la fiche de la table (Jouer, Prospectus…), un second Valider la lance (Valider : jouer directement)'),
+        detail: wheelStartDetail(v),
         icon: 'start',
         run: () => set({ wheelStart: v.wheelStart === 'play' ? 'sheet' : 'play' }),
       },
       // Logos animés (APNG, GIF, WebP) : les voisins figés sur leur première image, ou tous animés.
       wheelMotion: {
         label: t('Logos animés : {motion}', { motion: WHEEL_MOTION_LABELS[v.wheelMotion] }),
-        detail:
-          v.wheelMotion === 'selected'
-            ? t('Seul le logo de la table choisie s’anime ; les autres restent fixes, sur leur première image (Valider : animer tous les logos)')
-            : t('Chaque logo animé de la roue joue son animation, même loin du centre (Valider : seulement la table choisie)'),
+        detail: wheelMotionDetail(v),
         icon: 'sparkle',
         run: () => set({ wheelMotion: v.wheelMotion === 'selected' ? 'all' : 'selected' }),
       },
@@ -184,15 +204,13 @@ export function createWheelSettings(host: WheelSettingsHost): ProvidedSystemItem
       },
       tableColor: {
         label: v.tableColor ? t('Couleur de chaque table dans le front-end : affichée') : t('Couleur de chaque table dans le front-end : coupée'),
-        detail: v.tableColor
-          ? t('La lumière du bandeau de la roue, le halo des cadres et le fond des affichages par défaut prennent la couleur du fronton de la table ; la table choisie reste en vert (Valider : couper)')
-          : t('Le front-end garde la sarcelle de Cyber Pinball pour toutes les tables (Valider : la couleur de chaque table)'),
+        detail: tableColorDetail(v),
         icon: 'bulb',
         run: () => set({ tableColor: !v.tableColor }),
       },
       medallions: {
         label: t('Médaillons de la roue : {summary}', { summary: medallionsSummary(v) }),
-        detail: t('L’ordre du Juke-box, des Applications, des Jeux, de la Communauté, de l’Arène et des Collections dans la roue, et ceux qu’on masque (Valider : ranger)'),
+        detail: medallionsDetail(),
         icon: 'move-right',
         ...opening(openCustom, medallions.screen(medallionsBack)),
       },
@@ -204,7 +222,11 @@ export function createWheelSettings(host: WheelSettingsHost): ProvidedSystemItem
     return {
       heading: heading(),
       icon: 'wheel',
-      lead: t('Comment la roue présente les tables. Chaque choix s’applique aussitôt ; les collections qu’elle montre se règlent dans « Collections ».'),
+      lead: [
+        t('Comment la roue présente les tables. Chaque choix s’applique aussitôt ; les collections qu’elle montre se règlent dans « Collections ».'),
+        // Le geste des réglages rapides, avec les boutons de cette borne (wheel-quick.ts).
+        ...(host.chordPhrase ? [t('Sur la roue, {chord} appuyés ensemble un court instant ouvrent ces réglages par-dessus la roue.', { chord: host.chordPhrase() })] : []),
+      ].join(' '),
       sections: [],
       actions: [...actions(), { label: t('Retour'), icon: 'back', run: () => host.library.openSystem() }],
       back: () => host.library.openSystem(),
@@ -295,5 +317,6 @@ export function createWheelSettings(host: WheelSettingsHost): ProvidedSystemItem
     },
     screen: build,
     run: () => open(),
+    openMedallions: (back) => host.library.openCustom(medallions.screen(back)),
   };
 }

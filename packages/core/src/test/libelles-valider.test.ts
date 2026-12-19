@@ -69,6 +69,9 @@ const PHYSICAL: Record<string, string[]> = {
     'Interface : précédent, suivant, valider, retour sur les flippers, Start et Exit.',
     'Valider, Start',
   ],
+  'réglages rapides de la roue : sans MagnaSave, le geste se fait sur les boutons physiques Crédit et Start (wheel-chord.ts)': [
+    'Sur la roue, appuie brièvement sur les deux MagnaSave en même temps (Crédit et Start sur une borne sans MagnaSave) : présentation, scores, ordre des tables, logos animés, volumes des vidéos, de la musique et du lancement se règlent aux flippers et à Valider.',
+  ],
   'partie à plusieurs : Start fait entrer un joueur de plus, sur la table': [
     'Appuie sur Start',
     'Appuie sur Start pour entrer',

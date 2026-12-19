@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.14 · 2026-12-19
+
+- Réglages rapides de la roue : sur l'écran des tables, les deux MagnaSave appuyés ensemble un court instant (Crédit et Start sur une borne sans MagnaSave) ouvrent un panneau par-dessus la roue. Présentation, scores, ordre des tables, logos animés, couleur de chaque table, Valider sur la roue, table au démarrage et médaillons s'y règlent aux flippers et à Valider, et la roue change aussitôt. Retour ou le même geste le referme. Un MagnaSave appuyé seul garde son effet habituel.
+- Le panneau règle aussi, sous "Son", le son des vidéos du front-end, le volume de la musique et celui du lancement, par pas de 10 %, sans toucher au son de Windows. Les vidéos et la musique s'entendent aussitôt sur la roue ; le volume du lancement fait entendre un court extrait du son de lancement de la table choisie. Sur une borne dont les MagnaSave servent de Valider et Retour, Valider sur un volume passe en réglage, et les flippers le baissent ou le montent.
+
 ### 0.3.1-essai.13 · 2026-12-19
 
 - Scores : les tables à ROM dont la mémoire ne donne pas le score (Old Coney Island, Fox Lady, Paragon, Flash Gordon, Buck Rogers, Sinbad…) se relèvent maintenant sur les afficheurs à segments de PinMAME, comme tu les vois sur le backglass. Ce relevé ne sert qu'en dernier recours : une table dont la carte mémoire ou le script donne déjà le score ne change pas. VPX corrigé passe à la série 31 (page /api/segs de son inspector, en lecture seule) ; avec l'ancien VPX, rien ne change.

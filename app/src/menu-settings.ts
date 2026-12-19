@@ -87,7 +87,7 @@ const heading = () => t('Médias, son et attente');
 /** Libellé d'un choix en tête de ligne : « écrans noirs » devient « Écrans noirs ». */
 const capitalized = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
 
-type VolumeKey = 'musicVolume' | 'videoVolume' | 'launchVolume' | 'uiSoundsVolume';
+export type VolumeKey = 'musicVolume' | 'videoVolume' | 'launchVolume' | 'uiSoundsVolume';
 type ChoiceKey = 'attractDelay' | 'attractInterval';
 
 /**
@@ -128,6 +128,34 @@ export interface MenuSettingsItems {
   dmdColor: ProvidedSystemItem;
 }
 
+/** Nom, icône et texte d'en-tête de chaque volume : son écran ici, et sa ligne dans les réglages rapides de la roue (wheel-quick.ts). */
+export function volumeTitles(key: VolumeKey): { heading: string; icon: IconName; lead: string } {
+  switch (key) {
+    case 'musicVolume':
+      return { heading: t('Volume de la musique'), icon: 'volume', lead: t('Musique du jeu choisi pendant la navigation, avant le volume propre à chaque jeu.') };
+    case 'videoVolume':
+      return { heading: t('Son des vidéos du front-end'), icon: 'video', lead: t('Son de la vidéo du fronton, sinon de celle du plateau, quand le jeu n’a pas de fichier de musique ou qu’elle est coupée. 0 % : vidéos muettes.') };
+    case 'launchVolume':
+      return { heading: t('Volume du lancement'), icon: 'rocket', lead: t('Son joué au lancement d’une table, ou son de sa vidéo de chargement. Rien pendant la partie : VPX a la parole.') };
+    case 'uiSoundsVolume':
+      return { heading: t('Volume des sons de l’interface'), icon: 'sound', lead: t('Clic de solénoïde, pièce, knocker et coup de bobine, sur la sortie du son du front-end. Rien pendant la partie : VPX a la parole.') };
+  }
+}
+
+/** Le détail de la ligne d'un volume, partagé avec les réglages rapides de la roue (wheel-quick.ts). */
+export function volumeRowDetail(key: VolumeKey, v: MenuMediaSettings): string | undefined {
+  switch (key) {
+    case 'musicVolume':
+      return v.music ? undefined : t('Musique coupée pour l’instant');
+    case 'videoVolume':
+      return t('Vidéo du fronton, sinon du plateau, quand le jeu n’a pas de fichier de musique ou qu’elle est coupée');
+    case 'launchVolume':
+      return t('Son de lancement du jeu, sinon son de sa vidéo de chargement');
+    case 'uiSoundsVolume':
+      return undefined;
+  }
+}
+
 export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
   const s = () => host.settings();
   const set = (patch: Partial<MenuMediaSettings>) => host.save({ ...s(), ...patch });
@@ -152,20 +180,20 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
       },
       musicVolume: {
         label: t('Volume de la musique : {volume}', { volume: volumeLabel(v.musicVolume) }),
-        detail: v.music ? undefined : t('Musique coupée pour l’instant'),
-        icon: 'volume',
+        detail: volumeRowDetail('musicVolume', v),
+        icon: volumeTitles('musicVolume').icon,
         ...openVolumeRow('musicVolume'),
       },
       videoVolume: {
         label: t('Son des vidéos du front-end : {volume}', { volume: volumeLabel(v.videoVolume) }),
-        detail: t('Vidéo du fronton, sinon du plateau, quand le jeu n’a pas de fichier de musique ou qu’elle est coupée'),
-        icon: 'video',
+        detail: volumeRowDetail('videoVolume', v),
+        icon: volumeTitles('videoVolume').icon,
         ...openVolumeRow('videoVolume'),
       },
       launchVolume: {
         label: t('Volume du lancement : {volume}', { volume: volumeLabel(v.launchVolume) }),
-        detail: t('Son de lancement du jeu, sinon son de sa vidéo de chargement'),
-        icon: 'rocket',
+        detail: volumeRowDetail('launchVolume', v),
+        icon: volumeTitles('launchVolume').icon,
         ...openVolumeRow('launchVolume'),
       },
       cinema: {
@@ -346,19 +374,6 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
 
   function open(at = 0): void {
     host.library.openCustom(build, at);
-  }
-
-  function volumeTitles(key: VolumeKey): { heading: string; icon: IconName; lead: string } {
-    switch (key) {
-      case 'musicVolume':
-        return { heading: t('Volume de la musique'), icon: 'volume', lead: t('Musique du jeu choisi pendant la navigation, avant le volume propre à chaque jeu.') };
-      case 'videoVolume':
-        return { heading: t('Son des vidéos du front-end'), icon: 'video', lead: t('Son de la vidéo du fronton, sinon de celle du plateau, quand le jeu n’a pas de fichier de musique ou qu’elle est coupée. 0 % : vidéos muettes.') };
-      case 'launchVolume':
-        return { heading: t('Volume du lancement'), icon: 'rocket', lead: t('Son joué au lancement d’une table, ou son de sa vidéo de chargement. Rien pendant la partie : VPX a la parole.') };
-      case 'uiSoundsVolume':
-        return { heading: t('Volume des sons de l’interface'), icon: 'sound', lead: t('Clic de solénoïde, pièce, knocker et coup de bobine, sur la sortie du son du front-end. Rien pendant la partie : VPX a la parole.') };
-    }
   }
 
   /** La liste des volumes d'une ligne, toujours la même construction (Action.opens). */
