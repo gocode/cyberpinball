@@ -92,8 +92,10 @@ function teamNotified() {
  */
 function footer(parts) {
   const box = el('div', 'footer');
-  for (const [label, code] of parts) {
+  for (const [label, code, only] of parts) {
     const hint = el('span', 'hint');
+    // Repère du bureau seulement (« desk ») : la barre d'une borne n'a pas sa place (wheel-quick.css).
+    if (only === 'desk') hint.classList.add('desk-only');
     const m = /^(.+?) ?: (.+)$/.exec(label);
     // La pastille de Valider se détache en vert (.cap.confirm), dans la langue affichée.
     if (m) hint.append(el('span', `cap${m[1].toLowerCase().startsWith(t('Valider').toLowerCase()) ? ' confirm' : ''}`, m[1]), el('span', 'what', m[2]));
@@ -2370,6 +2372,8 @@ window.cyber.onState((s) => {
     renderGameReturn(s.gameReturn);
     // Les scores de la table centrée (scores-roue.js) : ils attendent l'arrêt de la roue.
     window.CyberWheelScores?.update(s.wheelScores);
+    // Les réglages rapides de la roue (wheel-quick.js), ouverts par les deux MagnaSave.
+    window.CyberWheelQuick?.update(s.wheelQuick);
   }
   // Fond de partie dès que la fenêtre de jeu de VPX s'affiche ; avant, au chargement, chaque
   // écran garde les médias du jeu (le playfield, sa vidéo de chargement et les commandes).

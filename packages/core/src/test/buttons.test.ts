@@ -766,9 +766,11 @@ test('touches du clavier : le relâchement d’un appui traité arrive toujours 
     if (/onKeyInput\(/.test(text)) assert.match(text, /'preload\.js'/, `${file} : onKeyInput sans preload.js`);
   }
   assert.match(read('wizard.ts'), /onKeyInput\(/);
-  // Par le filtre des modificateurs (modifier-chords.ts), qui remet tout à handleKey et handleKeyUp.
+  // Par le filtre des modificateurs (modifier-chords.ts), puis par le geste des réglages rapides de la
+  // roue (wheel-chord.ts, qui rend chaque relâchement : roue-reglages-rapides.test.ts), jusqu'à handleKey et handleKeyUp.
   assert.match(read('frontend.ts'), /onKeyInput\(win, keyboardChords\.down, keyboardChords\.up\)/);
-  assert.match(read('frontend.ts'), /const keyboardChords = createModifierChords<Input>\(\{ down: \(input\) => handleKey\(input\), up: \(input\) => handleKeyUp\(input\), isShortcut: isAppShortcut \}\);/);
+  assert.match(read('frontend.ts'), /const keyboardChords = createModifierChords<Input>\(\{ down: \(input\) => wheelChord\.down\(input\), up: \(input\) => wheelChord\.up\(input\), isShortcut: isAppShortcut \}\);/);
+  assert.match(read('frontend.ts'), /const wheelChord = createWheelChord<Input>\(\{[^}]*down: \(input\) => handleKey\(input\),\s+up: \(input\) => handleKeyUp\(input\),/);
 });
 
 // ---------------------------------------------------------------------------

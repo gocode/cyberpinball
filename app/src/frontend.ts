@@ -337,6 +337,9 @@ import {
   type IntroView,
   INTRO_SKIP_FLAG,
   createModifierChords,
+  createWheelChord,
+  inGameMenuPhrase,
+  wheelChordPairs,
   isAppShortcut,
   type MenuResume,
   readResume,
@@ -545,6 +548,7 @@ import { createMenuSettings } from './menu-settings';
 import { createFullDmdBackdrop, type FullDmdBackdropView } from './fond-fulldmd';
 import { startBackdropGame } from './fond-fulldmd-partie';
 import { createWheelSettings } from './wheel-settings';
+import { createWheelQuick } from './wheel-quick';
 import { createWheelScores } from './wheel-scores';
 import { cabinetLadder } from './wheel-scores-cabinet';
 import { WheelRepeat } from './wheel-repeat';
@@ -731,6 +735,9 @@ function interfaceShortcut(codes: string[]): ActionShortcut | undefined {
   return { keys: shownKeys(codes), matches: (input) => !input.control && !input.alt && !input.meta && codes.includes(input.code) };
 }
 
+/** « les deux MagnaSave » en tête de ligne : « Les deux MagnaSave ». */
+const capitalizedFirst = (text: string) => text.charAt(0).toLocaleUpperCase() + text.slice(1);
+
 /** Boutons de la borne, du jeu et de l'interface, relus au démarrage du menu (les étapes « Boutons » relancent l'application). */
 let buttons: CabinetButtons | undefined;
 /** Tilt de l'étape « Tilt » : l'aide-mémoire de la partie dit le balancier simulé. */
@@ -764,6 +771,8 @@ function menuKeys(): [string, string][] {
           ['menu.sheet', t('Fiche de la table'), sheetKeys().length ? t('Valider maintenu, ou {keys}', { keys: or(sheetKeys()) }) : t('Valider maintenu')],
         ] as [GuestDoor, string, string][])
       : ([['menu.sheet', guest.active ? t('Fiche de la table (Jouer, Prospectus, Règles)') : t('Fiche de la table (Jouer, Modifier…)'), t('Valider ({keys})', { keys: or(KEYS.confirm.filter((k) => k !== 'NumpadEnter')) })]] as [GuestDoor, string, string][])),
+    // Les réglages rapides de la roue (wheel-quick.ts) : fermés en mode invité, comme le Menu système.
+    ...(guest.active ? [] : [['menu.system', t('Réglages de la roue (présentation, scores, ordre des tables…)'), t('Appui court sur {chord} ensemble', { chord: inGameMenuPhrase(buttons) })] as [GuestDoor, string, string]]),
     ...(KEYS.help.length ? [['menu.commands', t('Afficher les commandes'), or(KEYS.help)] as [GuestDoor, string, string]] : []),
     ['menu.vpx-settings', t('Réglages de VPX'), KEYS.settings.length ? t('{keys}, ou Retour puis « Réglages de VPX »', { keys: or(KEYS.settings) }) : t('Retour puis « Réglages de VPX »')],
     ['menu.system', t('Menu système (tables, réglages, boutons, écrans, Bureau Windows, quitter)'), t('Retour ({keys}), Tab, ou clic sur ⚙ en haut à droite', { keys: or(KEYS.exit) })],
@@ -779,7 +788,7 @@ function menuKeys(): [string, string][] {
  * (« Bouton 14 du joystick ») ne tient pas dans un badge, et l'aide-mémoire et les réglages
  * de VPX s'ouvrent aussi depuis le menu système (Retour).
  */
-function menuFooter(): [string, string?][] {
+function menuFooter(): [string, string?, 'desk'?][] {
   const magna = collectionKeys();
   // Médaillon Juke-box : Valider ouvre le lecteur (ou l'invitation à importer).
   if (onJukebox())
@@ -809,6 +818,9 @@ function menuFooter(): [string, string?][] {
           [t('Valider tenu : fiche'), sheetKeys()[0]],
         ] as [string, string?][])
       : ([[t('Valider : fiche'), KEYS.confirm[0]]] as [string, string?][])),
+    // Les réglages rapides de la roue, avec les boutons de cette borne (wheel-chord.ts) : au bureau seulement ('desk'),
+    // la barre d'une borne passant déjà sur deux lignes ; jamais en mode invité.
+    ...(!guest.active && rights.allows('menu.system') ? [[t('{chord} : réglages', { chord: capitalizedFirst(inGameMenuPhrase(buttons)) }), undefined, 'desk'] as [string, string?, 'desk'?]] : []),
     // Mode invité : Retour n'ouvre pas le menu système.
     ...exitFooter(),
   ];
@@ -1761,9 +1773,49 @@ const collections: CollectionsMenu = player.service('collections', () => createC
   redraw: () => broadcast(),
 }));
 
+/** L'écoute du son de lancement depuis les réglages rapides de la roue (wheel-quick.ts) : son identité, pour que menu-audio.js le relance à chaque pas. */
+let launchPreview: { id: string; timer: NodeJS.Timeout } | undefined;
+let launchPreviews = 0;
+const LAUNCH_PREVIEW_MS = 2500;
+
+// Les réglages rapides de la roue (wheel-quick.ts) : les mêmes réglages, posés sur la roue par les
+// deux MagnaSave appuyés ensemble (wheelChord, plus bas). Les médaillons gardent leur écran, dont
+// le Retour revient sur la roue, le panneau rouvert sur leur ligne.
+const wheelQuick = createWheelQuick({
+  settings: () => mediaSettings,
+  save: (next) => saveMediaSettings(next),
+  openMedallions: (back) =>
+    wheelSettings.openMedallions(() => {
+      library.leave();
+      back();
+      broadcast();
+    }),
+  // La ligne d'aide nomme les MagnaSave seulement quand ce sont eux qui changent de collection sur la roue.
+  magnaValues: () => {
+    const magnas = guestUnlockSlots(buttons).filter((slot) => slot.button === 'leftMagna' || slot.button === 'rightMagna').flatMap((slot) => slot.codes);
+    const keys = collectionKeys();
+    return [...keys.previous, ...keys.next].some((code) => magnas.includes(code));
+  },
+  launchSound: () => {
+    const table = screensSubject();
+    return Boolean(table && medias?.sound(table, 'AudioLaunch'));
+  },
+  previewLaunch: () => {
+    // Chaque pas relance le son, au nouveau volume ; la musique et les vidéos se taisent le temps de l'écoute (soundView).
+    if (launchPreview) clearTimeout(launchPreview.timer);
+    launchPreview = {
+      id: `apercu-${++launchPreviews}`,
+      timer: setTimeout(() => {
+        launchPreview = undefined;
+        broadcast();
+      }, LAUNCH_PREVIEW_MS),
+    };
+  },
+});
+
 const launchReservation = new LaunchReservation();
 function surpriseContext(): string | undefined {
-  if (!tables.length || parentalMenu.active || state.phase !== 'menu' || state.help || closing || desktop.active || attract.active || levelMomentAt || vrFront.controllerWizard || vrFront.calibration || profileScreens.view()) return undefined;
+  if (!tables.length || parentalMenu.active || state.phase !== 'menu' || state.help || wheelQuick.isOpen() || closing || desktop.active || attract.active || levelMomentAt || vrFront.controllerWizard || vrFront.calibration || profileScreens.view()) return undefined;
   const collection = collections.exact();
   return JSON.stringify([guest.active, guest.collection, collection?.id, collection?.tables.map((table) => table.id) ?? []]);
 }
@@ -1861,7 +1913,7 @@ const rootAccess = createRootAccess({
 const rootAccessCombo = new FlipperCombo({
   left: () => guestUnlockSlots(buttons).find((slot) => slot.button === 'leftFlipper')!.codes,
   right: () => guestUnlockSlots(buttons).find((slot) => slot.button === 'rightFlipper')!.codes,
-  allowed: () => state.phase === 'menu' && !playing && !rootAccess.isOpen(),
+  allowed: () => state.phase === 'menu' && !playing && !rootAccess.isOpen() && !wheelQuick.isOpen(),
   trigger: () => {
     cancelWheelPress();
     rootAccess.open();
@@ -4001,16 +4053,15 @@ const fullDmdBackdrop = createFullDmdBackdrop({
 });
 library.provideSystemItem('fulldmd-backdrop', fullDmdBackdrop.item);
 // Roue des tables (Tables > Roue) : présentation, ordre, Valider, logos animés, couleur, Juke-box ; dans medias.json aussi.
-library.provideSystemItem(
-  'wheel',
-  createWheelSettings({
-    library,
-    settings: () => mediaSettings,
-    save: (next) => saveMediaSettings(next),
-    keys: () => KEYS,
-    blocked: (m) => ((m === 'community' || m === 'arena') && localPlay() ? t('Retiré par « Jouer en local »') : undefined),
-  }),
-);
+const wheelSettings = createWheelSettings({
+  library,
+  settings: () => mediaSettings,
+  save: (next) => saveMediaSettings(next),
+  keys: () => KEYS,
+  blocked: (m) => ((m === 'community' || m === 'arena') && localPlay() ? t('Retiré par « Jouer en local »') : undefined),
+  chordPhrase: () => inGameMenuPhrase(buttons),
+});
+library.provideSystemItem('wheel', wheelSettings);
 // Réglages du Juke-box (Médias > Réglages du Juke-box, et depuis sa gestion) : sorties du son, visualiseur, médaillon.
 const jukeboxSettings = createJukeboxSettings({
   library,
@@ -6990,7 +7041,8 @@ export function startFrontend(): void {
   if (autopilot && !stress) {
     // Une étape qui lève (capture, page détruite) arrête l'essai, dit pourquoi et ferme l'application :
     // sans cela, l'application restait ouverte et la démonstration attendait sans fin.
-    const replay = library.autopilot(autopilot.split(','), process.env.CYBERPINBALL_CAPTURE, (input) => (input.type === 'keyUp' ? handleKeyUp(input) : handleKey(input)), () => state.phase, async (step) => {
+    // Les touches rejouées passent par le geste des réglages rapides de la roue (wheel-chord.ts), comme le clavier.
+    const replay = library.autopilot(autopilot.split(','), process.env.CYBERPINBALL_CAPTURE, (input) => (input.type === 'keyUp' ? wheelChord.up(input) : wheelChord.down(input)), () => state.phase, async (step) => {
       // « Capturer les écrans pour un rapport » du menu en partie, sans le menu (démonstration des retours, parcours « captures »).
       if (step !== 'captures-ecrans') return false;
       const failed = await reportCaptures.screens();
@@ -7213,7 +7265,7 @@ function openWindows(assignments: Partial<Record<RoleId, ObservedDisplay>>, zone
     // Le menu ne reprend pas le premier plan pendant une partie, même si Electron le croit
     // encore actif. Les observateurs globaux (Exit, réglages en partie) restent à l'écoute.
     // Au bureau (mode bureau), le front-end ne reprend pas le premier plan à l'appui d'un bouton (joystick-input.ts, target).
-    onJoystickInput(win, (input) => (input.type === 'keyDown' ? handleKey(input) : handleKeyUp(input)), () => state.phase !== 'playing' && !rootAccess.isOpen() && !desktop.active);
+    onJoystickInput(win, (input) => (input.type === 'keyDown' ? wheelChord.down(input) : wheelChord.up(input)), () => state.phase !== 'playing' && !rootAccess.isOpen() && !desktop.active);
     // Mode invité : Alt+F4 ne ferme pas le menu. Cyber Pinball seul se ferme (quitter, relance), et Windows à son arrêt.
     if (role.id === 'playfield') {
       win.on('blur', () => {
@@ -7327,11 +7379,50 @@ function handleKeyUp(input: Input, fromPhone = false): void {
 }
 
 /**
+ * Les réglages rapides de la roue : les deux MagnaSave (sinon Crédit + Start) appuyés ensemble un
+ * court instant (wheel-chord.ts) ouvrent ou ferment le panneau (wheel-quick.ts). Un de ces boutons
+ * seul attend au plus CHORD_HOLD_MS avant d'agir, et seulement sur la roue. Clavier et joystick de
+ * la borne y passent, après Ctrl et Maj ; le téléphone n'y entre pas.
+ */
+const wheelChord = createWheelChord<Input>({
+  pairs: () => wheelChordPairs(buttons),
+  listening: () => wheelQuickListening(),
+  down: (input) => handleKey(input),
+  up: (input) => handleKeyUp(input),
+  chord: () => toggleWheelQuick(),
+});
+
+/**
  * Touches du clavier des fenêtres du menu : Ctrl et Maj, qui sont aussi MagnaSave et flippers,
  * attendent un instant ; suivis d'un raccourci de Cyber Pinball (Ctrl+Maj+D…), ils n'agissent pas
  * (modifier-chords.ts, 16/11/2026). Joystick, téléphone et casque n'y passent pas.
  */
-const keyboardChords = createModifierChords<Input>({ down: (input) => handleKey(input), up: (input) => handleKeyUp(input), isShortcut: isAppShortcut });
+const keyboardChords = createModifierChords<Input>({ down: (input) => wheelChord.down(input), up: (input) => wheelChord.up(input), isShortcut: isAppShortcut });
+
+/** La roue est seule à l'écran, hors mode invité : le geste des réglages rapides est écouté. */
+function wheelQuickListening(): boolean {
+  return (
+    state.phase === 'menu' && !guest.active && !state.help && !closing && !desktop.active && !attract.active && !levelMomentAt && !parentalMenu.active &&
+    !profileScreens.view() && !vrFront.controllerWizard && !vrFront.calibration && !surprise.busy && !launchReservation.busy && !rootAccess.isOpen() && !gameReturnShowing()
+  );
+}
+
+function toggleWheelQuick(): void {
+  // Les mêmes droits que la rubrique Roue du Menu système ; fermer reste toujours possible.
+  if (!wheelQuick.isOpen() && !rights.peut('menu.system')) return void broadcast();
+  wheelQuick.toggle();
+  broadcast();
+}
+
+/** Le panneau, s'il est ouvert et que la roue est encore seule à l'écran ; sinon il se ferme. */
+function wheelQuickView(): ReturnType<typeof wheelQuick.view> {
+  if (!wheelQuick.isOpen()) return undefined;
+  if (!wheelQuickListening()) {
+    wheelQuick.close();
+    return undefined;
+  }
+  return wheelQuick.view();
+}
 
 /**
  * Touches et boutons du menu. En mode invité, chaque porte (GUEST_DOORS) laisse passer ou non :
@@ -7530,6 +7621,11 @@ function handleKey(input: Input, fromPhone = false): boolean {
       if (wheelPress && input.code !== wheelPress.code) cancelWheelPress();
       // Le rôle du bouton : la même résolution que dans le Juke-box (menuButton).
       const button = menuButton(input.code, KEYS, collectionKeys());
+      // Réglages rapides ouverts : les boutons sont à eux (flippers : ligne, Valider et MagnaSave : valeur, Retour : fermer).
+      if (wheelQuick.isOpen()) {
+        wheelQuick.key(button, Boolean(input.isAutoRepeat));
+        break;
+      }
       // Les deux flippers tenus (geste de la table surprise) : la roue ne bouge plus. Le second appui
       // a déjà ramené la roue sur sa table ; leurs répétitions sont ignorées jusqu'au relâchement.
       if ((button === 'previous' || button === 'next') && input.isAutoRepeat && surpriseGesture.pair) return true;
@@ -10703,7 +10799,7 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
     ...(role === 'playfield' ? { levelMoment: levelMomentView(), gameReturn: gameReturnView() } : {}),
     // Scores de la table centrée sur la roue : rien pendant le chargement, sur un médaillon, une carte de retour ou le mode attente.
     ...(role === 'playfield'
-      ? { wheelScores: wheelScores.view({ table, phase: loading ? 'loading' : state.phase, covered: choosing || !!shown || onMedallion() || levelMomentShowing() || gameReturn.showing() }) }
+      ? { wheelScores: wheelScores.view({ table, phase: loading ? 'loading' : state.phase, covered: choosing || !!shown || onMedallion() || levelMomentShowing() || gameReturn.showing() || wheelQuick.isOpen() }), wheelQuick: wheelQuickView() }
       : {}),
     library: state.phase === 'library' && !protectedLibrary() ? library.view() : undefined,
     // Mode attente : la table montrée, son logo, et l'invite du playfield.
@@ -11035,6 +11131,11 @@ function soundView() {
     return { ...introSound(mediaSettings, music.source === 'file' ? mediaUrl(music.file) : undefined), launchId: undefined, output: heardMenuOutput() };
   }
   const now = moment();
+  // Les réglages rapides font écouter le son de lancement de la table choisie, au volume du lancement et de la table.
+  if (launchPreview && wheelQuick.isOpen() && table && medias) {
+    const preview = menuSound('loading', mediaSettings, { launch: medias.sound(table, 'AudioLaunch') }, tableMediaVolume(table));
+    return { ...preview, launchId: preview.launch ? launchPreview.id : undefined, output: heardMenuOutput() };
+  }
   const browsing = now === 'browse' || now === 'attract';
   // Le Juke-box joue en fond (roue, menus) : la musique et le son des vidéos du menu se taisent.
   const plan: MenuSoundPlan =

@@ -72,6 +72,24 @@ export interface NewsItem {
 /** Les nouveautés, la plus récente d'abord. */
 export const NEWS: readonly NewsItem[] = [
   {
+    // Les réglages rapides de la roue, ouverts par les deux MagnaSave appuyés ensemble (19/12/2026,
+    // app/src/wheel-quick.ts). Date à poser au jour de la version finale.
+    id: 'roue-reglages-rapides',
+    date: '2026-12-19',
+    version: '0.3.1',
+    get title() { return t('Les réglages de la roue, sans quitter la roue'); },
+    get detail() { return t('Deux boutons appuyés ensemble ouvrent les réglages de la roue et du son ; chaque changement se voit aussitôt.'); },
+    get more() {
+      return [
+        t('Sur la roue, appuie brièvement sur les deux MagnaSave en même temps (Crédit et Start sur une borne sans MagnaSave) : présentation, scores, ordre des tables, logos animés, volumes des vidéos, de la musique et du lancement se règlent aux flippers et à Valider.'),
+        t('La roue reste visible derrière le panneau et change tout de suite ; un volume s’entend aussitôt, celui du lancement par un court extrait du son de la table. Retour ou le même geste le referme.'),
+      ];
+    },
+    get where() { return t('Écran des tables › les deux MagnaSave ensemble'); },
+    reach: { kind: 'system', id: 'wheel' },
+  },
+
+  {
     // La ligue, saison d'essai de 4 semaines (16/12/2026). Date à poser au jour de la version finale.
     id: 'ligue',
     beta: true,

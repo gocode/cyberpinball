@@ -463,6 +463,7 @@ export * from './futurepinball-licenses';
 export * from './futurepinball-screens';
 export * from './nudge-keys';
 export * from './table-surprise';
+export * from './wheel-chord';
 export * from './root-access';
 export * from './root-access-dmd';
 export * from './root-access-led';

@@ -163,3 +163,67 @@ test('l’état du train : lecture bloquée → dernière lecture rendue vite, b
     fs.rmSync(path.join(os.tmpdir(), `gel-${process.pid}.n`), { force: true });
   }
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Pilotage (interne/pilotage) : l'application de bureau qui réunit la console, les réseaux et Claude. Les mêmes règles
+// valent pour toute l'appli, pas seulement pour la console : aucune commande synchrone sur le processus principal, et
+// une voie Claude longue ne retient jamais l'autre.
+
+const PILOTAGE = path.join(REPO_ROOT, 'interne', 'pilotage');
+const presentPilotage = fs.existsSync(path.join(PILOTAGE, 'main.cjs'));
+function ptyInstallee(): boolean {
+  try {
+    createRequire(path.join(PILOTAGE, 'main.cjs')).resolve('node-pty');
+    return true;
+  } catch {
+    return false;
+  }
+}
+const skipPilotage = !presentPilotage && 'Pilotage absent';
+
+test('Pilotage : le processus principal (main, monter, voies) ne lance ni git ni commande synchrone', { skip: skipPilotage }, () => {
+  for (const f of ['main.cjs', path.join('reseaux', 'monter.cjs'), path.join('claude', 'voies.cjs'), 'construire-core.mjs']) {
+    const source = fs.readFileSync(path.join(PILOTAGE, f), 'utf8');
+    assert.doesNotMatch(source, /execSync|execFileSync|spawnSync/, `${f} : pas de commande synchrone sur le processus principal`);
+    assert.doesNotMatch(source, /\.reload\(/, `${f} : jamais de rechargement sans contrôle (reloadIgnoringCache seulement si les fichiers ont changé)`);
+  }
+  const main = fs.readFileSync(path.join(PILOTAGE, 'main.cjs'), 'utf8');
+  assert.match(main, /CYBERPINBALL_CORE/, 'Pilotage pose le paquet unique de packages/core pour la console et ses fils');
+  assert.match(main, /PILOTAGE_HOTE/, 'la console tourne en mode hébergé dans Pilotage');
+});
+
+test('Pilotage : la console hébergée est suivie par la garde des lenteurs et lit le paquet unique de packages/core', { skip: skipPilotage || skip }, () => {
+  const source = fs.readFileSync(path.join(DIR, 'main.cjs'), 'utf8');
+  assert.match(source, /process\.env\.CYBERPINBALL_CORE/, 'main.cjs de la console lit le paquet unique quand Pilotage le fournit');
+  for (const f of [path.join('fiches', 'atelier.cjs'), path.join('fiches', 'suivi-fiches.cjs'), path.join('gestion-retours', 'fiches-calcul.cjs')]) {
+    assert.match(fs.readFileSync(path.join(REPO_ROOT, 'interne', f), 'utf8'), /process\.env\.CYBERPINBALL_CORE/, `${f} lit le paquet unique (les fils héritent de la variable)`);
+  }
+});
+
+test('Pilotage : deux voies Claude, chacune sa file : une voie longue ne bloque pas l’autre, et chaque file reste dans l’ordre', { skip: skipPilotage || !ptyInstallee() && 'dépendances de Pilotage non installées', timeout: 30_000 }, async () => {
+  const { Voie } = req(path.join(PILOTAGE, 'claude', 'voies.cjs')) as { Voie: new (o: Record<string, unknown>) => { executer(t: string, c: () => unknown): Promise<unknown>; etatTravail(): { etat: string; attente: string[] }; _viaTerminal: (c: () => unknown) => Promise<unknown>; occupee: boolean } };
+  const faire = (id: string) => new Voie({ id, titre: id, chrome: id === 'chrome', autorises: [], dossiers: { projet: os.tmpdir() }, lireRetour: () => undefined });
+  const chrome = faire('chrome');
+  const analyse = faire('analyse');
+  // Le terminal est remplacé : une tâche « lente » dure 1,2 s, les autres rendent aussitôt.
+  const sansTerminal = (ordre: string[]) => async (creer: () => unknown) => {
+    const t = creer() as { titre: string; ms: number };
+    await new Promise((r) => setTimeout(r, t.ms));
+    ordre.push(t.titre);
+    return t.titre;
+  };
+  const ordre: string[] = [];
+  chrome._viaTerminal = sansTerminal(ordre);
+  analyse._viaTerminal = sansTerminal(ordre);
+  const lente = chrome.executer('lente', () => ({ titre: 'chrome-lente', ms: 1200 }));
+  const suite = chrome.executer('suite', () => ({ titre: 'chrome-suite', ms: 10 }));
+  const debut = performance.now();
+  await analyse.executer('rapide', () => ({ titre: 'analyse-1', ms: 10 }));
+  await analyse.executer('rapide 2', () => ({ titre: 'analyse-2', ms: 10 }));
+  const duree = performance.now() - debut;
+  assert.ok(duree < 600, `la voie Analyse n'attend pas la voie Chrome (${Math.round(duree)} ms)`);
+  assert.ok(chrome.occupee && !analyse.occupee, 'Chrome travaille, Analyse est libre');
+  assert.deepEqual(chrome.etatTravail().attente, ['suite'], 'la file de Chrome garde sa tâche suivante');
+  await Promise.all([lente, suite]);
+  assert.deepEqual(ordre, ['analyse-1', 'analyse-2', 'chrome-lente', 'chrome-suite'], 'chaque file reste dans l’ordre, les voies sont indépendantes');
+});

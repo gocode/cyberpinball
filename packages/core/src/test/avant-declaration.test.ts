@@ -25,6 +25,8 @@ import { fakeMenuTarget } from './doublures';
  * une partie), jamais pendant l'initialisation.
  */
 const REVIEWED = new Set([
+  // Réglages rapides de la roue (19/12/2026) : lu à l'ouverture des médaillons depuis le panneau, un geste après l'initialisation.
+  'wheelSettings',
   // Crédits des créateurs du Catalogue (16/12/2026) : lu à l'ouverture de la page « La communauté », un geste après l'initialisation.
   'creatorCatalog',
   // Pré-réglage de VPX par table (14/12/2026) : lu à l'ouverture de la ligne sur la fiche, un geste après l'initialisation.
