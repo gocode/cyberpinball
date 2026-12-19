@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.13 · 2026-12-19
+
+- Scores: ROM tables whose memory does not give the score (Old Coney Island, Fox Lady, Paragon, Flash Gordon, Buck Rogers, Sinbad...) are now read from PinMAME's segment displays, as you see them on the backglass. This is a last resort only: a table whose memory map or script already gives the score is unchanged. Patched VPX moves to series 31 (read-only /api/segs page on its inspector); with the old VPX, nothing changes.
+- Table page: when no reader can get a table's score, its page and score board now say "This table's score cannot be recorded yet" instead of staying empty without explanation.
+
 ### 0.3.1-essai.12 · 2026-12-19
 
 - Get tables: "I'm not a robot" boxes (reCAPTCHA, hCaptcha) are no longer touched by the ad blocker or by our injections, just like the Cloudflare check. You tick the box yourself, nothing ticks it for you.

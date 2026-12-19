@@ -20,6 +20,8 @@ interface Pending {
   index: string | null;
   /** Le dossier memmaps n'existait pas : il part avec ce qu'on y a posé. */
   madeDir: boolean;
+  /** Relevé par les afficheurs à segments : seul le VPinballX.ini a changé, memmaps n'est pas touché (absent des notes d'avant). */
+  iniOnly?: boolean;
 }
 
 const noteFile = (dataDir: string) => path.join(dataDir, 'inspector-solo.json');
@@ -73,6 +75,27 @@ export function prepareSoloInspector(o: { dataDir: string; ini: string; tableFol
   }
 }
 
+/**
+ * L'inspector de VPX posé pour relever le score sur les afficheurs à segments (segment-score-watch.ts) : seul le
+ * VPinballX.ini change, le temps de la partie ; pinmame\\memmaps du dossier de la table n'est pas touché.
+ */
+export function prepareSegmentInspector(o: { dataDir: string; ini: string; port: number; log?(line: string): void }): SoloInspectorSetup | undefined {
+  const log = (line: string) => o.log?.(line);
+  restoreSoloInspector(o.dataDir, log);
+  try {
+    const iniText = fs.readFileSync(o.ini, 'utf8');
+    const pending: Pending = { ini: o.ini, section: iniInspectorSection(iniText) ?? null, dir: '', index: null, madeDir: false, iniOnly: true };
+    writeFileAtomic(noteFile(o.dataDir), JSON.stringify(pending));
+    writeFileAtomic(o.ini, iniWithInspector(iniText, o.port));
+    log(`Relevé des afficheurs : inspector de VPX posé pour la partie (127.0.0.1:${o.port}).`); // i18n-ignore : journal
+    return { restore: () => restoreSoloInspector(o.dataDir, log) };
+  } catch (error) {
+    log(`Relevé des afficheurs : inspector non posé (${(error as Error).message}).`); // i18n-ignore : journal
+    restoreSoloInspector(o.dataDir, log);
+    return undefined;
+  }
+}
+
 /** Remet ce que prepareSoloInspector a changé ; sans note, rien à faire. */
 export function restoreSoloInspector(dataDir: string, log?: (line: string) => void): void {
   let pending: Pending;
@@ -95,7 +118,7 @@ export function restoreSoloInspector(dataDir: string, log?: (line: string) => vo
     const back = iniInspectorRestored(current, pending.section ?? undefined);
     if (back !== current) writeFileAtomic(pending.ini, back);
   });
-  attempt('memmaps', () => {
+  if (!pending.iniOnly) attempt('memmaps', () => {
     fs.rmSync(path.join(pending.dir, INSPECTOR_MAP), { force: true });
     if (pending.index === null) fs.rmSync(path.join(pending.dir, 'index.json'), { force: true });
     else writeFileAtomic(path.join(pending.dir, 'index.json'), pending.index);

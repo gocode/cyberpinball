@@ -114,6 +114,7 @@ function lineView(line: BoardLine, now: Date): ScoreboardLineView {
 
 /** Ce qui manque pour relever les scores de cette table ; undefined : chaque partie se relève. */
 function limits(board: TableBoard): string | undefined {
+  if (board.unreadable) return t('Le score de cette table ne peut pas encore être relevé.');
   if (board.everyGame) return undefined;
   if (board.romWithoutMap) return t('La mémoire de cette ROM n’est pas encore décrite : seuls les scores déjà connus s’affichent.');
   if (board.tableBoard) return t('Cette table ne dit que les scores entrés à son tableau d’honneur : seuls ceux-là sont datés.');
@@ -267,7 +268,7 @@ export function positionText(view: RankingView, scope: Exclude<RankingScope, 'ca
 /** Ce que dit l'entrée de la fiche : le record, et les parties du jour. */
 export function scoresSummary(all: TableBoard, today: TableBoard): string {
   const best = all.lines[0];
-  if (!best) return t('Tout temps, cette année, cette semaine, aujourd’hui');
+  if (!best) return all.unreadable ? t('Le score de cette table ne peut pas encore être relevé.') : t('Tout temps, cette année, cette semaine, aujourd’hui');
   const record = best.initials ? t('Record : {score} ({initials})', { score: formatNumber(best.score), initials: best.initials }) : t('Record : {score}', { score: formatNumber(best.score) });
   return today.games ? `${record} · ${tn(today.games, '{n} partie aujourd’hui', '{n} parties aujourd’hui')}` : record;
 }

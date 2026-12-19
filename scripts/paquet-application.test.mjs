@@ -69,7 +69,7 @@ test('publication : un paquet sans le VPX corrigé, ou sans un autre composant n
     assert.deepEqual(zipProblems(zip('complet.zip'), windowsTar(), PUBLISHED_FILES), []);
     fs.rmSync(path.join(stage, 'natif', 'vpx-corrige'), { recursive: true });
     const vpx = PUBLISHED_NATIVE.filter((f) => f.startsWith('natif/vpx-corrige/'));
-    assert.equal(vpx.length, 7);
+    assert.equal(vpx.length, 8);
     assert.deepEqual(stageProblems(stage, PUBLISHED_FILES), vpx);
     const without = zip('sans-vpx.zip');
     assert.deepEqual(zipProblems(without, windowsTar(), PUBLISHED_FILES), vpx);

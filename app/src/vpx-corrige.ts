@@ -54,6 +54,9 @@
 // - le plugin PuP (série 30, 15/12/2026) : depuis la série 29, la copie sur flasher faisait aussi avancer la vidéo, en même temps
 //   que la fenêtre du fronton ; selon celle qui envoyait l’image en premier, le fronton montrait l’image nouvelle ou la précédente :
 //   saccades par moments derrière le cadre du B2S. La copie reprend l’image que le fronton vient d’afficher, sans toucher au lecteur.
+// - le plugin Inspector plugins/inspector/plugin-inspector64.dll (série 31, 16/12/2026) : une page de plus, /api/segs, qui donne
+//   l'état des afficheurs à segments (scores, balle, crédits) pour relever le score des tables à ROM dont la mémoire ne le donne
+//   pas (segment-score-watch.ts). Lecture seule : rien d'autre ne change dans l'inspector.
 // Les autres plugins et les bibliothèques (dont dmdutil64.dll) restent ceux de l'archive.
 //
 // Seulement sur la version pour laquelle il est construit (VPX_CORRIGE_VERSION) : un autre VPX (essai 10.9, VPX de
@@ -75,6 +78,7 @@ export const VPX_CORRIGE_FILES: readonly string[] = [
   'plugins/dof/dof64.dll',
   'plugins/dmdutil/plugin-dmdutil64.dll',
   'plugins/b2s/plugin-b2s64.dll',
+  'plugins/inspector/plugin-inspector64.dll',
   'plugins/pinmame/plugin-pinmame64.dll',
   'plugins/pinmame/pinmame64.dll',
 ];
@@ -188,11 +192,14 @@ export function installVpxCorrigeAtStartup(vpx: { exe: string; version: string }
   return r;
 }
 
-/** Série de correctifs livrée (« patched Cyber Pinball 30 ») : la même que VPX_BASE.patch de scripts/vpx-corrige.mjs. */
-export const VPX_CORRIGE_PATCH = 30;
+/** Série de correctifs livrée (« patched Cyber Pinball 31 ») : la même que VPX_BASE.patch de scripts/vpx-corrige.mjs. */
+export const VPX_CORRIGE_PATCH = 31;
 
 /** Série à partir de laquelle VPX écrit les variables du script demandées (CYBERPINBALL_SCRIPT_VARS, correctif 27) : score des tables sans ROM. */
 export const SCRIPT_VARS_VPX_PATCH = 27;
+
+/** Série à partir de laquelle l'inspector de VPX donne les afficheurs à segments (/api/segs, correctif 31) : score des tables à ROM sans carte mémoire. */
+export const SEGMENTS_VPX_PATCH = 31;
 
 /** Série à partir de laquelle un flasher recopie un écran du plugin PuP (VideoCapUpdate "PUPSCREEN<n>", correctif 23). */
 export const PUP_FLASHER_CAPTURE_VPX_PATCH = 24;

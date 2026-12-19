@@ -209,6 +209,7 @@ export * from './livestate';
 export * from './vpxinspector';
 export * from './gametracker';
 export * from './soloinspect';
+export * from './segscore';
 export * from './nvdigits';
 export * from './scriptscore';
 export * from './vpxfailure';

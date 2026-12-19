@@ -26,6 +26,7 @@ export const PUBLISHED_NATIVE = [
   'natif/vpx-corrige/plugins/dof/dof64.dll',
   'natif/vpx-corrige/plugins/dmdutil/plugin-dmdutil64.dll',
   'natif/vpx-corrige/plugins/b2s/plugin-b2s64.dll',
+  'natif/vpx-corrige/plugins/inspector/plugin-inspector64.dll',
   'natif/vpx-corrige/plugins/pinmame/plugin-pinmame64.dll',
   'natif/vpx-corrige/plugins/pinmame/pinmame64.dll',
   'natif/cyberpinball-casque.exe',

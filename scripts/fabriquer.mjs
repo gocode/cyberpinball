@@ -223,7 +223,7 @@ for (const name of fs.readdirSync(installerDir)) {
 // publication, qui s'arrête (essais 0.2.7-essai.109 à 113 partis sans lui les 14 et 15/12/2026). Les correctifs et leur
 // recette vont avec (licence GPL de VPX : les sources des changements accompagnent le binaire).
 {
-  const { buildVpxCorrige, VPX_CORRIGE_SOURCE, VPX_CORRIGE_PUP, VPX_CORRIGE_DOF, VPX_CORRIGE_DMDUTIL, VPX_CORRIGE_B2S, VPX_CORRIGE_PINMAME_PLUGIN, VPX_CORRIGE_PINMAME } = await import('./vpx-corrige.mjs');
+  const { buildVpxCorrige, VPX_CORRIGE_SOURCE, VPX_CORRIGE_PUP, VPX_CORRIGE_DOF, VPX_CORRIGE_DMDUTIL, VPX_CORRIGE_B2S, VPX_CORRIGE_INSPECTOR, VPX_CORRIGE_PINMAME_PLUGIN, VPX_CORRIGE_PINMAME } = await import('./vpx-corrige.mjs');
   try {
     const exe = buildVpxCorrige({ quiet: true });
     const dir = path.join(stage, 'natif', 'vpx-corrige');
@@ -234,8 +234,8 @@ for (const name of fs.readdirSync(installerDir)) {
     // La bibliothèque DOF corrigée (série 6) et sa licence (libdof).
     fs.mkdirSync(path.join(dir, 'plugins', 'dof'), { recursive: true });
     for (const f of [VPX_CORRIGE_DOF, 'LICENSE-libdof']) fs.copyFileSync(path.join(path.dirname(exe), 'plugins', 'dof', f), path.join(dir, 'plugins', 'dof', f));
-    // Les plugins DMDUtil et PinMAME corrigés, la bibliothèque PinMAME avec sa licence (série 15), le plugin B2S (série 25).
-    for (const [name, files] of [['dmdutil', [VPX_CORRIGE_DMDUTIL]], ['b2s', [VPX_CORRIGE_B2S]], ['pinmame', [VPX_CORRIGE_PINMAME_PLUGIN, VPX_CORRIGE_PINMAME, 'LICENSE-pinmame']]]) {
+    // Les plugins DMDUtil et PinMAME corrigés, la bibliothèque PinMAME avec sa licence (série 15), le plugin B2S (série 25), le plugin Inspector (série 31).
+    for (const [name, files] of [['dmdutil', [VPX_CORRIGE_DMDUTIL]], ['b2s', [VPX_CORRIGE_B2S]], ['inspector', [VPX_CORRIGE_INSPECTOR]], ['pinmame', [VPX_CORRIGE_PINMAME_PLUGIN, VPX_CORRIGE_PINMAME, 'LICENSE-pinmame']]]) {
       fs.mkdirSync(path.join(dir, 'plugins', name), { recursive: true });
       for (const f of files) fs.copyFileSync(path.join(path.dirname(exe), 'plugins', name, f), path.join(dir, 'plugins', name, f));
     }
