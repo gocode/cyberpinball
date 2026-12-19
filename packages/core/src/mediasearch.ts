@@ -153,14 +153,17 @@ export function deepSearchGames(vps: VpsDb, table: TableEntry, evidence: TableEv
   if (query) {
     for (const c of searchVps(vps, query)) hit(c.game, c.score, 'query', t('recherche « {query} » ({how})', { query, how: HOW_LABELS[c.how ?? 'title'] }));
   }
+  // Une table .fpt : un jeu qui n'a pas de version Future Pinball chez VPS passe après (« Masters of the Universe »
+  // existe en 2018, avec une version FP, et en 2021, VPX seulement : sans le format, les deux étaient à égalité).
+  const format = table.emulator === 'futurepinball' ? 'FP' : undefined;
   for (const clue of tableClues(table, evidence)) {
-    for (const c of matchVps(vps, { names: [clue.text] }, { deep: true }).candidates) {
+    for (const c of matchVps(vps, { names: [clue.text], format }, { deep: true }).candidates) {
       hit(c.game, c.score, clue.kind, t('{how} : {clue}, « {text} »', { how: HOW_LABELS[c.how ?? 'title'], clue: CLUE_LABELS[clue.kind], text: clue.text }));
     }
   }
   const roms = evidence.script?.roms ?? [];
   if (roms.length) {
-    for (const c of matchVps(vps, { names: [], roms }, { deep: true }).candidates) hit(c.game, c.score, 'rom', t('ROM du script : {roms}', { roms: roms.join(', ') }));
+    for (const c of matchVps(vps, { names: [], roms, format }, { deep: true }).candidates) hit(c.game, c.score, 'rom', t('ROM du script : {roms}', { roms: roms.join(', ') }));
   }
   // L'auteur cite souvent la fiche IPDB dans la description : « IPDB No. 2524 ».
   for (const id of ipdbIdsIn(evidence.vpxInfo)) {

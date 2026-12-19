@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.9 · 2026-12-19
+
+- Future Pinball : sur la fiche d'une table, "Parties du jeu" n'est plus grisé. Tu y ajoutes (archive ou dossier), remplaces, désactives ou retires le PuP-Pack d'une table PinEvent V2 (Masters of the Universe, Retroflair…), comme pour une table VPX. Le nom du pack est lu dans le script de la table, et l'écran dit ce que la table demande (nom, version) et ce qui est rangé.
+- Future Pinball : au lancement, le PuP-Pack de la table est mis à la disposition de PinUP Player sans rien effacer. Un dossier de même nom d'une autre version est mis de côté (".avant-cyberpinball"), et ta propre jonction n'est jamais touchée. PinUP Player reste facultatif : sans lui, la table se joue, sans les vidéos du pack.
+- Future Pinball : le PuP-Pack d'une table PinEvent V2 se cherche depuis "Parties du jeu" comme pour VPX : ta table est reconnue dans la base VPS même quand un homonyme existe en VPX, et la fiche de la table (où le PuP-Pack est l'un des fichiers) t'est proposée.
+
 ### 0.3.1-essai.8 · 2026-12-19
 
 - Future Pinball : les toys et les LED de la borne marchent enfin en partie. Au premier lancement d'une table, si ta borne a ses réglages "LED et retours (DOF)", Cyber Pinball installe le DOF officiel (une fois, environ 11 Mo, vérifié) et le branche sur tes réglages ; un DOF que tu as installé toi-même et qui marche n'est pas touché.

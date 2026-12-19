@@ -437,6 +437,7 @@ import { createDofLinxTool } from './doflinx-tool';
 import { createFuturePinballDof } from './futurepinball-dof';
 import { watchPupVpxPlacement } from './pup-vpx-placement';
 import { watchVirtualDmdPlacement } from './virtual-dmd-placement';
+import { publishFpTablePack } from './fp-pack-launch';
 import { closePupStartedDuringGame, detectFuturePinball, futurePinballBamMenu, futurePinballButtonKeys, futurePinballNudgeKeys, futurePinballPlan, placeDmdMirror, placeFuturePinballWindow, placePupWindows, placeVirtualDmd, startDmdMirror } from './futurepinball-play';
 import { bridgeNudgeKeys } from './nudge-keys';
 import { observedDisplays, simulatedDisplays } from './displays';
@@ -7621,7 +7622,7 @@ function pupFacts(script: ReturnType<typeof cachedScript>): Parameters<typeof pu
 }
 
 function preparePupPack(table: TableEntry): void {
-  if (!loc.root) return;
+  if (!loc.root || table.emulator === 'futurepinball') return; // son pack se publie au lancement (fp-pack-launch.ts)
   const layout = layoutOf(loc.root);
   try {
     const done = repairPupForPlay(
@@ -7983,6 +7984,8 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   const stopJoystick = watchJoystickButtons((code, down) => {
     if (down) buttonTally.press(code);
   });
+  // PuP-Pack rangé avec la table (PinEvent V2…) : publié à PinUP Player avant que la table ne le demande (fp-pack-launch.ts).
+  if (fp && simulated === undefined) publishFpTablePack(table.file, table.folder, (line) => console.log(`${zenName} (${table.id}) : ${line}`));
   const command: { file: string; args: string[]; cwd?: string; bam?: true } | undefined = fp
     ? fp.command
     : fx && table.pinballFxTable !== undefined

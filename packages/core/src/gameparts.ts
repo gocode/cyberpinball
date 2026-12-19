@@ -4,14 +4,14 @@
 // des fichiers (tablecontents.ts). Les parties sont celles de la liste d'attente
 // (acquisition.ts, NeedKind), plus les réglages propres de la table (.ini), que VPS ne liste pas.
 
-import { liveLinks, NEED_LABELS, partFiles, tableSourceOf, type NeedKind } from './acquisition';
+import { futurePinballVersions, liveLinks, NEED_LABELS, partFiles, tableSourceOf, type NeedKind } from './acquisition';
 import { registerTextRef, t } from './i18n';
 import { deepSearchGames, type GameLead, type TableEvidence } from './mediasearch';
 import { hitGameName, siteQuery, siteSearchText, type MediaSiteId, type SiteHit } from './mediasites';
 import type { TableContents, TableFileEntry } from './tablecontents';
 import type { FileKind } from './tablefiles';
 import type { TableEntry, TableInfoFile } from './tables';
-import { matchVps, vpsKey, type VpsDb, type VpsGame } from './vps';
+import { matchVps, vpsKey, type VpsDb, type VpsGame, type VpsTableFile } from './vps';
 
 export type GamePart = NeedKind | 'ini';
 
@@ -239,7 +239,24 @@ export function partOffers(hits: SiteHit[], part: NeedKind, title: string, game?
   return out.sort((a, b) => Number(a.other ?? false) - Number(b.other ?? false) || b.score - a.score || (b.hit.downloads ?? 0) - (a.hit.downloads ?? 0));
 }
 
-/** Fichiers de VPS pour une partie, avec un lien vivant (aucun pour les réglages propres). */
-export function partWebFiles(game: VpsGame | undefined, part: GamePart) {
-  return game && part !== 'ini' ? partFiles(game, part).filter((f) => liveLinks(f).length) : [];
+/**
+ * Fiches des versions Future Pinball d'un jeu où se trouve le PuP-Pack d'une table PinEvent V2 : chez VPUniverse, une
+ * fiche de table porte trois fichiers (« 1.4 - PuP-Pack.zip », « 1.41.zip », « 1.41 - Minimal.zip ») et le pack n'est
+ * dans aucune catégorie PuP-Packs ni dans la liste « PuP-Pack » de VPS. Celles dont la version est celle du nom de la
+ * table d'abord.
+ */
+export function fpTablePages(game: VpsGame | undefined, tableName: string): VpsTableFile[] {
+  if (!game) return [];
+  const name = vpsKey(tableName);
+  const mine = (f: VpsTableFile) => Boolean(f.version && name.includes(vpsKey(f.version)));
+  return futurePinballVersions(game)
+    .filter((f) => liveLinks(f).length)
+    .sort((a, b) => Number(mine(b)) - Number(mine(a)));
+}
+
+/** Fichiers de VPS pour une partie, avec un lien vivant (aucun pour les réglages propres) ; `fpTable` : nom de la table .fpt. */
+export function partWebFiles(game: VpsGame | undefined, part: GamePart, fpTable?: string) {
+  const own = game && part !== 'ini' ? partFiles(game, part).filter((f) => liveLinks(f).length) : [];
+  if (part !== 'pup' || fpTable === undefined) return own;
+  return [...own, ...fpTablePages(game, fpTable).filter((f) => !own.includes(f))];
 }

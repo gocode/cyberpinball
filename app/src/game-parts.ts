@@ -22,6 +22,8 @@ import {
   expectedPackNames,
   formatDay,
   formatSize,
+  fpPackState,
+  fpPackText,
   GAME_PARTS,
   installedParts,
   isScriptPatchFile,
@@ -36,8 +38,10 @@ import {
   partLabel,
   partOffers,
   partSources,
+  fpTablePages,
   partWebFiles,
   partWebQuery,
+  readFpPackFacts,
   PUP_DISABLED_FOLDER,
   PUP_FOLDER,
   searchVps,
@@ -166,6 +170,12 @@ export function createGameParts(ctx: GamePartsContext) {
   let elsewhere: (() => void) | undefined;
 
   const game =(): VpsGame | undefined => identified.game;
+  /**
+   * Parties que montre la table : toutes, sauf pour Future Pinball, dont la table tient dans son .fpt : seul le PuP-Pack
+   * de PinEvent V2 s'ajoute à côté (fp-pupack.ts).
+   */
+  const partsFor = (table: TableEntry): readonly GamePart[] => (table.emulator === 'futurepinball' ? GAME_PARTS.filter((p) => p === 'pup') : GAME_PARTS);
+  const indexOfPart = (table: TableEntry, part: GamePart): number => partsFor(table).indexOf(part);
   const ownFolder = (table: TableEntry) => !samePathText(table.folder, ctx.tablesDir());
   // Le dossier de la table, parcouru à l'ouverture de l'écran (des milliers de fichiers pour un PuP-Pack), gardé pour les touches qui suivent.
   const partsOf = (table: TableEntry) => ctx.kept(`parties:${table.file}`, () => installedParts(tableContents(table.file, { ownFolder: ownFolder(table), romLibrary: ctx.layout()?.roms })));
@@ -181,7 +191,9 @@ export function createGameParts(ctx: GamePartsContext) {
     return ctx.catalog.waitList().items.filter((i) => i.state !== 'installed' && ((i.table && samePathText(i.table, table.file)) || ids.has(i.gameId)));
   }
 
-  const webFiles = (part: GamePart): VpsTableFile[] => partWebFiles(game(), part);
+  /** Table de Future Pinball : nom de son fichier, d'où se lit la version de la fiche qui porte son PuP-Pack. */
+  const fpName = (table: TableEntry): string | undefined => (table.emulator === 'futurepinball' ? path.basename(table.file, path.extname(table.file)) : undefined);
+  const webFiles = (part: GamePart, table: TableEntry): VpsTableFile[] => partWebFiles(game(), part, fpName(table));
 
   const flashSections = (): Section[] => {
     const theirs = ctx.catalog.currentNotice();
@@ -217,10 +229,13 @@ export function createGameParts(ctx: GamePartsContext) {
     const usesRom = script && !('error' in script) ? script.usesPinmame : undefined;
     const pupOff = ctx.pupSwitch(table).off;
     const actions: Action[] = [];
-    const rows: Row[] = GAME_PARTS.map((part, index) => {
+    const rows: Row[] = partsFor(table).map((part, index) => {
       actions.push({ label: partLabel(part), opens: false as const, run: () => openPart(table, part, index) });
-      return { ...partRow(part, parts.get(part), items.find((i) => i.kind === part), usesRom, part === 'pup' && pupOff), action: index, pick: true };
+      return { ...partRow(part, parts.get(part), items.find((i) => i.kind === part), usesRom, part === 'pup' && pupOff, table), action: index, pick: true };
     });
+    // Table de Future Pinball : ce que son script demande comme PuP-Pack, mis en face de ce qui est rangé.
+    const fpPack = table.emulator === 'futurepinball' ? fpPackText(fpPackState(table.folder, ctx.kept(`fp-script:${table.file}`, () => readFpPackFacts(table.file)))) : undefined;
+    if (fpPack) rows.push({ text: t('Ce que la table demande'), detail: fpPack.text, tone: fpPack.tone });
     const received = items.filter((i) => i.state === 'received');
     if (received.length) {
       actions.push({ label: t('Installer ce qui est reçu'), detail: t('{parts} · voir le plan', { parts: received.map((i) => NEED_LABELS[i.kind]).join(', ') }), tone: 'ok', run: () => ctx.catalog.installGame(received[0]!.gameId) });
@@ -228,11 +243,13 @@ export function createGameParts(ctx: GamePartsContext) {
     actions.push(ctx.catalog.webAction('parts', { query: partWebQuery(titleOf(table)), target: target(table) }, () => open(table, ctx.cursor())));
     actions.push(gameAction(table));
     actions.push({ label: t('Retour à la fiche'), run: back });
-    const present = GAME_PARTS.filter((p) => parts.has(p)).length;
+    const present = partsFor(table).filter((p) => parts.has(p)).length;
     return {
       heading: t('Parties du jeu'),
       subheading: [table.title, tn(present, '{n} présente', '{n} présentes'), received.length ? tn(received.length, '{n} reçue, à installer', '{n} reçues, à installer') : undefined].filter(Boolean).join(' · '),
-      lead: t('Tout ce qui fait le jeu, partie par partie. Valider sur une partie : ses propositions arrivent de toutes les sources (base des tables, Téléchargements, VPForums, VPUniverse) ; « Chercher sur le web… » reste toujours possible. Rien n’est installé avant le plan.'),
+      lead: table.emulator === 'futurepinball'
+        ? t('Une table de Future Pinball tient dans son fichier .fpt ; seul son PuP-Pack (PinEvent V2) s’ajoute à côté. Il ne joue ses vidéos que si PinUP Player est installé, facultatif : sans lui la table se joue, sans elles. Rien n’est installé avant le plan.')
+        : t('Tout ce qui fait le jeu, partie par partie. Valider sur une partie : ses propositions arrivent de toutes les sources (base des tables, Téléchargements, VPForums, VPUniverse) ; « Chercher sur le web… » reste toujours possible. Rien n’est installé avant le plan.'),
       sections: [...flashSections(), { rows }],
       actions,
       back,
@@ -252,7 +269,7 @@ export function createGameParts(ctx: GamePartsContext) {
   }
 
   /** Ligne d'une partie : présente, désactivée (PuP-Pack), reçue, attendue, inutile ou absente. */
-  function partRow(part: GamePart, here: InstalledPart | undefined, item: WaitItem | undefined, usesRom: boolean | undefined, off = false): Row {
+  function partRow(part: GamePart, here: InstalledPart | undefined, item: WaitItem | undefined, usesRom: boolean | undefined, off = false, table?: TableEntry): Row {
     const text = partLabel(part);
     if (here && off) {
       const names = here.entries.filter((e) => e.disabled).map((e) => path.basename(e.rel));
@@ -269,7 +286,7 @@ export function createGameParts(ctx: GamePartsContext) {
     if (moving) return { text, detail: formatTransfer(moving, true), badges: [t('Téléchargement en cours')], tone: 'ok', progress: ctx.catalog.transferBar(moving) };
     if (item) return { text, detail: t('{label} · {site}', { label: item.label, site: linkHost(item.page).label }), badges: [t('Attendu')], tone: 'warning' };
     if (part === 'rom' && usesRom === false) return { text, detail: t('cette table n’utilise pas de ROM'), badges: [t('Inutile')], tone: 'quiet' };
-    const web = webFiles(part).length;
+    const web = table ? webFiles(part, table).length : 0;
     return { text, detail: web ? tn(web, 'absent · {n} fichier connu', 'absent · {n} fichiers connus') : t('absent'), tone: 'quiet' };
   }
 
@@ -348,7 +365,7 @@ export function createGameParts(ctx: GamePartsContext) {
       vpsDb = await ctx.vps();
       identified = await ctx.identify(table);
       elsewhere = back;
-      openPart(table, part, GAME_PARTS.indexOf(part));
+      openPart(table, part, indexOfPart(table, part));
     });
   }
 
@@ -364,7 +381,7 @@ export function createGameParts(ctx: GamePartsContext) {
    */
   async function presearch(table: TableEntry, part: GamePart, p: Proposals): Promise<void> {
     const sources = partSources(part);
-    const from = () => GAME_PARTS.indexOf(part);
+    const from = () => indexOfPart(table, part);
     const done = () => {
       if (proposals === p) redraw(table, part, from());
     };
@@ -376,7 +393,7 @@ export function createGameParts(ctx: GamePartsContext) {
     } else p.downloads = [];
     if (part === 'ini' || !ctx.sites) return;
     // Les aperçus de la base VPS : la tuile d'un fichier qu'elle seule connaît, ou d'une fiche que le site montre sans vignette.
-    const images: SiteHit[] = webFiles(part).flatMap((f) => (f.imgUrl ? [{ site: 'vpuniverse' as const, id: f.id, url: f.imgUrl, title: f.id, thumb: f.imgUrl }] : []));
+    const images: SiteHit[] = webFiles(part, table).flatMap((f) => (f.imgUrl ? [{ site: 'vpuniverse' as const, id: f.id, url: f.imgUrl, title: f.id, thumb: f.imgUrl }] : []));
     if (images.length) void ctx.sites.stageThumbs(images).then(done);
     for (const site of MEDIA_SITES) {
       if (!sources.includes(site.id)) continue;
@@ -430,7 +447,9 @@ export function createGameParts(ctx: GamePartsContext) {
      */
     const g = game();
     const kind = part === 'ini' ? undefined : (part as NeedKind);
-    const vpsFiles = kind ? webFiles(part) : [];
+    const vpsFiles = kind ? webFiles(part, table) : [];
+    // Table de Future Pinball : ces fiches sont celles de la table, dont le PuP-Pack est l'un des fichiers.
+    const tablePages = new Set(part === 'pup' && fpName(table) !== undefined ? fpTablePages(g, fpName(table)!) : []);
     const vpsOf = new Map<string, VpsTableFile>();
     for (const f of vpsFiles) {
       for (const link of liveLinks(f)) {
@@ -447,14 +466,14 @@ export function createGameParts(ctx: GamePartsContext) {
           listed.add(f);
           const link = liveLinks(f)[0]!;
           const where = siteFileOf(link.url);
-          const title = versionLabel(f) || partLabel(part);
+          const title = tablePages.has(f) ? t('Fiche de la table {version}', { version: versionLabel(f) }) : versionLabel(f) || partLabel(part);
           cards.push({
             action: actions.length,
             title,
             code: where ? mediaSite(where.site).name : linkHost(link.url).label,
             // Le format d'une colorisation (Serum, Pin2DMD) distingue deux fichiers du même jeu.
             tags: fileTags(f),
-            facts: [f.comment?.trim(), f.updatedAt ? formatDay(f.updatedAt) : undefined].filter(Boolean).join(' · '),
+            facts: [tablePages.has(f) ? t('le PuP-Pack est l’un des fichiers de la fiche : choisis-le à son ouverture') : f.comment?.trim(), f.updatedAt ? formatDay(f.updatedAt) : undefined].filter(Boolean).join(' · '),
             thumb: siteThumb(undefined, partLabel(part), f.imgUrl),
           });
           actions.push({ label: title, key: `vps:${f.id}`, run: () => ctx.catalog.fetchPart({ ...target(table, kind), kind }, { url: link.url, label: title }, after) });
@@ -519,7 +538,7 @@ export function createGameParts(ctx: GamePartsContext) {
       const moving = ctx.catalog.transferOf(item.id)!;
       rows.push({ text: t('Téléchargement en cours'), detail: formatTransfer(moving, true), tone: 'ok', progress: ctx.catalog.transferBar(moving) });
     } else if (item) rows.push({ text: t('Attendu'), detail: t('{label} · {site}', { label: item.label, site: linkHost(item.page).label }), tone: 'warning' });
-    rows.push(...sourceRows(part, p));
+    rows.push(...sourceRows(part, p, table));
     const lead = cards.length
       ? `${tn(cards.length, '{n} proposition', '{n} propositions')} · ${t('Valider ouvre sa page dans « Récupérer » ; le fichier reçu est rangé pour cette table.')}`
       : searchingSites(part, p)
@@ -528,7 +547,7 @@ export function createGameParts(ctx: GamePartsContext) {
     return {
       heading: partLabel(part),
       subheading: [table.title, here ? t('présent') : item?.received ? t('reçu, à installer') : item ? t('attendu') : t('absent')].join(' · '),
-      lead: `${PART_LEADS[part]()} ${lead}`,
+      lead: `${table.emulator === 'futurepinball' && part === 'pup' ? t('Vidéos du PuP-Pack de la table. Un nouveau remplace l’ancien en entier (l’ancien part à la corbeille) ; la version doit être celle que la table demande.') : PART_LEADS[part]()} ${lead}`,
       sections: [...flashSections(), { rows }],
       actions,
       back,
@@ -548,7 +567,7 @@ export function createGameParts(ctx: GamePartsContext) {
    * qui fait attendre ou n'a pas répondu, ou le jeu à choisir. Ce qu'elles ont trouvé se voit
    * aux tuiles ; une connexion à faire est une ligne « Se connecter à … ».
    */
-  function sourceRows(part: GamePart, p: Proposals | undefined): Row[] {
+  function sourceRows(part: GamePart, p: Proposals | undefined, table: TableEntry): Row[] {
     const rows: Row[] = [];
     const sources = partSources(part);
     if (sources.includes('vps') && !game()) rows.push({ text: t('Jeu à choisir'), detail: t('Sur l’écran des parties ; d’ici là, les sites cherchent par le titre.'), tone: 'quiet' });
@@ -566,7 +585,7 @@ export function createGameParts(ctx: GamePartsContext) {
       const s = p?.sites[site.id];
       if (s?.state === 'done') sites[site.id] = s.offers.filter((o) => !o.other).length;
     }
-    const none = emptySources(part, { game: Boolean(game()), vpsFiles: webFiles(part).length, sites });
+    const none = emptySources(part, { game: Boolean(game()), vpsFiles: webFiles(part, table).length, sites });
     for (const source of none) {
       rows.push({ text: source === 'vps' ? t('Base des tables : aucun fichier connu pour {part}', { part: partLabel(part) }) : t('{site} : rien trouvé pour {part}', { site: mediaSite(source).name, part: partLabel(part) }), tone: 'quiet' });
     }
@@ -609,6 +628,10 @@ export function createGameParts(ctx: GamePartsContext) {
 
   /** Noms sous lesquels la table cherche ses parties : PuP-Packs que chargera le plugin, ROM, titre. */
   function wantedOf(table: TableEntry): PartWanted {
+    if (table.emulator === 'futurepinball') {
+      const name = readFpPackFacts(table.file)?.folder;
+      return { packs: name ? [name] : [], roms: [], title: game()?.name ?? table.title };
+    }
     const script = ctx.script(table);
     const facts = script && !('error' in script) ? script : undefined;
     return { packs: expectedPackNames(facts), roms: facts?.roms ?? [], title: game()?.name ?? table.title };
@@ -876,7 +899,7 @@ export function createGameParts(ctx: GamePartsContext) {
   return {
     open,
     /** Une partie de la table, ouverte directement (la fiche, pour le PuP-Pack). */
-    openPart: (table: TableEntry, part: GamePart) => openPart(table, part, GAME_PARTS.indexOf(part)),
+    openPart: (table: TableEntry, part: GamePart) => openPart(table, part, indexOfPart(table, part)),
     /** Une partie ouverte depuis un autre écran, dont « Retour » revient à `back` (le Point de vue, pour un POV). */
     openPartFrom,
   };
