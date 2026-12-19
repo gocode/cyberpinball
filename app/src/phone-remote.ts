@@ -90,6 +90,7 @@ import {
   movePointer,
   openRemote,
   parsePhoneMessage,
+  lanCandidates,
   pickLanAddress,
   remoteEntries,
   remoteEntriesShape,
@@ -139,6 +140,7 @@ import { placeSmallPointer, pointerWindow, SMALL_TIP } from './remote-pointer';
 import { qrRows } from './remote-qr';
 import type { MdnsResponder } from './mdns-responder';
 import type { PhoneRelay } from './phone-relay';
+import type { PhoneSameNetwork } from './phone-same-network';
 import { createRemoteImages, REMOTE_IMAGE_PATH, type RemoteImage } from './remote-images';
 import { remoteAvatar, type RemoteRanks } from './remote-ranks';
 import type { RemoteLevel } from './level-menu';
@@ -148,6 +150,7 @@ import { journalIncident } from './uncaught';
 import type { RemoteVolumeState } from './cabinet-volume';
 import { createPhoneMirror, type MirrorShot } from './phone-mirror';
 import { createExternalFieldReader, type ExternalFieldReader } from './external-field';
+import { cleanAddress, cleanText, createRemoteDiagnostic, type RemoteRefusal } from './phone-remote-diagnostic';
 
 /** Où écouter : le réseau local réel, 127.0.0.1 seulement (essais), ou nulle part (réseau coupé). */
 export type PhoneRemoteMode = 'lan' | 'loopback' | 'off';
@@ -170,7 +173,8 @@ export function remoteListenHost(mode: 'lan' | 'loopback'): string {
 
 /** Le bloc du bandeau : ce que acquire.js affiche (showRemote). */
 export type RemoteBar =
-  | { phase: 'offer'; qr: string[]; url: string; title: string; line: string }
+  /** `help` : 90 s sans requête d'un téléphone, `line` est l'aide (même Wi-Fi, pas de 4G…) mise en avant. */
+  | { phase: 'offer'; qr: string[]; url: string; title: string; line: string; help?: true }
   | { phase: 'pending'; code: string; title: string; line: string }
   | { phase: 'paired'; title: string; line: string }
   | { phase: 'off'; title: string; line: string };
@@ -557,6 +561,10 @@ export interface PhoneRemoteOptions {
   mayReadImage?(file: string): boolean;
   allowControl?(): boolean;
   mode(): PhoneRemoteMode;
+  /** Pour les essais : l'heure, le délai d'une page sans liaison (20 s) et celui de l'aide du QR (90 s). */
+  now?: () => number;
+  pageMs?: number;
+  helpMs?: number;
   /** État de la règle du pare-feu de Cyber Pinball : relu à chaque essai d'écoute tant qu'il n'est pas « allowed » (une règle ajoutée à la main se voit sans relance). */
   firewall?(): Promise<FirewallState | undefined>;
   /** La phrase qui dit l'état réel et le profil du réseau (« autorisé seulement sur le réseau public, ton réseau est privé »). */
@@ -588,6 +596,11 @@ export interface PhoneRemoteOptions {
    * téléphones gardés, et leur donne l'entrée stable de leur raccourci. Seulement sur le vrai réseau local.
    */
   relay?: Pick<PhoneRelay, 'update' | 'url' | 'state'>;
+  /**
+   * « Même réseau ? » du QR (phone-same-network.ts) : le QR passe par la page du service qui prévient le
+   * téléphone d'un autre réseau, dès que le service a pris la déclaration de la borne ; sinon l'adresse directe.
+   */
+  sameNetwork?: Pick<PhoneSameNetwork, 'shown' | 'url'>;
   /**
    * Volume de la borne (cabinet-volume.ts) : une commande du téléphone, ou la simple lecture ;
    * `percent` : le niveau voulu de « set » (la réglette glissée). Le niveau qui en résulte, ou la
@@ -756,6 +769,8 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
   const log = opts.log ?? ((line: string) => console.log(line));
   const rendererDir = opts.rendererDir ?? path.join(__dirname, '..', 'renderer');
   const interfaces = opts.interfaces ?? os.networkInterfaces;
+  /** Pourquoi un téléphone n'arrive pas : refus journalisés, page sans liaison, aide du QR (phone-remote-diagnostic.ts). */
+  const diag = createRemoteDiagnostic({ log, ...(opts.now ? { now: opts.now } : {}), ...(opts.pageMs ? { pageMs: opts.pageMs } : {}), ...(opts.helpMs ? { helpMs: opts.helpMs } : {}) });
 
   let target: RemoteTarget | undefined;
   let detachTargetEvents: (() => void) | undefined;
@@ -858,6 +873,8 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
   /** L'adresse de la borne a changé depuis la dernière écoute (DHCP) : l'ancienne, que le QR mentionne. */
   let addressMoved: string | undefined;
   let listenTries = 0;
+  /** Dernières cartes réseau décrites au journal (une ligne par changement). */
+  let lanSeen: string | undefined;
   /** Dernière relecture de l'adresse stable (RELAY_CHECK_MS). */
   let relayAt = 0;
   /** Nom de la borne sur le réseau local (« cyberpinball.local »), une fois annoncé (mdns-responder.ts). */
@@ -917,9 +934,14 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
     if (!pairing || !address) return { phase: 'off', title: t('Télécommande'), line: t('Préparation…') };
     const view = pairing.view();
     if (view.phase === 'offer') {
-      const url = remoteUrl(address.host, address.port, view.key);
+      // Le QR passe par la page « même réseau ? » du service quand il a pris la déclaration de la borne, sinon l'adresse directe.
+      opts.sameNetwork?.shown(address);
+      const url = opts.sameNetwork?.url(address, view.key) ?? remoteUrl(address.host, address.port, view.key);
       // La matrice d'un QR ne change qu'avec lui : le bandeau se redessine quatre fois par seconde pendant un téléchargement.
       if (qr?.url !== url) qr = { url, rows: qrRows(url) };
+      diag.qrShown();
+      // 90 s sans aucune requête d'un téléphone : l'aide prend la place de la phrase ordinaire.
+      if (diag.helpDue()) return { phase: 'offer', qr: qr.rows, url, title: t('Toujours rien ?'), line: t('Même Wi-Fi que la borne : ni 4G, ni Wi-Fi invité, l’option qui isole les appareils désactivée sur la box'), help: true };
       return {
         phase: 'offer',
         qr: qr.rows,
@@ -939,6 +961,7 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
 
   /** Redessine le bandeau si le bloc a changé (QR renouvelé, délai d'acceptation dépassé). */
   function tick(): void {
+    diag.tick();
     const now = bar();
     const b = JSON.stringify(now ?? null);
     if (b === lastBar) return;
@@ -992,10 +1015,19 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
    * DNS) : refusée. La borne se nomme par ses adresses, ou par son nom local (« cyberpinball.local », mdns-responder.ts).
    */
   function allowed(req: http.IncomingMessage): boolean {
-    if (!isLocalNetworkAddress(req.socket.remoteAddress)) return false;
+    return denial(req) === undefined;
+  }
+
+  /** Pourquoi une requête est refusée par allowed() ; undefined si elle est permise. */
+  function denial(req: http.IncomingMessage): RemoteRefusal | undefined {
+    if (!isLocalNetworkAddress(req.socket.remoteAddress)) return { cause: 'outside' };
     const host = String(req.headers.host ?? '').toLowerCase();
     const m = /^\[?([0-9a-f.:]+|localhost|[a-z0-9-]{1,63}\.local)\]?:(\d+)$/.exec(host);
-    return Boolean(m && address && Number(m[2]) === address.port && (ownAddresses(interfaces()).has(m[1]!) || m[1] === localName()));
+    if (!address) return { cause: 'notready' };
+    if (!m) return { cause: 'host', host };
+    if (Number(m[2]) !== address.port) return { cause: 'port', port: Number(m[2]), listening: address.port };
+    if (!(ownAddresses(interfaces()).has(m[1]!) || m[1] === localName())) return { cause: 'host', host };
+    return undefined;
   }
 
   /**
@@ -1054,12 +1086,24 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
 
   function serve(req: http.IncomingMessage, res: http.ServerResponse): void {
     const url = (req.url ?? '/').split('?')[0]!;
-    if (allowed(req) && req.method === 'POST' && url.startsWith('/envoi/')) return void receiveChunk(req, res, url);
-    if (allowed(req) && (req.method === 'GET' || req.method === 'HEAD') && url.startsWith('/rapport/')) return serveReport(req, res, url);
-    if (!allowed(req) || (req.method !== 'GET' && req.method !== 'HEAD')) {
+    const denied = denial(req);
+    if (!denied && req.method === 'POST' && url.startsWith('/envoi/')) {
+      diag.heard();
+      return void receiveChunk(req, res, url);
+    }
+    if (!denied && (req.method === 'GET' || req.method === 'HEAD') && url.startsWith('/rapport/')) {
+      diag.heard();
+      return serveReport(req, res, url);
+    }
+    if (denied || (req.method !== 'GET' && req.method !== 'HEAD')) {
+      // Jamais de refus muet : la cause va au journal (une ligne par adresse et par cause).
+      diag.refused(req.socket.remoteAddress, denied ?? { cause: 'method', method: String(req.method) });
       res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8', Connection: 'close' }).end();
       return;
     }
+    // La page, ou l'une de ses pièces : le téléphone est arrivé jusqu'ici ; une liaison doit suivre (20 s).
+    if (url === '/') diag.pageServed(req.socket.remoteAddress);
+    else diag.heard();
     if (url === REMOTE_NAME_PATH) return serveNameProof(req, res);
     const headers = securityHeaders(String(req.headers.host));
     if (url === '/catalogue.js') {
@@ -1131,12 +1175,17 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
 
   function upgrade(req: http.IncomingMessage, socket: import('node:stream').Duplex, head: Buffer): void {
     const origin = String(req.headers.origin ?? '');
-    if (!allowed(req) || (req.url ?? '') !== '/liaison' || origin !== `http://${String(req.headers.host).toLowerCase()}` || links.size >= MAX_LINKS) {
+    const host = String(req.headers.host).toLowerCase();
+    const refused: RemoteRefusal | undefined =
+      denial(req) ?? ((req.url ?? '') !== '/liaison' ? { cause: 'path', path: String(req.url) } : origin !== `http://${host}` ? { cause: 'origin', origin, host } : links.size >= MAX_LINKS ? { cause: 'full' } : undefined);
+    if (refused) {
+      diag.refused(req.socket.remoteAddress, refused);
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n');
       return;
     }
     const ws = acceptWebSocket(req, socket, { maxPayload: REMOTE_MAX_FRAME, head });
     if (!ws) return;
+    diag.linked(req.socket.remoteAddress);
     links.add(ws);
     ws.onClose(() => {
       links.delete(ws);
@@ -2438,6 +2487,16 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
       return;
     }
     const host = mode === 'lan' ? pickLanAddress(interfaces()) : '127.0.0.1';
+    if (mode === 'lan') {
+      // Les cartes écartées (virtuelles, lien local) : le journal dit sur quoi le QR a été choisi, une fois par changement.
+      const seen = lanCandidates(interfaces())
+        .map((c) => `${cleanText(c.name, 40)} ${c.address}${c.skipped ? ` (écartée : ${c.skipped === 'virtual' ? 'carte virtuelle' : 'lien local'})` : ''}`) // i18n-ignore : journal
+        .join(' ; ');
+      if (seen !== lanSeen) {
+        lanSeen = seen;
+        log(`Télécommande : cartes du réseau local vues : ${seen || 'aucune'} ; adresse du QR : ${host ?? 'aucune'}.`); // i18n-ignore : journal
+      }
+    }
     if (!host) {
       unavailable = t('Indisponible : aucun réseau local (Wi-Fi ou câble)');
       return;
@@ -2461,7 +2520,10 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
     s.on('upgrade', (req, socket, head) => upgrade(req, socket, head));
     s.on('connection', (socket) => {
       // Rien d'Internet : une adresse hors du réseau local est coupée avant même de lire sa demande.
-      if (!isLocalNetworkAddress(socket.remoteAddress)) return void socket.destroy();
+      if (!isLocalNetworkAddress(socket.remoteAddress)) {
+        diag.refused(socket.remoteAddress, { cause: 'outside' });
+        return void socket.destroy();
+      }
       sockets.add(socket);
       socket.on('close', () => sockets.delete(socket));
     });
@@ -2541,6 +2603,7 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
     lastBar = '';
     lastPhase = undefined;
     listenTries = 0;
+    diag.reset();
     attemptListen(run);
   }
 
@@ -2651,6 +2714,7 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
     closeServer();
     pairing = undefined;
     unavailable = undefined;
+    diag.reset();
     lastBar = '';
     lastPhase = undefined;
     modeSent = undefined;

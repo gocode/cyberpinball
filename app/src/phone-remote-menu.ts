@@ -21,6 +21,8 @@ export interface RemoteBlock {
   code?: string;
   title: string;
   lines: string[];
+  /** Aucun téléphone n'est arrivé depuis 90 s : les lignes sont l'aide, mise en avant (offer). */
+  help?: true;
 }
 
 /**
@@ -39,6 +41,17 @@ export function remoteBlock(bar: RemoteBar, place: 'screen' | 'keyboard', wordin
   const big = place === 'screen';
   switch (bar.phase) {
     case 'offer':
+      // Aucune requête d'un téléphone depuis 90 s : l'aide (même Wi-Fi, pas de 4G, pas de Wi-Fi invité, pas d'isolation) à la place des phrases ordinaires.
+      if (bar.help && !wording?.offerLines)
+        return {
+          phase: 'offer',
+          qr: bar.qr,
+          title: bar.title,
+          lines: big
+            ? [t('Rien n’est arrivé du téléphone : vérifie qu’il est sur le même Wi-Fi que la borne.'), t('Ni en 4G ou 5G, ni sur le Wi-Fi invité de la box, et avec l’option qui isole les appareils (isolation AP) désactivée sur la box.')]
+            : [bar.line],
+          help: true,
+        };
       return {
         phase: 'offer',
         qr: bar.qr,

@@ -186,6 +186,26 @@ export function vpxChoiceOf(info: { [key: string]: unknown }, file?: string): st
   return typeof id === 'string' && id ? id : undefined;
 }
 
+/**
+ * Deux valeurs réservées de CyberPinball.vpx, qui ne désignent pas un autre VPX de la liste : le VPX de Cyber Pinball
+ * (10.8.1), choisi pour cette table même quand la borne est en mode d'essai, et le VPX d'essai (10.9 bêta). Une table sans
+ * choix suit le mode de la borne (vpx-essai.ts).
+ */
+export const OWN_VPX_CHOICE = 'cyberpinball';
+export const TRIAL_VPX_CHOICE = 'essai';
+
+/** Le VPX de Cyber Pinball ou le VPX d'essai que la table a choisi ; undefined : pas de choix de ce genre. */
+export function engineChoiceOf(info: { [key: string]: unknown }, file?: string): 'own' | 'trial' | undefined {
+  const id = vpxChoiceOf(info, file);
+  return id === OWN_VPX_CHOICE ? 'own' : id === TRIAL_VPX_CHOICE ? 'trial' : undefined;
+}
+
+/** Le choix à montrer : une valeur réservée, ou un autre VPX encore dans la liste ; undefined sinon. */
+export function shownVpxChoice(info: { [key: string]: unknown }, list: OtherVpx[], file?: string): string | undefined {
+  const id = vpxChoiceOf(info, file);
+  return id === OWN_VPX_CHOICE || id === TRIAL_VPX_CHOICE || list.some((v) => v.id === id) ? id : undefined;
+}
+
 function withOwn<T extends { [key: string]: unknown }>(info: T, own: Record<string, unknown>): T {
   const next: Record<string, unknown> = { ...info };
   if (Object.keys(own).length) next.CyberPinball = own;

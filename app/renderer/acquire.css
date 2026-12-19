@@ -254,6 +254,29 @@ html.narrow.with-remote .buttons {
   -webkit-box-orient: vertical;
 }
 
+/* L'aide du QR (90 s sans téléphone) : cadre et texte appuyés, titre et phrase en un seul texte sur quatre lignes. */
+.remote[data-help='1'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 calc(14 * var(--u)) var(--signal-haze);
+}
+
+/* Le titre passe en tête de la phrase (acquire.js) : quatre lignes de 22 tiennent dans les 96 du cadre, pas un titre plus trois lignes, et le texte garde ses 20 de plancher. */
+.remote[data-help='1'] .remote-title {
+  display: none;
+}
+
+/* Le titre en tête de la phrase : accent et gras, même taille. */
+.remote-lead {
+  color: var(--accent);
+  font-weight: 700;
+}
+
+.remote[data-help='1'] .remote-line {
+  color: var(--text);
+  line-height: calc(22 * var(--u));
+  -webkit-line-clamp: 4;
+}
+
 .remote[data-phase='pending'] .remote-line,
 .remote[data-phase='paired'] .remote-line {
   -webkit-line-clamp: 1;

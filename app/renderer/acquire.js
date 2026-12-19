@@ -210,9 +210,21 @@ function showRemote(r) {
   if (!r) return;
   const was = box.dataset.phase;
   box.dataset.phase = r.phase;
+  // Aucune requête d'un téléphone depuis 90 s : l'aide du QR est mise en avant (acquire.css, data-help).
+  box.dataset.help = r.help ? '1' : '';
   $('remote-title').textContent = r.title;
-  $('remote-line').textContent = r.line;
-  $('remote-line').title = r.line;
+  // L'aide : le titre ouvre la phrase (acquire.css, un seul texte sur quatre lignes).
+  const lineBox = $('remote-line');
+  if (r.help) {
+    const lead = document.createElement('span');
+    lead.className = 'remote-lead';
+    lead.textContent = r.title;
+    lineBox.replaceChildren(lead, ` ${r.line}`);
+    lineBox.title = `${r.title} ${r.line}`;
+  } else {
+    lineBox.textContent = r.line;
+    lineBox.title = r.line;
+  }
   const qr = $('remote-qr');
   qr.hidden = r.phase !== 'offer' || !r.qr;
   if (!qr.hidden) drawQr(qr, r.qr);

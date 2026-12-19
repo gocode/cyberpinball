@@ -88,7 +88,10 @@ import { repairMojibake,
   tooNewAdvice,
   tooNewReason,
   vpxSharedInfo,
+  shownVpxChoice,
   withVpxChoice,
+  OWN_VPX_CHOICE,
+  TRIAL_VPX_CHOICE,
   IniDocument,
   isVpxCabinetView,
   PINBALLFX_TABLES,
@@ -3542,10 +3545,16 @@ export function createLibrary(host: LibraryHost) {
    */
   function tableVpxAction(table: TableEntry): SheetAction[] {
     const others = otherVpxMenu.list();
-    if (!others.length) return [];
+    const trial = host.trialVpx?.();
+    if (!others.length && !trial) return [];
     const chosen = otherVpxFor(table.info, others, table.file);
-    const detail = chosen ? t('{limits} (Valider : choisir)', { limits: otherVpxLimitsText() }) : t('Avec toutes les fonctions de Cyber Pinball (Valider : choisir)');
-    return [{ label: playedWithText(chosen, host.vpxVersion?.()), detail, icon: 'layers', door: 'sheet.vpx', opens: false as const, run: () => openTableVpx(table) }];
+    const choice = shownVpxChoice(table.info, others, table.file);
+    const detail = chosen
+      ? t('{limits} (Valider : choisir)', { limits: otherVpxLimitsText() })
+      : choice === TRIAL_VPX_CHOICE
+        ? t('Préversion de VPX : ses propres réglages, scores non publiés (Valider : choisir)')
+        : t('Avec toutes les fonctions de Cyber Pinball (Valider : choisir)');
+    return [{ label: playedWithText(chosen, trial?.own ?? host.vpxVersion?.(), trial, choice), detail, icon: 'layers', door: 'sheet.vpx', opens: false as const, run: () => openTableVpx(table) }];
   }
 
   const gameVersionsMenu = createGameVersionsMenu({
@@ -3564,16 +3573,17 @@ export function createLibrary(host: LibraryHost) {
 
   function openTableVpx(table: TableEntry): void {
     const others = otherVpxMenu.list();
-    const current = otherVpxFor(table.info, others, table.file)?.id;
+    const trial = host.trialVpx?.();
+    const current = trial ? shownVpxChoice(table.info, others, table.file) : otherVpxFor(table.info, others, table.file)?.id;
     const choose = (id: string | undefined) => {
       const infoFile = infoFileFor(table, tablesDir());
       writeFileAtomic(infoFile, JSON.stringify(withVpxChoice(readInfo(infoFile), id, vpxSharedInfo(table.file)), null, 2) + '\n');
-      console.log(`Table ${path.basename(table.file)} : jouée avec ${id ? otherVpxLabel(others.find((v) => v.id === id)!) : 'le VPX de Cyber Pinball'}.`); // i18n-ignore : journal
+      console.log(`Table ${path.basename(table.file)} : jouée avec ${id === TRIAL_VPX_CHOICE ? 'le VPX d\'essai' : id === OWN_VPX_CHOICE ? 'le VPX de Cyber Pinball (choisi)' : id ? otherVpxLabel(others.find((v) => v.id === id)!) : trial ? 'le VPX du mode de la borne' : 'le VPX de Cyber Pinball'}.`); // i18n-ignore : journal
       reloadTables(table.file);
       openSheet(find(table.file) ?? table);
     };
     const back = () => openSheet(table);
-    openCustom(() => buildVpxChoice({ subheading: table.title, planned: false, others, current, ownVersion: host.vpxVersion?.(), choose, back }), vpxChoiceCursor(others, current));
+    openCustom(() => buildVpxChoice({ subheading: table.title, planned: false, others, current, ownVersion: trial?.own ?? host.vpxVersion?.(), ...(trial && { trial }), choose, back }), vpxChoiceCursor(others, current, trial));
   }
 
   /** « Ajouter aux favoris » : la table entre dans la collection Favoris (MagnaSave, sur la roue) ; le choix reste sur l'entrée. */
@@ -6131,7 +6141,7 @@ export function createLibrary(host: LibraryHost) {
     if (result.assignments) s.assignments = result.assignments;
     planVpx.learn(result.vpx);
     // Ce que l'écran du plan dit du VPX, lu ici une fois : il se construit sans toucher au disque.
-    s.ownVpx = host.vpxVersion?.();
+    s.ownVpx = host.trialVpx?.()?.own ?? host.vpxVersion?.();
     otherVpxMenu.list();
   }
 
@@ -6403,12 +6413,13 @@ export function createLibrary(host: LibraryHost) {
   function openPlanVpx(s: AddPlan, tp: TablePlan): void {
     const others = planVpx.othersFor(s, otherVpxMenu.list());
     const current = planVpx.choiceFor(s, tp, others, s.ownVpx);
+    const trial = host.trialVpx?.();
     const back = () => go(s);
     const choose = (id: string | undefined) => {
       (s.vpxChoices ??= new Map()).set(tp.folder.toLowerCase(), id ?? null);
       back();
     };
-    openCustom(() => buildVpxChoice({ subheading: path.basename(tp.folder), planned: true, others, current, ownVersion: s.ownVpx, choose, back }), vpxChoiceCursor(others, current));
+    openCustom(() => buildVpxChoice({ subheading: path.basename(tp.folder), planned: true, others, current, ownVersion: s.ownVpx, ...(trial && { trial }), choose, back }), vpxChoiceCursor(others, current, trial));
   }
 
   function buildAddPlan(s: AddPlan): Built {
@@ -6422,6 +6433,7 @@ export function createLibrary(host: LibraryHost) {
     const sections: Section[] = [];
     const plan = s.plan;
     const others = planVpx.othersFor(s, otherVpxMenu.list());
+    const trialOffer = host.trialVpx?.();
     // Après « Installer » et « Annuler » : changer le jeu VPS d'une table.
     const choiceActions: Action[] = [];
     for (const error of s.prepared?.errors ?? []) sections.push({ rows: [{ text: error, tone: 'error' }] });
@@ -6466,11 +6478,11 @@ export function createLibrary(host: LibraryHost) {
         choiceActions.push({ label: t('Mettre à jour ou garder les deux'), detail: path.basename(tp.folder), run: () => go({ kind: 'addVersionChoice', plan: s, key }) });
       }
       // Le VPX de la table, seulement quand un autre VPX est dans Menu système > Ma borne > VPX > Autres versions de VPX.
-      if (others.length && tp.steps.some((st) => st.kind === 'table')) {
+      if ((others.length || trialOffer) && tp.steps.some((st) => st.kind === 'table')) {
         const choice = planVpx.choiceFor(s, tp, others, s.ownVpx);
         const chosen = others.find((v) => v.id === choice);
         rows.push({
-          text: playedWithText(chosen, s.ownVpx),
+          text: playedWithText(chosen, s.ownVpx, trialOffer, choice),
           detail: chosen ? otherVpxLimitsText() : undefined,
           badges: ['VPX'],
           // Un import en masse : le VPX proposé est gardé, il se change ensuite sur la fiche de la table.

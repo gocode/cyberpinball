@@ -283,6 +283,8 @@ export interface LibraryHost {
   displays?(): ObservedDisplay[];
   /** Version de VPX installée et active ; undefined : pas installé. */
   vpxVersion?(): string | undefined;
+  /** Le VPX d'essai installé (10.9 bêta) que les tables peuvent choisir ; `global` : le mode d'essai de la borne l'applique aux tables sans choix. */
+  trialVpx?(): { version: string; own: string | undefined; global: boolean } | undefined;
   /** VPX classique géré par Cyber Pinball (vpx-gere.ts) : la copie d'un VPX d'une autre installation, et son installation. */
   managedVpx?: ManagedVpxPort;
   /** Espace d'un lecteur (essais : lecteurs simulés) ; sans lui, celui du vrai lecteur. */

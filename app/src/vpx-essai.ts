@@ -164,7 +164,11 @@ function readInstalledTrial(dir: string, version: string): Component | undefined
  */
 export function trialVpxInUse(root: string, dataDir: string, opts: { manifest?: Component[] } = {}): VpxInUse | undefined {
   const version = readTrialChoice(dataDir);
-  if (!version) return undefined;
+  return version ? trialVpxByVersion(root, version, opts) : undefined;
+}
+
+/** Une version d'essai précise, si elle est installée et connue (manifeste ou marqueur d'installation). */
+export function trialVpxByVersion(root: string, version: string, opts: { manifest?: Component[] } = {}): VpxInUse | undefined {
   // Le manifeste d'abord ; sinon le marqueur de la version installée (une 7267 gardée après le passage à la 7328, ou
   // la voisine que la porte de téléchargement a prise : le manifeste n'en parle pas).
   const sample = trialVpxEntries(opts.manifest)[0];
@@ -176,10 +180,38 @@ export function trialVpxInUse(root: string, dataDir: string, opts: { manifest?: 
   return { version, entry, dir, trial: true };
 }
 
+/**
+ * La version installée que veut dire « VPX d'essai » pour une table : celle du mode de la borne si elle est installée,
+ * sinon la plus récente des versions d'essai installées. undefined : aucune version d'essai installée.
+ */
+export function installedTrialVpx(root: string | undefined, dataDir: string, opts: { manifest?: Component[] } = {}): VpxInUse | undefined {
+  if (!root) return undefined;
+  const wanted = readTrialChoice(dataDir);
+  const versions = [...(wanted ? [wanted] : []), ...trialVpxChoices(root, opts.manifest).map((c) => c.version)];
+  for (const version of versions) {
+    const found = trialVpxByVersion(root, version, opts);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/** Le VPX d'une partie en cours, choisi pour sa table (par partie, et non plus pour toute la borne) ; undefined : le mode de la borne. */
+export type GameVpx = { kind: 'own' } | { kind: 'trial'; version: string };
+let gameVpx: GameVpx | undefined;
+
+/** Pose (ou retire, avec undefined) le VPX de la partie en cours : vpxInUse, les .ini et le profil de table le suivent. */
+export function setGameVpx(next: GameVpx | undefined): void {
+  gameVpx = next;
+}
+
+export function currentGameVpx(): GameVpx | undefined {
+  return gameVpx;
+}
+
 /** La version de VPX que les parties lancent : celle d'essai si elle s'applique, sinon la version active. */
 export function vpxInUse(loc: Locations, opts: { manifest?: Component[] } = {}): VpxInUse | undefined {
   if (!loc.root) return undefined;
-  const trial = trialVpxInUse(loc.root, loc.dataDir, opts);
+  const trial = gameVpx ? (gameVpx.kind === 'trial' ? trialVpxByVersion(loc.root, gameVpx.version, opts) : undefined) : trialVpxInUse(loc.root, loc.dataDir, opts);
   if (trial) return trial;
   const active = activeComponent(loc.root, 'vpx');
   if (!active) return undefined;

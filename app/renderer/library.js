@@ -1801,7 +1801,7 @@ function remoteQr(rows) {
 
 /** Le bloc : le QR, le code à comparer, ou le téléphone (connecté, ou grisé quand c'est indisponible). `compact` : sous le clavier à l'écran. */
 function renderRemote(r, compact) {
-  const box = libEl('div', `lib-remote phase-${r.phase}${compact ? ' lib-remote-band' : ''}`);
+  const box = libEl('div', `lib-remote phase-${r.phase}${compact ? ' lib-remote-band' : ''}${r.help ? ' lib-remote-help' : ''}`);
   const left = libEl('div', 'lib-remote-left');
   if (r.phase === 'offer' && r.qr) left.append(remoteQr(r.qr));
   else if (r.phase === 'pending') left.append(libEl('div', 'lib-remote-code', r.code ?? ''));

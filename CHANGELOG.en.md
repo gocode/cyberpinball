@@ -13,6 +13,17 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.19 · 2026-12-19
+
+- Phone remote: when the QR code has been shown for more than a minute and a half and no phone arrives, the cabinet says so: the QR block (System menu > My cabinet > Phone remote, and the "Récupérer" window) switches to "Still nothing?" and recalls the essentials: same Wi-Fi as the cabinet, no mobile data or guest Wi-Fi, the router option that isolates devices turned off.
+- Phone remote: the cabinet's log finally says why a phone does not get through: one line per address and per cause (other network, other host name, wrong port, page served but phone never linked, request refused), with no repetition, instead of silence. The network cards seen at startup are listed there too.
+- Phone remote: the QR code no longer uses the address of a virtual network card (VirtualBox, VMware, Hyper-V, WSL, Docker, VPN) or a link-local address, and recognizes IPv4 addresses written as IPv6: on a PC with a Wi-Fi dongle and a virtual card, the QR pointed to an address the phone could not reach.
+- Phone remote: the QR code now leads first to a page on cyberpinball.com that compares your phone's public Internet address to the cabinet's. Same address: you land on the cabinet straight away, as before. Different address: the page tells you "You are not on the same network as the cabinet: switch to its Wi-Fi", with "Try again" and "Try anyway". The QR's key, the cabinet's local address and its port stay in the part of the address after the "#", which your browser never sends: the service does not see them.
+- Privacy: for this page, the cabinet declares its public Internet address to the service only while a QR code is shown (signed, at most every 30 seconds); the service reads it from the connection, keeps only the network (the IPv4 address, or the /64 prefix of an IPv6) and a date for 90 seconds, with no log, then forgets it. It keeps neither your phone's address, nor the QR's key, nor the cabinet's local address.
+- Phone remote: with no Internet at the cabinet, a slow service (over 2 seconds) or a service that is down, or if "Couper l'adresse stable par Internet" (turn off the stable address over the Internet) is ticked, the QR stays the direct address as before; if the service is slow, the page sends your phone on to the cabinet after a moment. Limit: a router's guest Wi-Fi often leaves through the same public address, so the page cannot tell it apart (the cabinet's "Still nothing?" help mentions it); a phone with no Internet access cannot load the QR's page.
+- VPX is now chosen table by table: on the table sheet (Manage table, "Played with") and in the install plan, "VPX 10.8.1 from Cyber Pinball", "Trial VPX 10.9 (beta)" or "Like the cabinet", as soon as the trial VPX is installed. Each game launches with the chosen version (settings, ROM memory lent, scores not published for the trial), and tables with no choice keep the cabinet's trial mode.
+- UnSpike tables (Stern SPIKE 2 machine) with no choice stay on VPX 10.8.1 while the cabinet's trial mode is on: the 10.9 beta cannot start their machine yet (Guardians). A table's own choice wins, and the log says so.
+
 ### 0.3.1-essai.18 · 2026-12-19
 
 - Reports sent to the developers now keep what you wrote yourself apart from the text the game adds: this lets the team tell, without guessing, which reports need a reply.

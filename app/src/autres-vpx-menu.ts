@@ -6,6 +6,9 @@
 import * as fs from 'node:fs';
 import {
   OTHER_VPX_LIMITS,
+  OWN_VPX_CHOICE,
+  TRIAL_VPX_CHOICE,
+  otherVpxShortVersion,
   addOtherVpx,
   checkOtherVpx,
   formatList,
@@ -56,9 +59,29 @@ export function otherVpxLimitsText(): string {
   return t('Pas de {limits} pour ces tables.', { limits: formatList(OTHER_VPX_LIMITS.map((l) => say(l))) });
 }
 
-/** « Jouée avec VPX 10.8.0 » : la ligne de la fiche (Gérer la table) et du plan d'installation. */
-export function playedWithText(chosen: OtherVpx | undefined, ownVersion: string | undefined): string {
-  return t('Jouée avec {vpx}', { vpx: chosen ? otherVpxLabel(chosen) : ownVpxLabel(ownVersion) });
+/** Le VPX d'essai (10.9 bêta) que les tables peuvent choisir, tel que la fiche et le plan d'installation le proposent. */
+export interface TrialVpxOffer {
+  /** Version d'essai installée (« 10.9.0-7328 »). */
+  version: string;
+  /** Le mode d'essai de la borne s'applique aux tables sans choix. */
+  global: boolean;
+}
+
+/** « VPX d'essai 10.9.0 (bêta) ». */
+export function trialVpxLabel(version: string): string {
+  return t('VPX d’essai {version} (bêta)', { version: otherVpxShortVersion(version.replace(/-/g, '.')) });
+}
+
+/**
+ * « Jouée avec VPX 10.8.0 » : la ligne de la fiche (Gérer la table) et du plan d'installation. `choice` : le choix de
+ * la table (VPX de Cyber Pinball ou d'essai, vpxChoiceOf) quand le VPX d'essai est installé (`trial`) ; sans choix, la
+ * table suit le mode de la borne.
+ */
+export function playedWithText(chosen: OtherVpx | undefined, ownVersion: string | undefined, trial?: TrialVpxOffer, choice?: string): string {
+  if (chosen || !trial) return t('Jouée avec {vpx}', { vpx: chosen ? otherVpxLabel(chosen) : ownVpxLabel(ownVersion) });
+  if (choice === TRIAL_VPX_CHOICE) return t('Jouée avec {vpx}', { vpx: trialVpxLabel(trial.version) });
+  if (choice === OWN_VPX_CHOICE || !trial.global) return t('Jouée avec {vpx}', { vpx: ownVpxLabel(ownVersion) });
+  return t('Jouée avec {vpx} (réglage de la borne)', { vpx: trialVpxLabel(trial.version) });
 }
 
 /**
@@ -71,12 +94,49 @@ export function buildVpxChoice(o: {
   others: OtherVpx[];
   current: string | undefined;
   ownVersion: string | undefined;
+  /** Le VPX d'essai installé : la table peut le choisir, ou garder le VPX de Cyber Pinball même en mode d'essai. */
+  trial?: TrialVpxOffer;
   choose(id: string | undefined): void;
   back(): void;
 }): Built {
-  const lead = o.planned
+  const trialLead = o.trial && !o.others.length ? (o.planned ? t('Le VPX qui jouera cette table : celui de Cyber Pinball, ou le VPX d’essai (préversion), qui a ses propres réglages et dont les scores ne sont pas publiés.') : t('Le VPX qui joue cette table : celui de Cyber Pinball, ou le VPX d’essai (préversion), qui a ses propres réglages et dont les scores ne sont pas publiés.')) : undefined;
+  const lead = trialLead ? trialLead : o.planned
     ? t('Le VPX qui jouera cette table. Un autre VPX est lancé avec ses propres réglages (écrans, fronton, DMD). {limits}', { limits: otherVpxLimitsText() })
     : t('Le VPX qui joue cette table. Un autre VPX est lancé avec ses propres réglages (écrans, fronton, DMD). {limits}', { limits: otherVpxLimitsText() });
+  const trial = o.trial;
+  const mine: Action[] = trial
+    ? [
+        {
+          label: ownVpxLabel(o.ownVersion),
+          detail: o.current === OWN_VPX_CHOICE ? t('Avec toutes les fonctions de Cyber Pinball · choix actuel') : t('Avec toutes les fonctions de Cyber Pinball'),
+          icon: 'layers',
+          tone: o.current === OWN_VPX_CHOICE ? 'ok' : undefined,
+          run: () => o.choose(OWN_VPX_CHOICE),
+        },
+        {
+          label: trialVpxLabel(trial.version),
+          detail: o.current === TRIAL_VPX_CHOICE ? t('Préversion de VPX, scores non publiés · choix actuel') : t('Préversion de VPX, scores non publiés'),
+          icon: 'layers',
+          tone: o.current === TRIAL_VPX_CHOICE ? 'ok' : undefined,
+          run: () => o.choose(TRIAL_VPX_CHOICE),
+        },
+        {
+          label: t('Comme la borne'),
+          detail: [trial.global ? t('Le mode d’essai de la borne s’applique : {vpx}', { vpx: trialVpxLabel(trial.version) }) : t('Le VPX de Cyber Pinball (mode d’essai de la borne éteint)'), ...(o.current ? [] : [t('choix actuel')])].join(' · '),
+          icon: 'layers',
+          tone: o.current ? undefined : 'ok',
+          run: () => o.choose(undefined),
+        },
+      ]
+    : [
+        {
+          label: ownVpxLabel(o.ownVersion),
+          detail: o.current ? t('Avec toutes les fonctions de Cyber Pinball') : t('Avec toutes les fonctions de Cyber Pinball · choix actuel'),
+          icon: 'layers',
+          tone: o.current ? undefined : 'ok',
+          run: () => o.choose(undefined),
+        },
+      ];
   return {
     heading: t('VPX de cette table'),
     icon: 'layers',
@@ -84,13 +144,7 @@ export function buildVpxChoice(o: {
     lead,
     sections: [],
     actions: [
-      {
-        label: ownVpxLabel(o.ownVersion),
-        detail: o.current ? t('Avec toutes les fonctions de Cyber Pinball') : t('Avec toutes les fonctions de Cyber Pinball · choix actuel'),
-        icon: 'layers',
-        tone: o.current ? undefined : 'ok',
-        run: () => o.choose(undefined),
-      },
+      ...mine,
       ...o.others.map(
         (v): Action => ({
           label: otherVpxLabel(v),
@@ -107,9 +161,12 @@ export function buildVpxChoice(o: {
   };
 }
 
-/** La place du choix actuel dans buildVpxChoice : 0 pour le VPX de Cyber Pinball. */
-export function vpxChoiceCursor(others: OtherVpx[], current: string | undefined): number {
-  return current ? others.findIndex((v) => v.id === current) + 1 : 0;
+/** La place du choix actuel dans buildVpxChoice : 0 pour le VPX de Cyber Pinball. Avec le VPX d'essai : Cyber Pinball, essai, « comme la borne », puis les autres. */
+export function vpxChoiceCursor(others: OtherVpx[], current: string | undefined, trial?: TrialVpxOffer): number {
+  if (!trial) return current ? others.findIndex((v) => v.id === current) + 1 : 0;
+  if (current === OWN_VPX_CHOICE) return 0;
+  if (current === TRIAL_VPX_CHOICE) return 1;
+  return current ? others.findIndex((v) => v.id === current) + 3 : 2;
 }
 
 /**

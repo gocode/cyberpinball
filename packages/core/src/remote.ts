@@ -178,31 +178,51 @@ export interface LanInterface {
   address: string;
   family: string | number;
   internal: boolean;
+  /** Adresse matérielle (os.networkInterfaces la donne) : le préfixe d'un fabricant de machines virtuelles trahit une carte virtuelle. */
+  mac?: string;
 }
 
 /** Cartes virtuelles (machines virtuelles, WSL, VPN) : leur adresse ne mène pas au téléphone. */
 const VIRTUAL = /vethernet|virtualbox|vmware|hyper-v|wsl|docker|vbox|tailscale|zerotier|hamachi|loopback|bluetooth|teredo|isatap|vpn|tap-|tun/i;
+/** Préfixes d'adresse matérielle de VirtualBox, VMware, Hyper-V et QEMU : une carte dont le nom ne dit rien (« Ethernet 3 ») reste reconnue. */
+const VIRTUAL_MAC = /^(08:00:27|0a:00:27|00:50:56|00:0c:29|00:05:69|00:1c:14|00:15:5d|52:54:00)/i;
 
-/**
- * Adresse de la borne à mettre dans le QR : une IPv4 privée d'une vraie carte (Wi-Fi, Ethernet),
- * 192.168 d'abord (box d'un particulier), puis 10, puis 172.16 ; jamais une carte virtuelle ni le
- * lien local (169.254 : pas de box). undefined : la borne n'est sur aucun réseau local.
- */
-export function pickLanAddress(interfaces: Readonly<Record<string, readonly LanInterface[] | undefined>>): string | undefined {
+/** Une adresse vue sur une carte, et ce qu'on en fait pour le QR : retenue, ou écartée avec sa raison. */
+export interface LanCandidate {
+  name: string;
+  address: string;
+  rank: number;
+  /** Raison de l'écart ; absente pour une adresse retenable. */
+  skipped?: 'virtual' | 'link-local';
+}
+
+/** Les adresses IPv4 du réseau local de chaque carte, avec la raison de l'écart des cartes virtuelles et du lien local. */
+export function lanCandidates(interfaces: Readonly<Record<string, readonly LanInterface[] | undefined>>): LanCandidate[] {
   const rank = (ip: string) => {
     const [a] = ipv4(ip) ?? [];
     return a === 192 ? 0 : a === 10 ? 1 : a === 172 ? 2 : 3;
   };
-  const found: { ip: string; rank: number; virtual: boolean }[] = [];
+  const found: LanCandidate[] = [];
   for (const [name, list] of Object.entries(interfaces)) {
     for (const i of list ?? []) {
       const v4 = i.family === 'IPv4' || i.family === 4;
-      if (!v4 || i.internal || !isLocalNetworkAddress(i.address) || i.address.startsWith('169.254.') || i.address.startsWith('127.')) continue;
-      found.push({ ip: i.address, rank: rank(i.address), virtual: VIRTUAL.test(name) });
+      if (!v4 || i.internal || !isLocalNetworkAddress(i.address) || i.address.startsWith('127.')) continue;
+      const skipped = i.address.startsWith('169.254.') ? 'link-local' : VIRTUAL.test(name) || VIRTUAL_MAC.test(i.mac ?? '') ? 'virtual' : undefined;
+      found.push({ name, address: i.address, rank: rank(i.address), ...(skipped ? { skipped } : {}) });
     }
   }
-  found.sort((x, y) => Number(x.virtual) - Number(y.virtual) || x.rank - y.rank);
-  return found[0]?.ip;
+  return found.sort((x, y) => x.rank - y.rank);
+}
+
+/**
+ * Adresse de la borne à mettre dans le QR : une IPv4 privée d'une vraie carte (Wi-Fi, Ethernet),
+ * 192.168 d'abord (box d'un particulier), puis 10, puis 172.16 ; jamais une carte virtuelle (nom ou
+ * adresse matérielle d'une machine virtuelle) ni le lien local (169.254 : pas de box), même s'il n'y
+ * a rien d'autre : l'adresse d'une carte virtuelle ne mène à aucun téléphone. undefined : la borne
+ * n'est sur aucun réseau local.
+ */
+export function pickLanAddress(interfaces: Readonly<Record<string, readonly LanInterface[] | undefined>>): string | undefined {
+  return lanCandidates(interfaces).find((c) => !c.skipped)?.address;
 }
 
 /** Adresse du QR : la page du téléphone, la clé d'appairage dans le fragment (jamais envoyé sur le réseau). */

@@ -4148,6 +4148,21 @@ body.mouse .lib-scoreboard .scoreboard-tab:not(.current):hover {
   color: var(--ink-muted);
 }
 
+/* Aucun téléphone depuis 90 s : l'aide du QR, cadre et texte appuyés. */
+.lib-remote.lib-remote-help {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  box-shadow: 0 0 2.4cqmin var(--signal-haze);
+}
+
+.lib-remote.lib-remote-help .lib-remote-title {
+  color: var(--accent);
+}
+
+.lib-remote.lib-remote-help .lib-remote-line {
+  color: var(--ink);
+}
+
 /* Sous le clavier à l'écran. */
 .lib-remote.lib-remote-band {
   grid-template-columns: 13.9cqmin minmax(0, 1fr);

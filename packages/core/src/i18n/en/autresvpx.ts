@@ -120,4 +120,15 @@ export const messages: Record<string, string> = {
   'Aucune version de {name} avec empreinte vérifiable n’est en ligne pour le moment.': 'No version of {name} with a verifiable checksum is online right now.',
   '{vpx} installé à la place': '{vpx} installed instead',
   '{old} n’est plus en ligne chez les auteurs de VPX : c’est la {new}, de la même série, qui est installée.': '{old} is no longer online at the VPX authors: the {new}, from the same series, is installed instead.',
+  // Choix du VPX de Cyber Pinball ou du VPX d'essai, table par table (vpx-par-table.ts)
+  'VPX d’essai {version} (bêta)': 'Trial VPX {version} (beta)',
+  'Jouée avec {vpx} (réglage de la borne)': 'Played with {vpx} (cabinet setting)',
+  'Préversion de VPX, scores non publiés · choix actuel': 'Prerelease VPX, scores not published · current choice',
+  'Préversion de VPX, scores non publiés': 'Prerelease VPX, scores not published',
+  'Préversion de VPX : ses propres réglages, scores non publiés (Valider : choisir)': 'Prerelease VPX: its own settings, scores not published (Confirm: choose)',
+  'Le mode d’essai de la borne s’applique : {vpx}': 'The cabinet’s trial mode applies: {vpx}',
+  'Le VPX de Cyber Pinball (mode d’essai de la borne éteint)': 'Cyber Pinball’s VPX (the cabinet’s trial mode is off)',
+  'choix actuel': 'current choice',
+  'Le VPX qui jouera cette table : celui de Cyber Pinball, ou le VPX d’essai (préversion), qui a ses propres réglages et dont les scores ne sont pas publiés.': 'The VPX that will play this table: Cyber Pinball’s, or the trial VPX (prerelease), which has its own settings and whose scores are not published.',
+  'Le VPX qui joue cette table : celui de Cyber Pinball, ou le VPX d’essai (préversion), qui a ses propres réglages et dont les scores ne sont pas publiés.': 'The VPX that plays this table: Cyber Pinball’s, or the trial VPX (prerelease), which has its own settings and whose scores are not published.',
 };

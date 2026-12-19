@@ -387,6 +387,7 @@ export * from './remote-name';
 export * from './remote-mirror';
 export * from './remote-kept';
 export * from './remote-relay';
+export * from './remote-same-network';
 export * from './ligue';
 export * from './remote-menus';
 export * from './websocket';

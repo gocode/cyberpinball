@@ -6,6 +6,11 @@ export const messages: Record<string, string> = {
   Télécommande: 'Remote',
   'Scanne avec ton téléphone, sur le même Wi-Fi que la borne': 'Scan with your phone, on the same Wi-Fi as the cabinet',
   Téléphone: 'Phone',
+  // Aide du QR, après 90 s sans aucune requête d'un téléphone
+  'Toujours rien ?': 'Still nothing?',
+  'Même Wi-Fi que la borne : ni 4G, ni Wi-Fi invité, l’option qui isole les appareils désactivée sur la box': 'Same Wi-Fi as the cabinet: no mobile data, no guest Wi-Fi, the router option that isolates devices turned off',
+  'Rien n’est arrivé du téléphone : vérifie qu’il est sur le même Wi-Fi que la borne.': 'Nothing has reached the cabinet from the phone: check that it is on the same Wi-Fi as the cabinet.',
+  'Ni en 4G ou 5G, ni sur le Wi-Fi invité de la box, et avec l’option qui isole les appareils (isolation AP) désactivée sur la box.': 'Not on mobile data (4G or 5G), not on the router\'s guest Wi-Fi, and with the option that isolates devices (AP or client isolation) turned off on the router.',
   'Même code ?': 'Same code?',
   'Téléphone connecté': 'Phone connected',
   'Accepter (Valider)': 'Accept (Confirm)',

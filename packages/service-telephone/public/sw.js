@@ -22,6 +22,8 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== self.location.origin || url.pathname.startsWith('/api/')) return;
+  // La page « même réseau ? » du QR (q-page.js) n'est jamais remplacée par celle du raccourci.
+  if (url.pathname.startsWith('/q/')) return;
   // La page d'une borne : le réseau d'abord (une version neuve), la page gardée sinon.
   if (event.request.mode === 'navigate') {
     event.respondWith(fetch(event.request).catch(() => caches.match('/')));

@@ -15,6 +15,17 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.19 · 2026-12-19
+
+- Télécommande du téléphone : quand le QR est affiché depuis plus d'une minute et demie sans qu'aucun téléphone n'arrive, la borne le dit : le bloc du QR (Menu système > Ma borne > Télécommande du téléphone, et la fenêtre "Récupérer") passe en "Toujours rien ?" et rappelle l'essentiel : même Wi-Fi que la borne, ni 4G ni Wi-Fi invité, l'option qui isole les appareils désactivée sur la box.
+- Télécommande du téléphone : le journal de la borne dit enfin pourquoi un téléphone n'arrive pas : une ligne par adresse et par cause (autre réseau, autre nom d'hôte, mauvais port, page servie mais téléphone jamais lié, requête refusée), sans répétition, au lieu du silence. Les cartes réseau vues au démarrage y figurent aussi.
+- Télécommande du téléphone : le QR n'utilise plus l'adresse d'une carte réseau virtuelle (VirtualBox, VMware, Hyper-V, WSL, Docker, VPN) ni une adresse locale de liaison, et reconnaît les adresses IPv4 écrites en IPv6 : sur un poste avec une clé Wi-Fi et une carte virtuelle, le QR pointait vers une adresse que le téléphone ne pouvait pas joindre.
+- Télécommande du téléphone : le QR mène d'abord à une page de cyberpinball.com qui compare l'adresse Internet publique de ton téléphone à celle de la borne. Même adresse : tu arrives aussitôt sur la borne, comme avant. Adresse différente : la page te dit "Tu n'es pas sur le même réseau que la borne : passe sur son Wi-Fi", avec "Réessayer" et "Essayer quand même". La clé du QR, l'adresse locale de la borne et son port restent dans la partie de l'adresse après le "#", que ton navigateur n'envoie jamais : le service ne les voit pas.
+- Confidentialité : pour cette page, la borne déclare au service son adresse Internet publique seulement pendant qu'un QR est affiché (signée, au plus toutes les 30 secondes) ; le service la lit dans la connexion, n'en garde que le réseau (l'adresse IPv4, ou le préfixe /64 d'une IPv6) et une date pendant 90 secondes, sans journal, puis l'oublie. Il ne garde ni l'adresse de ton téléphone, ni la clé du QR, ni l'adresse locale de la borne.
+- Télécommande du téléphone : sans Internet à la borne, avec un service lent (plus de 2 secondes) ou en panne, ou si "Couper l'adresse stable par Internet" est coché, le QR reste l'adresse directe d'avant ; si le service tarde, la page renvoie ton téléphone vers la borne au bout d'un instant. Limite : le Wi-Fi invité d'une box sort souvent par la même adresse publique, la page ne le distingue pas (l'aide "Toujours rien ?" de la borne en parle) ; un téléphone sans accès à Internet ne charge pas la page du QR.
+- Le VPX se choisit table par table : sur la fiche de la table (Gérer la table, "Jouée avec") et dans le plan d'installation, "VPX 10.8.1 de Cyber Pinball", "VPX d'essai 10.9 (bêta)" ou "Comme la borne", dès que le VPX d'essai est installé. Chaque partie se lance avec la version choisie (réglages, mémoire des ROM prêtée, scores non publiés pour l'essai), et les tables sans choix gardent le mode d'essai de la borne.
+- Les tables UnSpike (machine Stern SPIKE 2) sans choix restent en VPX 10.8.1 quand le mode d'essai de la borne est actif : la 10.9 bêta ne démarre pas encore leur machine (Guardians). Un choix de la table l'emporte, et le journal le dit.
+
 ### 0.3.1-essai.18 · 2026-12-19
 
 - Les rapports envoyés aux développeurs distinguent désormais ce que tu as écrit toi-même du texte ajouté par le jeu : le tri des retours sait ainsi, sans deviner, quels rapports demandent une réponse.

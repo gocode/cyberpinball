@@ -16,6 +16,7 @@ import {
   romStartText,
   damagedPupMediaJournal,
   otherVpxEndLine,
+  engineChoiceOf,
   otherVpxFor,
   otherVpxLabel,
   otherVpxRefusal,
@@ -523,6 +524,9 @@ import { desktopShortcuts, programIcon } from './jeux-bureau';
 import { locations, ownVpxIni, vpxInstall, vpxProfile } from './paths';
 import { lendTrialMemory, recoverTrialMemory, returnTrialMemory, trialMemoryStore } from './vpx-essai-memoire';
 import { createVpxTrialMenu } from './vpx-essai-menu';
+import { currentGameVpx, installedTrialVpx, setGameVpx, trialVpxInUse } from './vpx-essai';
+import { decideTableVpx } from './vpx-par-table';
+import { activeComponent } from '@cyberpinball/installer';
 import { createVpxPresetsMenu, prepareQuality, qualityMachine, qualitySummary } from './qualite-vpx';
 import { applyTableQualityTo, chooseTableQuality, createTableQualityMenu, finishTableQualityIni, noteTableQualityLaunched, playedTableQuality, prepareTableQualityIni, tableQualityAfterGame, type TableQualityIni } from './qualite-vpx-table';
 import { createFramingMenu } from './cadrage-menu';
@@ -725,6 +729,7 @@ import { createBackboardSource } from './led-backboard';
 import { readDof } from './dof-files';
 import { type CabinetLeds } from '@cyberpinball/core';
 import { createPhoneRelay } from './phone-relay';
+import { createPhoneSameNetwork } from './phone-same-network';
 import { createPhoneRemote, phoneRemoteMode, type MenuEntries, type MenuEntry, type RemoteCommunity, type RemoteJukebox } from './phone-remote';
 import { createReportCaptures } from './report-captures';
 
@@ -2084,6 +2089,8 @@ let phoneUpload: { name: string; received: number; size: number } | undefined;
 const keptPhones = createKeptPhones(loc.dataDir, { log: (line) => console.log(line) });
 // L'adresse stable par Internet (phone-relay.ts) : seulement sur le vrai réseau local, jamais pendant un essai.
 const phoneRelay = phoneRemoteMode(process.env) === 'lan' ? createPhoneRelay({ kept: keptPhones, ...(process.env.CYBERPINBALL_RELAIS ? { origin: process.env.CYBERPINBALL_RELAIS } : {}), log: (line) => console.log(line) }) : undefined;
+// « Même réseau ? » du QR de la télécommande (phone-same-network.ts) : comme l'adresse stable, seulement sur le vrai réseau local.
+const phoneSameNetwork = phoneRemoteMode(process.env) === 'lan' ? createPhoneSameNetwork({ kept: keptPhones, ...(process.env.CYBERPINBALL_RELAIS ? { origin: process.env.CYBERPINBALL_RELAIS } : {}), log: (line) => console.log(line) }) : undefined;
 // Captures pour un rapport, prises depuis le téléphone (report-captures.ts) : les écrans de la borne, ou une photo.
 const reportCaptures = createReportCaptures({
   displays: () => menuAssignments,
@@ -2098,6 +2105,7 @@ const phoneRemote = createPhoneRemote({
   captures: reportCaptures,
   kept: keptPhones,
   ...(phoneRelay ? { relay: phoneRelay } : {}),
+  ...(phoneSameNetwork ? { sameNetwork: phoneSameNetwork } : {}),
   // Le nom de la borne sur le réseau local (« cyberpinball.local »), par le répondeur de Cyber Pinball.
   names: createMdnsResponder({ log: (line) => console.log(line), preferred: () => keptPhones.localName(), remember: (name) => keptPhones.noteLocalName(name) }),
   mode: () => phoneRemoteMode(process.env),
@@ -2594,6 +2602,10 @@ const library = createLibrary({
   listDrives: () => listDrives(),
   ejectDrive: (drive) => ejectDrive(drive, OFFSCREEN),
   vpxVersion: () => vpxInstall(loc)?.version,
+  trialVpx: () => {
+    const trial = installedTrialVpx(loc.root, loc.dataDir);
+    return trial ? { version: trial.version, own: loc.root ? activeComponent(loc.root, 'vpx')?.version : undefined, global: Boolean(loc.root && trialVpxInUse(loc.root, loc.dataDir)) } : undefined;
+  },
   managedVpx: managedVpxPort,
   // Un téléchargement fini : au menu des tables, la notification du menu (selon son réglage) ; sur
   // un écran plein, le bandeau, et la notification ne le redira pas au retour (un seul mécanisme).
@@ -8510,6 +8522,9 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // Table jouée avec un autre VPX du PC (autres-vpx.ts) : Cyber Pinball n'en est que le lanceur. Rien de ce
   // qu'il fait pour son VPX 10.8.1 (INI, plugins, VR, PuP, DMD) ; jamais une écriture dans le dossier de ce VPX.
   // Jamais un VPX de la même série que celui de Cyber Pinball (ownVpxReplaces) : la liste lue sans eux.
+  // VPX de cette table : celui de Cyber Pinball (10.8.1) ou le VPX d'essai (10.9 bêta), par partie (vpx-par-table.ts).
+  // Pose le VPX de la partie : les .ini, le profil de table et vpxInstall(loc) le suivent jusqu'à la fin de la partie.
+  if (table.emulator === 'vpx') applyTableVpx(table);
   const otherVpx = table.emulator === 'vpx' ? otherVpxFor(table.info, readOtherVpx(loc.dataDir, vpxInstall(loc)?.version), table.file) : undefined;
   const install = otherVpx ? { exe: otherVpx.exe, version: otherVpx.version } : vpxInstall(loc);
   if (!install && table.emulator === 'vpx') return undefined;
@@ -9638,8 +9653,38 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     throw error;
   } finally {
     launchReservation.release(owner);
+    clearTableVpx();
     ledAnimations.update(ledContext());
   }
+}
+
+/**
+ * Le VPX de la table qui va être jouée (vpx-par-table.ts) : son choix (« cyberpinball » ou « essai »), sinon le mode de
+ * la borne, sauf pour une table UnSpike que la 10.9 bêta ne démarre pas. Posé pour la durée de la partie, avec les
+ * emplacements des .ini (loc est relu sur le VPX de la partie) ; clearTableVpx le retire.
+ */
+const trialPlayed = new Set<string>();
+
+function applyTableVpx(table: TableEntry): void {
+  const globalTrial = Boolean(loc.root && trialVpxInUse(loc.root, loc.dataDir));
+  const trial = installedTrialVpx(loc.root, loc.dataDir);
+  const choice = engineChoiceOf(table.info, table.file);
+  const unspike = (choice === 'trial' || (!choice && globalTrial)) && spikeFactsOf(table, loc.dataDir)?.engine === 'unspike';
+  const decision = decideTableVpx({ choice, globalTrial, trialVersion: trial?.version, unspike });
+  if (decision.note) console.log(`Partie (${table.id}) : ${decision.note}`);
+  // La dernière partie de la table s'est jouée avec le VPX d'essai : ses scores ne se publient jamais, même relevés après le retour.
+  if (decision.game ? decision.game.kind === 'trial' : globalTrial) trialPlayed.add(table.id);
+  else trialPlayed.delete(table.id);
+  if (!decision.game) return;
+  setGameVpx(decision.game);
+  Object.assign(loc, locations());
+  console.log(`Partie (${table.id}) : VPX ${decision.game.kind === 'trial' ? `d'essai ${decision.game.version}` : 'de Cyber Pinball'}, choisi pour cette table.`); // i18n-ignore : journal
+}
+
+function clearTableVpx(): void {
+  if (!currentGameVpx()) return;
+  setGameVpx(undefined);
+  Object.assign(loc, locations());
 }
 
 /**
@@ -9662,7 +9707,7 @@ async function publishScores(table: TableEntry, kept: readonly PlayedScore[], mu
 /** Sous quelle version et quel nombre de billes la partie qui vient de finir est classée ; undefined : elle ne l'est pas. */
 async function rankedGame(table: TableEntry): Promise<RankedGame | undefined> {
   // VPX d'essai (vpx-essai.ts) : autre physique (secousses, lanceur), les scores restent sur la borne.
-  if (vpxInstall(loc)?.trial) return void console.log(`Classements (${table.id}) : non publiés, partie jouée avec le VPX d'essai.`); // i18n-ignore : journal
+  if (vpxInstall(loc)?.trial || trialPlayed.has(table.id)) return void console.log(`Classements (${table.id}) : non publiés, partie jouée avec le VPX d'essai.`); // i18n-ignore : journal
   const board = boardKey(await liveGames.versionOf(table));
   if (!board) return undefined;
   const balls = (await ballCounts.ranked(table))?.balls;

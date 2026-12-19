@@ -121,7 +121,7 @@ test('menu système : « VPX d’essai (bêta) » dans Borne, proposé à tous a
 test('scores faits avec le VPX d’essai : jamais publiés dans les classements', () => {
   const frontend = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
   const from = frontend.indexOf('async function rankedGame');
-  assert.match(frontend.slice(from, frontend.indexOf('\n}', from)), /if \(vpxInstall\(loc\)\?\.trial\) return/);
+  assert.match(frontend.slice(from, frontend.indexOf('\n}', from)), /if \(vpxInstall\(loc\)\?\.trial \|\| trialPlayed\.has\(table\.id\)\) return/);
   // Seul à la table ou à plusieurs, la version classée vient toujours de là.
   assert.match(frontend.slice(frontend.indexOf('async function publishScores'), from), /const game = await rankedGame\(table\);\s*if \(!game\) return;/);
   assert.match(frontend, /localPlayersMenu\.gameOver\([^;]*rankedGame\(table\)/);
