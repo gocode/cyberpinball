@@ -1,14 +1,14 @@
 // Nombre de billes par partie d'une table installée (packages/core/src/ballcount.ts) : sa ROM
 // (le .nv à côté de la table, sinon dans le dossier PinMAME commun, lu d'après la carte de Pinball
 // Memory Maps, en cache dans <données>\cache\cartes-memoire), sinon son script et ses réglages
-// enregistrés (VPReg.stg). Calculé à la demande, pour la partie en direct et les classements ; jamais
+// enregistrés (VPReg.stg, ou VPReg.ini sous VPX 10.9 : readTableValues). Calculé à la demande, pour la partie en direct et les classements ; jamais
 // deviné.
 //
 // Sans electron à l'exécution : les tests du cœur le chargent avec un faux téléchargement.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { ballGap, loadedRoms, loadRomMemory, rankingBalls, readVpReg, readVpxScript, tableBallCount, vpRegFile, type BallCount, type BallCountInput, type BallGap, type MemoryMapOptions, type TableEntry } from '@cyberpinball/core';
+import { ballGap, loadedRoms, loadRomMemory, rankingBalls, readTableValues, readVpxScript, tableBallCount, type BallCount, type BallCountInput, type BallGap, type MemoryMapOptions, type TableEntry } from '@cyberpinball/core';
 
 export interface BallCountsOptions {
   dataDir: string;
@@ -33,7 +33,7 @@ export function createBallCounts(opts: BallCountsOptions): {
     const dirs = [path.join(table.folder, 'pinmame'), ...(opts.pinmameDirs?.() ?? [])];
     return {
       roms,
-      ...(roms.length ? {} : { script: readVpxScript(table.file), saved: readVpReg(vpRegFile(table)) }),
+      ...(roms.length ? {} : { script: readVpxScript(table.file), saved: readTableValues(table) }),
       nv: (rom) => {
         for (const dir of dirs) {
           try {

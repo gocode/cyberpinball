@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.11 · 2026-12-19
+
+- Trial VPX (10.9): your scores are recorded again at the end of a game. On ROM tables, Cyber Pinball was reading the wrong VPX's memory. On tables without a ROM, it looked for high scores where VPX 10.9 no longer stores them.
+
 ### 0.3.1-essai.10 · 2026-12-19
 
 - Future Pinball: at the end of each game, the log gives a load summary (the game and its busiest thread, the graphics card, Cyber Pinball, the playfield screen and its VerticalSync) and only flags what the measurement proves: a menu working during the game, a full game thread or a saturated card. Useful when the ball feels less smooth, to know where the load comes from before touching any setting.
