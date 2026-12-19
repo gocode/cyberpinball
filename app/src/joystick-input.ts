@@ -25,6 +25,7 @@ import { foregroundHolder } from './foreground-state';
 import { buttonDelivered, buttonLost } from './input-arrival';
 import { isShown, OFFSCREEN } from './offscreen';
 import { locations, vpxInstall } from './paths';
+import { DelayStats, type DelaySummary } from './relay-stats';
 
 /** Sondage des boutons : 100 fois par seconde, comme une boucle de jeu. */
 const POLL_MS = 10;
@@ -283,7 +284,25 @@ function send(code: string, type: 'keyDown' | 'keyUp', isAutoRepeat = false): vo
   listeners.get(win)!.listener({ type, code, key: '', isAutoRepeat, shift: false, control: false, alt: false, meta: false } as Input);
 }
 
+/** Écarts entre deux sondages (ms), pour le journal d'une partie : lus et remis à zéro par joystickPollCadence(). */
+let pollGaps = new DelayStats();
+let lastTickAt = 0;
+
+/**
+ * Écart entre deux sondages depuis le dernier appel (médiane, 99e centile), puis remise à zéro : ce que le
+ * relais des boutons du processus principal tient réellement, minuterie de Node comprise (15,4 ms sur la
+ * borne quand Windows ignore la demande de 10 ms, 18/12/2026).
+ */
+export function joystickPollCadence(): DelaySummary | undefined {
+  const summary = pollGaps.summary();
+  pollGaps = new DelayStats();
+  return summary;
+}
+
 function tick(): void {
+  const at = performance.now();
+  if (lastTickAt && at - lastTickAt < 1000) pollGaps.add(at - lastTickAt);
+  lastTickAt = at;
   if (!reader) {
     if (status.state !== 'error' && Date.now() >= nextTry) open();
     if (!reader) return;

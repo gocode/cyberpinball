@@ -15,6 +15,13 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.10 · 2026-12-19
+
+- Future Pinball : à la fin de chaque partie, le journal donne le bilan de charge (le jeu et son fil le plus chargé, la carte graphique, Cyber Pinball, l'écran du playfield et son VerticalSync) et signale seulement ce que la mesure démontre : un menu qui travaille pendant la partie, un fil du jeu plein ou une carte saturée. Utile quand tu trouves la bille moins fluide, pour savoir d'où vient la charge avant de toucher aux réglages.
+- Future Pinball, Pinball FX et Pinball FX3 : les flippers répondent plus vite sur une borne. Les boutons du joystick sont maintenant rejoués en touches par un fil à part, qui lit les boutons toutes les ~1 ms au lieu des 10 ms demandées au processus principal (Windows les faisait tomber à 15 ms pendant une partie, fenêtre du front-end masquée) : l'appui part au jeu en 1 ms environ, contre 7 ms en moyenne et jusqu'à 15 ms avant.
+- Le journal de chaque partie donne maintenant le délai mesuré du relais des boutons : écart entre deux lectures et temps de la touche envoyée après la lecture, en médiane et au 99e centile.
+- Si le fil du relais ne démarre pas ou s'arrête en route, le relais du processus principal reprend, comme avant, sans bouton coincé ; le journal le dit.
+
 ### 0.3.1-essai.9 · 2026-12-19
 
 - Future Pinball : sur la fiche d'une table, "Parties du jeu" n'est plus grisé. Tu y ajoutes (archive ou dossier), remplaces, désactives ou retires le PuP-Pack d'une table PinEvent V2 (Masters of the Universe, Retroflair…), comme pour une table VPX. Le nom du pack est lu dans le script de la table, et l'écran dit ce que la table demande (nom, version) et ce qui est rangé.

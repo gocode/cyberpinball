@@ -60,7 +60,7 @@ export function gameLoadReport(samples: LoadSample[], where: 'casque' | 'ecrans'
   return `Charge pendant la partie (${where === 'casque' ? 'dans le casque' : 'sur les écrans'}) : Cyber Pinball ${percent(mean(total))} d’un cœur en moyenne, ${percent(peak)} au plus (${detail})${vpx} ; ${samples.length} relevés sur ${seconds} s.`; // i18n-ignore : journal
 }
 
-const PART_LABELS: Record<LoadPart, string> = {
+export const PART_LABELS: Record<LoadPart, string> = {
   main: 'principal', // i18n-ignore : journal
   gpu: 'GPU de Chromium', // i18n-ignore : journal
   pages: 'pages des écrans', // i18n-ignore : journal

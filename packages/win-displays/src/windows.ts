@@ -197,6 +197,19 @@ export function foregroundWindow(): WindowInfo | undefined {
   return hwnd ? describe(w, hwnd) : undefined;
 }
 
+/**
+ * Processus de la fenêtre au premier plan, sans rien lire d'autre (titre, classe, rectangle : une dizaine
+ * d'appels de moins que foregroundWindow). Pour le chemin d'un appui de bouton, où chaque appel se paie.
+ */
+export function foregroundProcessId(): number | undefined {
+  const w = loadApi();
+  const hwnd = w.GetForegroundWindow();
+  if (!hwnd) return undefined;
+  const pid = [0];
+  w.GetWindowThreadProcessId(hwnd, pid);
+  return pid[0] || undefined;
+}
+
 /** Autorise n'importe quel processus (VPX en particulier) à prendre le premier plan. */
 export function allowAnyForeground(): void {
   loadApi().AllowSetForegroundWindow(ASFW_ANY);
