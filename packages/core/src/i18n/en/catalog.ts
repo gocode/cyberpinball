@@ -360,6 +360,10 @@ export const messages: Record<string, string> = {
   'Cloudflare redemande sa vérification sans fin. Ouvre la page avec « Ouvrir dans mon navigateur » et télécharge le fichier là-bas ; active « Surveiller Téléchargements » pour que Cyber Pinball le retrouve.':
     'Cloudflare keeps asking for its check. Open the page with “Open in my browser” and download the file there; turn on “Watch Downloads” so Cyber Pinball finds it.',
 
+  // packages/core/src/captcha.ts
+  'Le site demande de cocher « Je ne suis pas un robot » depuis un moment. Coche la case toi-même ; si elle ne passe pas ou revient, ouvre la page avec « Ouvrir dans mon navigateur » et télécharge le fichier là-bas ; active « Surveiller Téléchargements » pour que Cyber Pinball le retrouve.':
+    'The site has been asking you to tick “I’m not a robot” for a while. Tick the box yourself; if it does not pass or comes back, open the page with “Open in my browser” and download the file there; turn on “Watch Downloads” so Cyber Pinball finds it.',
+
   // packages/core/src/acquisition.ts
   'tous les jeux': 'all games',
   électroniques: 'solid state',

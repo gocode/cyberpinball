@@ -270,6 +270,7 @@ export * from './journey';
 export * from './sitesessions';
 export * from './adblock';
 export * from './cloudflare';
+export * from './captcha';
 export * from './mediasites';
 export * from './sitefiles';
 export * from './webmedia';

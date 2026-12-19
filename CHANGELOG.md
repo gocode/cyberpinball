@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.12 · 2026-12-19
+
+- Récupérer : les cases "Je ne suis pas un robot" (reCAPTCHA, hCaptcha) ne sont plus touchées par le bloqueur de publicités ni par nos injections, comme la vérification de Cloudflare. C'est toi qui coches la case, rien ne la coche à ta place.
+- Récupérer : si une case "Je ne suis pas un robot" reste plus de 30 secondes, ou revient sur trois pages, un bandeau te propose "Ouvrir dans mon navigateur" et "Surveiller Téléchargements" ; il disparaît quand la case passe.
+- Récupérer : un site qui demande un CAPTCHA est noté dans le journal d'erreurs, pour qu'un rapport montre tout de suite où ça bloque.
+
 ### 0.3.1-essai.11 · 2026-12-19
 
 - VPX d'essai (10.9) : tes scores sont de nouveau relevés en fin de partie. Sur les tables à ROM, Cyber Pinball relisait la mémoire du mauvais VPX. Sur les tables sans ROM, il cherchait les records là où VPX 10.9 ne les range plus.
