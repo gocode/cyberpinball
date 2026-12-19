@@ -71,6 +71,7 @@ import {
   type VpsTableFile,
   type WaitItem,
 } from '@cyberpinball/core';
+import { pinupPupVideos } from './fp-pack-launch';
 import type { Catalog, WebTarget } from './catalog';
 import type { CreatorFit } from './creator-fit-menu';
 import type { PickRequest } from './file-picker';
@@ -234,7 +235,7 @@ export function createGameParts(ctx: GamePartsContext) {
       return { ...partRow(part, parts.get(part), items.find((i) => i.kind === part), usesRom, part === 'pup' && pupOff, table), action: index, pick: true };
     });
     // Table de Future Pinball : ce que son script demande comme PuP-Pack, mis en face de ce qui est rangé.
-    const fpPack = table.emulator === 'futurepinball' ? fpPackText(fpPackState(table.folder, ctx.kept(`fp-script:${table.file}`, () => readFpPackFacts(table.file)))) : undefined;
+    const fpPack = table.emulator === 'futurepinball' ? fpPackText(fpPackState(table.folder, ctx.kept(`fp-script:${table.file}`, () => readFpPackFacts(table.file)), { pupVideos: pinupPupVideos() })) : undefined;
     if (fpPack) rows.push({ text: t('Ce que la table demande'), detail: fpPack.text, tone: fpPack.tone });
     const received = items.filter((i) => i.state === 'received');
     if (received.length) {

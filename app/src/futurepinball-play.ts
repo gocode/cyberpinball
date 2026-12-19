@@ -43,6 +43,8 @@ export interface FuturePinballPlanOptions {
   /** Le jeu trouvé (detectFuturePinball) ; absent : introuvable. */
   install?: FuturePinballInstall;
   exists?: (p: string) => boolean;
+  /** Dossiers de dmdext posé par Cyber Pinball (futurepinball-dmdext.ts), en plus de ceux du jeu. */
+  dmdextDirs?: readonly string[];
 }
 
 export function futurePinballPlan(table: Pick<TableEntry, 'file'>, opts: FuturePinballPlanOptions): FuturePinballPlan {
@@ -61,7 +63,7 @@ export function futurePinballPlan(table: Pick<TableEntry, 'file'>, opts: FutureP
             : !command
               ? t('Ce chemin ne peut pas être donné à {game} : {file}.', { game: name, file: table.file })
               : undefined;
-  const dmdMirror = command && opts.install && opts.simulated === undefined && !why ? futurePinballDmdMirror(opts.install, table.file, exists) : undefined;
+  const dmdMirror = command && opts.install && opts.simulated === undefined && !why ? futurePinballDmdMirror(opts.install, table.file, exists, opts.dmdextDirs) : undefined;
   return {
     name,
     ...(why ? { why } : {}),

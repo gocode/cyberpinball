@@ -6,6 +6,7 @@
 // revenir), au clavier ou à la souris (clics envoyés par le rendu).
 
 // Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
+import { pinupPupVideos } from './fp-pack-launch';
 import { spikeActionOf } from './unspike';
 import { versionChoiceScreen, versionPlanRow } from './version-choice';
 import { createArchiveContent } from './archive-contenu';
@@ -4055,7 +4056,7 @@ export function createLibrary(host: LibraryHost) {
   /** Ce que le script d'une table Future Pinball demande comme PuP-Pack, mis en face de ce qui est rangé (fp-pupack.ts) ; lu à l'ouverture de l'écran. */
   function fpPackView(table: TableEntry): { state: FpPackState; text: string; tone: 'ok' | 'warning' | 'quiet' } {
     return kept(`fp-pack:${table.file}`, () => {
-      const state = fpPackState(table.folder, readFpPackFacts(table.file));
+      const state = fpPackState(table.folder, readFpPackFacts(table.file), { pupVideos: pinupPupVideos() });
       return { state, ...fpPackText(state) };
     });
   }

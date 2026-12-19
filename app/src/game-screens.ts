@@ -77,8 +77,8 @@ export function followScreens(input: FollowScreensInput): { assignments: RoleDis
  * fenêtres cachées par le front-end repassées devant (placeWindowBelow, sans activation ni
  * déplacement). `seen` : fenêtres du jeu déjà signalées pendant cette partie (une ligne chacune).
  */
-export function watchGameWindows(input: { zones: readonly RoleRect[]; stack: readonly WindowInfo[]; ownPid: number; gamePids: readonly number[]; game: string; seen: Set<bigint>; label: (role: RoleId) => string; log: (line: string) => void }): RoleId[] {
-  const { occupied, hidden } = gameScreens<WindowInfo & StackedWindow>(input.zones, input.stack, input.ownPid, input.gamePids);
+export function watchGameWindows(input: { zones: readonly RoleRect[]; stack: readonly WindowInfo[]; ownPid: number; gamePids: readonly number[]; game: string; seen: Set<bigint>; label: (role: RoleId) => string; log: (line: string) => void; ignored?: (stack: readonly WindowInfo[]) => WindowInfo | undefined }): RoleId[] {
+  const { occupied, hidden } = gameScreens<WindowInfo & StackedWindow>(input.zones, input.stack, input.ownPid, input.gamePids, (() => { const skipped = input.ignored?.(input.stack); return skipped ? (w) => w.handle === skipped.handle : undefined; })());
   for (const h of hidden) {
     // De la plus basse à la plus haute : l'ordre des fenêtres du front-end entre elles est gardé.
     for (const ours of h.ours) placeWindowBelow(ours, h.game);

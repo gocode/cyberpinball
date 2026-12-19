@@ -19,6 +19,7 @@ import {
   VOLUME_CHOICES,
   menuAudioOutput,
   menuSound,
+  blankGameDmd,
   momentScreen,
   nearestChoice,
   occupiedRoles,
@@ -584,4 +585,20 @@ test('moment d’un badge ou d’un niveau : la musique de la table se tait sans
   // Branché dans l'état du plateau : soundView passe par le moment.
   const src = fs.readFileSync(path.join(APP, 'src', 'frontend.ts'), 'utf8');
   assert.match(src, /levelMomentShowing\(\) \? hushForMoment\(plan\) : plan/);
+});
+// PinCab, 19/12/2026 : pendant une partie de Future Pinball, l'écran du DMD que le jeu ne remplit pas montrait le repli de la
+// roue (titre, constructeur, année) par-dessus rien. Il reste noir ; un vrai média de la table, ou un écran que le jeu
+// occupe, ne change pas.
+test('DMD d\u2019une partie de Future Pinball que le jeu ne remplit pas : noir, jamais le repli de la roue', () => {
+  const free = { emulator: 'futurepinball', occupied: false, mediaUrl: undefined };
+  assert.equal(blankGameDmd('dmd', free), true);
+  assert.equal(blankGameDmd('dmd', { ...free, occupied: true }), false, 'dmdext ou un PuP-Pack l\u2019occupe');
+  assert.equal(blankGameDmd('dmd', { ...free, mediaUrl: 'cp-media://dmd.mp4' }), false, 'un vrai média de la table');
+  assert.equal(blankGameDmd('backglass', free), false);
+  assert.equal(blankGameDmd('dmd', { ...free, emulator: 'vpx' }), false, 'les autres jeux gardent leur repli');
+  assert.deepEqual(momentScreen('game', 'dmd', { game: 'animated', blank: true }), { media: 'role', play: 'off' });
+  assert.deepEqual(momentScreen('game', 'dmd', { game: 'animated', blank: false }), { media: 'role', play: 'animated' });
+  assert.deepEqual(momentScreen('browse', 'dmd', { game: 'animated', blank: true }), { media: 'role', play: 'animated' }, 'seulement en partie');
+  const frontend = fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', 'app', 'src', 'frontend.ts'), 'utf8');
+  assert.match(frontend, /blank: backboxCutRoles\.has\(r\) \|\| blankGameDmd\(r, \{ emulator: playing\?\.emulator \?\? '', occupied: occupied\.has\(r\)/);
 });

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { asideName, fpPackState, fpPackText, packVersionOf, planPublication, publishFpPack, pupVideosOfServer, readPinupSlot } from '../fp-pupack';
+import { asideName, packDriverOf, fpPackState, fpPackText, packVersionOf, planPublication, publishFpPack, pupVideosOfServer, readPinupSlot } from '../fp-pupack';
 import type { FpPackFacts } from '../fp-script';
 
 // PuP-Pack d'une table Future Pinball. La table (script PinEvent V2) charge PUPVideos\<dossier> de PinUP Player
@@ -203,4 +203,30 @@ test('Dossier PUPVideos de PinUP Player : celui de l’exécutable que Windows l
   assert.equal(pupVideosOfServer('C:\\ailleurs\\PinUpPlayer.exe', there), undefined);
   assert.equal(pupVideosOfServer('C:\\vPinball\\PinUPSystem\\Autre.exe', () => true), undefined);
   assert.equal(pupVideosOfServer(undefined, () => true), undefined);
+});
+
+test('pilote exigé par le pack : usePuPDriver.ini lu sans casse, l\u2019état de la table dit quand PinUP Player ne l\u2019a pas', () => {
+  const s = scratch();
+  try {
+    const dir = pack(path.join(s.table, 'pupvideos'), 'FP_PE_MOTU_CE', 'FP_PE_MOTU_CE - v1.4');
+    assert.equal(packDriverOf(dir), undefined, 'pas de fichier');
+    fs.writeFileSync(path.join(dir, 'USEPUPDRIVER.INI'), '[Other]\r\nDriver=Autre.exe\r\n[pinup]\r\n driver = PinUPDisplayX2.exe \r\n');
+    assert.equal(packDriverOf(dir), 'PinUPDisplayX2.exe');
+    const pinup = { pupVideos: s.pinup };
+    fs.writeFileSync(path.join(path.dirname(s.pinup), 'PinUpPlayer.exe'), '');
+    // PinUP Player 1.5 : le pilote 2.0 manque.
+    const missing = fpPackState(s.table, MOTU, pinup);
+    assert.deepEqual(missing, { kind: 'driver-missing', name: 'FP_PE_MOTU_CE', driver: 'PinUPDisplayX2.exe' });
+    const text = fpPackText(missing);
+    assert.equal(text.tone, 'warning');
+    assert.match(text.text, /PinUP Player 2\.0/);
+    // Sans description de PinUP Player, ou avec le pilote : en place.
+    assert.equal(fpPackState(s.table, MOTU).kind, 'ready');
+    fs.writeFileSync(path.join(path.dirname(s.pinup), 'PinUPDisplayX2.exe'), '');
+    assert.equal(fpPackState(s.table, MOTU, pinup).kind, 'ready');
+    // La publication ne dépend pas du pilote : le pack reste rangé comme avant.
+    assert.equal(publishFpPack(s.table, MOTU, s.pinup).state.kind, 'ready');
+  } finally {
+    s.done();
+  }
 });

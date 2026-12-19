@@ -153,6 +153,8 @@ import {
   pinballFx3ShortGameMessage,
   isZenEmulator,
   futurePinballCommandLine,
+  describeUnusablePacks,
+  futurePinballPackScreens,
   FUTURE_PINBALL_EXE,
   PINUP_DISPLAY_EXE,
   PINUP_PLAYER_PROCESSES,
@@ -218,6 +220,7 @@ import {
   type MenuSoundPlan,
   AttractMode,
   attractMemory,
+  blankGameDmd,
   momentScreen,
   pickAttractTable,
   samePath,
@@ -434,18 +437,23 @@ import {
   fitIdentityOf,
   createLeagueClient, leagueScore,
 } from '@cyberpinball/core';
-import { bringToFront, foregroundWindow, keysDown, listWindows, moveWindow, probeDisplayLinks, processIdsByName, runningProcessNames, setWindowBounds, stripWindowFrame, visibleWindowsOf, type WindowInfo } from '@cyberpinball/win-displays';
+import { bringToFront, foregroundWindow, keysDown, listWindows, moveWindow, probeDisplayLinks, processIdsByName, runningProcessNames, setTopmost, setWindowBounds, stripWindowFrame, visibleWindowsOf, type WindowInfo } from '@cyberpinball/win-displays';
 import { applyFuturePinballScreens, describeFuturePinballScreenChanges } from './futurepinball-screens';
 import { futurePinballRefresh, futurePinballVerticalSync, watchFuturePinballLoad, type FuturePinballLoadWatch } from './futurepinball-charge';
 import { logFuturePinballLaunch, logFuturePinballLibraries, logFuturePinballView } from './futurepinball-diagnostics';
+import { createFuturePinballBackboxWatch } from './futurepinball-backbox';
+import { createBackboxCut } from './futurepinball-decoupe';
+import { createFuturePinballPupWatch } from './futurepinball-pup';
+import { backboxModeShowsAll, decideBackboxCut, describeBackboxCutSkipped, readFpScript, describeFuturePinballBackboxMode, describeFuturePinballHiddenHud, describeFuturePinballHud, ensureFuturePinballBackboxMode, ensureFuturePinballHiddenHud } from '@cyberpinball/core';
+import { ensureFuturePinballDmdext } from './futurepinball-dmdext';
 import { tuneGameProcess } from './fluidite-partie';
 import { dofLinxRunning, startDofLinx } from './doflinx-run';
 import { createDofLinxTool } from './doflinx-tool';
 import { createFuturePinballDof } from './futurepinball-dof';
 import { watchPupVpxPlacement } from './pup-vpx-placement';
 import { watchVirtualDmdPlacement } from './virtual-dmd-placement';
-import { publishFpTablePack } from './fp-pack-launch';
-import { closePupStartedDuringGame, detectFuturePinball, futurePinballBamMenu, futurePinballButtonKeys, futurePinballNudgeKeys, futurePinballPlan, placeDmdMirror, placeFuturePinballWindow, placePupWindows, placeVirtualDmd, startDmdMirror } from './futurepinball-play';
+import { pinupPupVideos, publishFpTablePack } from './fp-pack-launch';
+import { closePupStartedDuringGame, detectFuturePinball, futurePinballBamMenu, futurePinballButtonKeys, futurePinballNudgeKeys, futurePinballPlan, placeDmdMirror, placeFuturePinballWindow, placeVirtualDmd, startDmdMirror } from './futurepinball-play';
 import { bridgeNudgeKeys } from './nudge-keys';
 import { observedDisplays, simulatedDisplays } from './displays';
 import { browserScreenFor } from './browser-screen';
@@ -1054,6 +1062,8 @@ let roleRects: RoleRect[] = [];
 let headsetPages: HeadsetPage[] = [];
 /** Rôles que VPX occupe pendant la partie (sa fenêtre passe devant la nôtre) : figés, quel que soit le réglage. */
 let occupied = new Set<RoleId>();
+/** Rôles dont l'écran montre une zone du backbox de Future Pinball par miniature DWM : noirs dessous, jamais un média de la roue (futurepinball-decoupe.ts). */
+let backboxCutRoles = new Set<RoleId>();
 /** Écrans que VPX a occupés depuis le début de la partie en cours : la bande ne s'y pose plus. */
 let occupiedThisGame = new Set<RoleId>();
 /** Le DMD de la partie entre amis en cours, lu par l'inspector de VPX (dmd-watch.ts). */
@@ -7840,7 +7850,40 @@ const SIMULATED_MANUAL = OFFSCREEN && !!process.env.CYBERPINBALL_PARTIE_SIMULEE_
 async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefined, mode: 'display' | undefined, simulated: string | undefined, firstRunSeen = false, fxGameMode?: PinballFxGameMode): Promise<PlayReport | undefined> {
   // Les jeux de Zen suivent le même parcours, chacun avec sa détection et sa commande.
   // Future Pinball (19/11/2026) aussi : sa détection, sa commande et ses messages dans futurepinball-play.ts.
-  const fp = table.emulator === 'futurepinball' ? futurePinballPlan(table, { simulated, mode, install: simulated === undefined ? detectFuturePinball(loc.dataDir, loc.root) : undefined }) : undefined;
+  const fpInstalled = table.emulator === 'futurepinball' && simulated === undefined ? detectFuturePinball(loc.dataDir, loc.root) : undefined;
+  // PuP-Pack rangé avec la table qui dessine le DMD (écran 5, FullDMD) : une table PinEvent n'écrit pas de DMD natif, celui
+  // de dmdext resterait noir et cacherait celui du pack (PinCab, 19/12/2026) : pas de dmdext (futurepinball-pup.ts).
+  // Un pack qui exige PinUP Player 2.0 (PinUPDisplayX2.exe) quand la borne n'a pas son pilote ne peut pas tourner : il ne compte
+  // pas, la table se joue comme sans PuP-Pack (futurePinballPackScreens, fiche et journal le disent).
+  const fpPackScreens = fpInstalled ? futurePinballPackScreens(table.folder, { pupVideos: pinupPupVideos() }) : undefined;
+  for (const line of fpPackScreens ? describeUnusablePacks(fpPackScreens) : []) console.log(`${table.id} : ${line}`); // i18n-ignore : journal
+  if (fpPackScreens?.fullDmd) console.log(`${table.id} : le PuP-Pack de la table (${fpPackScreens.packs.join(', ')}) dessine le DMD : pas de DMD recopié par dmdext.`); // i18n-ignore : journal
+  // Backbox réparti sur deux écrans (19/12/2026) : une borne à fronton ET à écran DMD, une table d'une famille aux zones connues
+  // (PinEvent V2) et aucun PuP-Pack qui dessine : le jeu montre tout son backbox (mode BAM « Backglass »), le translite va sur
+  // notre fronton, le panneau sur notre DMD, par miniatures DWM ; pas de dmdext (futurepinball-decoupe.ts).
+  const fpBackglassScreen = menuAssignments.backglass;
+  const fpDmdScreen = menuAssignments.dmd;
+  const fpCutWanted =
+    fpInstalled?.loader && loc.root && mode === undefined && !simulatedDisplays() && process.platform === 'win32'
+      ? decideBackboxCut({
+          script: readFpScript(table.file),
+          tableFile: table.file,
+          backglassScreen: fpBackglassScreen && fpDmdScreen && fpBackglassScreen.bounds.x !== fpDmdScreen.bounds.x ? fpBackglassScreen.bounds : undefined,
+          dmdScreen: fpDmdScreen?.bounds,
+          packDraws: Boolean(fpPackScreens?.backglass || fpPackScreens?.fullDmd),
+          bamShowsAll: true,
+        })
+      : undefined;
+  const fpCutBam = fpCutWanted?.cut && fpInstalled?.loader ? ensureFuturePinballBackboxMode({ bamDir: path.dirname(fpInstalled.loader), tableName: path.basename(table.file, path.extname(table.file)), backglass: true, packDrawsBackglass: false, wanted: 'backglass' }) : undefined;
+  const fpCut = fpCutWanted?.cut && fpCutBam && backboxModeShowsAll(fpCutBam) ? fpCutWanted : undefined;
+  if (fpCutWanted && !fpCutWanted.cut && fpCutWanted.reason !== 'no-backglass' && fpCutWanted.reason !== 'no-dmd') console.log(`${table.id} : backbox du jeu non réparti sur deux écrans (${describeBackboxCutSkipped(fpCutWanted.reason)}).`); // i18n-ignore : journal
+  if (fpCutWanted?.cut && !fpCut) console.log(`${table.id} : backbox du jeu non réparti sur deux écrans (${fpCutBam ? describeFuturePinballBackboxMode(fpCutBam) ?? 'mode de BAM' : 'BAM absent'}).`); // i18n-ignore : journal
+  // Borne à écran DMD : dmdext (téléchargé chez son auteur, GPL-2.0), son DmdDevice.ini et le FP Intercept posés avant la partie (futurepinball-dmdext.ts).
+  const fpDmdextDirs =
+    fpInstalled && loc.root && mode === undefined && !simulatedDisplays() && process.platform === 'win32'
+      ? await ensureFuturePinballDmdext(loc.root, fpInstalled, { wantsDmd: Boolean(menuAssignments.dmd) && !fpPackScreens?.fullDmd && !fpCut, downloads: library.downloads.manager, log: (line) => console.log(line) })
+      : undefined;
+  const fp = table.emulator === 'futurepinball' ? futurePinballPlan(table, { simulated, mode, install: fpInstalled, ...(fpDmdextDirs ? { dmdextDirs: fpDmdextDirs } : {}) }) : undefined;
   const zenKey = (fp ? undefined : table.emulator) as ZenGameKey | undefined;
   const zenName = fp ? fp.name : ZEN_GAMES[zenKey!].name;
   const launchGame = fp ? fp.launchGame : ZEN_LAUNCH_GAMES[zenKey!];
@@ -8030,6 +8073,18 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
       ...(fpEdge ? { flipperEdge: fpEdge } : {}),
       log: (line) => console.log(line),
     });
+    // Cadre du DMD et logo du jeu sur le playfield d'une borne à fronton ou à écran DMD : dits au journal (futurepinball-hud.ts).
+    const hudLine = describeFuturePinballHud({ backglass: Boolean(menuAssignments.backglass), dmd: Boolean(menuAssignments.dmd), bam: Boolean(fpInstall?.loader) });
+    if (hudLine) console.log(`${zenName} (${table.id}) : ${hudLine}`); // i18n-ignore : journal
+    // Fronton plein écran quand aucun PuP-Pack ne le dessine : mode « Full width » de BAM pour cette table (futurepinball-bam.ts).
+    if (fpInstall?.loader) {
+      // Backbox réparti : le mode « Backglass » est déjà réglé plus haut ; sa ligne de journal ici.
+      const bamLine = describeFuturePinballBackboxMode(fpCutBam ?? ensureFuturePinballBackboxMode({ bamDir: path.dirname(fpInstall.loader), tableName: path.basename(table.file, path.extname(table.file)), backglass: Boolean(menuAssignments.backglass), packDrawsBackglass: Boolean(fpPackScreens?.backglass) }));
+      if (bamLine) console.log(`${zenName} (${table.id}) : ${bamLine}`); // i18n-ignore : journal
+      // Logo du jeu et cadre du DMD de la table sur le playfield : « Hide FP logo » et « Hide overlays » de BAM, octets de Reality.dat (global), sur une borne à fronton ou à écran DMD seulement.
+      const hudHideLine = menuAssignments.backglass || menuAssignments.dmd ? describeFuturePinballHiddenHud(ensureFuturePinballHiddenHud({ bamDir: path.dirname(fpInstall.loader) })) : undefined;
+      if (hudHideLine) console.log(`${zenName} (${table.id}) : ${hudHideLine}`); // i18n-ignore : journal
+    }
     // Bibliothèques (.fpl) de la table absentes du jeu : remises si une autre installation les a, sinon dites ici.
     await logFuturePinballLibraries({ tableId: table.id, tableFile: table.file, install: fpInstall, ...(loc.root ? { downloadsDir: layoutOf(loc.root).downloads } : {}), log: (line) => console.log(line) });
   }
@@ -8071,6 +8126,9 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   hideTaskbars();
   settleScreens('game');
   const startedAt = new Date();
+  // Le jeu lancé, pour les rappels de minuteur créés AVANT son lancement (veille du fronton, écrans occupés) : ils lisent
+  // `launched?.pid`, jamais `game` (const encore non initialisée, ReferenceError à la 1re seconde, PinCab 19/12/2026).
+  let launched: { pid?: number } | undefined;
   // Charge de la partie de Future Pinball (futurepinball-charge.ts), lancée quand le jeu est à l'écran.
   let fpLoad: FuturePinballLoadWatch | undefined;
   const onPlaying = () => {
@@ -8081,9 +8139,9 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
     socialNet.setPresence({ status: 'playing', table: presenceTable(table), since: new Date().toISOString() });
     // Écrans où le jeu dessine (mode borne, fenêtres annexes de Future Pinball) : laissés au jeu (game-screens.ts).
     // Le DMD recopié par dmdext (Future Pinball) compte comme une fenêtre du jeu : l'écran DMD lui est laissé.
-    watchOccupied(simulated?.split(',').filter((r): r is RoleId => ROLES.some((x) => x.id === r)), simulated === undefined ? { name: zenName, pids: () => [game.pid, dmdMirror?.pid(), ...pupPids()].filter((p): p is number => p !== undefined) } : undefined);
+    watchOccupied(simulated?.split(',').filter((r): r is RoleId => ROLES.some((x) => x.id === r)), simulated === undefined ? { name: zenName, pids: () => [launched?.pid, dmdMirror?.pid(), ...pupPids()].filter((p): p is number => p !== undefined), ignored: (stack) => backboxCut?.sourceOf(stack) } : undefined);
     // Charge de la partie de Future Pinball (futurepinball-charge.ts) : notée au journal à la fin.
-    if (fp && simulated === undefined && !fpLoad) fpLoad = watchFuturePinballLoad(() => [...new Set([game.pid, ...processIdsByName(FUTURE_PINBALL_EXE)].filter((p): p is number => p !== undefined))], () => futurePinballRefresh(menuAssignments.playfield?.bounds, observedDisplays(), probeDisplayLinks(), futurePinballVerticalSync()));
+    if (fp && simulated === undefined && !fpLoad) fpLoad = watchFuturePinballLoad(() => [...new Set([launched?.pid, ...processIdsByName(FUTURE_PINBALL_EXE)].filter((p): p is number => p !== undefined))], () => futurePinballRefresh(menuAssignments.playfield?.bounds, observedDisplays(), probeDisplayLinks(), futurePinballVerticalSync()));
     broadcast();
     if (autoStopAfterMs) setTimeout(() => game.stop(), autoStopAfterMs);
   };
@@ -8117,24 +8175,68 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
     : undefined;
   // Future Pinball dessine son DMD dans son fronton : dmdext le recopie sur l'écran DMD (comme PinUP Popper),
   // quand il est installé avec le jeu ; lancé avant lui, fermé à la fin de la partie.
-  const dmdMirror = simulated === undefined && command && fp?.dmdMirror ? startDmdMirror(fp.dmdMirror, (line) => console.log(line)) : undefined;
+  const dmdMirror = simulated === undefined && command && fp?.dmdMirror && !fpPackScreens?.fullDmd && !fpCut ? startDmdMirror(fp.dmdMirror, (line) => console.log(line)) : undefined;
   // Son DMD posé sur l'écran DMD tel qu'il est : le plein écran du jeu fait déplacer des écrans par Windows,
   // la place écrite dans DmdDevice.ini tombait alors hors de tout écran (PinCab, 20/11/2026).
   // Les fenêtres de PinUP Player (PuP-Pack joué par une table « PinEvent ») aussi, chacune sur l'écran de son
   // rôle : son PinUpPlayer.ini les place d'après une autre disposition des écrans (PinCab, 20/11/2026).
-  const pupPids = (): number[] => (fp && simulated === undefined ? processIdsByName(PINUP_DISPLAY_EXE) : []);
   // PinUP Player lancé par la table (PinEvent) : fermé à la fin s'il n'était pas là avant (closePupStartedDuringGame).
   const pupPlayerPids = (): number[] => (fp && simulated === undefined ? PINUP_PLAYER_PROCESSES.flatMap((exe) => processIdsByName(exe)) : []);
+  const pupPids = pupPlayerPids;
   const pupBefore = pupPlayerPids();
+  // Le fronton de Future Pinball : sa fenêtre secondaire reste petite au milieu de l'écran du DMD (PinCab, 18/12/2026) ;
+  // posée sur tout l'écran du fronton, d'après la place courante du rôle (futurepinball-backbox.ts).
+  // Backbox réparti sur deux écrans : la fenêtre du jeu reste où il l'a posée, ses zones sont montrées par miniatures.
+  const backboxCut =
+    simulated === undefined && command && fp && fpCut
+      ? createBackboxCut({
+          zones: fpCut.zones,
+          pid: () => launched?.pid,
+          roleRect: (role) => roleRects.find((r) => r.role === role)?.rect,
+          ownHandle: (role) => {
+            const win = windowOfRole(role);
+            return win && !win.isDestroyed() ? win.getNativeWindowHandle().readBigUInt64LE(0) : undefined;
+          },
+          windows: () => listWindows((w) => w.visible),
+          log: (line) => console.log(`${zenName} (${table.id}) : ${line}`),
+        })
+      : undefined;
+  if (backboxCut) backboxCutRoles = new Set<RoleId>(['backglass', 'dmd']);
+  const backboxWatch =
+    simulated === undefined && command && fp && !fpCut
+      ? createFuturePinballBackboxWatch({
+          pid: () => launched?.pid,
+          roleRect: (role) => roleRects.find((r) => r.role === role)?.rect,
+          windows: () => listWindows((w) => w.visible),
+          moveWindow: setWindowBounds,
+          log: (line) => console.log(`${zenName} (${table.id}) : ${line}`),
+        })
+      : undefined;
+  // PinUpPlayer.exe (PinEvent V2) comme PinUpDisplay.exe : chaque fenêtre sur l'écran de son rôle, devant le fronton du jeu ;
+  // dmdext arrêté quand un PuP-Pack prend l'écran DMD (futurepinball-pup.ts).
+  // Aucun suivi quand tous les packs de la table sont inutilisables (pilote de PinUP Player 2.0 absent) : rien de leur part à poser.
+  const pupWatch =
+    simulated === undefined && command && fp && !(fpPackScreens?.unusable.length && !fpPackScreens.usable)
+      ? createFuturePinballPupWatch({
+          pupPids,
+          gamePids: () => [launched?.pid, dmdMirror?.pid()],
+          roleRect: (role) => roleRects.find((r) => r.role === role)?.rect,
+          windows: () => listWindows((w) => w.visible),
+          moveWindow: setWindowBounds,
+          raiseWindow: (w) => setTopmost(w, true),
+          stopDmdMirror: () => dmdMirror?.stop(),
+          log: (line) => console.log(`${zenName} (${table.id}) : ${line}`),
+        })
+      : undefined;
   const dmdMirrorWatch =
     simulated === undefined && command && fp
       ? setInterval(() => {
           const stack = () => listWindows((w) => w.visible);
+          backboxWatch?.tick();
+          backboxCut?.tick();
           const placed = dmdMirror ? placeDmdMirror(dmdMirror.pid(), roleRects.find((r) => r.role === 'dmd')?.rect, stack, setWindowBounds) : undefined;
           if (placed) console.log(`${zenName} (${table.id}) : DMD recopié posé sur l'écran DMD (${placed.x}, ${placed.y}, ${placed.width} × ${placed.height}).`); // i18n-ignore : journal
-          for (const p of placePupWindows(pupPids(), (role) => roleRects.find((r) => r.role === role)?.rect, stack, setWindowBounds)) {
-            console.log(`${zenName} (${table.id}) : fenêtre ${p.title} de PinUP Player posée sur son écran (${p.to.x}, ${p.to.y}, ${p.to.width} × ${p.to.height}).`); // i18n-ignore : journal
-          }
+          pupWatch?.tick();
         }, 1000)
       : undefined;
   // Pinball FX : son DMD envoyé à dmdext (ExternalDevice, DmdDevice64.dll de VPinMAME : colorisation, PuP-Packs)
@@ -8229,6 +8331,7 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
     simulated !== undefined || !command
       ? simulateVpx({ onPlaying, onForeground })
       : launchPinballFx({ command, game: fx3?.store === 'folder' || fx?.store === 'folder' || midnight?.store === 'folder' ? { ...launchGame, direct: true } : launchGame, exitHeld: vrFront.exitHeldNow, onExitPressed: showZenExitHint, onPlaying, onForeground, ...(onWindow ? { onWindow } : {}) });
+  launched = game;
   // Pinscape et encodeurs en mode manette : leurs boutons rendus au jeu de Zen comme des touches (zen-keys.ts).
   // Future Pinball ne lit que le clavier, lui aussi : ses touches viennent de ses préférences (futurepinball-play.ts).
   const stopZenKeys =
@@ -8261,6 +8364,8 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   if (routesGameAudio) void menuAudioReturns(gameAudioLabel, giveBackGameAudio);
   else giveBackGameAudio();
   if (dmdMirrorWatch) clearInterval(dmdMirrorWatch);
+  backboxCut?.stop();
+  backboxCutRoles = new Set();
   if (virtualDmdWatch) clearInterval(virtualDmdWatch);
   if (playfieldWatch) clearInterval(playfieldWatch);
   if (fx3PlacementWatch) clearInterval(fx3PlacementWatch);
@@ -9901,7 +10006,7 @@ let pendingPlay: { frontends: OtherFrontend[]; play: () => Promise<PlayReport | 
  * et son fond de partie reste figé. Partie simulée : les rôles donnés. Rien n'est montré
  * ni mis au premier plan : seul l'état des fenêtres change.
  */
-function watchOccupied(simulated: RoleId[] | undefined, other?: { name: string; pids: () => number[] }): void {
+function watchOccupied(simulated: RoleId[] | undefined, other?: { name: string; pids: () => number[]; ignored?: (stack: readonly WindowInfo[]) => WindowInfo | undefined }): void {
   const update = (roles: RoleId[]) => {
     const next = new Set(roles);
     if (next.size === occupied.size && [...next].every((r) => occupied.has(r))) return;
@@ -9922,7 +10027,7 @@ function watchOccupied(simulated: RoleId[] | undefined, other?: { name: string; 
   const check = () => {
     try {
       let stack = listWindows((w) => w.visible);
-      if (other) return update(watchGameWindows({ zones: roleRects, stack, ownPid: process.pid, gamePids: other.pids(), game: other.name, seen, label: roleLabel, log: (line) => console.log(line) }));
+      if (other) return update(watchGameWindows({ zones: roleRects, stack, ownPid: process.pid, gamePids: other.pids(), game: other.name, seen, label: roleLabel, log: (line) => console.log(line), ignored: other.ignored }));
       if (realignVpxWindows(stack)) stack = listWindows((w) => w.visible);
       minimizedVpxWindows(stack);
       uncoverVpxWindows({ stack, ownPid: process.pid, seen, label: roleLabel, log: (line) => console.log(line) });
@@ -10822,7 +10927,7 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
             file: playing.file,
             mode: mediaSettings.game,
             medias: mediasOf(playing),
-            play: Object.fromEntries(roles.map((r) => [r, momentScreen('game', r, { game: mediaSettings.game, occupied: occupied.has(r), dressed: r === 'dmd' && dressing?.plan.dressed }).play])),
+            play: Object.fromEntries(roles.map((r) => [r, momentScreen('game', r, { game: mediaSettings.game, occupied: occupied.has(r), dressed: r === 'dmd' && dressing?.plan.dressed, blank: backboxCutRoles.has(r) || blankGameDmd(r, { emulator: playing?.emulator ?? '', occupied: occupied.has(r), mediaUrl: ((playing ? mediasOf(playing) : {}) as Record<string, { url?: string } | undefined>)[r]?.url }) }).play])),
             // Fond de Cyber Pinball autour du DMD de VPX, animé par la table (fond-fulldmd-partie.ts).
             liveDmd: gameLiveDmd(role, playing),
           }
@@ -11198,7 +11303,12 @@ export function playDmdAnimation(name: DmdAnimationName, options?: DmdAnimationO
 
 /** Fenêtre qui dessine le rôle dmd (sa propre fenêtre, ou celle de l'écran qu'il partage). */
 function dmdWindow(): BrowserWindow | undefined {
-  for (const [role, roles] of windowRoles) if (roles.includes('dmd')) return windows.get(role);
+  return windowOfRole('dmd');
+}
+
+/** Fenêtre qui dessine ce rôle (sa propre fenêtre, ou celle de l'écran qu'il partage). */
+function windowOfRole(wanted: RoleId): BrowserWindow | undefined {
+  for (const [role, roles] of windowRoles) if (roles.includes(wanted)) return windows.get(role);
   return undefined;
 }
 

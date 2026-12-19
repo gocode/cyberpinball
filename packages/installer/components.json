@@ -279,6 +279,24 @@
       "source": "https://constexpr.org/innoextract/"
     },
     {
+      "id": "dmdext",
+      "kind": "tool",
+      "distribution": "on-demand",
+      "name": "DMD Extensions (dmdext)",
+      "homepage": "https://github.com/freezy/dmd-extensions",
+      "version": "2.5.0",
+      "channel": "stable",
+      "platform": "windows-x64",
+      "installDir": "tools/dmdext",
+      "url": "https://github.com/freezy/dmd-extensions/releases/download/v2.5.0/dmdext-v2.5.0-x64.zip",
+      "sha256": "49094ab4c95932f961abab9411e4d82a2b8fbf8927ed77d716c204143b613775",
+      "size": 33421223,
+      "executablePattern": "^dmdext\\.exe$",
+      "executable": "dmdext.exe",
+      "license": "GPL-2.0 (DMD Extensions, freezy et contributeurs). Cyber Pinball ne le livre pas dans son installateur : l'archive officielle de sa page de versions est téléchargée à la demande, son empreinte vérifiée, et ses fichiers sont extraits sans modification dans tools/dmdext (programme séparé, lancé comme un processus à part, jamais lié au code de Cyber Pinball). Son code source et sa licence sont publiés à l'adresse du champ source.",
+      "source": "https://github.com/freezy/dmd-extensions"
+    },
+    {
       "id": "kinect-sdk-1.8",
       "kind": "driver",
       "distribution": "on-demand",

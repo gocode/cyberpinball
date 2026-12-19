@@ -15,6 +15,16 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.17 · 2026-12-19
+
+- Future Pinball : pendant la partie, la fenêtre de fronton du jeu est posée sur tout l'écran du fronton de la borne, au lieu de rester petite au milieu de l'écran du DMD. Les fenêtres du jeu sont décrites au journal pour établir la cause si le jeu la remet ailleurs.
+- Future Pinball : le DMD du jeu est recopié sur l'écran DMD aussi avec l'installation gérée par Cyber Pinball. DMD Extensions (dmdext, licence GPL-2.0) est téléchargé chez son auteur avant la première partie sur une borne qui a un écran DMD ; Cyber Pinball pose son DmdDevice.ini et le fichier OpenGL32.dll du jeu sans rien écraser, et dit au journal quand le DMD ne peut pas être recopié.
+- Future Pinball avec BAM : sur une borne à fronton ou à écran DMD, le logo "Future Pinball" et le cadre du DMD de la table (en double sur le playfield) sont cachés (réglages "Hide FP logo" et "Hide overlays" de BAM, écrits une seule fois dans son fichier Reality.dat, avec une sauvegarde, sans jamais le créer ni le toucher s'il n'a pas la forme attendue).
+- Future Pinball avec un PuP-Pack : les fenêtres de PinUP Player (PinUpPlayer.exe) sont posées sur leur écran et passées devant le fronton du jeu ; le DMD du jeu n'est plus recopié (copie noire) quand le PuP-Pack de la table dessine le DMD ; une erreur de démarrage ("game" lu avant son lancement) est corrigée.
+- Future Pinball avec BAM : sur une borne à fronton sans PuP-Pack au fronton, le fronton du jeu remplit son écran (mode "Full width" de BAM écrit une seule fois dans le cfg de la table, avec sauvegarde, sans jamais écraser un mode choisi).
+- Future Pinball avec un PuP-Pack qui exige PinUP Player 2.0 (pilote PinUPDisplayX2.exe) sur une borne qui n'a que la 1.5 : le pack ne peut pas tourner, il n'est plus compté comme dessinant le fronton ou le DMD ; la partie se joue comme sans PuP-Pack (fronton plein écran, DMD recopié) et la fiche de la table le dit. L'écran du DMD que le jeu ne remplit pas reste noir pendant la partie, sans le titre de la roue.
+- Future Pinball (table PinEvent V2, borne à fronton et à écran DMD, sans PuP-Pack qui dessine) : le jeu montre tout son backbox (mode "Backglass" de BAM, réglé une fois avec sauvegarde, jamais par-dessus un mode choisi) et Cyber Pinball en répartit les zones sur les deux écrans, en direct : le translite sur le fronton, le panneau (vidéo et DMD) sur l'écran du DMD, sans recopie par dmdext et sans que la fenêtre du jeu soit déplacée ni réduite. Les écrans de la roue ne passent plus par-dessus.
+
 ### 0.3.1-essai.15 · 2026-12-19
 
 - VPX d'essai : le VPX 10.9 d'essai passe à la version 10.9.0-7328. Les auteurs de VPX avaient retiré les fichiers de la 7267 : l'adresse ne répondait plus. Si tu as déjà la 7267, elle reste installée et marche toujours ; la 7328 se télécharge depuis le menu des VPX d'essai.

@@ -82,6 +82,7 @@ export const messages: Record<string, string> = {
   'PuP-Pack « {name} » sans version lisible : la table veut « {required} »': 'PuP-Pack "{name}" has no readable version: the table wants "{required}"',
   'PuP-Pack « {name} » en place, version « {version} »': 'PuP-Pack "{name}" in place, version "{version}"',
   'PuP-Pack « {name} » en place': 'PuP-Pack "{name}" in place',
+  'PuP-Pack « {name} » : il demande PinUP Player 2.0 ({driver}), absent de PinUP Player ; ses écrans ne s’afficheront pas, la table se joue comme sans PuP-Pack': 'PuP-Pack "{name}": it needs PinUP Player 2.0 ({driver}), which this PinUP Player does not have; its screens will not show and the table plays as if it had no PuP-Pack',
   'Une table de {game} est un seul fichier .fpt': 'A {game} table is a single .fpt file',
   'Écrans et cadrage : dans les préférences de {game} (Vidéo)': 'Screens and framing: in {game}’s preferences (Video)',
   'Le diagnostic lit les tables VPX : une table de {game} n’a ni ROM, ni PuP-Pack, ni script à vérifier': 'The diagnosis reads VPX tables: a {game} table has no ROM, PuP-Pack or script to check',
@@ -94,6 +95,7 @@ export const messages: Record<string, string> = {
   'Téléchargement de Future Pinball et de BAM : {percent} %': 'Downloading Future Pinball and BAM: {percent}%',
   'Téléchargement d’innoextract, l’outil qui ouvre l’installateur…': 'Downloading innoextract, the tool that opens the installer…',
   innoextract: 'innoextract',
+  'DMD Extensions (dmdext)': 'DMD Extensions (dmdext)',
   'innoextract n’a pas pu être préparé : {reason}': 'innoextract could not be prepared: {reason}',
   'pas assez de place sur le disque de Cyber Pinball : {free} libres, {needed} nécessaires (libère de la place, puis réessaie)': 'not enough room on the Cyber Pinball disk: {free} free, {needed} needed (free some space, then try again)',
   // app/src/open-path.ts

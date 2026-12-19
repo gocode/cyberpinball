@@ -165,8 +165,25 @@ test('branchement : les écrans changés reposent les fenêtres, et les jeux aut
   // dmdext qui recopie le DMD de Future Pinball sur l'écran DMD (20/11/2026).
   const zen = frontend.slice(frontend.indexOf('async function playPinballFx('), frontend.indexOf('async function play(table'));
   // … et de PinUP Player, qui joue le PuP-Pack d'une table « PinEvent » de Future Pinball (20/11/2026).
-  assert.match(zen, /watchOccupied\([^;]*\{ name: zenName, pids: \(\) => \[game\.pid, dmdMirror\?\.pid\(\), \.\.\.pupPids\(\)\]\.filter\(/);
+  assert.match(zen, /watchOccupied\([^;]*\{ name: zenName, pids: \(\) => \[launched\?\.pid, dmdMirror\?\.pid\(\), \.\.\.pupPids\(\)\]\.filter\(/);
   assert.match(zen, /stopWatchOccupied\(\)/);
   // VPX : le relevé de toujours (toute fenêtre d'un autre processus), sans jeu désigné.
   assert.match(frontend, /watchOccupied\(simulated\?\.split\(','\)\.filter\(\(r\): r is RoleId => ROLES\.some\(\(x\) => x\.id === r\)\)\);/);
+});
+
+test('backbox de Future Pinball réparti par miniatures : la fenêtre découpée n\'occupe aucun écran et nos fenêtres restent devant elle', () => {
+  // Partie MOTU du 19/12/2026 : la fenêtre secondaire du jeu reste en (3840, 0), au premier plan permanent, et porte tout le backbox ;
+  // les miniatures sont posées sur nos fenêtres du fronton et du DMD. La compter comme fenêtre du jeu sur l'écran du DMD
+  // passait notre fenêtre derrière elle : on y voyait tout le backbox au lieu du panneau.
+  const FP = 6000;
+  const secondary = win(FP, 3840, 0, 1920, 1080, { title: 'Future Pinball - Backbox', topmost: true });
+  const oursDmd = win(ME, 3840, 0, 1920, 1080, { title: 'Cyber Pinball — FullDMD', topmost: true });
+  const main = win(FP, 0, 0, 1920, 1080, { title: 'Future Pinball' });
+  const stack = [oursDmd, secondary, main];
+  const zones: RoleRect[] = [{ role: 'playfield', rect: { x: 0, y: 0, width: 1920, height: 1080 } }, { role: 'dmd', rect: { x: 3840, y: 0, width: 1920, height: 1080 } }];
+  // Sans l'exception : le DMD est « occupé » (et le sera derrière le jeu dès que nos fenêtres sont sous la sienne).
+  assert.deepEqual(gameScreens(zones, stack, ME, [FP]).occupied, ['playfield', 'dmd']);
+  const cut = gameScreens(zones, [secondary, oursDmd, main], ME, [FP], (w) => w === secondary);
+  assert.deepEqual(cut.occupied, ['playfield']);
+  assert.deepEqual(cut.hidden, [], 'rien n\'est repassé devant : nos fenêtres portent les miniatures');
 });

@@ -13,6 +13,16 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.17 · 2026-12-19
+
+- Future Pinball: during a game, the game's backbox window is placed on the whole backglass screen of the cabinet, instead of staying small in the middle of the DMD screen. The game's windows are described in the log so the cause can be established if the game moves it back.
+- Future Pinball: the game's DMD is mirrored on the DMD screen with the installation managed by Cyber Pinball too. DMD Extensions (dmdext, GPL-2.0 license) is downloaded from its author before the first game on a cabinet that has a DMD screen; Cyber Pinball puts its DmdDevice.ini and the game's OpenGL32.dll in place without overwriting anything, and says in the log when the DMD cannot be mirrored.
+- Future Pinball with BAM: on a cabinet with a backglass or DMD screen, the "Future Pinball" logo and the table's DMD frame (duplicated on the playfield) are hidden (BAM's "Hide FP logo" and "Hide overlays" settings, written once in its Reality.dat file, with a backup, never created nor touched if it does not have the expected shape).
+- Future Pinball with a PuP-Pack: the PinUP Player windows (PinUpPlayer.exe) are placed on their screen and brought in front of the game's backbox; the game's DMD is no longer mirrored (black copy) when the table's PuP-Pack draws the DMD; a startup error ("game" read before its launch) is fixed.
+- Future Pinball with BAM: on a cabinet with a backglass and no PuP-Pack on it, the game's backbox fills its screen (BAM's "Full width" mode written once in the table's cfg, with a backup, never over a mode the player chose).
+- Future Pinball with a PuP-Pack that needs PinUP Player 2.0 (PinUPDisplayX2.exe driver) on a cabinet that only has 1.5: the pack cannot run, so it is no longer counted as drawing the backbox or the DMD; the game plays as if it had no PuP-Pack (full-width backbox, mirrored DMD) and the table sheet says so. A DMD screen the game does not fill stays black during the game, without the wheel title.
+- Future Pinball (PinEvent V2 table, cabinet with a backglass and a DMD screen, no PuP-Pack drawing): the game shows its whole backbox (BAM "Backglass" mode, set once with a backup, never over a mode the player chose) and Cyber Pinball spreads its zones over the two screens, live: the translite on the backglass, the panel (video and DMD) on the DMD screen, with no dmdext copy and without moving or minimizing the game window. The wheel screens no longer show over them.
+
 ### 0.3.1-essai.15 · 2026-12-19
 
 - Trial VPX: the trial VPX 10.9 moves to version 10.9.0-7328. VPX's authors had removed the files of 7267, so its address no longer answered. If you already have 7267, it stays installed and still works; 7328 downloads from the trial VPX menu.

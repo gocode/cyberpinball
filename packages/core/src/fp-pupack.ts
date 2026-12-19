@@ -35,7 +35,9 @@ export type FpPackState =
   /** Au bon nom, mais son version.txt ne dit pas la version exigée. */
   | { kind: 'wrong-version'; name: string; required: string; found?: string }
   /** En place : le bon nom, la bonne version (ou aucune version exigée). */
-  | { kind: 'ready'; name: string; required?: string; version?: string };
+  | { kind: 'ready'; name: string; required?: string; version?: string }
+  /** En place, mais son pilote (usePuPDriver.ini) manque à PinUP Player : le pack ne peut pas tourner, ses écrans ne s'affichent pas. */
+  | { kind: 'driver-missing'; name: string; driver: string };
 
 const same = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase();
 
@@ -61,8 +63,64 @@ function ownPackDir(folder: string, name: string): string | undefined {
   return dir && found ? path.join(dir, found) : undefined;
 }
 
-/** État du pack de la table : ce que dit son script, et ce que le dossier de la table en a. */
-export function fpPackState(folder: string, facts: FpPackFacts | undefined): FpPackState {
+/** Pilote qu'exige PinUP Player 2.0 : le moteur de PuP-Packs de la génération 2.0 (PinUP Player 1.5 n'en a pas). */
+export const PINUP_PLAYER_2_DRIVER = 'PinUPDisplayX2.exe';
+
+/**
+ * Pilote que le pack demande dans son usePuPDriver.ini (section [PINUP], clé Driver), tel qu'écrit ; undefined :
+ * pas de fichier ou pas de clé (un pack de PinUP Player 1.5 n'en a pas). Même lecture que le plugin PuP de VPX
+ * (correctif 07 de vpx-corrige) : nom de fichier et de section sans casse.
+ */
+export function packDriverOf(packDir: string): string | undefined {
+  let name: string | undefined;
+  try {
+    name = fs.readdirSync(packDir).find((n) => n.toLowerCase() === 'usepupdriver.ini');
+  } catch {
+    return undefined;
+  }
+  if (!name) return undefined;
+  let text: string;
+  try {
+    const file = path.join(packDir, name);
+    if (fs.statSync(file).size > 64 * 1024) return undefined;
+    // lecture entière : usePuPDriver.ini du pack, quelques lignes (la taille vient d'être bornée à 64 Ko).
+    text = fs.readFileSync(file, 'latin1');
+  } catch {
+    return undefined;
+  }
+  let inSection = false;
+  for (const raw of text.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (line.startsWith('[')) inSection = line.toLowerCase() === '[pinup]';
+    else if (inSection) {
+      const eq = line.indexOf('=');
+      if (eq > 0 && line.slice(0, eq).trim().toLowerCase() === 'driver') return line.slice(eq + 1).trim() || undefined;
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Le pack exige PinUP Player 2.0 et le PinUP Player de la machine (celui dont le dossier PUPVideos est donné en paramètre) n'a pas son
+ * pilote : le pack est inutilisable, ses écrans ne s'affichent pas (la table le dit : "Pinup Player version is incorrect",
+ * PinCab, 19/12/2026). Rend le pilote manquant ; undefined : le pack peut tourner, ou PinUP Player est absent (voir packRuns).
+ */
+export function packDriverMissing(packDir: string, pupVideos: string | undefined, exists: (p: string) => boolean = fs.existsSync): string | undefined {
+  const driver = packDriverOf(packDir);
+  if (!driver || driver.toLowerCase() !== PINUP_PLAYER_2_DRIVER.toLowerCase() || !pupVideos) return undefined;
+  return exists(path.join(path.dirname(pupVideos), driver)) ? undefined : driver;
+}
+
+/** PinUP Player de la machine : son dossier PUPVideos (undefined : PinUP Player n'est pas installé). */
+export interface PinupInstall {
+  pupVideos: string | undefined;
+}
+
+/**
+ * État du pack de la table : ce que dit son script, et ce que le dossier de la table en a. `pinup` donné : un pack en place
+ * dont le pilote manque à PinUP Player est dit « driver-missing » (sans lui, le pack rangé passe pour « en place »).
+ */
+export function fpPackState(folder: string, facts: FpPackFacts | undefined, pinup?: PinupInstall): FpPackState {
   if (!facts) return { kind: 'unknown' };
   if (!facts.usesPup) return { kind: 'none' };
   const name = facts.folder;
@@ -71,7 +129,9 @@ export function fpPackState(folder: string, facts: FpPackFacts | undefined): FpP
   const own = ownPackDir(folder, name);
   if (own) {
     const version = packVersionOf(own);
-    return packFits(required, version) ? { kind: 'ready', name, required, version } : { kind: 'wrong-version', name, required: required!, found: version };
+    if (!packFits(required, version)) return { kind: 'wrong-version', name, required: required!, found: version };
+    const driver = pinup ? packDriverMissing(own, pinup.pupVideos) : undefined;
+    return driver ? { kind: 'driver-missing', name, driver } : { kind: 'ready', name, required, version };
   }
   if (disabledPacks(folder).some((n) => same(n, name))) return { kind: 'disabled', name, required };
   const found = activePacks(folder);
@@ -100,6 +160,8 @@ export function fpPackText(state: FpPackState): { text: string; tone: 'ok' | 'wa
           : t('PuP-Pack « {name} » sans version lisible : la table veut « {required} »', { name: state.name, required: state.required }),
         tone: 'warning',
       };
+    case 'driver-missing':
+      return { text: t('PuP-Pack « {name} » : il demande PinUP Player 2.0 ({driver}), absent de PinUP Player ; ses écrans ne s’afficheront pas, la table se joue comme sans PuP-Pack', { name: state.name, driver: state.driver }), tone: 'warning' };
     case 'ready':
       return { text: state.version ? t('PuP-Pack « {name} » en place, version « {version} »', { name: state.name, version: state.version }) : t('PuP-Pack « {name} » en place', { name: state.name }), tone: 'ok' };
   }

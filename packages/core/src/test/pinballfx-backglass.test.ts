@@ -121,7 +121,7 @@ test('frontend.ts : le mode borne de Pinball FX est écrit avant le lancement, d
   assert.ok(watch > 0 && body.slice(watch - 400, watch).includes("zenKey === 'pinballfx'"));
   assert.match(body, /clearInterval\(virtualDmdWatch\)/, 'arrêté à la fin de la partie');
   // Les écrans où le jeu dessine (fronton, DMD) lui sont laissés : son processus est suivi par watchOccupied.
-  assert.match(body, /watchOccupied\([^;]*pids: \(\) => \[game\.pid/);
+  assert.match(body, /watchOccupied\([^;]*pids: \(\) => \[(?:game|launched\?)\.pid/);
 });
 
 test('frontend.ts : l’image de la table de FX3 est posée avant le lancement, et devient le fronton de la table s’il lui manque', () => {

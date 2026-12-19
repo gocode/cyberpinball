@@ -37,15 +37,26 @@ export interface MomentScreen {
  *   FullDMD habillé (le DMD de VPX dans le cadre du média) montre toujours son habillage,
  *   figé, ou animé si les médias le sont.
  */
-export function momentScreen(moment: MenuMoment, role: RoleId, opts: { game: GameMediaMode; occupied?: boolean; dressed?: boolean }): MomentScreen {
+export function momentScreen(moment: MenuMoment, role: RoleId, opts: { game: GameMediaMode; occupied?: boolean; dressed?: boolean; blank?: boolean }): MomentScreen {
   if (moment === 'loading') return { media: role === 'playfield' ? 'Loading' : 'role', play: 'animated' };
   if (moment !== 'game') return { media: 'role', play: 'animated' };
   // Habillage FullDMD (fulldmdframe.ts) : le DMD de VPX est posé dans le cadre du média, qui reste
   // visible autour ; jamais éteint, puisqu'il fait partie de l'afficheur.
   if (role === 'dmd' && opts.dressed) return { media: 'role', play: opts.game === 'animated' ? 'animated' : 'still' };
-  if (opts.game === 'off') return { media: 'role', play: 'off' };
+  if (opts.game === 'off' || opts.blank) return { media: 'role', play: 'off' };
   if (role === 'playfield' || opts.occupied) return { media: 'role', play: 'still' };
   return { media: 'role', play: opts.game };
+}
+
+/**
+ * Écran du DMD d'une partie de Future Pinball que le jeu ne remplit pas : noir (blank de momentScreen), jamais le repli
+ * dessiné de la roue (titre, constructeur, année). Un jeu qui n'a pas de DMD natif (table PinEvent) laisse l'écran à
+ * dmdext ou à un PuP-Pack ; s'ils ne le prennent pas (pack inutilisable, dmdext absent), ce repli se voyait en pleine
+ * partie, par-dessus rien (PinCab, 19/12/2026 : « il n'a rien à faire là pendant le jeu »). Un vrai média du DMD de la
+ * table (url) reste montré, comme pour les autres jeux.
+ */
+export function blankGameDmd(role: RoleId, game: { emulator: string; occupied: boolean; mediaUrl: string | undefined }): boolean {
+  return role === 'dmd' && game.emulator === 'futurepinball' && !game.occupied && !game.mediaUrl;
 }
 
 /**

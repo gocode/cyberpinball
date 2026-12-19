@@ -57,6 +57,7 @@ const CALLERS: Record<string, { count: number; how: string }> = {
   'app/src/creator-install.ts': { count: 1, how: 'partie d’une création du Catalogue, à son adresse d’origine : manager.track' },
   'app/src/futurepinball-dof.ts': { count: 1, how: 'DOF officiel 32 bits (GitHub DirectOutput), au premier lancement d\'une table Future Pinball : manager.track (downloads())' },
   'app/src/doflinx-tool.ts': { count: 1, how: 'DOFLinx, chez ses auteurs (GitHub), à la demande du joueur : manager.track (downloads())' },
+  'app/src/futurepinball-dmdext.ts': { count: 1, how: 'dmdext (GPL-2.0), chez son auteur (GitHub), pour recopier le DMD de Future Pinball sur l’écran DMD : téléchargé avant une partie sur une borne à écran DMD, jamais livré dans l’installateur : manager.track' },
   'app/src/futurepinball-install.ts': { count: 2, how: 'installateur de Future Pinball et BAM, chez l’auteur de BAM, avec l’accord du joueur (manager.track), et innoextract, l’outil qui en extrait les fichiers (manager.track aussi)' },
   'app/src/install-vpx.ts': { count: 1, how: 'archive de VPX : manager.track' },
   'app/src/jeux-menu.ts': { count: 1, how: 'jeu du catalogue des Jeux, pris chez son auteur : manager.track' },

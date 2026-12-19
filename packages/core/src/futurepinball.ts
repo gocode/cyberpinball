@@ -184,13 +184,14 @@ export const DMDEXT_INI = 'DmdDevice.ini';
  * (20/11/2026) : sans lui, l'écran DMD ne montrait que le front-end et le DMD restait dans le fronton.
  * La ligne de PinUP Popper (option « FP_DMDExt ») : `dmdext mirror --source=futurepinball -q
  * --virtual-stay-on-top --fps 60 -g "<table>" --use-ini="DmdDevice.ini"`, depuis le dossier de dmdext.
- * Seulement quand dmdext est installé avec Future Pinball (son dossier, ou un sous-dossier dmdext) ET
+ * Seulement quand dmdext est installé avec Future Pinball (son dossier, un sous-dossier dmdext, ou le dossier du
+ * composant que Cyber Pinball a téléchargé : futurepinball-dmdext.ts) ET
  * qu'il a son DmdDevice.ini à côté : c'est ce fichier qui place le DMD virtuel sur le bon écran ; sans
  * lui, il s'ouvrirait n'importe où. undefined : rien à lancer.
  */
-export function futurePinballDmdMirror(install: Pick<FuturePinballInstall, 'gameDir'>, table: string, exists: (p: string) => boolean = fs.existsSync): FuturePinballCommand | undefined {
+export function futurePinballDmdMirror(install: Pick<FuturePinballInstall, 'gameDir'>, table: string, exists: (p: string) => boolean = fs.existsSync, extraDirs: readonly string[] = []): FuturePinballCommand | undefined {
   if (/["\r\n\0]/.test(table)) return undefined;
-  for (const dir of [install.gameDir, path.join(install.gameDir, 'dmdext')]) {
+  for (const dir of [install.gameDir, path.join(install.gameDir, 'dmdext'), ...extraDirs]) {
     const exe = path.join(dir, DMDEXT_EXE);
     const ini = path.join(dir, DMDEXT_INI);
     if (!exists(exe) || !exists(ini)) continue;

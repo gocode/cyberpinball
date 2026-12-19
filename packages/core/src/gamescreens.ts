@@ -123,8 +123,11 @@ export interface HiddenGameWindow<W extends StackedWindow = StackedWindow> {
  * - `hidden` : celles de ces fenêtres que le front-end cache (une de ses fenêtres couvre au moins
  *   HIDING_SHARE de la zone au-dessus d'elle) ; elles sont à repasser devant (app/src/game-screens.ts),
  *   sans premier plan.
+ * - `ignore` : fenêtres du jeu qui ne comptent pas. Quand le front-end montre une partie de cette fenêtre par
+ *   miniature (backbox de Future Pinball réparti sur deux écrans), elle n'occupe aucun écran et n'est pas à
+ *   repasser devant : nos fenêtres, qui portent la miniature, doivent rester devant elle (19/12/2026, partie MOTU).
  */
-export function gameScreens<W extends StackedWindow>(zones: readonly RoleRect[], stack: readonly W[], ownPid: number, gamePids: readonly number[]): { occupied: RoleId[]; hidden: HiddenGameWindow<W>[] } {
+export function gameScreens<W extends StackedWindow>(zones: readonly RoleRect[], stack: readonly W[], ownPid: number, gamePids: readonly number[], ignore?: (w: W) => boolean): { occupied: RoleId[]; hidden: HiddenGameWindow<W>[] } {
   const occupied: RoleId[] = [];
   const hidden: HiddenGameWindow<W>[] = [];
   const counts = (w: W) => !w.minimized && !(TASKBAR_CLASSES as readonly string[]).includes(w.className);
@@ -132,7 +135,7 @@ export function gameScreens<W extends StackedWindow>(zones: readonly RoleRect[],
     const area = zone.rect.width * zone.rect.height;
     if (area <= 0) continue;
     const share = (w: W) => overlapArea(w.rect, zone.rect) / area;
-    const index = stack.findIndex((w) => counts(w) && gamePids.includes(w.pid) && share(w) >= OCCUPIED_SHARE);
+    const index = stack.findIndex((w) => counts(w) && !ignore?.(w) && gamePids.includes(w.pid) && share(w) >= OCCUPIED_SHARE);
     if (index < 0) continue;
     occupied.push(zone.role);
     const ours = stack.slice(0, index).filter((w) => counts(w) && w.pid === ownPid && share(w) >= HIDING_SHARE);

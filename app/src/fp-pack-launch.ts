@@ -3,7 +3,7 @@
 // (packages/core/src/fp-pupack.ts) décide et exécute ; ici, seulement où PinUP Player est installé (son objet COM
 // dans le registre) et ce qui est dit au journal. PinUP Player est facultatif : sans lui, rien n'est fait.
 
-import { fpPackText, publishFpPack, pupVideosOfServer, readFpPackFacts } from '@cyberpinball/core';
+import { fpPackState, fpPackText, publishFpPack, pupVideosOfServer, readFpPackFacts } from '@cyberpinball/core';
 import { hklmValue } from '@cyberpinball/win-displays';
 
 /** Serveur COM de PinUpPlayer.PinDisplay (32 bits : la vue WOW6432Node de HKLM\SOFTWARE\Classes). */
@@ -25,9 +25,13 @@ export function pinupPupVideos(read: (key: string, name: string) => unknown = (k
  */
 export function publishFpTablePack(file: string, folder: string, log: (line: string) => void, root: string | undefined = pinupPupVideos()): void {
   try {
-    const done = publishFpPack(folder, readFpPackFacts(file), root);
+    const facts = readFpPackFacts(file);
+    const done = publishFpPack(folder, facts, root);
     if (done.state.kind === 'none' || done.state.kind === 'unknown') return;
     log(`PuP-Pack : ${fpPackText(done.state).text}.`); // i18n-ignore : journal
+    // En place, mais PinUP Player n'a pas le pilote qu'il exige (PinUP Player 2.0) : dit une fois de plus, avec ce que cela change.
+    const checked = done.state.kind === 'ready' ? fpPackState(folder, facts, { pupVideos: root }) : undefined;
+    if (checked?.kind === 'driver-missing') log(`PuP-Pack : ${fpPackText(checked).text}.`); // i18n-ignore : journal
     for (const line of done.lines) log(`PuP-Pack : ${line}.`); // i18n-ignore : journal
   } catch (error) {
     log(`PuP-Pack : publication impossible (${(error as Error).message}) ; la table se joue sans.`); // i18n-ignore : journal
