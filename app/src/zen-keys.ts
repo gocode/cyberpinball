@@ -35,7 +35,8 @@ import {
   type ButtonsSource,
   type ZenGameKey,
 } from '@cyberpinball/core';
-import { bringToFront, foregroundWindow, keysDown, listWindows, processName, setKeyDown, type WindowInfo } from '@cyberpinball/win-displays';
+import { bringToFront, foregroundProcessId, foregroundWindow, keysDown, listWindows, processName, setKeyDown, type WindowInfo } from '@cyberpinball/win-displays';
+import { DelayStats, formatDelay, type DelaySummary } from './relay-stats';
 
 /** Diagnostic (03/12/2026) : au plus ce nombre de fenêtres au premier plan décrites par partie. */
 export const FOREGROUND_REPORT_MAX = 10;
@@ -101,6 +102,12 @@ export interface ZenKeysSystem {
    * Ne prend aucun focus, ne touche aucune fenêtre.
    */
   foregroundReport?(): { handle: bigint; describe(): string } | undefined;
+  /** Heure en ms (monotone), pour chronométrer l'envoi d'une touche. Absent : performance.now(). */
+  now?(): number;
+  /** Appelle `run` dans `ms` ms. Absent : setTimeout (le relais en fil, sans boucle d'événements, a la sienne). */
+  after?(ms: number, run: () => void): void;
+  /** Cadence de lecture des boutons de cette partie, pour le journal : où elle tourne et l'écart entre deux lectures. */
+  readCadence?(): { where: string; summary: DelaySummary } | undefined;
 }
 
 /** La fenêtre au premier plan décrite pour le journal : classe, titre, processus, rectangle, état. */
@@ -111,8 +118,12 @@ function describeForeground(w: WindowInfo): string {
   return `« ${w.title || '(sans titre)'} » (${w.className}, processus ${w.pid} ${processName(w.pid) ?? '?'}${own}, ${r.width} × ${r.height} en ${r.x}, ${r.y}, ${state})`; // i18n-ignore : journal
 }
 
-const realSystem: ZenKeysSystem = {
-  foregroundPid: () => foregroundWindow()?.pid,
+/**
+ * Ce que Windows donne au relais, sans minuterie ni lecture des boutons : le premier plan, les touches,
+ * la table du jeu. Commun au relais du processus principal et à celui du fil dédié (zen-relay-worker.ts).
+ */
+export const windowsKeysSystem: Pick<ZenKeysSystem, 'foregroundPid' | 'key' | 'keysDown' | 'focusTable' | 'foregroundReport'> = {
+  foregroundPid: () => foregroundProcessId(),
   focusTable: (pid) => {
     const front = foregroundWindow();
     if (!front || front.pid !== pid) return undefined;
@@ -128,13 +139,27 @@ const realSystem: ZenKeysSystem = {
     return { handle: front.handle, describe: () => describeForeground(front) };
   },
   key: (vk, down) => void setKeyDown(vk, down),
+  keysDown: (vks) => keysDown(vks),
+};
+
+/** Le système du processus principal : boutons lus par joystick-input.ts, minuteries de Node. Repli du relais en fil. */
+const realSystem: ZenKeysSystem = {
+  ...windowsKeysSystem,
   // Chargé à l'usage : les essais du pont, sans Electron, passent leur propre système.
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  watch: (listener) => (require('./joystick-input') as typeof import('./joystick-input')).watchJoystickButtons(listener),
-  keysDown: (vks) => keysDown(vks),
+  watch: (listener) => {
+    const input = require('./joystick-input') as typeof import('./joystick-input');
+    input.joystickPollCadence(); // les écarts de cette partie seulement
+    return input.watchJoystickButtons(listener);
+  },
   every: (ms, tick) => {
     const timer = setInterval(tick, ms);
     return () => clearInterval(timer);
+  },
+  readCadence: () => {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const summary = (require('./joystick-input') as typeof import('./joystick-input')).joystickPollCadence();
+    return summary ? { where: 'dans le processus principal', summary } : undefined; // i18n-ignore : journal
   },
 };
 
@@ -144,15 +169,62 @@ const realSystem: ZenKeysSystem = {
  * tenues. `game` : le jeu de Zen lancé, pour ses touches propres (Pinball FX3 : flèches gauche et
  * droite aux flippers, envoyées aussi pour des flippers au clavier). Rien à faire sur une borne dont
  * aucun bouton n'est à rejouer. À l'arrêt, le journal compte les appuis envoyés au jeu et ceux
- * gardés (jeu pas au premier plan).
+ * gardés (jeu pas au premier plan), et donne les délais du relais (médiane et 99e centile).
+ *
+ * Sans `system` (la partie réelle), les boutons sont lus et rejoués par un fil dédié, sur une minuterie
+ * de haute résolution, hors du processus principal (zen-relay.ts) : le sondage de joystick-input.ts,
+ * à 10 ms demandées, tombait à 15,4 ms sur la borne (18/12/2026), et la touche partait après lui. Le fil
+ * qui ne démarre pas laisse le relais du processus principal, comme avant.
  */
 export function bridgeZenKeys(
   source: ButtonsSource,
   gamePid: () => number | undefined,
-  system: ZenKeysSystem = realSystem,
+  system?: ZenKeysSystem,
   game?: ZenGameKey,
   /** Autre jeu qui ne lit que le clavier (Future Pinball, 20/11/2026) : son nom et ses touches par bouton de joystick. */
-  other?: { name: string; keys: Map<string, string[]>; /** Menu de BAM réglé aux boutons (futurepinball-bam-menu.ts) : ses boutons de joystick et sa touche d'ouverture. */ bam?: { buttons: BamMenuButtons; vk: number } },
+  other?: ZenOtherGame,
+): () => void {
+  if (system) return bridgeZenKeysIn(source, gamePid, system, game, other);
+  // Chargé à l'usage : les essais du pont, sans Electron, passent leur propre système.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { startZenRelay } = require('./zen-relay') as typeof import('./zen-relay');
+  return startZenRelay({ source, game, other }, gamePid, () => bridgeZenKeysIn(source, gamePid, realSystem, game, other));
+}
+
+/** Un jeu autre que ceux de Zen qui ne lit que le clavier : son nom, ses touches par bouton de joystick et son menu de BAM. */
+export interface ZenOtherGame {
+  name: string;
+  keys: Map<string, string[]>;
+  /** Menu de BAM réglé aux boutons (futurepinball-bam-menu.ts) : ses boutons de joystick et sa touche d'ouverture. */
+  bam?: { buttons: BamMenuButtons; vk: number };
+}
+
+/**
+ * Les touches virtuelles que le relais de ce jeu peut tenir enfoncées : de quoi les relâcher toutes quand le fil
+ * du relais tombe (zen-relay.ts), sans connaître celles qu'il tenait. Un relâchement d'une touche qui ne l'est pas ne fait rien.
+ */
+export function relayKeyVks(source: ButtonsSource, game?: ZenGameKey, other?: ZenOtherGame): number[] {
+  const names = new Set<string>();
+  const maps = other
+    ? [other.keys]
+    : [zenJoystickKeys(source, game), zenKeyboardEchoes(source, game), zenMenuJoystickKeys(source, game), zenMenuKeyboardEchoes(source, game)];
+  for (const map of maps) for (const list of map.values()) for (const name of list) names.add(name);
+  const vks = new Set<number>();
+  for (const name of names) {
+    const vk = windowsVk(name);
+    if (vk !== undefined) vks.add(vk);
+  }
+  if (other?.bam) vks.add(other.bam.vk);
+  return [...vks];
+}
+
+/** Le relais proprement dit, sur le système donné : celui du processus principal, celui du fil dédié ou un faux (essais). */
+export function bridgeZenKeysIn(
+  source: ButtonsSource,
+  gamePid: () => number | undefined,
+  system: ZenKeysSystem,
+  game?: ZenGameKey,
+  other?: ZenOtherGame,
 ): () => void {
   const keys = other ? other.keys : zenJoystickKeys(source, game);
   const echoes = !other && system.keysDown && system.every ? zenKeyboardEchoes(source, game) : new Map<string, string[]>();
@@ -171,10 +243,12 @@ export function bridgeZenKeys(
         (vk, down) => system.key(vk, down),
         (vk) => {
           system.key(vk, true);
-          setTimeout(() => system.key(vk, false), BAM_MENU_TAP_MS);
+          (system.after ?? ((ms, run) => void setTimeout(run, ms)))(BAM_MENU_TAP_MS, () => system.key(vk, false));
         },
       )
     : undefined;
+  const clock = system.now ?? (() => performance.now());
+  const delays = new DelayStats();
   let sent = 0;
   let held = 0;
   let refocused = 0;
@@ -200,7 +274,7 @@ export function bridgeZenKeys(
   const reportForeground = () => {
     if (other || !system.foregroundReport || reported >= FOREGROUND_REPORT_MAX || reading) return;
     reading = true;
-    setImmediate(() => {
+    (system.after ?? ((_ms, run) => void setImmediate(run)))(0, () => {
       reading = false;
       try {
         const front = system.foregroundReport?.();
@@ -215,6 +289,7 @@ export function bridgeZenKeys(
   };
   /** Appui (`down`) ou relâchement du bouton `code` : un appui ne part que vers le jeu ; un relâchement suit toujours l'appui qu'il termine. */
   const button = (code: string, down: boolean) => {
+    const started = down ? clock() : 0;
     if (down) {
       const pid = gamePid();
       if (pid === undefined || system.foregroundPid() !== pid) {
@@ -231,6 +306,7 @@ export function bridgeZenKeys(
       console.log(`${label} : menu du jeu ${menuState.open ? 'ouvert, flippers = haut et bas' : 'fermé, flippers = Maj'}.`); // i18n-ignore : journal
     }
     for (const k of presser.press(code, down)) send(k.key, k.down);
+    if (down) delays.add(clock() - started);
   };
   const stopWatch = keys.size
     ? system.watch((code, down) => {
@@ -265,6 +341,15 @@ export function bridgeZenKeys(
     stopFocus();
     menu?.release();
     for (const key of presser.releaseAll()) send(key, false);
+    // Avant le résumé des appuis : il reste la dernière ligne du pont.
+    const cadence = system.readCadence?.();
+    const sentDelay = delays.summary();
+    if (cadence || sentDelay) {
+      const parts: string[] = [];
+      if (cadence) parts.push(`relais des boutons ${cadence.where}, lecture espacée de ${formatDelay(cadence.summary)}`); // i18n-ignore : journal
+      if (sentDelay) parts.push(`touche envoyée ${formatDelay(sentDelay)} après la lecture de l'appui (${sentDelay.count} appui(s) mesuré(s))`); // i18n-ignore : journal
+      console.log(`${label} : ${parts.join(' ; ')}.`); // i18n-ignore : journal
+    }
     console.log(`${label} : ${sent} appui(s) de bouton envoyé(s) au jeu, ${held} gardé(s) (jeu pas au premier plan)${refocused ? `, table remise au premier plan ${refocused} fois` : ''}.`); // i18n-ignore : journal
   };
 }

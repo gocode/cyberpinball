@@ -153,6 +153,7 @@ import {
   pinballFx3ShortGameMessage,
   isZenEmulator,
   futurePinballCommandLine,
+  FUTURE_PINBALL_EXE,
   PINUP_DISPLAY_EXE,
   PINUP_PLAYER_PROCESSES,
   ZEN_GAMES,
@@ -430,6 +431,7 @@ import {
 } from '@cyberpinball/core';
 import { bringToFront, foregroundWindow, keysDown, listWindows, moveWindow, probeDisplayLinks, processIdsByName, runningProcessNames, setWindowBounds, stripWindowFrame, visibleWindowsOf, type WindowInfo } from '@cyberpinball/win-displays';
 import { applyFuturePinballScreens, describeFuturePinballScreenChanges } from './futurepinball-screens';
+import { futurePinballRefresh, futurePinballVerticalSync, watchFuturePinballLoad, type FuturePinballLoadWatch } from './futurepinball-charge';
 import { logFuturePinballLaunch, logFuturePinballLibraries, logFuturePinballView } from './futurepinball-diagnostics';
 import { tuneGameProcess } from './fluidite-partie';
 import { dofLinxRunning, startDofLinx } from './doflinx-run';
@@ -7963,6 +7965,8 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   hideTaskbars();
   settleScreens('game');
   const startedAt = new Date();
+  // Charge de la partie de Future Pinball (futurepinball-charge.ts), lancée quand le jeu est à l'écran.
+  let fpLoad: FuturePinballLoadWatch | undefined;
   const onPlaying = () => {
     playingSince = Date.now();
     state = { ...state, phase: 'playing' };
@@ -7972,6 +7976,8 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
     // Écrans où le jeu dessine (mode borne, fenêtres annexes de Future Pinball) : laissés au jeu (game-screens.ts).
     // Le DMD recopié par dmdext (Future Pinball) compte comme une fenêtre du jeu : l'écran DMD lui est laissé.
     watchOccupied(simulated?.split(',').filter((r): r is RoleId => ROLES.some((x) => x.id === r)), simulated === undefined ? { name: zenName, pids: () => [game.pid, dmdMirror?.pid(), ...pupPids()].filter((p): p is number => p !== undefined) } : undefined);
+    // Charge de la partie de Future Pinball (futurepinball-charge.ts) : notée au journal à la fin.
+    if (fp && simulated === undefined && !fpLoad) fpLoad = watchFuturePinballLoad(() => [...new Set([game.pid, ...processIdsByName(FUTURE_PINBALL_EXE)].filter((p): p is number => p !== undefined))], () => futurePinballRefresh(menuAssignments.playfield?.bounds, observedDisplays(), probeDisplayLinks(), futurePinballVerticalSync()));
     broadcast();
     if (autoStopAfterMs) setTimeout(() => game.stop(), autoStopAfterMs);
   };
@@ -8137,6 +8143,7 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   if (simulated === undefined) globalShortcut.register(accelerator(SHORTCUTS.forceStop), () => rights.peut('game.force-stop') && game.stop());
   const result = await game.done;
   fpDof?.finish();
+  for (const line of fpLoad?.stop() ?? []) console.log(`${zenName} (${table.id}) : ${line}`); // i18n-ignore : journal
   // Les LED du menu ne reprennent leur port qu'une fois DOFLinx parti (broadcast) : il le tient jusque-là.
   if (dofLinx) {
     dofLinxClosing = dofLinx.stop().catch(() => undefined).then(() => {

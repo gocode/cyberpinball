@@ -31,12 +31,14 @@ function fixture(offscreen = false) {
     './input-arrival': { buttonLost: (holder: string) => lostTo.push(holder), buttonDelivered: (from?: string) => recoveredFrom.push(from) },
     './offscreen': { OFFSCREEN: offscreen, isShown: (window: Window) => window.shown },
     './paths': { locations: () => ({}), vpxInstall: () => ({ exe: 'fake' }) },
+    './relay-stats': { DelayStats: class { add(): void {} summary(): undefined { return undefined; } } },
   };
   vm.runInNewContext(fs.readFileSync(path.join(REPO_ROOT, 'app/dist/joystick-input.js'), 'utf8'), {
     exports: api,
     require: (name: string) => { assert.ok(name in modules, `Unexpected native dependency: ${name}`); return modules[name]; },
     process: { env: {} }, console: { log: () => undefined, warn: () => undefined },
     Date: { now: () => now },
+    performance: { now: () => now },
     setInterval: (callback: () => void) => { tick = callback; return { unref: () => undefined }; },
   });
   return {

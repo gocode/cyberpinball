@@ -13,6 +13,13 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.10 · 2026-12-19
+
+- Future Pinball: at the end of each game, the log gives a load summary (the game and its busiest thread, the graphics card, Cyber Pinball, the playfield screen and its VerticalSync) and only flags what the measurement proves: a menu working during the game, a full game thread or a saturated card. Useful when the ball feels less smooth, to know where the load comes from before touching any setting.
+- Future Pinball, Pinball FX and Pinball FX3: flippers respond faster on a cabinet. Joystick buttons are now replayed as key presses by a separate thread that reads the buttons about every 1 ms instead of the 10 ms asked of the main process (Windows let that slip to 15 ms during a game, with the front-end windows hidden): a press reaches the game in about 1 ms, against 7 ms on average and up to 15 ms before.
+- Each game's log now gives the measured delay of the button relay: the gap between two reads and the time the key took to be sent after the read, as a median and a 99th percentile.
+- If the relay thread does not start or stops mid-game, the main process relay takes over as before, with no stuck button; the log says so.
+
 ### 0.3.1-essai.9 · 2026-12-19
 
 - Future Pinball: on a table's page, "Game parts" is no longer greyed out. You add (archive or folder), replace, turn off or remove the PuP-Pack of a PinEvent V2 table (Masters of the Universe, Retroflair...), just like for a VPX table. The pack name is read from the table's script, and the screen shows what the table asks for (name, version) and what is stored.
