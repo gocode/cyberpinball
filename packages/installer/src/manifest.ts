@@ -20,6 +20,22 @@ export type ComponentKind = 'emulator' | 'tool' | 'driver' | 'runtime';
  */
 export type Distribution = 'automatic' | 'manual' | 'on-demand';
 
+/**
+ * Série de versions d'un composant publié sur GitHub (series.ts, « la porte qui s'adapte ») : quand l'adresse du
+ * manifeste et la copie de secours ne répondent plus, le téléchargement cherche chez GitHub la release la plus
+ * récente de la série qui a le bon fichier, et prend l'empreinte que GitHub publie pour lui.
+ */
+export interface ComponentSeries {
+  /** Dépôt GitHub « propriétaire/nom ». */
+  repo: string;
+  /** Expression régulière du tag d'une release de la série ; son groupe nommé « version » donne la version (« 10.9.0-7328 »). */
+  tagPattern: string;
+  /** Expression régulière du nom du fichier à prendre ; « {version} » y est remplacé par la version du tag. */
+  assetPattern: string;
+  /** Version la plus ancienne acceptée (« 10.9.0-7267 »). */
+  minVersion: string;
+}
+
 export interface Component {
   id: string;
   kind: ComponentKind;
@@ -89,6 +105,13 @@ export interface Component {
   exclude?: string[];
   /** Composant « runtime » : arguments de son installateur pour une installation sans fenêtre. */
   installArguments?: string[];
+  /** Série de versions de secours (ComponentSeries) : absente, l'adresse et sa copie sont les seules sources. */
+  series?: ComponentSeries;
+  /**
+   * Posé par la porte (series.ts) sur la version qu'elle a prise à la place de celle du manifeste : la version
+   * demandée au départ. Écrit dans le marqueur d'installation ; jamais dans components.json.
+   */
+  resolvedFrom?: string;
 }
 
 /** Le manifeste est livré avec le paquet, à côté de dist/. */

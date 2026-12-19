@@ -4,8 +4,54 @@ import { fetchResumable, renameWithRetry, ResumableError, t } from '@cyberpinbal
 import { sha256OfFile } from './fsutil';
 import type { Component } from './manifest';
 import { archiveName, downloadUrls } from './mirrors';
+import { resolveSeries, seriesCacheFile, SeriesError } from './series';
 
 export type Progress = (received: number, total: number) => void;
+
+export interface AcquiredComponent {
+  /** L'archive vérifiée, dans downloads/. */
+  file: string;
+  /** Le composant dont elle est l'archive : celui demandé, ou la version voisine que la porte a prise (`resolvedFrom`). */
+  component: Component;
+}
+
+/**
+ * downloadComponent, puis, si aucune adresse connue (officielle, copie de secours) ne donne la bonne archive et que le
+ * manifeste décrit une série (series.ts), la porte qui s'adapte : la release la plus récente de la série qui a le
+ * bon fichier, avec l'empreinte que GitHub publie. L'archive d'une version voisine n'est jamais installée sans
+ * cette empreinte. Chaque raison d'échec est dite, celles des adresses connues d'abord.
+ */
+export async function acquireComponent(
+  component: Component,
+  downloadsDir: string,
+  onProgress?: Progress,
+  opts: { fetchImpl?: typeof fetch } = {},
+): Promise<AcquiredComponent> {
+  try {
+    return { file: await downloadComponent(component, downloadsDir, onProgress, opts.fetchImpl), component };
+  } catch (known) {
+    if (!component.series) throw known;
+    const failures: string[] = [(known as Error).message];
+    let candidates: Component[];
+    try {
+      candidates = await resolveSeries(component, { ...(opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {}), cacheFile: seriesCacheFile(downloadsDir) });
+    } catch (error) {
+      failures.push(error instanceof SeriesError ? error.message : (error as Error).message);
+      throw new Error([...new Set(failures)].join('\n'));
+    }
+    for (const candidate of candidates) {
+      // L'adresse déjà essayée ne se redemande pas : c'est la même archive.
+      if (candidate.url === component.url) continue;
+      try {
+        console.log(`Composants : ${component.name} ${component.version} introuvable, version voisine ${candidate.version}.`); // i18n-ignore : journal
+        return { file: await downloadComponent(candidate, downloadsDir, onProgress, opts.fetchImpl), component: candidate };
+      } catch (error) {
+        failures.push((error as Error).message);
+      }
+    }
+    throw new Error([...new Set(failures)].join('\n'));
+  }
+}
 
 /**
  * Télécharge l'archive d'un composant dans downloads/, ou réutilise celle qui y

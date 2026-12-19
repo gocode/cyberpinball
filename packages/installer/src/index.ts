@@ -13,12 +13,13 @@ import {
   writeRootPointer,
   type Locations,
 } from '@cyberpinball/core';
-import { downloadComponent, type Progress } from './download';
+import { acquireComponent, type Progress } from './download';
 import { extractZip, findExecutable, flattenSingleFolder, freeBytes, isLink, pointJunction } from './fsutil';
 import { loadManifest, type Component } from './manifest';
 
 export * from './manifest';
-export { downloadComponent } from './download';
+export { acquireComponent, downloadComponent, type AcquiredComponent } from './download';
+export * from './series';
 export * from './mirrors';
 export * from './vpx-settings-schema';
 export * from './vpx-own-plugins';
@@ -99,6 +100,29 @@ export function activeComponent(root: string, id: string): { version: string; en
   return { version, entry: manifest.find((c) => c.id === id && c.version === version) };
 }
 
+/**
+ * Le composant tel que le marqueur d'un dossier installé le décrit (ce que l'installation a pris, y compris une version
+ * voisine choisie par la porte, series.ts), ou undefined sans marqueur lisible.
+ */
+export function readInstalledComponent(versionDir: string): Component | undefined {
+  try {
+    const marker = JSON.parse(fs.readFileSync(path.join(versionDir, MARKER), 'utf8').replace(/^﻿/, '')) as Partial<Component>;
+    return typeof marker.id === 'string' && typeof marker.version === 'string' && typeof marker.url === 'string' ? (marker as Component) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Les composants installés côte à côte dans le dossier d'un composant (emulators/vpx/<version>), d'après leurs marqueurs. */
+export function installedComponents(root: string, installDir: string): Component[] {
+  const base = componentPaths(root, installDir, '_').base;
+  if (!fs.existsSync(base)) return [];
+  return fs
+    .readdirSync(base, { withFileTypes: true })
+    .filter((e) => e.isDirectory() && !isLink(path.join(base, e.name)))
+    .flatMap((e) => readInstalledComponent(path.join(base, e.name)) ?? []);
+}
+
 /** État d'un composant dans la racine, sans rien modifier. */
 export function componentStatus(root: string, component: Component) {
   const paths = componentPaths(root, component.installDir, component.version);
@@ -116,12 +140,13 @@ export function componentStatus(root: string, component: Component) {
  * Installe une version à côté des autres, puis la rend active. Chaque version
  * reste dans son propre dossier : revenir en arrière revient à repointer « current ».
  */
-export async function installComponent(root: string, component: Component, onProgress?: Progress, opts: InstallOptions = {}): Promise<InstalledComponent> {
+export async function installComponent(root: string, wanted: Component, onProgress?: Progress, opts: InstallOptions = {}): Promise<InstalledComponent> {
+  let component = wanted;
   // Pilote ou runtime : un installateur de son éditeur, lancé avec l'accord de Windows, jamais une archive à extraire.
   if (component.kind === 'driver' || component.kind === 'runtime') throw new Error(t('{name} s’installe par l’installateur de son éditeur, pas par extraction.', { name: component.name }));
   const layout = layoutOf(root);
   const status = componentStatus(root, component);
-  const { paths } = status;
+  let { paths } = status;
 
   if (!status.installed && component.distribution === 'manual') {
     throw new Error(
@@ -129,8 +154,18 @@ export async function installComponent(root: string, component: Component, onPro
     );
   }
 
+  let archive: string | undefined;
   if (!status.installed) {
-    const archive = await downloadComponent(component, layout.downloads, onProgress);
+    // Adresse connue, copie de secours, puis la porte qui s'adapte : la version voisine de la série qu'elle prend
+    // s'installe dans son propre dossier, avec sa propre empreinte (series.ts).
+    const got = await acquireComponent(component, layout.downloads, onProgress, opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {});
+    archive = got.file;
+    component = got.component;
+    paths = componentPaths(root, component.installDir, component.version);
+  }
+
+  // Une version voisine déjà installée (la porte l'a reprise) n'est pas extraite une seconde fois.
+  if (archive && !componentStatus(root, component).installed) {
     const staging = `${paths.version}.extraction`;
     fs.rmSync(staging, { recursive: true, force: true });
     extractZip(archive, staging);
@@ -163,4 +198,6 @@ export async function installComponent(root: string, component: Component, onPro
 export interface InstallOptions {
   /** false : installer à côté sans repointer « current » (version d'essai). Vrai par défaut. */
   activate?: boolean;
+  /** Réseau simulé (tests). */
+  fetchImpl?: typeof fetch;
 }

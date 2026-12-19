@@ -3,7 +3,7 @@
 //
 // - Chaque version vit dans son dossier (emulators\vpx\<version>) ; la jonction « current » reste
 //   sur le VPX de Cyber Pinball : le pare-feu, l'installeur et un retour arrière n'en dépendent pas.
-// - Le choix tient dans <données>\vpx-essai.json ({ "version": "10.9.0-7267" }) : présent, les
+// - Le choix tient dans <données>\vpx-essai.json ({ "version": "10.9.0-7328" }) : présent, les
 //   parties lancent la version d'essai ; absent, le VPX de Cyber Pinball. Changer de mode
 //   redémarre Cyber Pinball : tout ce qui lit la version au démarrage la relit.
 // - La version d'essai a ses propres VPinballX.ini (dossier vpx-<majeure.mineure> à côté du
@@ -17,13 +17,30 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { componentPaths, IniDocument, readJsonFile, renameWithRetry, writeFileAtomic, type Locations } from '@cyberpinball/core';
-import { activeComponent, loadManifest, type Component } from '@cyberpinball/installer';
+import { activeComponent, compareSeriesVersions, installedComponents, loadManifest, readInstalledComponent, type Component } from '@cyberpinball/installer';
 
 export const TRIAL_CHOICE_FILE = 'vpx-essai.json';
 
 /** Les versions d'essai de VPX que le manifeste décrit. */
 export function trialVpxEntries(manifest: Component[] = loadManifest()): Component[] {
   return manifest.filter((c) => c.id === 'vpx' && c.trial === true);
+}
+
+/**
+ * Les versions d'essai à proposer : celles du manifeste, plus celles déjà installées qu'il ne décrit plus (une 7267
+ * installée avant que le manifeste passe à la 7328, ou la version voisine que la porte de téléchargement a prise,
+ * series.ts). Une voisine plus récente que l'entrée de sa série prend la place de l'entrée ; une plus ancienne reste en
+ * plus, pour qu'on puisse la garder ou la quitter. Sans racine, seulement le manifeste.
+ */
+export function trialVpxChoices(root: string | undefined, manifest: Component[] = loadManifest()): Component[] {
+  const entries = trialVpxEntries(manifest);
+  const installed = root && entries[0] ? installedComponents(root, entries[0].installDir).filter((c) => c.id === 'vpx' && c.trial === true) : [];
+  const choices = entries.map((entry) => {
+    const newer = installed.filter((c) => c.version !== entry.version && c.series?.repo === entry.series?.repo && compareSeriesVersions(c.version, entry.version) > 0).sort((a, b) => compareSeriesVersions(b.version, a.version))[0];
+    return newer ?? entry;
+  });
+  for (const c of installed.sort((a, b) => compareSeriesVersions(b.version, a.version))) if (!choices.some((k) => k.version === c.version)) choices.push(c);
+  return choices;
 }
 
 /** La version d'essai choisie dans le fichier de choix, ou undefined (mode habituel). */
@@ -136,17 +153,26 @@ export interface VpxInUse {
   trial: boolean;
 }
 
+function readInstalledTrial(dir: string, version: string): Component | undefined {
+  const marked = readInstalledComponent(dir);
+  return marked && marked.id === 'vpx' && marked.trial === true && marked.version === version ? marked : undefined;
+}
+
 /**
- * La version d'essai à utiliser, si le mode est choisi, décrit par le manifeste et installé.
+ * La version d'essai à utiliser, si le mode est choisi, installée, décrite par le manifeste ou par son marqueur d'installation.
  * Sinon undefined : on reste sur le VPX de Cyber Pinball.
  */
 export function trialVpxInUse(root: string, dataDir: string, opts: { manifest?: Component[] } = {}): VpxInUse | undefined {
   const version = readTrialChoice(dataDir);
   if (!version) return undefined;
-  const entry = trialVpxEntries(opts.manifest).find((c) => c.version === version);
-  if (!entry) return undefined;
-  const dir = componentPaths(root, entry.installDir, entry.version).version;
+  // Le manifeste d'abord ; sinon le marqueur de la version installée (une 7267 gardée après le passage à la 7328, ou
+  // la voisine que la porte de téléchargement a prise : le manifeste n'en parle pas).
+  const sample = trialVpxEntries(opts.manifest)[0];
+  if (!sample) return undefined;
+  const dir = componentPaths(root, sample.installDir, version).version;
   if (!fs.existsSync(dir)) return undefined;
+  const entry = trialVpxEntries(opts.manifest).find((c) => c.version === version) ?? readInstalledTrial(dir, version);
+  if (!entry) return undefined;
   return { version, entry, dir, trial: true };
 }
 

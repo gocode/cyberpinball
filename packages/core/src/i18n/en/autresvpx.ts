@@ -110,4 +110,14 @@ export const messages: Record<string, string> = {
   'Reprise des réglages…': 'Copying settings…',
   'Réglages non repris': 'Settings not copied',
   'Parties lancées avec {vpx}': 'Games launched with {vpx}',
+  // Porte de téléchargement (installer/src/series.ts) : la version de la même série prise quand la sienne n'est plus en ligne
+  'GitHub est injoignable : vérifie ta connexion à Internet.': 'GitHub cannot be reached: check your Internet connection.',
+  'GitHub limite les recherches de version pour le moment : réessaie après {hour}.': 'GitHub is limiting version lookups for now: try again after {hour}.',
+  'GitHub limite les recherches de version pour le moment : réessaie dans une heure.': 'GitHub is limiting version lookups for now: try again in an hour.',
+  'GitHub ne donne pas la liste des versions (HTTP {status}).': 'GitHub does not give the list of versions (HTTP {status}).',
+  'GitHub ne donne pas la liste des versions (réponse illisible).': 'GitHub does not give the list of versions (unreadable answer).',
+  '{name} n’a pas de série de versions de secours.': '{name} has no series of replacement versions.',
+  'Aucune version de {name} avec empreinte vérifiable n’est en ligne pour le moment.': 'No version of {name} with a verifiable checksum is online right now.',
+  '{vpx} installé à la place': '{vpx} installed instead',
+  '{old} n’est plus en ligne chez les auteurs de VPX : c’est la {new}, de la même série, qui est installée.': '{old} is no longer online at the VPX authors: the {new}, from the same series, is installed instead.',
 };

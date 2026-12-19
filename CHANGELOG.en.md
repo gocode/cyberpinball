@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.15 · 2026-12-19
+
+- Trial VPX: the trial VPX 10.9 moves to version 10.9.0-7328. VPX's authors had removed the files of 7267, so its address no longer answered. If you already have 7267, it stays installed and still works; 7328 downloads from the trial VPX menu.
+- Downloads: a component taken from GitHub can now find a replacement by itself. If its address no longer answers and the backup copy is missing too, Cyber Pinball looks for the newest version of the same series from the authors, and installs it only if its checksum is published and verified. If GitHub limits lookups, the message tells you what time to try again.
+- Trial VPX: when a neighbouring version is installed instead of the one you asked for, a screen tells you so, with both version numbers.
+
 ### 0.3.1-essai.14 · 2026-12-19
 
 - Quick wheel settings: on the table screen, a short press of both MagnaSave buttons together (Credit and Start on a cabinet without MagnaSave) opens a panel over the wheel. Layout, scores, table order, animated logos, each table's color, Confirm on the wheel, start-up table and medallions are set with the flippers and Confirm, and the wheel changes at once. Back or the same gesture closes it. A single MagnaSave press keeps its usual effect.

@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.15 · 2026-12-19
+
+- VPX d'essai : le VPX 10.9 d'essai passe à la version 10.9.0-7328. Les auteurs de VPX avaient retiré les fichiers de la 7267 : l'adresse ne répondait plus. Si tu as déjà la 7267, elle reste installée et marche toujours ; la 7328 se télécharge depuis le menu des VPX d'essai.
+- Téléchargements : un composant tiré de GitHub peut maintenant se retrouver tout seul. Si son adresse ne répond plus et que la copie de secours manque aussi, Cyber Pinball cherche la version la plus récente de la même série chez les auteurs, et ne l'installe que si son empreinte est publiée et vérifiée. Si GitHub limite les recherches, le message te dit à quelle heure réessayer.
+- VPX d'essai : quand c'est une version voisine qui s'installe à la place de celle que tu avais demandée, un écran te le dit avec les deux numéros de version.
+
 ### 0.3.1-essai.14 · 2026-12-19
 
 - Réglages rapides de la roue : sur l'écran des tables, les deux MagnaSave appuyés ensemble un court instant (Crédit et Start sur une borne sans MagnaSave) ouvrent un panneau par-dessus la roue. Présentation, scores, ordre des tables, logos animés, couleur de chaque table, Valider sur la roue, table au démarrage et médaillons s'y règlent aux flippers et à Valider, et la roue change aussitôt. Retour ou le même geste le referme. Un MagnaSave appuyé seul garde son effet habituel.

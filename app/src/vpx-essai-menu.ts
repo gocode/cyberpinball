@@ -7,10 +7,10 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { componentPaths, layoutOf, t, tLater, type DownloadManager } from '@cyberpinball/core';
-import { findComponent, installComponent, type Component } from '@cyberpinball/installer';
+import { archiveName, findComponent, installComponent, type Component } from '@cyberpinball/installer';
 import { checkVpxRuntimeNeeds } from './install-vpx';
 import type { Action, Built, ProvidedSystemItem } from './library';
-import { importOwnSettings, readTrialChoice, trialIniDir, trialVpxEntries, writeTrialChoice } from './vpx-essai';
+import { importOwnSettings, readTrialChoice, trialIniDir, trialVpxChoices, writeTrialChoice } from './vpx-essai';
 
 export interface VpxTrialMenuHost {
   library: {
@@ -60,12 +60,19 @@ export function createVpxTrialMenu(host: VpxTrialMenuHost): { item: ProvidedSyst
     );
   }
 
-  async function install(entry: Component): Promise<void> {
+  /**
+   * Télécharge et installe la préversion. Rend ce qui est installé : l'entrée elle-même, ou la version voisine de sa série
+   * que la porte de téléchargement a prise quand la sienne n'est plus en ligne (installer/src/series.ts).
+   */
+  async function install(entry: Component): Promise<Component | undefined> {
     const root = host.root();
-    if (!root) return host.library.openNotice(t('VPX d’essai (bêta)'), [t('Pas de racine Cyber Pinball : rien à installer.')], () => open());
+    if (!root) {
+      host.library.openNotice(t('VPX d’essai (bêta)'), [t('Pas de racine Cyber Pinball : rien à installer.')], () => open());
+      return undefined;
+    }
     // Essai sans opérateur : jamais de vrai téléchargement (même règle que installVpx).
     if (process.env.CYBERPINBALL_AUTOPILOT && process.env.CYBERPINBALL_TELECHARGER_VPX !== '1') throw new Error(t('Essai sans opérateur : pas de téléchargement de VPX'));
-    const archive = path.join(layoutOf(root).downloads, path.basename(new URL(entry.url).pathname));
+    let archive = path.join(layoutOf(root).downloads, archiveName(entry));
     const job = host.downloads?.()?.track({
       id: `vpx-${entry.version}`,
       kind: 'component',
@@ -82,9 +89,11 @@ export function createVpxTrialMenu(host: VpxTrialMenuHost): { item: ProvidedSyst
       job?.fail(fs.existsSync(`${archive}.part`) ? 'network' : 'http', (error as Error).message);
       throw error;
     }
+    archive = path.join(layoutOf(root).downloads, archiveName(installed.component));
     job?.done([{ index: 0, file: archive }]);
-    if (!installed.alreadyInstalled) checkVpxRuntimeNeeds(installed.dir, entry.vcRuntime);
-    console.log(`VPX d'essai : VPX ${entry.version} installé.`); // i18n-ignore : journal
+    if (!installed.alreadyInstalled) checkVpxRuntimeNeeds(installed.dir, installed.component.vcRuntime);
+    console.log(`VPX d'essai : VPX ${installed.component.version} installé${installed.component.version === entry.version ? '' : ` (à la place de ${entry.version}, plus en ligne)`}.`); // i18n-ignore : journal
+    return installed.component;
   }
 
   /**
@@ -127,7 +136,7 @@ export function createVpxTrialMenu(host: VpxTrialMenuHost): { item: ProvidedSyst
 
   function build(): Built {
     const chosen = readTrialChoice(host.dataDir());
-    const entries = trialVpxEntries();
+    const entries = trialVpxChoices(host.root());
     const actions: Action[] = [
       {
         label: ownLabel(ownVersion()),
@@ -149,12 +158,22 @@ export function createVpxTrialMenu(host: VpxTrialMenuHost): { item: ProvidedSyst
             ready
               ? choose(entry)
               : void host.library.task(t('Installation de {vpx}…', { vpx: trialVpxLabel(entry.version) }), async () => {
+                  let got: Component | undefined;
                   try {
-                    await install(entry);
+                    got = await install(entry);
                   } catch (error) {
                     return host.library.openNotice(t('{vpx} non installé', { vpx: trialVpxLabel(entry.version) }), [(error as Error).message], () => open());
                   }
-                  if (installed(entry)) choose(entry);
+                  if (!got || !installed(got)) return;
+                  const done = got;
+                  // Sa version n'est plus en ligne : la voisine de la même série est installée, et le joueur le sait avant de l'essayer.
+                  if (got.version !== entry.version)
+                    return host.library.openNotice(
+                      t('{vpx} installé à la place', { vpx: trialVpxLabel(got.version) }),
+                      [t('{old} n’est plus en ligne chez les auteurs de VPX : c’est la {new}, de la même série, qui est installée.', { old: trialVpxLabel(entry.version), new: trialVpxLabel(got.version) })],
+                      () => choose(done),
+                    );
+                  choose(done);
                 }),
         };
       }),

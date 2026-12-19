@@ -449,6 +449,15 @@ if (!privateRepo) {
   const { gone, blocking } = await checkDownloads();
   for (const line of gone) console.log(`Adresse morte : ${line}`);
   if (blocking.length) fail(`plus aucune adresse de téléchargement pour ${blocking.join(', ')}`);
+  // Adresse et empreinte de chaque composant GitHub contre ce que GitHub publie : une adresse morte sans copie ni version
+  // voisine de sa série (la porte qui s'adapte) ne part pas (controle-composants-en-ligne.mjs ; 19/12/2026, VPX 10.9.0-7267).
+  const { controlComponents, githubApi } = await import('./controle-composants-en-ligne.mjs');
+  const { loadManifest, MIRROR_TAG } = await import('../packages/installer/dist/index.js');
+  const api = githubApi(fetch, token);
+  const mirror = await api.getRelease('gocode/cyberpinball', MIRROR_TAG).catch(() => undefined);
+  const control = await controlComponents({ components: loadManifest(), ...api, mirror });
+  for (const line of control.warnings) console.log(`Avertissement : ${line}`);
+  if (control.errors.length) fail(`composants sans source valable : ${control.errors.join(' | ')}`);
 }
 
 // Description et sujets du dépôt, d'après package.json (lu avant de rendre le dossier principal).
