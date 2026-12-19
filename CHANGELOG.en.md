@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.18 · 2026-12-19
+
+- Reports sent to the developers now keep what you wrote yourself apart from the text the game adds: this lets the team tell, without guessing, which reports need a reply.
+- The service now lists player reports by difference (only what arrived since the last read), so the team sees new feedback faster.
+
 ### 0.3.1-essai.17 · 2026-12-19
 
 - Future Pinball: during a game, the game's backbox window is placed on the whole backglass screen of the cabinet, instead of staying small in the middle of the DMD screen. The game's windows are described in the log so the cause can be established if the game moves it back.

@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.18 · 2026-12-19
+
+- Les rapports envoyés aux développeurs distinguent désormais ce que tu as écrit toi-même du texte ajouté par le jeu : le tri des retours sait ainsi, sans deviner, quels rapports demandent une réponse.
+- Le service relit les rapports des joueurs par différence (seulement ce qui est arrivé depuis la dernière lecture), pour que l'équipe voie les nouveaux retours plus vite.
+
 ### 0.3.1-essai.17 · 2026-12-19
 
 - Future Pinball : pendant la partie, la fenêtre de fronton du jeu est posée sur tout l'écran du fronton de la borne, au lieu de rester petite au milieu de l'écran du DMD. Les fenêtres du jeu sont décrites au journal pour établir la cause si le jeu la remet ailleurs.

@@ -373,6 +373,11 @@ export interface ReportEnvelope {
   signature?: string;
   /** Ce que le joueur a écrit, s'il a écrit. */
   text?: string;
+  /**
+   * Seulement ce que le joueur a écrit lui-même, sans une ligne générée par la borne (constats, « [captures… » ).
+   * Chaîne vide : il n'a rien écrit. Absent : rapport d'une borne plus ancienne (le tri lit alors `text` par la forme).
+   */
+  joueur?: string;
   /** Proposition publique faite en même temps (son identifiant). */
   proposal?: string;
   table?: string;

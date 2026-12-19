@@ -506,6 +506,14 @@ test("retours : l'administrateur relève, lit et efface les rapports", async () 
       { id: first, at: NOW, size: 500 },
     ],
   });
+  // Par différence : `since` ne rend que ce qui est arrivé depuis, avec un curseur ; sans lui, la liste entière (ancien appel).
+  const diff = (await (await s.adminCall('GET', `/api/admin/rapports?since=${NOW + 1}`)).json()) as { rapports: { id: string }[]; difference: boolean; curseur: number };
+  assert.deepEqual(diff, { rapports: [{ id: second, at: NOW + 1000, size: 80 }], difference: true, curseur: NOW + 1000 });
+  const rien = await (await s.adminCall('GET', `/api/admin/rapports?since=${NOW + 1000}`)).json();
+  assert.deepEqual((rien as { rapports: unknown[] }).rapports.length, 1, 'le curseur est inclus : rien ne se perd à la même milliseconde');
+  assert.deepEqual(await (await s.adminCall('GET', `/api/admin/rapports?since=${NOW + 5000}`)).json(), { rapports: [], difference: true, curseur: NOW + 5000 });
+  assert.equal((await s.adminCall('GET', '/api/admin/rapports?since=abc')).status, 400);
+  assert.equal((await s.call('GET', `/api/admin/rapports?since=0`)).status, 403);
   r = await s.adminCall('GET', `/api/admin/rapports/${first}`);
   assert.equal(r.status, 200);
   assert.equal(r.headers.get('Content-Type'), 'application/octet-stream');

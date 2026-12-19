@@ -721,11 +721,13 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
     const captured = draft.capturedOn && draft.files.length ? `[captures prises sur ${draft.capturedOn}]` : ''; // i18n-ignore : lu par l'équipe
     const text = [draft.title, draft.text, captured].filter(Boolean).join('\n\n');
     const table = draft.context.table ?? (draft.files.length ? draft.capturedOn : undefined);
+    const joueur = [draft.title, draft.text].filter(Boolean).join('\n\n');
     return {
       v: 1,
       kind: 'report',
       ...(draft.context.signature ? { signature: draft.context.signature } : {}),
       ...(text ? { text } : {}),
+      joueur,
       ...(proposal ? { proposal } : {}),
       ...(table ? { table } : {}),
       version: ctx.version,
@@ -810,7 +812,7 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
     if (!crashDue(state, signature)) return 'known';
     state = noteCrashSent(state, signature);
     save();
-    void ctx.service.sendReport(stamped({ v: 1, kind: 'crash', signature, text: about, ...(table ? { table } : {}), version: ctx.version, lang: ctx.language(), borne: state.borne, at: Date.now() }, about), ctx.techReport(about));
+    void ctx.service.sendReport(stamped({ v: 1, kind: 'crash', signature, text: about, joueur: '', ...(table ? { table } : {}), version: ctx.version, lang: ctx.language(), borne: state.borne, at: Date.now() }, about), ctx.techReport(about));
     return 'sent';
   }
 
@@ -834,7 +836,7 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
       // Déjà prévenus : le rapport technique est parti avec le rapport automatique, il ne repart pas ;
       // les fichiers joints, si.
       const { file, dropped } = reportFile((files) => ctx.techReport(body, files), !report.notified, box.files);
-      const envelope: ReportEnvelope = { v: 1, kind: 'report', signature: report.signature, text: dropped ? `${body}\n[rapport technique trop lourd avec les pièces jointes, retiré]` : body, ...(report.table ? { table: report.table } : {}), version: ctx.version, lang: ctx.language(), borne: state.borne, at: Date.now() }; // i18n-ignore : lu par l'équipe
+      const envelope: ReportEnvelope = { v: 1, kind: 'report', signature: report.signature, joueur: text, text: dropped ? `${body}\n[rapport technique trop lourd avec les pièces jointes, retiré]` : body, ...(report.table ? { table: report.table } : {}), version: ctx.version, lang: ctx.language(), borne: state.borne, at: Date.now() }; // i18n-ignore : lu par l'équipe
       result = await ctx.service.sendReport(stamped(envelope, report.about), file);
       sending = false;
       // Envoyé à la main : un « Oui » à la question des rapports automatiques ne le renvoie pas aujourd'hui.

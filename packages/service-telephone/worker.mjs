@@ -1208,8 +1208,18 @@ async function admin(request, env, url, now, ctx) {
   if (sheets) return adminSheets(env, request.method, sheets[1], raw, date, now);
   if (route === 'rapports') {
     if (request.method !== 'GET') return reply(405, { erreur: 'méthode' });
-    const { results } = await db.prepare('SELECT id, at, size FROM rapports ORDER BY at DESC, rowid DESC').all();
-    return reply(200, { rapports: results.map((r) => ({ id: r.id, at: r.at, size: r.size })) });
+    // Lecture par différence (19/12/2026) : `?since=<at>` ne rend que les rapports arrivés à cet instant ou après
+    // (`>=` : deux rapports de la même milliseconde ne se perdent pas, le lecteur écarte les doublons par id),
+    // avec `difference: true` (un ancien Worker ignore `since` et rend tout, sans ce drapeau : le lecteur le voit)
+    // et `curseur`, le plus récent `at` vu, à rendre au prochain appel. Sans `since` : la liste entière, comme avant.
+    const depuis = url.searchParams.get('since');
+    if (depuis !== null && !/^\d{1,16}$/.test(depuis)) return reply(400, { erreur: 'since' });
+    const { results } =
+      depuis === null
+        ? await db.prepare('SELECT id, at, size FROM rapports ORDER BY at DESC, rowid DESC').all()
+        : await db.prepare('SELECT id, at, size FROM rapports WHERE at >= ?1 ORDER BY at DESC, rowid DESC').bind(Number(depuis)).all();
+    const rapports = results.map((r) => ({ id: r.id, at: r.at, size: r.size }));
+    return reply(200, depuis === null ? { rapports } : { rapports, difference: true, curseur: rapports.length ? rapports[0].at : Number(depuis) });
   }
   const one = /^rapports\/([A-Za-z0-9_-]{10})$/.exec(route);
   if (one && request.method === 'GET') {
