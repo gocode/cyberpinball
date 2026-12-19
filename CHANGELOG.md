@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.11 · 2026-12-19
+
+- VPX d'essai (10.9) : tes scores sont de nouveau relevés en fin de partie. Sur les tables à ROM, Cyber Pinball relisait la mémoire du mauvais VPX. Sur les tables sans ROM, il cherchait les records là où VPX 10.9 ne les range plus.
+
 ### 0.3.1-essai.10 · 2026-12-19
 
 - Future Pinball : à la fin de chaque partie, le journal donne le bilan de charge (le jeu et son fil le plus chargé, la carte graphique, Cyber Pinball, l'écran du playfield et son VerticalSync) et signale seulement ce que la mesure démontre : un menu qui travaille pendant la partie, un fil du jeu plein ou une carte saturée. Utile quand tu trouves la bille moins fluide, pour savoir d'où vient la charge avant de toucher aux réglages.

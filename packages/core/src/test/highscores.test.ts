@@ -5,7 +5,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { dmdScore, newRecords, readTableRecords, recordsOf, vpRegFile } from '../highscores';
+import { dmdScore, newRecords, readTableRecords, recordsOf, useVpRegIni, vpRegFile, vpRegStamp, vpxReadsVpRegIni } from '../highscores';
 import { cfb } from './fixtures';
 import { interfaceSources, REPO_ROOT } from './i18n-scan';
 
@@ -61,6 +61,65 @@ test('records : plusieurs tables dans le même VPReg.stg, celle dont le nom est 
   assert.equal(gotg?.scores[0]?.score, 100);
   // Aucun nom reconnu : on ne devine pas.
   assert.equal(readTableRecords(tableWith(twoTables, 'Medieval Madness.vpx', 'Medieval Madness')), undefined);
+});
+
+// VPX 10.9 (ScriptGlobalTable.cpp) : SaveValue écrit user\VPReg.ini, [table] puis clé=valeur, noms sans
+// égard à la casse ; VPReg.stg n'est plus lu qu'en repli, clé par clé, jamais réécrit.
+test('records VPX 10.9 : VPReg.ini d’abord, VPReg.stg en repli, seulement pour le VPX qui le lit', () => {
+  const table = tableWith(cfb(GOTG, {}, { info: 'gotg_2020' }));
+  const ini = path.join(table.folder, 'user', 'VPReg.ini');
+  fs.writeFileSync(ini, `${String.fromCharCode(0xfeff)}[GOTG_2020]\r\nhighscore1=99000000\r\nHighScore1Name=JAX\r\n`);
+  try {
+    // VPX 10.8.1 ignore VPReg.ini : la partie du 10.9 n'y change rien.
+    useVpRegIni(false);
+    assert.equal(readTableRecords(table)?.scores[0]?.score, 75000000);
+    const stamp108 = vpRegStamp(table);
+    useVpRegIni(true);
+    const records = readTableRecords(table);
+    assert.equal(records?.storage, 'gotg_2020');
+    assert.equal(records?.file, ini);
+    assert.deepEqual(records?.scores.slice(0, 2), [
+      { rank: 1, score: 99000000, initials: 'JAX' },
+      { rank: 2, score: 55000000, initials: 'DAP' },
+    ]);
+    // L'empreinte suit aussi VPReg.ini : une partie en 10.9 fait relire les records.
+    const stamp109 = vpRegStamp(table);
+    assert.notEqual(stamp109, stamp108);
+    fs.appendFileSync(ini, 'HighScore2=60000000\r\n');
+    assert.notEqual(vpRegStamp(table), stamp109);
+    // Une table neuve en 10.9 n'a que VPReg.ini.
+    const fresh = tableWith(undefined);
+    fs.mkdirSync(path.join(fresh.folder, 'user'));
+    fs.writeFileSync(path.join(fresh.folder, 'user', 'VPReg.ini'), '[fw]\nHighScore1=1200\nCredits=3\n');
+    assert.deepEqual(readTableRecords(fresh), { file: path.join(fresh.folder, 'user', 'VPReg.ini'), storage: 'fw', scores: [{ rank: 1, score: 1200 }], credits: 3 });
+    assert.notEqual(vpRegStamp(fresh), 'absent');
+    // La règle reçoit la table : l'autre VPX choisi pour elle décide.
+    useVpRegIni((entry) => entry.folder === fresh.folder);
+    assert.equal(readTableRecords(table)?.scores[0]?.score, 75000000);
+    assert.equal(readTableRecords(fresh)?.scores[0]?.score, 1200);
+  } finally {
+    useVpRegIni(false);
+  }
+  assert.equal(vpxReadsVpRegIni('10.8.1-5436'), false);
+  assert.equal(vpxReadsVpRegIni('10.9.0-7267'), true);
+  assert.equal(vpxReadsVpRegIni('10.10.0'), true);
+  assert.equal(vpxReadsVpRegIni(undefined), false);
+});
+
+test('records VPX 10.9 : toute lecture des records passe par la règle du VPX, jamais par VPReg.stg seul', () => {
+  // Le défaut du 18/12/2026 : des lectures qui ne regardaient que VPReg.stg. Les records d'une table et
+  // leur empreinte se lisent par readTableRecords et vpRegStamp ; vpRegFile reste pour les copies du fichier.
+  // reprise-sauvegardes.ts fusionne le fichier lui-même, il ne lit pas de records.
+  const allowed = new Set(['highscores.ts', 'reprise-sauvegardes.ts']);
+  for (const dir of ['app/src', 'packages/core/src']) {
+    for (const name of fs.readdirSync(path.join(REPO_ROOT, dir))) {
+      if (!name.endsWith('.ts') || allowed.has(name)) continue;
+      const text = fs.readFileSync(path.join(REPO_ROOT, dir, name), 'utf8');
+      assert.ok(!/vpRegFile\(/.test(text), `${dir}/${name} lit VPReg.stg sans la règle du VPX (vpRegStamp, readTableRecords, readTableValues)`);
+    }
+  }
+  const frontend = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
+  assert.match(frontend, /useVpRegIni\(\(entry\) => vpxReadsVpRegIni\(/);
 });
 
 test('nouveaux records : les scores entrés au tableau entre avant et après la partie', () => {

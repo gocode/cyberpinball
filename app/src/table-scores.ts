@@ -39,7 +39,7 @@ import {
   type SoloInspectPlan,
   scoreBoard,
   scoreJournalFile,
-  vpRegFile,
+  vpRegStamp,
   type BoardLine,
   type HighScore,
   type MemoryMapOptions,
@@ -72,9 +72,15 @@ export interface TableScoresOptions {
   now?(): Date;
 }
 
-/** La mémoire des ROM d'une table au départ de la partie. */
+/**
+ * La mémoire des ROM d'une table au départ de la partie (`bytes`) et, une fois figée par `settle`, à la
+ * fermeture de VPX (`after`). Les deux se lisent dans les fichiers que VPX a lus et écrits : avec le VPX
+ * d'essai, ceux qu'il emprunte (vpx-essai-memoire.ts), rendus ensuite au VPX de Cyber Pinball.
+ */
 export interface ScoresSnapshot {
-  roms: { rom: string; file?: string; bytes?: Buffer }[];
+  roms: { rom: string; file?: string; bytes?: Buffer; after?: Buffer }[];
+  /** `settle` est passé : `after` est la mémoire à la fermeture, absente si le fichier manquait. */
+  settled?: boolean;
 }
 
 export interface GameScores {
@@ -125,6 +131,11 @@ export interface TableScores {
   reload(): void;
   /** Au Start : la mémoire des ROM, pour savoir au retour si une partie a été jouée. */
   snapshot(table: TableEntry): ScoresSnapshot;
+  /**
+   * À la fermeture de VPX, avant que rien ne touche à la mémoire des ROM (remise en place après le VPX
+   * d'essai) : cette mémoire, figée pour `finish`, qui la lit plus tard.
+   */
+  settle(table: TableEntry, snapshot: ScoresSnapshot): ScoresSnapshot;
   /** Au retour : les scores de la partie, gardés ; ce qui a été gardé. */
   finish(table: TableEntry, snapshot: ScoresSnapshot, game: GameScores): Promise<PlayedScore[]>;
   /** Le tableau d'une période. */
@@ -215,7 +226,7 @@ export function createTableScores(opts: TableScoresOptions): TableScores {
     const spike = opts.spikeRecords?.(table);
     // Table UnSpike : sa mémoire Stern seule ; le VPReg.stg du dossier est celui de la table d'origine.
     const sources: { stamp: string; read: () => HighScore[] | undefined }[] = [
-      spike ? { stamp: `stern:${spike.stamp()}`, read: () => spike.read()?.scores } : { stamp: stampOf(vpRegFile(table)), read: () => readTableRecords(table)?.scores },
+      spike ? { stamp: `stern:${spike.stamp()}`, read: () => spike.read()?.scores } : { stamp: `reg:${vpRegStamp(table)}`, read: () => readTableRecords(table)?.scores },
     ];
     for (const rom of romList) {
       const memory = memoryOf(rom);
@@ -260,6 +271,16 @@ export function createTableScores(opts: TableScoresOptions): TableScores {
       return { roms: list };
     },
 
+    settle(table, snapshot) {
+      return {
+        settled: true,
+        roms: snapshot.roms.map((r) => {
+          const after = readBytes(r.file ?? nvFile(table, r.rom));
+          return { ...r, ...(after ? { after } : {}) };
+        }),
+      };
+    },
+
     async finish(table, snapshot, game) {
       const at = now().toISOString();
       let played: PlayedScore[] = [];
@@ -268,7 +289,8 @@ export function createTableScores(opts: TableScoresOptions): TableScores {
       } else {
         for (const r of snapshot.roms) {
           const memory = cachedRomMemory(cacheDir, r.rom) ?? (await loadRomMemory(cacheDir, r.rom, opts.fetch ? { fetch: opts.fetch } : {}));
-          const after = readBytes(r.file ?? nvFile(table, r.rom));
+          // Figée à la fermeture (settle) : les fichiers ont pu changer depuis (VPX d'essai, 18/12/2026).
+          const after = snapshot.settled ? r.after : readBytes(r.file ?? nvFile(table, r.rom));
           if (!memory || !after) continue;
           const last = readRomLastGame(memory, after);
           if (!last) continue;

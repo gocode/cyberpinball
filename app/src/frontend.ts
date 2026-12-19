@@ -313,7 +313,9 @@ import {
   loadedRoms,
   tableRomsDir,
   readTableRecords,
-  vpRegFile,
+  useVpRegIni,
+  vpRegStamp,
+  vpxReadsVpRegIni,
   presenceTable,
   socialNetMode,
   type DmdAnimationName,
@@ -508,7 +510,7 @@ import type { EmulatorBrowse } from './emulateurs-menu';
 import { windowsGameSystem } from './jeux-lancement';
 import { desktopShortcuts, programIcon } from './jeux-bureau';
 import { locations, ownVpxIni, vpxInstall, vpxProfile } from './paths';
-import { lendTrialMemory, recoverTrialMemory, trialMemoryStore } from './vpx-essai-memoire';
+import { lendTrialMemory, recoverTrialMemory, returnTrialMemory, trialMemoryStore } from './vpx-essai-memoire';
 import { createVpxTrialMenu } from './vpx-essai-menu';
 import { createVpxPresetsMenu, prepareQuality, qualityMachine, qualitySummary } from './qualite-vpx';
 import { applyTableQualityTo, chooseTableQuality, createTableQualityMenu, finishTableQualityIni, noteTableQualityLaunched, playedTableQuality, prepareTableQualityIni, tableQualityAfterGame, type TableQualityIni } from './qualite-vpx-table';
@@ -2937,6 +2939,13 @@ let reopeningJukebox = false;
 // VPX corrigé posé dès le démarrage (vpx-corrige.ts), avant le premier relevé de la fiche et de la santé.
 installVpxCorrigeAtStartup(vpxInstall(loc), path.join(__dirname, '..'));
 prepareVpxClr(vpxInstall(loc)?.exe);
+// Records des tables sans ROM : VPX 10.9 et suivants les rangent dans user\VPReg.ini (highscores.ts). La
+// règle suit le VPX qui joue la table : celui de la borne (le VPX d'essai compris, un changement redémarre),
+// ou l'autre VPX choisi pour elle.
+{
+  const ownVpx = vpxInstall(loc)?.version;
+  useVpRegIni((entry) => vpxReadsVpRegIni((entry.info ? otherVpxFor(entry.info, readOtherVpx(loc.dataDir, ownVpx), entry.file) : undefined)?.version ?? ownVpx));
+}
 // Santé de la borne : premier relevé peu après le démarrage, puis toutes les 30 minutes (pastille
 // rouge) ; jamais pendant une partie ni son chargement.
 library.watchHealth(() => state.phase === 'loading' || state.phase === 'playing');
@@ -4049,7 +4058,7 @@ library.provideSystemItem(
     },
   }).item,
 );
-// VPX d'essai (vpx-essai.ts) : seulement avec la clé développeur de cette machine, sinon l'entrée n'existe pas.
+// VPX d'essai (vpx-essai.ts) : ouvert à tout joueur, en bêta, sur son choix ; ses scores restent sur la borne.
 library.provideSystemItem('vpx-trial', createVpxTrialMenu({ library, root: () => loc.root, dataDir: () => loc.dataDir, relaunch: () => relaunchMenu(), downloads: () => library.downloads.manager, baseIni: ownVpxIni }).item);
 // Conditions d'utilisation : à accepter au démarrage tant que la version en cours ne l'est pas, à relire ici.
 const termsMenu = createTermsMenu({ library, dataDir: loc.dataDir, quit: () => void quit() });
@@ -8443,7 +8452,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   const sternRecords = spikeRecords(table);
   let recordsBefore = sternRecords ? undefined : readTableRecords(table);
   // La mémoire des ROM au départ : au retour, les scores de la partie s'y lisent (tableau des scores).
-  const scoresBefore = mode === 'display' ? undefined : tableScores.snapshot(table);
+  // Reprise après le prêt de la mémoire au VPX d'essai (lendTrialMemory) : c'est celle-là que VPX lira.
+  let scoresBefore = mode === 'display' ? undefined : tableScores.snapshot(table);
   // Une autre partie commence : les joueurs de la précédente ne se corrigent plus.
   if (mode !== 'display') localPlayers.settle();
   // « Jouer à plusieurs » (local-players-menu.ts) : les joueurs choisis pour cette partie.
@@ -8983,6 +8993,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
       const configured = IniDocument.parse(readTextIfExists(activeVpxIni(loc))).get('Plugin.PinMAME', 'PinMAMEPath');
       trialStore = trialMemoryStore(loc.dataDir, install.version);
       lendTrialMemory(trialStore, [path.join(path.dirname(played.file), 'pinmame'), ...(loc.root ? [path.join(loc.root, 'pinmame')] : []), ...(configured ? [configured] : [])]);
+      // Le départ de la partie se relit dans la mémoire prêtée : celle du VPX de Cyber Pinball en diffère.
+      if (scoresBefore) scoresBefore = tableScores.snapshot(table);
     } catch (error) {
       console.warn(`VPX d'essai : mémoire des ROM ou réglages de table pas mis à part (${(error as Error).message}).`); // i18n-ignore : journal
     }
@@ -9160,8 +9172,19 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   scriptVars?.remove();
   const trackedGames = (localSeatOrders.length ? trackedRaw?.map((g) => { const order = localBoard?.orderOf(g.startedAt); return order ? { ...g, scores: scoresByChoice(g.scores, order) } : g; }) : trackedRaw) ?? (SIMULATED_SCORES && [{ startedAt: 0, endedAt: 1, scores: SIMULATED_SCORES, ball: 3, players: SIMULATED_SCORES.length, finished: true }]);
   soloSetup?.restore();
-  // La mémoire des ROM du VPX de Cyber Pinball revient avant que les scores ne soient relus.
-  if (trialStore) recoverTrialMemory(loc.dataDir, (line) => console.log(line));
+  // La mémoire des ROM à la fermeture, figée avant que rien n'y touche : les scores s'y relisent plus tard
+  // (tableScores.finish). Relue après la remise en place, c'était celle du VPX de Cyber Pinball : aucune
+  // partie au VPX d'essai n'était comptée (rapport de joueur du 18/12/2026).
+  const scoresAtEnd = scoresBefore && tableScores.settle(table, scoresBefore);
+  // Puis la mémoire des ROM du VPX de Cyber Pinball revient.
+  if (trialStore) {
+    try {
+      const kept = returnTrialMemory(trialStore);
+      console.log(`VPX d'essai : mémoire des ROM du VPX de Cyber Pinball remise en place, ${kept} fichier(s) gardé(s) pour l'essai.`); // i18n-ignore : journal
+    } catch (error) {
+      console.log(`VPX d'essai : mémoire des ROM pas encore remise en place (${(error as Error).message}).`); // i18n-ignore : journal
+    }
+  }
   stopOtherExit?.();
   pinmameWatch?.stop();
   backdropGame?.stop();
@@ -9315,9 +9338,9 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     const counted = Math.max(0, ...(trackedGames ?? []).map((g) => Math.max(g.players ?? 0, g.scores.filter((v) => v > 0).length)));
     const several = Boolean(localSeats) || counted > 1;
     // Les scores de la partie, datés, au tableau des scores de la table ; sans retarder le retour au menu.
-    if ((!autoStopAfterMs || SIMULATED_SCORES) && scoresBefore) {
+    if ((!autoStopAfterMs || SIMULATED_SCORES) && scoresAtEnd) {
       tableScores
-        .finish(table, scoresBefore, double ? { live: { ...(live?.score ? { score: live.score } : {}) } } : { recordsBefore, recordsAfter, ...(trackedGames?.length ? { tracked: trackedGames } : {}) })
+        .finish(table, scoresAtEnd, double ? { live: { ...(live?.score ? { score: live.score } : {}) } } : { recordsBefore, recordsAfter, ...(trackedGames?.length ? { tracked: trackedGames } : {}) })
         .then(async (kept) => {
           if (kept.length) broadcast();
           // Le relevé en direct a pu manquer les joueurs que la mémoire de la ROM donne.
@@ -9349,7 +9372,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
         console.log(`Partie (${table.id}) : nouvelles pour les amis pas envoyées (${(error as Error).message}) ; la partie compte quand même.`); // i18n-ignore : journal
       }
       // Sans relevé des scores, le niveau n'attend rien de plus.
-      if (!scoresBefore) levelAfterGame();
+      if (!scoresAtEnd) levelAfterGame();
     }
     const unseen = romNotStarted ?? (simulated === undefined ? joystickMessage(install.version) : undefined);
     state = unseen ? { ...state, phase: 'message', message: unseen } : { ...state, phase: 'menu' };
@@ -11080,14 +11103,8 @@ function arenaDmd(): boolean {
 function tableRecords(table: TableEntry): TableRecords | undefined {
   const stern = spikeRecords(table);
   if (stern) return stern.read();
-  const file = vpRegFile(table);
-  let stamp = 'absent';
-  try {
-    const st = fs.statSync(file);
-    stamp = `${st.size}:${st.mtimeMs}`;
-  } catch {
-    // Pas de VPReg.stg : la table n'a rien enregistré.
-  }
+  // 'absent' : ni VPReg.stg ni VPReg.ini (VPX 10.9), la table n'a rien enregistré.
+  const stamp = vpRegStamp(table);
   const known = recordsCache.get(table.file);
   if (known?.stamp === stamp) return known.records;
   const records = stamp === 'absent' ? undefined : readTableRecords(table);

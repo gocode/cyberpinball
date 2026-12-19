@@ -208,6 +208,7 @@ interface Board {
 }
 interface Scores {
   snapshot(table: TableEntry): unknown;
+  settle(table: TableEntry, snapshot: unknown): unknown;
   finish(table: TableEntry, snapshot: unknown, game: { recordsBefore?: TableRecords; recordsAfter?: TableRecords; live?: { score?: number } }): Promise<PlayedScore[]>;
   board(table: TableEntry, period: ScorePeriod): Board;
 }
@@ -311,4 +312,55 @@ test('table originale : seuls les scores entrés au tableau d’honneur sont gar
   const empty = scoreboardView(() => ({ lines: [], games: 0, tableBoard: false, everyGame: true, romWithoutMap: false }), 'today', NOW);
   assert.deepEqual(empty.empty, { title: 'Aucun score aujourd’hui', detail: 'Les parties jouées aujourd’hui s’inscrivent ici.' });
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+// Rapport de joueur du 18/12/2026 : avec le VPX d'essai, aucun score n'était compté. Sa mémoire des ROM
+// est prêtée le temps de la partie (vpx-essai-memoire.ts) ; elle était relue après avoir été rendue,
+// donc dans celle du VPX de Cyber Pinball, identique au départ. Toute étape qui touche à la mémoire
+// après la fermeture de VPX vient après settle.
+const { lendTrialMemory, returnTrialMemory } = require(path.join(REPO_ROOT, 'app', 'dist', 'vpx-essai-memoire.js')) as {
+  lendTrialMemory(store: string, dirs: string[]): void;
+  returnTrialMemory(store: string): number;
+};
+
+test('VPX d’essai : la partie se lit dans la mémoire prêtée, figée avant d’être rendue au VPX de Cyber Pinball', async () => {
+  const { dir, table, nv } = cabinet();
+  const official = fs.readFileSync(nv);
+  // La mémoire que le VPX d'essai avait laissée : une autre dernière partie que celle du VPX de Cyber Pinball.
+  const store = path.join(dir, 'data', 'vpx-essai-memoire', '10.9');
+  const lent = [path.join(table.folder, 'pinmame')];
+  lendTrialMemory(store, lent);
+  fs.writeFileSync(nv, wpc([12_000_000]));
+  returnTrialMemory(store);
+  assert.deepEqual(fs.readFileSync(nv), official);
+
+  const scores = createTableScores({ dataDir: path.join(dir, 'data'), romsOf: () => ['t2_l8'], pinmameDirs: () => [], now: () => NOW, fetch: (async () => new Response('', { status: 404 })) as typeof fetch });
+  // L'ordre de frontend.ts : prêt, départ relu, partie, fermeture figée, mémoire rendue, scores relus.
+  lendTrialMemory(store, lent);
+  const start = scores.snapshot(table);
+  fs.writeFileSync(nv, wpc([95_000_000]));
+  const end = scores.settle(table, start);
+  assert.equal(returnTrialMemory(store), 1);
+  assert.deepEqual(fs.readFileSync(nv), official, 'la mémoire du VPX de Cyber Pinball revient intacte');
+  assert.deepEqual(await scores.finish(table, end, {}), [{ at: NOW.toISOString(), score: 95_000_000, how: 'rom' }]);
+
+  // Une partie d'essai qui ne change rien à la mémoire prêtée : rien n'est compté, même si celle du VPX de Cyber Pinball diffère.
+  lendTrialMemory(store, lent);
+  const idle = scores.snapshot(table);
+  const idleEnd = scores.settle(table, idle);
+  returnTrialMemory(store);
+  assert.deepEqual(await scores.finish(table, idleEnd, {}), []);
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('VPX d’essai : frontend.ts relit le départ après le prêt de la mémoire, et la fige avant de la rendre', () => {
+  const src = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
+  const lend = src.indexOf('lendTrialMemory(trialStore');
+  const settle = src.indexOf('tableScores.settle(table, scoresBefore)');
+  const giveBack = src.indexOf('returnTrialMemory(trialStore)');
+  assert.ok(lend > 0 && settle > 0 && giveBack > 0, 'prêt, fermeture figée et remise en place sont dans frontend.ts');
+  assert.ok(src.indexOf('scoresBefore = tableScores.snapshot(table)', lend) > lend, 'le départ se relit dans la mémoire prêtée');
+  assert.ok(settle < giveBack, 'la mémoire de fin de partie est figée avant d’être rendue');
+  assert.ok(/\.finish\(table, scoresAtEnd,/.test(src), 'les scores se relisent dans la mémoire figée');
+  assert.equal(src.slice(settle).match(/recoverTrialMemory\(/g), null, 'aucune remise en place générale après la fermeture figée');
 });
