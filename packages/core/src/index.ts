@@ -194,6 +194,8 @@ export * from './screens-arrival';
 export * from './audiosink';
 export * from './mediadb';
 export * from './vpxinfo';
+export * from './fp-script';
+export * from './fp-pupack';
 export * from './ballcount';
 export * from './tabledouble';
 export * from './hostsettings';

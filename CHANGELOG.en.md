@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.9 · 2026-12-19
+
+- Future Pinball: on a table's page, "Game parts" is no longer greyed out. You add (archive or folder), replace, turn off or remove the PuP-Pack of a PinEvent V2 table (Masters of the Universe, Retroflair...), just like for a VPX table. The pack name is read from the table's script, and the screen shows what the table asks for (name, version) and what is stored.
+- Future Pinball: at launch, the table's PuP-Pack is made available to PinUP Player without deleting anything. A folder of the same name with another version is set aside (".avant-cyberpinball"), and your own junction is never touched. PinUP Player remains optional: without it, the table plays, without the pack's videos.
+- Future Pinball: a PinEvent V2 table's PuP-Pack is found from "Game parts" just like for VPX: your table is recognised in the VPS database even when a VPX namesake exists, and the table's page (where the PuP-Pack is one of the files) is offered.
+
 ### 0.3.1-essai.8 · 2026-12-19
 
 - Future Pinball: your cabinet's toys and LEDs now work during a game. On the first table launch, if your cabinet has its "LEDs and feedback (DOF)" settings, Cyber Pinball installs the official DOF (once, about 11 MB, verified) and hooks it to your settings; a working DOF you installed yourself is left alone.

@@ -72,6 +72,10 @@ import { repairMojibake,
   addZenTable,
   isZenEmulator,
   isFuturePinballTable,
+  readFpPackFacts,
+  fpPackState,
+  fpPackText,
+  type FpPackState,
   containsFuturePinballTable,
   FUTURE_PINBALL_NAME,
   TABLE_ENGINES,
@@ -2883,13 +2887,15 @@ export function createLibrary(host: LibraryHost) {
     const own = !samePath(table.folder, tablesDir());
     if (!own) return { sw: { active: [], disabled: [], shared: [] }, off: false, blocked: t('La table n’a pas de dossier à elle : son PuP-Pack ne se range pas à part'), global: [] };
     const facts = cachedScript(table.file, host.dataDir);
-    const sw = tablePupSwitch(table.folder, facts ? expectedPackNames(facts) : undefined, folderTables(table));
+    // Table de Future Pinball : le nom du pack est celui que lit son script (fp-script.ts), jamais celui d'un script VPX.
+    const fpName = table.emulator === 'futurepinball' ? readFpPackFacts(table.file)?.folder : undefined;
+    const sw = tablePupSwitch(table.folder, fpName ? [fpName] : facts ? expectedPackNames(facts) : undefined, folderTables(table));
     const pupFolder = host.pupFolder?.();
     const patchFile = table.file.replace(/\.vpx$/i, '.vbs');
     const patch = readScriptPatchFile(patchFile);
     return {
       sw,
-      off: tableDisabledPacks(table, facts).length > 0,
+      off: fpName ? sw.disabled.length > 0 && sw.active.length === 0 : tableDisabledPacks(table, facts).length > 0,
       global: globalPackCopies(pupFolder, [...sw.active, ...sw.disabled]),
       script: patch && (patch.switches.length || patch.loader || patch.capture) ? path.basename(patchFile) : undefined,
     };
@@ -2914,6 +2920,7 @@ export function createLibrary(host: LibraryHost) {
     }
     const borne = pupCabinet(loadCabinet(host.dataDir));
     for (const one of [table, ...host.tables().filter((o) => samePath(o.folder, table.folder) && !samePath(o.file, table.file))]) {
+      if (one.emulator === 'futurepinball') continue; // pas de .vbs à remettre d'accord : le pack se publie au lancement (fp-pack-launch.ts)
       try {
         repairPupForPlay(one, { tablesDir: tablesDir(), script: cachedScript(one.file, host.dataDir), cabinet: borne, otherPackNames: otherPackNames(one), dmdHidden: dmdHiddenFor(host.dataDir, loadCabinet(host.dataDir)?.id, one.id), b2sDmdScore: knownB2sDmdScore(one, host.dataDir, cachedScript(one.file, host.dataDir)) }, { trashDir });
       } catch (error) {
@@ -3301,8 +3308,10 @@ export function createLibrary(host: LibraryHost) {
     const content: SheetAction[] = [
       ...further,
       { label: t('Médias du jeu'), detail: t('Logo, fronton, vidéos, règles : ce que le front-end montre'), icon: 'image', door: 'sheet.medias', opens: false as const, run: () => medias.open(table) },
-      notFx({ label: t('Parties du jeu'), detail: t('Table, PuP-Pack, fronton, ROM… : ajouter, remplacer, retirer'), icon: 'table-add', door: 'sheet.parts', opens: false as const, run: () => gameParts.open(table) }, t('{game} fournit toute la table : rien à ajouter', { game: zenName }), t('Une table de {game} tient dans son fichier .fpt : rien à ajouter', { game: zenName })),
-      ...(fx ? [] : pupAction(table, s)),
+      fp
+        ? { label: t('Parties du jeu'), detail: t('PuP-Pack : ajouter, remplacer, désactiver, retirer'), icon: 'table-add', door: 'sheet.parts', opens: false as const, run: () => gameParts.open(table) }
+        : notFx({ label: t('Parties du jeu'), detail: t('Table, PuP-Pack, fronton, ROM… : ajouter, remplacer, retirer'), icon: 'table-add', door: 'sheet.parts', opens: false as const, run: () => gameParts.open(table) }, t('{game} fournit toute la table : rien à ajouter', { game: zenName })),
+      ...(fx && !fp ? [] : pupAction(table, s)),
       ...(fx ? [] : creationsAction(table)),
       notFx({ label: t('Fichiers de la table'), detail: tableFiles.summary(contents), tone: contents.problems ? 'warning' : undefined, icon: 'folder', door: 'sheet.files', opens: false as const, run: () => tableFiles.open(table, 0, contents) }, t('Une table de {game} n’a pas de fichiers à elle', { game: zenName }), t('Une table de {game} est un seul fichier .fpt', { game: zenName })),
     ];
@@ -4043,7 +4052,21 @@ export function createLibrary(host: LibraryHost) {
     });
   }
 
+  /** Ce que le script d'une table Future Pinball demande comme PuP-Pack, mis en face de ce qui est rangé (fp-pupack.ts) ; lu à l'ouverture de l'écran. */
+  function fpPackView(table: TableEntry): { state: FpPackState; text: string; tone: 'ok' | 'warning' | 'quiet' } {
+    return kept(`fp-pack:${table.file}`, () => {
+      const state = fpPackState(table.folder, readFpPackFacts(table.file));
+      return { state, ...fpPackText(state) };
+    });
+  }
+
   function pupAction(table: TableEntry, s: { pup?: TablePupPack[] }): SheetAction[] {
+    // Table de Future Pinball : le pack que son script réclame, et où il en est ; rien quand elle n'en lance aucun.
+    if (table.emulator === 'futurepinball') {
+      const view = fpPackView(table);
+      if (view.state.kind === 'none' || view.state.kind === 'unknown' || view.state.kind === 'unnamed') return [];
+      return [{ label: 'PuP-Pack', icon: 'pup', detail: view.text, tone: view.tone === 'ok' ? undefined : view.tone, door: 'sheet.pup', opens: false as const, run: () => gameParts.openPart(table, 'pup') }]; // i18n-ignore : nom propre
+    }
     // PuP-Pack désactivé : la fiche le dit, Valider ouvre sa partie pour le réactiver.
     if (!samePath(table.folder, tablesDir()) && pupSwitchView(table).off) {
       return [
@@ -6039,7 +6062,10 @@ export function createLibrary(host: LibraryHost) {
       .tables()
       .filter((t) => !samePath(t.folder, tablesDir()))
       .map((t): KnownTable => {
-        const facts = cachedScript(t.file, host.dataDir);
+        // Une table Future Pinball dit son PuP-Pack dans le script de son .fpt (fp-script.ts), pas dans un .vpx.
+        const fp = isFuturePinballTable(t.file);
+        const facts = fp ? undefined : cachedScript(t.file, host.dataDir);
+        const fpFolder = fp ? readFpPackFacts(t.file)?.folder : undefined;
         return {
           folder: t.folder,
           title: t.title,
@@ -6047,7 +6073,7 @@ export function createLibrary(host: LibraryHost) {
           year: t.info.Info?.Year ?? t.year,
           roms: facts?.roms ?? [],
           dmdFolder: facts?.dmdFolder,
-          pupNames: expectedPackNames(facts),
+          pupNames: fpFolder ? [fpFolder] : expectedPackNames(facts),
           vpsId: knownVpsId(t.info),
           pupOff: facts?.pup?.disabledBy ? [t.file] : [],
         };
@@ -6717,7 +6743,7 @@ export function createLibrary(host: LibraryHost) {
       // dès l'installation : pack renommé et lancé, option, images nommées comme des vidéos…
       repair: (file) => {
         const table = find(file);
-        if (!table) return;
+        if (!table || table.emulator === 'futurepinball') return;
         borne ??= pupCabinet(loadCabinet(host.dataDir));
         try {
           repairPupForPlay(table, { tablesDir: layout()!.tables, script: cachedScript(file, host.dataDir), cabinet: borne, orientation: host.playfieldOrientation?.(), dmdHidden: dmdHiddenFor(host.dataDir, loadCabinet(host.dataDir)?.id, table.id), b2sDmdScore: knownB2sDmdScore(table, host.dataDir, cachedScript(file, host.dataDir)) }, { trashDir });
