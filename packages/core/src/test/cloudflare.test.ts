@@ -54,11 +54,11 @@ test('adresses du défi de Cloudflare : son cadre, ses scripts et ses appels, su
 test('le bloqueur de publicités et les injections laissent le défi tranquille', () => {
   const blocker = fs.readFileSync(path.join(APP_SRC, 'ad-blocker.ts'), 'utf8');
   // Requêtes, CSP des cadres, masquage et scriptlets : quatre entrées, chacune écarte le défi.
-  assert.ok((blocker.match(/isCloudflareChallengeUrl\(/g) ?? []).length >= 4, 'chaque entrée du bloqueur écarte le défi');
+  assert.ok((blocker.match(/isHumanCheckUrl\(/g) ?? []).length >= 4, 'chaque entrée du bloqueur écarte le défi (et les captchas : captcha.test.ts)');
   const acquire = fs.readFileSync(path.join(APP_SRC, 'acquire-window.ts'), 'utf8');
   const sink = acquire.split('\n').find((l) => l.includes('audioSinkScript(output'));
   assert.ok(sink && /!inChallenge\(frame\.url\)/.test(sink), 'la sortie audio n’est pas injectée pendant le défi');
-  assert.match(acquire, /const inChallenge = [^\n]*challenges\?\.pending\(\)[^\n]*isCloudflareChallengeUrl\(url\)/);
+  assert.match(acquire, /const inChallenge = [^\n]*challenges\?\.pending\(\)[^\n]*isHumanCheckUrl\(url\)/);
   assert.match(acquire, /watchCloudflareChallenge\(s,/);
 });
 

@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.12 · 2026-12-19
+
+- Get tables: "I'm not a robot" boxes (reCAPTCHA, hCaptcha) are no longer touched by the ad blocker or by our injections, just like the Cloudflare check. You tick the box yourself, nothing ticks it for you.
+- Get tables: if an "I'm not a robot" box stays for more than 30 seconds, or comes back on three pages, a banner offers "Open in my browser" and "Watch Downloads"; it goes away once the box passes.
+- Get tables: a site that asks for a CAPTCHA is noted in the error log, so a report shows right away where it gets stuck.
+
 ### 0.3.1-essai.11 · 2026-12-19
 
 - Trial VPX (10.9): your scores are recorded again at the end of a game. On ROM tables, Cyber Pinball was reading the wrong VPX's memory. On tables without a ROM, it looked for high scores where VPX 10.9 no longer stores them.

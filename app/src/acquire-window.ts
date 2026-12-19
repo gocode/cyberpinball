@@ -76,8 +76,8 @@ import {
   googleBannerLine,
   googleRefusesText,
   isGoogleSignIn,
-  challengeStuckText,
-  isCloudflareChallengeUrl,
+  captchaSeenLine,
+  isHumanCheckUrl,
   type FrontMove,
   type GrabKind,
   type VideoPage,
@@ -370,8 +370,8 @@ export function createAcquirer(events: AcquireEvents) {
   let prepared: Session | undefined;
   /** Vérification de Cloudflare sur la page visible (cloudflare-watch.ts), branchée avec la session. */
   let challenges: ReturnType<typeof watchCloudflareChallenge> | undefined;
-  /** Vérification de Cloudflare en cours, ou cadre du défi : rien n'y est injecté (il verrait une page modifiée). */
-  const inChallenge = (url: string): boolean => Boolean(challenges?.pending()) || isCloudflareChallengeUrl(url);
+  /** Vérification de Cloudflare en cours, ou cadre d'un captcha (Cloudflare, reCAPTCHA, hCaptcha) : rien n'y est injecté (il verrait une page modifiée). */
+  const inChallenge = (url: string): boolean => Boolean(challenges?.pending()) || isHumanCheckUrl(url);
   /** Historique de la dernière fenêtre fermée, et sa page de départ : la rouvrir dessus le reprend. */
   let kept: { url: string; entries: Electron.NavigationEntry[]; index: number } | undefined;
   /** Présentation de la fenêtre ouverte (acquire-presentation.ts) ; keepInFront ne force le premier plan absolu que pour celles qui le gardent. */
@@ -406,11 +406,11 @@ export function createAcquirer(events: AcquireEvents) {
     // ment et sa vérification revenait sans fin (15/12/2026, packages/core/src/cloudflare.ts).
     // Publicités bloquées (ad-blocker.ts), sauf sur les sites sources ou si l'utilisateur les veut.
     events.adBlocker?.attach(s);
-    // Vérification de Cloudflare qui revient sans fin : le bandeau propose le navigateur de l'utilisateur.
+    // Vérification de Cloudflare ou case CAPTCHA qui reste ou revient : le bandeau propose le navigateur de l'utilisateur.
     challenges = watchCloudflareChallenge(s, {
       visibleId: () => (open && !open.view.webContents.isDestroyed() ? open.view.webContents.id : undefined),
-      stuck: () => setStatus(challengeStuckText(), true),
-      passed: () => open?.status === challengeStuckText() && setStatus(''),
+      stuck: (text) => setStatus(text, true),
+      passed: (text) => open?.status === text && setStatus(''),
       log: journalIncident,
     });
     // Ce que le navigateur intégré ne sait pas servir : refusé, sans fenêtre (NO_WEBAUTHN, PAGE_PERMISSIONS).
@@ -1746,6 +1746,8 @@ export function createAcquirer(events: AcquireEvents) {
         } catch {
           probe = { kind: 'show', reason: 'unreadable' };
         }
+        // Case CAPTCHA sur le chemin du téléchargement : au journal pour les rapports, à cocher par l'utilisateur.
+        if (probe.kind === 'show' && probe.reason === 'captcha') journalIncident(captchaSeenLine(hostForLog(contents.getURL())));
         if (probe.kind === 'login') {
           finish();
           return { ok: false, login: true, reason: t('tu n’es plus connecté à {site}', { site: site.label }) };
