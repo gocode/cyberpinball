@@ -17,17 +17,18 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { VPX_CORRIGE_B2S, VPX_CORRIGE_DMDUTIL, VPX_CORRIGE_DOF, VPX_CORRIGE_EXE, VPX_CORRIGE_PINMAME, VPX_CORRIGE_PINMAME_PLUGIN } from './vpx-corrige.mjs';
+import { VPX_CORRIGE_B2S, VPX_CORRIGE_DMDUTIL, VPX_CORRIGE_DOF, VPX_CORRIGE_EXE, VPX_CORRIGE_INSPECTOR, VPX_CORRIGE_PINMAME, VPX_CORRIGE_PINMAME_PLUGIN } from './vpx-corrige.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const EXE = 'VPinballX_BGFX64.exe';
 const PUP = path.join('plugins', 'pup', 'plugin-pup64.dll');
-// Les autres fichiers livrés (série 6 : DOF ; série 15 : DMDUtil et PinMAME ; série 25 : B2S) : le corrigé entier dans la partie
+// Les autres fichiers livrés (série 6 : DOF ; série 15 : DMDUtil et PinMAME ; série 25 : B2S ; série 31 : Inspector) : le corrigé entier dans la partie
 // corrigée, ceux de l'archive dans l'officielle.
 const LIVRES = [
   path.join('plugins', 'dof', VPX_CORRIGE_DOF),
   path.join('plugins', 'dmdutil', VPX_CORRIGE_DMDUTIL),
   path.join('plugins', 'b2s', VPX_CORRIGE_B2S),
+  path.join('plugins', 'inspector', VPX_CORRIGE_INSPECTOR),
   path.join('plugins', 'pinmame', VPX_CORRIGE_PINMAME_PLUGIN),
   path.join('plugins', 'pinmame', VPX_CORRIGE_PINMAME),
 ];

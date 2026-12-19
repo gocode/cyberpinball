@@ -124,6 +124,8 @@ export interface TableBoard {
   everyGame: boolean;
   /** Table à ROM dont la carte n'est pas (encore) là. */
   romWithoutMap: boolean;
+  /** Aucun relevé n'a pu lire le score de cette table (ni carte, ni script, ni afficheurs à segments) et aucune partie n'en a gardé. */
+  unreadable?: boolean;
 }
 
 export interface TableScores {
@@ -144,6 +146,16 @@ export interface TableScores {
   played(table: TableEntry): readonly PlayedScore[];
   /** Le relevé en direct de cette table (solo-score-watch.ts) : jeux qu'elle charge et valeurs à lire ; undefined sans carte lisible. */
   solo(table: TableEntry): { games: string[]; plan: SoloInspectPlan } | undefined;
+  /**
+   * Table à ROM dont ni la mémoire ni le script ne donne le score : il se lit sur les afficheurs à segments de PinMAME
+   * (segment-score-watch.ts). Jamais pour une table que la mémoire de sa ROM relève déjà, ni tant qu'une carte pas encore
+   * téléchargée peut la relever.
+   */
+  segments(table: TableEntry): boolean;
+  /** Le lancement a montré qu'aucun relevé ne lira le score de cette table (VPX sans le correctif des segments, aucun afficheur de score) : dit à la fiche. */
+  noteUnread(table: TableEntry): void;
+  /** Un relevé lit cette table de nouveau : le message tombe. */
+  clearUnread(table: TableEntry): void;
   /** Table sans ROM : les variables de son script qui tiennent le score (script-score-watch.ts) ; undefined pour une table à ROM, UnSpike ou VPinSPA. */
   script(table: TableEntry): ScriptScoreRecipe | undefined;
 }
@@ -159,6 +171,8 @@ export function createTableScores(opts: TableScoresOptions): TableScores {
   const recordsCache = new Map<string, { stamp: string; scores?: HighScore[] }>();
   /** Cartes déjà demandées au réseau (une fois par ROM et par lancement). */
   const asked = new Set<string>();
+  /** Tables dont le score ne peut pas être relevé, vues pendant cette session. */
+  const unread = new Set<string>();
 
   function load(): ScoreJournal {
     if (journal) return journal;
@@ -342,6 +356,29 @@ export function createTableScores(opts: TableScoresOptions): TableScores {
       return undefined;
     },
 
+    noteUnread(table) {
+      unread.add(table.id);
+    },
+
+    clearUnread(table) {
+      unread.delete(table.id);
+    },
+
+    segments(table) {
+      if (table.emulator !== 'vpx' || opts.spikeRecords?.(table)) return false;
+      const list = roms(table);
+      if (!list.length) return false;
+      for (const rom of list) {
+        const memory = memoryOf(rom);
+        // Carte pas encore là (index ou fichier à télécharger) : la mémoire peut encore la relever, pas de secours.
+        if (!memory) {
+          if (romMapMissing(cacheDir, rom) !== 'unknown') return false;
+        } else if (soloInspectPlan(memory).ok) return false;
+      }
+      log(`Relevé en direct (${table.id}) : ni carte relevable ni script pour ${list.join(', ')}, score lu sur les afficheurs à segments (segment-score-watch.ts).`); // i18n-ignore : journal
+      return true;
+    },
+
     script(table) {
       // Une table dont le script charge une ROM, même absente, n'a pas son score dans le script.
       if (table.emulator !== 'vpx' || opts.romsOf(table).length || roms(table).length || opts.spikeRecords?.(table)) return undefined;
@@ -373,6 +410,7 @@ export function createTableScores(opts: TableScoresOptions): TableScores {
         tableBoard: Boolean(records.scores?.length),
         everyGame: records.everyGame,
         romWithoutMap: records.romWithoutMap && !records.everyGame,
+        ...(unread.has(table.id) && !played.length ? { unreadable: true } : {}),
       };
     },
   };

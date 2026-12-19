@@ -600,7 +600,7 @@ test('série 25 : B2SSetScore donne le score entier d’un afficheur, rouleaux o
 
   // Construit, comparé à l'officiel, livré avec l'application et posé dans VPX ; ses sources sont publiées.
   const script = (name: string) => fs.readFileSync(path.join(REPO_ROOT, 'scripts', name), 'utf8');
-  assert.match(script('vpx-corrige.mjs'), /'PinMAMEPlugin', 'B2SPlugin', '--parallel'/);
+  assert.match(script('vpx-corrige.mjs'), /'PinMAMEPlugin', 'B2SPlugin', 'InspectorPlugin', '--parallel'/);
   assert.match(script('vpx-corrige.mjs'), /deliverPlugin\(vpxBuild, 'b2s', VPX_CORRIGE_B2S\)/);
   assert.match(script('vpx-corrige.mjs'), /path\.join\(out, 'plugins', 'b2s', VPX_CORRIGE_B2S\)/);
   assert.match(script('fabriquer.mjs'), /\['b2s', \[VPX_CORRIGE_B2S\]\]/);
@@ -707,9 +707,36 @@ test('série 30 : la copie d’un écran PuP sur un flasher reprend l’image du
   // Une texture disparue (slot libéré) n'est jamais dessinée : repli sur le dessin d'avant.
   assert.ok(added.includes('alive = alive || frame.texture == m_displayedTexture;'));
   const sorted = fs.readdirSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs')).filter((f) => f.endsWith('.patch')).sort();
-  assert.equal(sorted.at(-1), '30-pup-copie-miroir-du-fronton.patch', 'dernier correctif de la série 30');
+  assert.ok(sorted.includes('30-pup-copie-miroir-du-fronton.patch'), 'le correctif de la série 30');
   for (const doc of ['LISEZMOI.md', 'README.md'])
     assert.ok(fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', doc), 'utf8').includes('30-pup-copie-miroir-du-fronton.patch'), doc + ' décrit le correctif');
+});
+
+test('série 31 : l’inspector donne les afficheurs à segments (/api/segs), en lecture seule, et la fabrication livre le plugin', () => {
+  // 16/12/2026 : 96 parties sans score sur la borne d'un joueur (Old Coney Island, Fox Lady, Bally, Williams, Gottlieb) : la mémoire de la ROM
+  // ne donne pas leur score, mais PinMAME montre les afficheurs du backglass. L'inspector de la 5436 n'en donne que le nom.
+  const diff = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs', '31-inspector-segments.patch'), 'utf8');
+  assert.doesNotMatch(diff, /\r/, 'fins de ligne LF, comme les sources');
+  assert.match(diff, /Added by Cyber Pinball, \d{4}-\d{2}-\d{2} \(patched Cyber Pinball 31\)/);
+  assert.deepEqual([...diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]), ['plugins/inspector/InspectorPlugin.cpp', 'plugins/inspector/WebServer.cpp', 'plugins/inspector/WebServer.h']);
+  const removed = diff.split('\n').filter((l) => /^-(?!--)/.test(l)).map((l) => l.slice(1)).join('\n');
+  assert.equal(removed.trim(), '', 'aucune ligne des autres pages retirée : tout est ajouté');
+  const added = diff.split('\n').filter((l) => /^\+(?!\+\+)/.test(l)).map((l) => l.slice(1)).join('\n');
+  // Une page de plus, lue à la demande : masque de 16 bits par élément, segment allumé au-dessus de 0,5 (la règle du plugin B2S).
+  assert.ok(added.includes('"/api/segs"') && added.includes('std::string GetSegsJson()'));
+  assert.ok(added.includes('frame.frame[i * 16 + j] > 0.5f') && added.includes('mask |= 1u << j'));
+  // Les sources sont mémorisées avec l'arbre, vidées avec lui, et l'arbre lui-même ne change pas.
+  assert.ok(added.includes('segGetters.clear();') && added.includes('segGetters.push_back(provider);'));
+  assert.ok(!/(^|\n)\+.*item\["name"s\]/.test(diff), 'l’arbre /api/tree ne change pas');
+  // L'application attend la série pour relever les segments, et la fabrication livre le plugin.
+  const corrige = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'vpx-corrige.ts'), 'utf8');
+  assert.match(corrige, /SEGMENTS_VPX_PATCH = 31;/);
+  assert.ok(corrige.includes("'plugins/inspector/plugin-inspector64.dll'"));
+  const build = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'vpx-corrige.mjs'), 'utf8');
+  assert.ok(build.includes("export const VPX_CORRIGE_INSPECTOR = 'plugin-inspector64.dll';") && build.includes("'InspectorPlugin'") && build.includes("deliverPlugin(vpxBuild, 'inspector', VPX_CORRIGE_INSPECTOR);"));
+  assert.ok(fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'fabriquer.mjs'), 'utf8').includes("['inspector', [VPX_CORRIGE_INSPECTOR]]"));
+  for (const doc of ['LISEZMOI.md', 'README.md'])
+    assert.ok(fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', doc), 'utf8').includes('31-inspector-segments.patch'), doc + ' décrit le correctif');
 });
 
 test('série 27 : les variables globales du script lues pendant la partie, pour le score des tables sans ROM', () => {

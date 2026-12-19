@@ -1,0 +1,143 @@
+diff --git a/plugins/inspector/InspectorPlugin.cpp b/plugins/inspector/InspectorPlugin.cpp
+index 28dcff1..6eb20e6 100644
+--- a/plugins/inspector/InspectorPlugin.cpp
++++ b/plugins/inspector/InspectorPlugin.cpp
+@@ -56,6 +56,16 @@ typedef struct
+    DisplayFrame(MSGPIAPI* GetRenderFrame)(const CtlResId id);
+ } DisplayProvider;
+ static std::map<uint64_t, DisplayProvider> displayGetters;
++// Added by Cyber Pinball, 2026-12-16 (patched Cyber Pinball 31): the segment displays seen in the last tree, in the order given by the controller, for /api/segs
++typedef struct
++{
++   CtlResId id;
++   uint32_t hardware;
++   unsigned int nElements;
++   SegElementType elementType[32];
++   SegDisplayFrame(MSGPIAPI* GetState)(const CtlResId id);
++} SegProvider;
++static std::vector<SegProvider> segGetters;
+ static unsigned int treeId = 0;
+ 
+ void UpdateTreeCache()
+@@ -67,6 +77,7 @@ void UpdateTreeCache()
+    std::lock_guard lock(deviceStatesMutex);
+    stateGetters.clear();
+    displayGetters.clear();
++   segGetters.clear(); // Added by Cyber Pinball, 2026-12-16 (patched Cyber Pinball 31)
+ 
+    json root = json::object();
+    root["treeId"s] = treeId;
+@@ -241,6 +252,15 @@ void UpdateTreeCache()
+          item["type"s] = "seg_display";
+          catNode["children"s].push_back(item);
+          cNode["children"s].push_back(catNode);
++         // Added by Cyber Pinball, 2026-12-16 (patched Cyber Pinball 31): keep the source for /api/segs (the tree above is unchanged)
++         SegProvider provider = { };
++         provider.id = segMsg.entries[i].id;
++         provider.hardware = segMsg.entries[i].hardware;
++         provider.nElements = segMsg.entries[i].nElements < 32 ? segMsg.entries[i].nElements : 32;
++         for (unsigned int e = 0; e < provider.nElements; e++)
++            provider.elementType[e] = segMsg.entries[i].elementType[e];
++         provider.GetState = segMsg.entries[i].GetState;
++         segGetters.push_back(provider);
+       }
+       msgApi->ReleaseMsgID(getSegsMsgId);
+    }
+@@ -401,6 +421,50 @@ std::vector<uint8_t> GetDisplayFrameRGB(uint64_t mapping, uint32_t& width, uint3
+    return ConvertFrameToRgb24(provider.width, provider.height, provider.frameFormat, frame.frame);
+ }
+ 
++// Added by Cyber Pinball, 2026-12-16 (patched Cyber Pinball 31): read only. The state of every segment display (what the player sees on the
++// backglass: scores, ball, credits) as one 16 bit mask per element, bit j set when the segment j is lit (same rule as the B2S plugin: luminance
++// above 0.5). Used by the front-end to read the scores of the tables whose ROM memory does not give them.
++std::string GetSegsJson()
++{
++   std::vector<SegProvider> providers;
++   {
++      std::lock_guard lock(deviceStatesMutex);
++      providers = segGetters;
++   }
++
++   json list = json::array();
++   for (const SegProvider& provider : providers)
++   {
++      if (!provider.GetState || provider.nElements == 0)
++         continue;
++      const SegDisplayFrame frame = provider.GetState(provider.id);
++      if (!frame.frame)
++         continue;
++      json item = json::object();
++      item["id"s] = std::to_string(provider.id.id);
++      item["hardware"s] = provider.hardware;
++      item["frameId"s] = frame.frameId;
++      json types = json::array();
++      json masks = json::array();
++      for (unsigned int i = 0; i < provider.nElements; i++)
++      {
++         uint32_t mask = 0;
++         for (unsigned int j = 0; j < 16; j++)
++            if (frame.frame[i * 16 + j] > 0.5f)
++               mask |= 1u << j;
++         types.push_back(static_cast<int>(provider.elementType[i]));
++         masks.push_back(mask);
++      }
++      item["types"s] = types;
++      item["masks"s] = masks;
++      list.push_back(item);
++   }
++
++   json root = json::object();
++   root["segs"s] = list;
++   return root.dump();
++}
++
+ void OnSrcChanged(const unsigned int eventId, void* userData, void* msgData) { UpdateTreeCache(); }
+ 
+ } // namespace Inspector
+diff --git a/plugins/inspector/WebServer.cpp b/plugins/inspector/WebServer.cpp
+index ea0a470..113b791 100644
+--- a/plugins/inspector/WebServer.cpp
++++ b/plugins/inspector/WebServer.cpp
+@@ -16,6 +16,7 @@ namespace Inspector
+ {
+ 
+ extern std::string GetStatesJson();
++extern std::string GetSegsJson(); // Added by Cyber Pinball, 2026-12-16 (patched Cyber Pinball 31)
+ extern bool IsDisplayKnown(uint64_t mapping);
+ extern std::vector<uint8_t> GetDisplayFrameRGB(uint64_t mapping, uint32_t& width, uint32_t& height, uint32_t& frameId);
+ 
+@@ -106,6 +107,8 @@ void WebServer::EventHandler(struct mg_connection* c, int ev, void* ev_data)
+          webServer->ApiTree(c, hm);
+       else if (mg_match(hm->uri, mg_str("/api/states"), NULL))
+          webServer->ApiStates(c, hm);
++      else if (mg_match(hm->uri, mg_str("/api/segs"), NULL)) // Added by Cyber Pinball, 2026-12-16 (patched Cyber Pinball 31)
++         webServer->ApiSegs(c, hm);
+       else if (mg_match(hm->uri, mg_str("/ws/display"), NULL))
+          webServer->DisplayWsUpgrade(c, hm);
+       else if (mg_match(hm->uri, mg_str("/display-stream.js"), NULL))
+@@ -208,6 +211,13 @@ void WebServer::ApiStates(struct mg_connection* c, struct mg_http_message* hm)
+    mg_http_reply(c, STATUS_OK, HEADER_JSON, "%s", response.c_str());
+ }
+ 
++// Added by Cyber Pinball, 2026-12-16 (patched Cyber Pinball 31)
++void WebServer::ApiSegs(struct mg_connection* c, struct mg_http_message* hm)
++{
++   std::string response = GetSegsJson();
++   mg_http_reply(c, STATUS_OK, HEADER_JSON, "%s", response.c_str());
++}
++
+ void WebServer::Asset(struct mg_connection* c, struct mg_http_message* hm, const char* name)
+ {
+    struct mg_http_serve_opts opts = {};
+diff --git a/plugins/inspector/WebServer.h b/plugins/inspector/WebServer.h
+index 0ca5661..dbdd4f0 100644
+--- a/plugins/inspector/WebServer.h
++++ b/plugins/inspector/WebServer.h
+@@ -32,6 +32,7 @@ private:
+    void Info(struct mg_connection *c, struct mg_http_message* hm);
+    void ApiTree(struct mg_connection *c, struct mg_http_message* hm);
+    void ApiStates(struct mg_connection *c, struct mg_http_message *hm);
++   void ApiSegs(struct mg_connection *c, struct mg_http_message *hm); // Added by Cyber Pinball, 2026-12-16 (patched Cyber Pinball 31)
+    void Asset(struct mg_connection *c, struct mg_http_message *hm, const char* name);
+    void Root(struct mg_connection *c, struct mg_http_message *hm);
+    void Displays(struct mg_connection *c, struct mg_http_message *hm);
