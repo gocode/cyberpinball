@@ -62,6 +62,11 @@ export interface VpxProfile {
    * table ([Player] CabinetAutofitKeepTop, CabinetAutofitMaxStretch ; VPX_KEEP_TOP_FRAMING).
    */
   keepTopFraming?: boolean;
+  /**
+   * VPX 10.9 and later: the in-game UI opens a startup wizard and a touch message over the table by itself,
+   * kept closed by VPX_STARTUP_SCREEN_SETTINGS.
+   */
+  startupScreens?: boolean;
 }
 
 export const DEFAULT_VPX_PROFILE: VpxProfile = { displayIdFormat: 'name-position', enabledPlugins: [] };
@@ -197,6 +202,26 @@ export const VPX_PLAY_SETTINGS: readonly VpxSetting[] = [
   { section: 'Player', key: 'SecurityLevel', value: '0' },
   { section: 'PlayerVR', key: 'AskToTurnOn', value: '2' },
 ];
+
+/**
+ * Screens that the in-game UI of VPX 10.9 draws over the table by itself (VpxProfile.startupScreens); keys
+ * unknown to 10.8.1, so written only for a version that has them:
+ * - The startup wizard (StartupWizardModel::ShouldAutoOpen): it covers the playfield at the first game until
+ *   it is finished or dismissed, and asks for the display mode, displays and outputs that Cyber Pinball
+ *   already writes. [Frontend] SetupDone = 1 (what "Don't ask again" writes) keeps it closed whatever the
+ *   wizard version; it stays reachable from VPX's settings.
+ * - [Player] NumberOfTimesToShowTouchMessage: on a touch playfield, "This display supports touch controls…"
+ *   and every touch region drawn over the table for the first 10 games. 0: never.
+ */
+export const VPX_STARTUP_SCREEN_SETTINGS: readonly VpxSetting[] = [
+  { section: 'Frontend', key: 'SetupDone', value: '1' },
+  { section: 'Player', key: 'NumberOfTimesToShowTouchMessage', value: '0' },
+];
+
+/** The settings that keep a game free of VPX dialogs and screens, for this version of VPX. */
+export function vpxPlaySettings(profile: Pick<VpxProfile, 'startupScreens'>): VpxSetting[] {
+  return [...VPX_PLAY_SETTINGS, ...(profile.startupScreens ? VPX_STARTUP_SCREEN_SETTINGS : [])];
+}
 
 /** Fast start of WPC ROMs: the memory test skipped (vpxPluginDefaults). */
 export const PINMAME_FAST_BOOT: VpxSetting = { section: 'Plugin.PinMAME', key: 'Cheat', value: '1' };

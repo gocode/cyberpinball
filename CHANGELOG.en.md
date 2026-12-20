@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.22 · 2026-12-20
+
+- VPX 10.9: the VPX startup wizard no longer covers the table at the first game, and the touch areas message no longer appears on a touch playfield. Cyber Pinball already sets up the displays the wizard asked for.
+
 ### 0.3.1-essai.21 · 2026-12-20
 
 - VPX 10.9: LEDs on original tables work again. Cyber Pinball read the effects listen file from an environment variable that VPX 10.9 cannot read, so no LED lit up (seen on The Matrix). It now goes through a marker file that works with VPX 10.8 and VPX 10.9 alike, and does nothing outside a game started by Cyber Pinball. Your older script patches are redone at your next game.

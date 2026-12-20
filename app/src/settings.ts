@@ -46,6 +46,7 @@ import {
   VPX_AUDIO_OWNED_KEYS,
   VPX_ESSENTIALS,
   VPX_PLAY_SETTINGS,
+  VPX_STARTUP_SCREEN_SETTINGS,
   VPX_STILL_TABLE,
   VPX_TILT_OWNED_KEYS,
   vpxOwnedKeys,
@@ -1270,12 +1271,16 @@ function ownedOrigin(def: VpxSettingDef): { why: string; how: string; wizard?: W
   if (def.section.startsWith('Plugin.') && def.key === 'Enable') {
     return { why: t('Cyber Pinball active les plugins dont la borne a besoin et éteint ceux qui les gênent (B2SLegacy tant que B2S est actif).'), how: keepYours() };
   }
-  if (VPX_PLAY_SETTINGS.some((s) => s.section === def.section && s.key === def.key)) {
+  if ([...VPX_PLAY_SETTINGS, ...VPX_STARTUP_SCREEN_SETTINGS].some((s) => s.section === def.section && s.key === def.key)) {
     return {
       why:
         def.key === 'SecurityLevel'
           ? t('Au-dessus de 0, VPX demande la permission (Oui / Non) pour chaque objet ActiveX que crée le script de la table : une question bloquante en plein chargement.')
-          : t('Avec la VR forcée, VPX demande de reconnecter le casque (Oui / Non) ; une borne n’en a pas.'),
+          : def.key === 'AskToTurnOn'
+            ? t('Avec la VR forcée, VPX demande de reconnecter le casque (Oui / Non) ; une borne n’en a pas.')
+            : def.key === 'NumberOfTimesToShowTouchMessage'
+              ? t('Sur un playfield tactile, VPX écrit un message et dessine les zones tactiles par-dessus la table pendant les premières parties.')
+              : t('Sans ce réglage, l’assistant de démarrage de VPX couvre le playfield à la première partie. Cyber Pinball règle déjà les écrans qu’il demande.'),
       how: keepYours(),
     };
   }

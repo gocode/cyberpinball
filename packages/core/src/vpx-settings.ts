@@ -11,7 +11,7 @@ import { VPX_AUDIO_OWNED_KEYS } from './audio';
 import { PUP_DMD_OWNED_KEYS } from './pupdmd';
 import { VPX_STILL_TABLE, VPX_TILT_OWNED_KEYS } from './tilt';
 import type { RoleId } from './model';
-import { disabledPlugins, rendererPriorities, VPX_LAYOUT_KEYS, VPX_PLAY_SETTINGS, VPX_WINDOWS, type VpxProfile } from './vpx';
+import { disabledPlugins, rendererPriorities, VPX_LAYOUT_KEYS, VPX_WINDOWS, vpxPlaySettings, type VpxProfile } from './vpx';
 import type { VpxSettingDef } from './vpx-settings-parser';
 
 export * from './vpx-settings-parser';
@@ -70,7 +70,7 @@ export function vpxOwnedKeys(profile: VpxProfile, manual: string[] = [], audio =
   }
   for (const plugin of [...profile.enabledPlugins, ...disabledPlugins(profile)]) keys.push([`Plugin.${plugin}`, 'Enable']);
   for (const key of VPX_LAYOUT_KEYS) keys.push(['Player', key]);
-  for (const s of [...VPX_PLAY_SETTINGS, ...VPX_STILL_TABLE]) keys.push([s.section, s.key]);
+  for (const s of [...vpxPlaySettings(profile), ...VPX_STILL_TABLE]) keys.push([s.section, s.key]);
   if (audio) for (const key of VPX_AUDIO_OWNED_KEYS) keys.push(['Player', key]);
   for (const key of options.dmdKeys ?? []) keys.push(['Plugin.DMDUtil', key]);
   // DMD réel : l'attente de la fermeture que la synchronisation écrit avec lui (dmd.ts, DMD_SHUTDOWN_WAIT).

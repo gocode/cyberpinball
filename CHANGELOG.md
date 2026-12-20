@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.22 · 2026-12-20
+
+- VPX 10.9 : l'assistant de démarrage de VPX ne couvre plus la table à la première partie, et le message des zones tactiles n'apparaît plus sur un playfield tactile. Cyber Pinball règle déjà les écrans que l'assistant demandait.
+
 ### 0.3.1-essai.21 · 2026-12-20
 
 - VPX 10.9 : les LED des tables originales marchent de nouveau. Cyber Pinball lisait le fichier d'écoute des effets dans une variable d'environnement que VPX 10.9 ne sait pas lire : aucune LED ne s'allumait (constaté sur The Matrix). Il passe maintenant par un fichier repère, qui marche avec VPX 10.8 comme avec VPX 10.9, et reste sans effet hors d'une partie lancée par Cyber Pinball. Tes anciennes retouches de scripts sont refaites à ta prochaine partie.

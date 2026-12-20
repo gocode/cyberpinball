@@ -178,6 +178,7 @@
       "requires": ["vc-redist-x64"],
       "adapterSettings": {
         "displayIdFormat": "name-position",
+        "startupScreens": true,
         "enabledPlugins": ["PinMAME", "AlphaDMD", "B2S", "Nixie", "PUP", "AltSound", "Serum", "VNI", "FlexDMD", "WMP", "Vision3D", "CyberPinballDmd", "CyberPinballPac"],
         "retiredPlugins": ["B2SLegacy", "ScoreView"]
       },

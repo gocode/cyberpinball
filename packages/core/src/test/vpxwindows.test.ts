@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import { test } from 'node:test';
 import { toPhysicalScreen } from '../fingerprint';
 import { IniDocument } from '../ini';
 import { planVpxSync } from '../sync';
-import { VPX_PLAY_SETTINGS } from '../vpx';
+import { VPX_PLAY_SETTINGS, VPX_STARTUP_SCREEN_SETTINGS } from '../vpx';
 import { isOwned, vpxOwnedKeys } from '../vpx-settings';
 import { classifyVpxWindow, VPX_GAME_TITLES } from '../vpxwindows';
 import { devPcDisplays, emptyCabinet } from './fixtures';
@@ -134,6 +136,29 @@ test('SecurityLevel et AskToTurnOn sont des clés gérées, écrites à la synch
   assert.equal(plan.memory['PlayerVR.AskToTurnOn'], '2');
   const owned = vpxOwnedKeys({ displayIdFormat: 'name', enabledPlugins: [] });
   for (const s of VPX_PLAY_SETTINGS) assert.ok(isOwned(owned, s.section, s.key), `${s.section}.${s.key}`);
+});
+
+test("l'assistant de démarrage de VPX 10.9 ne s'ouvre jamais : marqué fini à la synchronisation, même dans un INI neuf", () => {
+  // StartupWizardModel::ShouldAutoOpen : version différente de kStartupWizardVersion ET SetupDone faux.
+  const vpx109 = { displayIdFormat: 'name-position' as const, enabledPlugins: [], startupScreens: true };
+  for (const start of ['', '[Player]\nStartupWizardVersion = \n[Frontend]\nSetupDone = \n', '[Frontend]\nSetupDone = 0\n']) {
+    const ini = IniDocument.parse(planVpxSync(cabinetForDevPc(), devPcDisplays(), start, vpx109).nextIni!);
+    assert.equal(ini.get('Frontend', 'SetupDone'), '1', JSON.stringify(start));
+    assert.equal(ini.get('Player', 'NumberOfTimesToShowTouchMessage'), '0', JSON.stringify(start));
+  }
+  const owned = vpxOwnedKeys(vpx109);
+  for (const s of VPX_STARTUP_SCREEN_SETTINGS) assert.ok(isOwned(owned, s.section, s.key), `${s.section}.${s.key}`);
+  // VPX 10.8.1 ne connaît pas ces clés : jamais écrites pour lui.
+  const old = IniDocument.parse(planVpxSync(cabinetForDevPc(), devPcDisplays(), '', { displayIdFormat: 'name', enabledPlugins: [] }).nextIni!);
+  assert.equal(old.get('Frontend', 'SetupDone'), undefined);
+  assert.equal(old.get('Player', 'NumberOfTimesToShowTouchMessage'), undefined);
+});
+
+test('manifeste : chaque VPX 10.9 ou plus récent garde fermés les écrans de son interface en partie', () => {
+  const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, '..', '..', '..', 'installer', 'components.json'), 'utf8')) as { components: { id: string; version: string; adapterSettings?: { startupScreens?: boolean } }[] };
+  const vpx = manifest.components.filter((c) => c.id === 'vpx');
+  assert.ok(vpx.length >= 2);
+  for (const c of vpx) assert.equal(Boolean(c.adapterSettings?.startupScreens), !c.version.startsWith('10.8.'), c.version);
 });
 
 test('SecurityLevel changé à la main : repéré, jamais écrasé en silence, repris sur demande', () => {

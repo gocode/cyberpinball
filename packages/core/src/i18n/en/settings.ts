@@ -217,6 +217,8 @@ export const messages: Record<string, string> = {
   'Au-dessus de 0, VPX demande la permission (Oui / Non) pour chaque objet ActiveX que crée le script de la table : une question bloquante en plein chargement.':
     'Above 0, VPX asks for permission (Yes / No) for each ActiveX object the table script creates: a blocking prompt mid-load.',
   'Avec la VR forcée, VPX demande de reconnecter le casque (Oui / Non) ; une borne n’en a pas.': 'With VR forced, VPX asks to reconnect the headset (Yes / No). A cabinet has none.',
+  'Sur un playfield tactile, VPX écrit un message et dessine les zones tactiles par-dessus la table pendant les premières parties.': 'On a touch playfield, VPX writes a message and draws the touch areas over the table during the first games.',
+  'Sans ce réglage, l’assistant de démarrage de VPX couvre le playfield à la première partie. Cyber Pinball règle déjà les écrans qu’il demande.': 'Without this setting, the VPX startup wizard covers the playfield at the first game. Cyber Pinball already sets up the displays it asks for.',
   'Elle découle de l’affectation des sorties audio de la borne.': 'It follows the cabinet’s audio output assignment.',
   'Sur une borne, c’est la vraie caisse qui bouge : la table reste immobile à l’écran, seule la bille réagit aux secousses.':
     'On a cabinet, the real cabinet is what moves: the table stays still on screen, only the ball reacts to nudges.',

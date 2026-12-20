@@ -27,7 +27,7 @@ import {
   vpxFlipperEdge,
   vpxLayoutSettings,
   vpxPlayedFlipperEdge,
-  VPX_PLAY_SETTINGS,
+  vpxPlaySettings,
   VPX_BALL_DEFAULTS,
   vpxPluginDefaults,
   vpxSettingsFor,
@@ -272,7 +272,7 @@ export function planVpxSync(
   const pupDmd = options.usb ? pupDmdPlan(options.usb, cabinet.hardwareDmd, Boolean(options.dmdServer), profile.enabledPlugins.includes('PUP')) : undefined;
   applyOwned(vpxSettingsFor(assignments, profile, cabinetZones(cabinet), dmdKind, confusableRoles(assignments, observed, profile.displayIdFormat)).filter((s) => !(pupDmd?.active && isPupDmdPriority(s))));
   findings.push(...zoneFindings(cabinet, assignments), ...dmdKindFindings(cabinet));
-  applyOwned([...VPX_PLAY_SETTINGS]);
+  applyOwned(vpxPlaySettings(profile));
   changes.push(...applyVpxDefaults(doc, [...VPX_BALL_DEFAULTS, ...vpxPluginDefaults(assignments, profile, dmdKind), ...vpxFolderDefaults(options.folders ?? {}, profile)].filter((s) => !outside(s))));
 
   // Cadrage : seulement une fois le bord des flippers indiqué dans l'assistant.
