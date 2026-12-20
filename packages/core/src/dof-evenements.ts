@@ -8,13 +8,16 @@
 // d'effets générique en tire des ordres pour le pilote LED. Une seule retouche (controller.vbs), au lieu
 // d'un .vbs par table.
 //
-// Sécurité : la ligne ne fait rien tant que la variable d'environnement CYBERPINBALL_DOF_TAP n'est pas
-// posée (un autre front-end, un VPX lancé à la main : aucun effet), s'exécute avant le test « If B2SOn »
+// Sécurité : la ligne ne fait rien tant que Cyber Pinball n'a pas ouvert le canal de la partie (canal-vbs.ts : un
+// fichier repère que la retouche lit, sans variable d'environnement, que VPX 10.9 ne sait pas lire) : un autre
+// front-end, un VPX lancé à la main, aucun effet, s'exécute avant le test « If B2SOn »
 // (elle marche donc aussi sans B2S), ne lève jamais d'erreur (On Error Resume Next) et ne fait qu'ajouter
 // une ligne à un fichier.
 
+import { canalAppendLines, canalReadLines, canalTag } from './canal-vbs';
 import { scriptCode } from './vbscript';
 
+/** Variable d'environnement de la partie : lue par le relais et les essais, plus par les scripts (voir canal-vbs.ts). */
 export const DOF_TAP_ENV = 'CYBERPINBALL_DOF_TAP';
 /** Repère des lignes ajoutées à controller.vbs : leur présence dit qu'il est déjà retouché. */
 export const DOF_TAP_MARK = "' CyberPinball-dof-tap";
@@ -29,16 +32,26 @@ export const DOF_TAP_TABLE_SUB = 'CyberPinball_DofTapTable';
 /** La Sub qui écrit « E,numéro,état,secondes » (Timer : secondes depuis minuit), et ses deux variables globales. */
 function tapSubLines(name: string): string[] {
   return [
-    `Dim ${name}File, ${name}Ready`,
+    `Dim ${name}File, ${name}Ready, ${name}Fso, ${name}Pending`,
     `Sub ${name}(n, s)`,
     '\tOn Error Resume Next',
+    ...tapOpenLines(name),
+    `\tIf ${name}Ready <> "yes" Then Exit Sub`,
+    `\t${name}Pending = ${name}Pending & "E," & CLng(n) & "," & CLng(s) & "," & Replace(CStr(Round(Timer, 3)), ",", ".") & vbCrLf`,
+    ...canalAppendLines(`${name}Fso`, `${name}File`, `${name}Pending`, '\t'),
+    'End Sub',
+  ];
+}
+
+/** Premier appel de la partie : le fichier de la partie lu dans le repère du canal (Ready "yes"), ou rien à faire ("no"). */
+function tapOpenLines(name: string): string[] {
+  return [
     `\tIf ${name}Ready = "" Then`,
     `\t\t${name}Ready = "no"`,
-    '\t\tDim p : p = CreateObject("WScript." & "Shell").Environment("Process").Item("' + DOF_TAP_ENV + '")',
-    `\t\tIf p <> "" Then Set ${name}File = CreateObject("Scripting.FileSystemObject").OpenTextFile(p, 8, True) : If Err.Number = 0 Then ${name}Ready = "yes"`,
+    '\t\tDim p',
+    ...canalReadLines('dof', 'p', '\t\t'),
+    `\t\tIf p <> "" Then ${name}File = p : Set ${name}Fso = CyberPinball_Fso : ${name}Ready = "yes"`,
     '\tEnd If',
-    `\tIf ${name}Ready = "yes" Then ${name}File.WriteLine "E," & CLng(n) & "," & CLng(s) & "," & Replace(CStr(Round(Timer, 3)), ",", ".")`,
-    'End Sub',
   ];
 }
 
@@ -52,8 +65,7 @@ export const DOF_SOUND_SUB = 'CyberPinball_SoundTap';
  * répété en moins de 50 ms.
  */
 function soundSubLines(): string[] {
-  const file = `${TAP_SUB}File`;
-  const ready = `${TAP_SUB}Ready`;
+  const pending = `${TAP_SUB}Pending`;
   return [
     `Dim ${DOF_SOUND_SUB}Last, ${DOF_SOUND_SUB}At`,
     `Sub ${DOF_SOUND_SUB}(snd, fx)`,
@@ -62,12 +74,10 @@ function soundSubLines(): string[] {
     '\tDim t : t = Timer',
     `\tIf ${DOF_SOUND_SUB}Last = snd And t >= ${DOF_SOUND_SUB}At And t - ${DOF_SOUND_SUB}At < 0.05 Then Exit Sub`,
     `\t${DOF_SOUND_SUB}Last = snd : ${DOF_SOUND_SUB}At = t`,
-    `\tIf ${ready} = "" Then`,
-    `\t\t${ready} = "no"`,
-    '\t\tDim p : p = CreateObject("WScript." & "Shell").Environment("Process").Item("' + DOF_TAP_ENV + '")',
-    `\t\tIf p <> "" Then Set ${file} = CreateObject("Scripting.FileSystemObject").OpenTextFile(p, 8, True) : If Err.Number = 0 Then ${ready} = "yes"`,
-    '\tEnd If',
-    `\tIf ${ready} = "yes" Then ${file}.WriteLine "S," & CLng(fx) & "," & Replace(Replace(Replace(CStr(snd), ",", "_"), vbCr, "_"), vbLf, "_") & "," & Replace(CStr(Round(t, 3)), ",", ".")`,
+    ...tapOpenLines(TAP_SUB),
+    `\tIf ${TAP_SUB}Ready <> "yes" Then Exit Sub`,
+    `\t${pending} = ${pending} & "S," & CLng(fx) & "," & Replace(Replace(Replace(CStr(snd), ",", "_"), vbCr, "_"), vbLf, "_") & "," & Replace(CStr(Round(t, 3)), ",", ".") & vbCrLf`,
+    ...canalAppendLines(`${TAP_SUB}Fso`, `${TAP_SUB}File`, pending, '\t'),
     'End Sub',
   ];
 }
@@ -80,7 +90,10 @@ function soundSubLines(): string[] {
  */
 export function addDofTap(text: string): string | undefined {
   if (text.includes(DOF_TAP_MARK)) {
-    if (text.includes(`Sub ${DOF_SOUND_SUB}(`) || !/^\s*(?:Public\s+)?Function\s+SoundFX\s*\(/im.test(text)) return text;
+    // Retouche à jour : au canal actuel (une écoute d'avant le canal lisait une variable d'environnement, muette sous
+    // VPX 10.9), avec les sons si le script a SoundFX.
+    const current = text.includes(canalTag('dof'));
+    if (current && (text.includes(`Sub ${DOF_SOUND_SUB}(`) || !/^\s*(?:Public\s+)?Function\s+SoundFX\s*\(/im.test(text))) return text;
     return addDofTap(removeDofTap(text)) ?? text;
   }
   const eol = /\r\n/.test(text) ? '\r\n' : '\n';
@@ -98,7 +111,7 @@ export function addDofTap(text: string): string | undefined {
     return [line, ['\tOn Error Resume Next', ': ' + TAP_SUB + ' ' + head[2] + ', ' + head[3], ': On Error Goto 0', DOF_TAP_MARK].join(' ')];
   });
   if (!found || !lines.some((l) => /^\s*(?:Public\s+)?Sub\s+DOF\s*\(/i.test(l))) return undefined;
-  const body = [DOF_TAP_MARK + ': copy of the DOF events for Cyber Pinball (variable ' + DOF_TAP_ENV + ')', ...tapSubLines(TAP_SUB), ...(sound ? soundSubLines() : [])];
+  const body = [DOF_TAP_MARK + ': copy of the DOF events for Cyber Pinball (' + canalTag('dof') + ')', ...tapSubLines(TAP_SUB), ...(sound ? soundSubLines() : [])];
   const out = lines.join(eol);
   return out + (/\r?\n$/.test(out) ? '' : eol) + body.join(eol) + eol;
 }
@@ -182,7 +195,7 @@ export function dofScriptEvents(code: string): Map<number, number> {
 /**
  * Le script avec l'écoute branchée en tête de chacune de ses propres `Sub DOF` / `Sub DOFALT`, sur la même ligne
  * (« Sub DOF(e, s) : CyberPinball_DofTapTable e, s ») : aucune ligne ne bouge, les erreurs de script gardent leurs
- * numéros. La Sub d'écoute est ajoutée à la fin. Inerte sans CYBERPINBALL_DOF_TAP, comme celle de controller.vbs, et
+ * numéros. La Sub d'écoute est ajoutée à la fin. Inerte hors d'une partie de Cyber Pinball (canal fermé), comme celle de controller.vbs, et
  * appelée avant tout test de la table (B2SOn) : elle reçoit l'état 2 (impulsion) tel que le script l'envoie.
  * undefined si le script n'a pas de Sub DOF à lui.
  */
@@ -198,9 +211,13 @@ export function addTableDofTap(text: string): string | undefined {
     lines[line] = `${m[1]} : ${DOF_TAP_TABLE_SUB} ${m[2]}, ${m[3]}${lines[line]!.slice(m[1]!.length)}`;
   }
   let out = lines.join(eol);
-  if (new RegExp(`^\\s*sub\\s+${DOF_TAP_TABLE_SUB}\\b`, 'im').test(out)) return out;
+  const hasSub = new RegExp(`^\\s*sub\\s+${DOF_TAP_TABLE_SUB}\\b`, 'im');
+  if (hasSub.test(out) && out.includes(canalTag('dof'))) return out;
+  // Sub d'écoute d'avant le canal (variable d'environnement, muette sous VPX 10.9) : retirée, refaite plus bas.
+  const old = out.indexOf(`${DOF_TAP_MARK}: copy of the DOF events of the table`);
+  if (old >= 0 && hasSub.test(out)) out = out.slice(0, old).replace(/(?:\r?\n)+$/, eol);
   if (out && !/\r?\n$/.test(out)) out += eol;
-  return out + [DOF_TAP_MARK + ': copy of the DOF events of the table for Cyber Pinball (variable ' + DOF_TAP_ENV + ')', ...tapSubLines(DOF_TAP_TABLE_SUB)].join(eol) + eol;
+  return out + [DOF_TAP_MARK + ': copy of the DOF events of the table for Cyber Pinball (' + canalTag('dof') + ')', ...tapSubLines(DOF_TAP_TABLE_SUB)].join(eol) + eol;
 }
 
 /**

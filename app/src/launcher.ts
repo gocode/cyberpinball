@@ -15,7 +15,7 @@ import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { adminRefusalMessage, ADDBALL_GUARD_ENV, addBallNotice, isElevationRefusal, classifyVpxWindow, DIALOG_CLASS, findCoreVbs, IniDocument, installAddBallGuard, installSpikeCore, loadCabinet, PINUP_PLAYER_PROCESSES, resolveLocations, spikeAction, spikeTableScript, repairMojibake, readTextIfExists, t,vpxClosingLogged, vpxExitName, vpxMissingLibrary, vpxPupStopSilenceMs, vpxStuckInPup, VR_PREVIEW_TITLE, VPX_HUNG_EXIT_CODE, vpxCrashFile, watchVpxShutdown, type SpikeAction, type WindowsFault } from '@cyberpinball/core';
+import { adminRefusalMessage, ADDBALL_GUARD_ENV, addBallNotice, closeCanal, isElevationRefusal, classifyVpxWindow, DIALOG_CLASS, findCoreVbs, IniDocument, installAddBallGuard, installSpikeCore, loadCabinet, openCanal, PINUP_PLAYER_PROCESSES, resolveLocations, spikeAction, spikeTableScript, repairMojibake, readTextIfExists, t,vpxClosingLogged, vpxExitName, vpxMissingLibrary, vpxPupStopSilenceMs, vpxStuckInPup, VR_PREVIEW_TITLE, VPX_HUNG_EXIT_CODE, vpxCrashFile, watchVpxShutdown, type SpikeAction, type WindowsFault } from '@cyberpinball/core';
 import { readWindowsFault } from './windows-fault';
 import { checkResidualAudio } from './audio-residual';
 import { createRetakeGuard, FOCUS_RETAKE_LIMIT } from './focus-guard';
@@ -147,6 +147,7 @@ export interface RunningGame {
 /** Appuis sur Extra Ball notés par core.vbs pendant la partie : la ligne du journal, et le fichier effacé. */
 function takeAddBallNotice(file: string, since: number, ini: string): string | undefined {
   let log: string;
+  closeCanal('addball', file);
   try {
     log = fs.readFileSync(file, 'latin1');
     fs.rmSync(file, { force: true });
@@ -181,6 +182,13 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
   // La boîte de débogage « ajouter une bille » de core.vbs ne s'ouvre pas pendant une partie de Cyber Pinball : le
   // script note l'appui dans ce fichier, relu à la fin (vpmaddball.ts).
   const addBallLog = path.join(os.tmpdir(), `cyberpinball-addball-${process.pid}-${t0}.log`);
+  // Le script le trouve par le canal « addball » (repère + fichier existant) : VPX 10.9 ne lit pas l'environnement.
+  try {
+    fs.writeFileSync(addBallLog, '');
+    openCanal('addball', addBallLog);
+  } catch {
+    // Sans canal, la boîte de débogage s'ouvre comme avant : la partie n'en est pas gênée.
+  }
   // Table UnSpike : sa bille ne doit pas partir seule au démarrage du jeu Stern (unspike-core.ts). Avant la garde
   // « ajouter une bille », qui retouche alors ce core.vbs-là.
   try {

@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.21 · 2026-12-20
+
+- VPX 10.9: LEDs on original tables work again. Cyber Pinball read the effects listen file from an environment variable that VPX 10.9 cannot read, so no LED lit up (seen on The Matrix). It now goes through a marker file that works with VPX 10.8 and VPX 10.9 alike, and does nothing outside a game started by Cyber Pinball. Your older script patches are redone at your next game.
+- VPX 10.9: the "add a ball" debug box (Extra Ball key) no longer opens during a game on ROM tables, as with VPX 10.8, and the ROM coils light the LED effects again.
+- VPX 10.9: LED effects follow the game live. VPX 10.9 keeps any file a script holds open locked, so Cyber Pinball only received the effects when the table closed. The listener now opens its file, writes and closes it again for each effect.
+
 ### 0.3.1-essai.20 · 2026-12-20
 
 - UnSpike tables: the loading screen can no longer stay up with no way out. If the Stern machine has not started after 60 s (it takes 31 to 40 s on VPX 10.8.1), the screen lifts, the log says "Stern machine never started" and a message asks you to press Exit to leave the table. The cabinet's Exit button closes the game from the loading stage, even when VPX is not reading buttons.

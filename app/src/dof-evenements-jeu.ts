@@ -28,6 +28,8 @@ import {
   ledLevelFromLinear,
   ledLevelGain,
   PINMAME_TAP_SUFFIX,
+  closeCanal,
+  openCanal,
   addDofTap,
   addPinmameTap,
   applyDofLedLevel,
@@ -237,8 +239,9 @@ export interface DofTapFile {
   pinmame?: boolean;
 }
 
-/** Efface le fichier d'écoute d'une partie et celui des bobines de PinMAME. */
+/** Efface le fichier d'écoute d'une partie et celui des bobines de PinMAME, et ferme le canal des scripts. */
 function dropTapFiles(file: string): void {
+  closeCanal('dof', file);
   fs.rmSync(file, { force: true });
   fs.rmSync(file + PINMAME_TAP_SUFFIX, { force: true });
 }
@@ -247,6 +250,10 @@ function dropTapFiles(file: string): void {
 function tapFile(): string {
   const file = path.join(os.tmpdir(), `cyberpinball-dof-${process.pid}-${Date.now()}.txt`);
   fs.writeFileSync(file, '');
+  // Celui des bobines aussi : les écoutes ouvrent leur fichier sans jamais le créer (canalAppendLines).
+  fs.writeFileSync(file + PINMAME_TAP_SUFFIX, '');
+  // Les scripts retouchés de VPX trouvent ce fichier par le repère du canal (VPX 10.9 ne lit pas l'environnement).
+  openCanal('dof', file);
   return file;
 }
 
@@ -462,12 +469,15 @@ export function watchTapEvents(
         if (size <= offset) return;
         const fd = fs.openSync(name, 'r');
         const buf = Buffer.alloc(size - offset);
-        fs.readSync(fd, buf, 0, buf.length, offset);
-        fs.closeSync(fd);
+        try {
+          fs.readSync(fd, buf, 0, buf.length, offset);
+        } finally {
+          fs.closeSync(fd);
+        }
         offset = size;
         rest = parse(rest + buf.toString('latin1'));
       } catch {
-        // Fichier pas encore là ou en cours d'écriture : au prochain tour.
+        // Fichier pas encore là, ou tenu un instant par le script (VPX 10.9 l'ouvre sans partage) : au prochain tour.
       }
     };
   });

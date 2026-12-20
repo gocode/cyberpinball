@@ -13,6 +13,7 @@
 // appelée deux fois). Le médecin l'applique avant chaque partie (PUP_PLAY_REPAIRS) et dès
 // l'installation ; la table n'est jamais modifiée.
 
+import { canalTag } from './canal-vbs';
 import { addTableDofTap, dofCallLines, DOF_TAP_TABLE_SUB, ownDofSubs } from './dof-evenements';
 import { commentStart, scriptCode, statements } from './vbscript';
 
@@ -24,9 +25,11 @@ export type CompatFix = 'vpmInitOnce' | 'vrRoomOnScreens' | 'executeGlobalOnce' 
  * augmenter dès que le texte écrit par un correctif change : un .vbs de Cyber Pinball écrit avec une version
  * précédente est alors refait avant la partie suivante (scriptPatchState), au lieu de passer pour un .vbs modifié à la
  * main. 2 : minuteries compilées au premier passage et d'avance, au chargement (27/11/2026). 3 : tout ExecuteGlobal
- * d'une procédure, Execute d'une expression simple, Eval d'un nom d'élément (29/11/2026).
+ * d'une procédure, Execute d'une expression simple, Eval d'un nom d'élément (29/11/2026). 4 : écoute DOF par le canal-fichier, plus par une variable d'environnement que VPX 10.9
+ * ne lit pas (19/12/2026). 5 : fichier d'écoute ouvert et refermé à chaque événement, VPX 10.9 l'ouvrant sans partage
+ * (19/12/2026).
  */
-export const COMPAT_VERSION = 3;
+export const COMPAT_VERSION = 5;
 
 interface CompatRule {
   id: CompatFix;
@@ -1180,13 +1183,13 @@ const b2sSingleServer: CompatRule = {
 // controller.vbs (dof-evenements.ts). Un script qui colle sa propre copie de controller.vbs (Stranger Things :
 // « Sub DOF(DOFevent, State) » dans la table, controller.vbs jamais chargé) court-circuite cette écoute : 312 appels
 // DOF, LED muettes. Le .vbs de Cyber Pinball branche la même écoute en tête de ses Sub DOF et DOFALT, sur la ligne
-// de leur déclaration. Inerte hors d'une partie aux LED (variable CYBERPINBALL_DOF_TAP absente).
+// de leur déclaration. Inerte hors d'une partie aux LED (canal fermé, canal-vbs.ts).
 
 const dofTapOwnSub: CompatRule = {
   id: 'dofTapOwnSub',
   found: (code) => ownDofSubs(code).some((s) => !s.tapped) && dofCallLines(code) > 0,
   applicable: (code) => ownDofSubs(code).length > 0,
-  applied: (text) => new RegExp(`^\\s*sub\\s+${DOF_TAP_TABLE_SUB}\\b`, 'im').test(text) && ownDofSubs(scriptCode(text)).every((s) => s.tapped),
+  applied: (text) => new RegExp(`^\\s*sub\\s+${DOF_TAP_TABLE_SUB}\\b`, 'im').test(text) && text.includes(canalTag('dof')) && ownDofSubs(scriptCode(text)).every((s) => s.tapped),
   apply: addTableDofTap,
   stop: /(?!)/,
 };

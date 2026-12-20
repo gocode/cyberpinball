@@ -3,7 +3,7 @@
 
 import * as assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DOF_TAP_ENV, PINMAME_TAP_MARK, addPinmameTap, classifyRomSolenoids, createEventMerger, parsePinmameChunk, removePinmameTap } from '../index';
+import { canalPointer, DOF_TAP_ENV, PINMAME_TAP_MARK, addPinmameTap, classifyRomSolenoids, createEventMerger, parsePinmameChunk, removePinmameTap } from '../index';
 
 // Boucle de PinMAMETimer_Timer de core.vbs (VPX 10.8.1), en abrégé.
 const CORE = [
@@ -25,7 +25,8 @@ test('bobines PinMAME : écoute posée dans la boucle de core.vbs, idempotente, 
   const loop = lines.findIndex((l) => /For ii = 0 To UBound\(ChgSol\)/.test(l));
   assert.match(lines[loop + 1]!, /^\t\t\tCyberPinball_SolTap ChgSol\(ii, 0\), ChgSol\(ii, 1\) ' CyberPinball-pinmame-tap/, 'appel en tête de boucle, sans toucher aux On Error');
   assert.ok(patched.includes('Sub CyberPinball_SolTap(n, v)'));
-  assert.ok(patched.includes(`Item("${DOF_TAP_ENV}")`), 'rien sans la variable de la partie');
+  assert.ok(patched.includes(canalPointer('dof')), 'rien sans le canal de la partie');
+  assert.ok(!patched.includes(DOF_TAP_ENV) && !/WScript/i.test(patched), 'VPX 10.9 ne lit pas l’environnement');
   assert.ok(patched.includes('p & ".pinmame"'), 'fichier à part, jamais celui de controller.vbs');
   assert.ok(patched.includes(PINMAME_TAP_MARK));
   assert.equal(addPinmameTap(patched), patched, 'idempotent');

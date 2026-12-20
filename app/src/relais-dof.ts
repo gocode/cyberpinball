@@ -95,7 +95,13 @@ function relay(): void {
     return;
   }
   if (size <= offset) return;
-  const fd = fs.openSync(job.tap, 'r');
+  let fd: number;
+  try {
+    fd = fs.openSync(job.tap, 'r');
+  } catch {
+    // Tenu un instant par controller.vbs (VPX 10.9 ouvre ses fichiers sans partage) : au prochain tour, 10 ms plus tard.
+    return;
+  }
   const buf = Buffer.alloc(size - offset);
   try {
     fs.readSync(fd, buf, 0, buf.length, offset);

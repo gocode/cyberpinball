@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.21 · 2026-12-20
+
+- VPX 10.9 : les LED des tables originales marchent de nouveau. Cyber Pinball lisait le fichier d'écoute des effets dans une variable d'environnement que VPX 10.9 ne sait pas lire : aucune LED ne s'allumait (constaté sur The Matrix). Il passe maintenant par un fichier repère, qui marche avec VPX 10.8 comme avec VPX 10.9, et reste sans effet hors d'une partie lancée par Cyber Pinball. Tes anciennes retouches de scripts sont refaites à ta prochaine partie.
+- VPX 10.9 : la boîte de débogage "ajouter une bille" (touche Extra Ball) ne s'ouvre plus en partie sur les tables à ROM, comme avec VPX 10.8, et les bobines de la ROM allument de nouveau les effets LED.
+- VPX 10.9 : les effets LED suivent la partie en direct. VPX 10.9 garde verrouillé tout fichier qu'un script tient ouvert, et Cyber Pinball ne recevait les effets qu'à la fermeture de la table. L'écoute ouvre maintenant son fichier, y écrit et le referme à chaque effet.
+
 ### 0.3.1-essai.20 · 2026-12-20
 
 - Table UnSpike : l'écran de chargement ne reste plus jamais sans sortie. Si la machine Stern n'a pas démarré après 60 s (elle met 31 à 40 s en VPX 10.8.1), l'écran se lève, le journal dit "machine Stern jamais démarrée" et un message invite à appuyer sur Exit pour quitter la table. Exit de la borne ferme la partie dès le chargement, même quand VPX ne lit pas les boutons.

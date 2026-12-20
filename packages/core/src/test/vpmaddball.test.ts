@@ -4,7 +4,8 @@ import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { ADDBALL_GUARD_ENV, addAddBallGuard, addBallNotice, addPinmameTap, findCoreVbs, installAddBallGuard, removeAddBallGuard, removePinmameTap } from '../index';
+import { closeCanal, openCanal } from '../canal-vbs';
+import { addAddBallGuard, addBallNotice, addPinmameTap, findCoreVbs, installAddBallGuard, removeAddBallGuard, removePinmameTap } from '../index';
 
 // Rapports du 24/11 au 02/12/2026 : sur trois bornes, la question « Click YES to Add a ball to the Trough »
 // (Sub vpmAddBall de core.vbs) s'ouvrait en partie, sur la touche B du réglage par défaut ou sur Extra Ball lié à
@@ -76,12 +77,14 @@ test('exécuté (cscript) : boîte fermée avec la variable, appuis notés ; ouv
   try {
     const script = path.join(dir, 'essai.vbs');
     const log = path.join(dir, 'appuis.log');
+    process.env.CYBERPINBALL_CANAL_DIR = path.join(dir, 'canal');
     fs.writeFileSync(script, `${addAddBallGuard(CORE.split('\r\nSub vpmChange')[0]!)!}\r\nvpmAddBall\r\nvpmAddBall\r\nWScript.Echo "FIN"\r\n`, 'latin1');
     const run = (guard?: string) => {
-      const env = { ...process.env };
-      delete env[ADDBALL_GUARD_ENV];
-      if (guard) env[ADDBALL_GUARD_ENV] = guard;
-      return spawnSync('cscript', ['//NoLogo', '//E:vbscript', script], { env, windowsHide: true, encoding: 'latin1', timeout: 60_000 });
+      if (guard) {
+        fs.writeFileSync(guard, '');
+        openCanal('addball', guard);
+      } else closeCanal('addball', log);
+      return spawnSync('cscript', ['//NoLogo', '//E:vbscript', script], { windowsHide: true, encoding: 'latin1', timeout: 60_000 });
     };
     const lines = (r: ReturnType<typeof run>) => String(r.stdout).trim().split(/\r?\n/);
     const guarded = run(log);
@@ -92,6 +95,7 @@ test('exécuté (cscript) : boîte fermée avec la variable, appuis notés ; ouv
     for (const p of presses) assert.match(p, /^\d+(\.\d)?$/);
     assert.deepEqual(lines(run()), ['BOITE', 'BOITE', 'FIN']);
   } finally {
+    delete process.env.CYBERPINBALL_CANAL_DIR;
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

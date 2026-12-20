@@ -115,6 +115,7 @@ export * from './dof-repli';
 export * from './dof-remplacement';
 export * from './dof-niveau';
 export * from './dof-evenements-script';
+export * from './canal-vbs';
 export * from './dof-pinmame';
 export * from './vpmaddball';
 export * from './unspike-core';

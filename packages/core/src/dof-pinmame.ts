@@ -11,14 +11,14 @@
 // d'ajout sur un fichier s'écraseraient) ; le rôle de chaque bobine est lu dans le script de la table
 // (`SolCallback(5) = "SolRocketEject"`), avec les mêmes mots que les événements DOF.
 //
-// Sécurité : comme l'écoute de controller.vbs, rien tant que CYBERPINBALL_DOF_TAP n'est pas posée, aucune
+// Sécurité : comme l'écoute de controller.vbs, rien tant que le canal de la partie n'est pas ouvert, aucune
 // erreur levée (On Error Resume Next dans la Sub), seulement des lignes ajoutées à un fichier.
 
-import { DOF_TAP_ENV } from './dof-evenements';
+import { canalAppendLines, canalReadLines, canalTag } from './canal-vbs';
 import { dofKindOf, dofSideOf, scriptConstants, type DofEventClass, type DofEventKind } from './dof-evenements-script';
 
 /** Repère de la retouche de core.vbs (version comprise : une retouche plus ancienne est refaite). */
-export const PINMAME_TAP_MARK = "' CyberPinball-pinmame-tap v1";
+export const PINMAME_TAP_MARK = "' CyberPinball-pinmame-tap v2";
 const SUB = 'CyberPinball_SolTap';
 /** Suffixe du fichier des bobines, à côté du fichier d'écoute de controller.vbs. */
 export const PINMAME_TAP_SUFFIX = '.pinmame';
@@ -26,15 +26,17 @@ export const PINMAME_TAP_SUFFIX = '.pinmame';
 /** La Sub ajoutée à core.vbs : « P,bobine,état,secondes » à chaque changement d'état d'une bobine. */
 function solSubLines(): string[] {
   return [
-    `${PINMAME_TAP_MARK}: copy of the PinMAME solenoid changes for Cyber Pinball (variable ${DOF_TAP_ENV})`,
-    `Dim ${SUB}File, ${SUB}Ready, ${SUB}Prev(255)`,
+    `${PINMAME_TAP_MARK}: copy of the PinMAME solenoid changes for Cyber Pinball (${canalTag('dof')})`,
+    `Dim ${SUB}File, ${SUB}Ready, ${SUB}Fso, ${SUB}Pending, ${SUB}Prev(255)`,
     `Sub ${SUB}(n, v)`,
     '\tOn Error Resume Next',
     `\tIf ${SUB}Ready = "no" Then Exit Sub`,
     `\tIf ${SUB}Ready = "" Then`,
     `\t\t${SUB}Ready = "no"`,
-    '\t\tDim p : p = CreateObject("WScript." & "Shell").Environment("Process").Item("' + DOF_TAP_ENV + '")',
-    `\t\tIf p <> "" Then Set ${SUB}File = CreateObject("Scripting.FileSystemObject").OpenTextFile(p & "${PINMAME_TAP_SUFFIX}", 8, True) : If Err.Number = 0 Then ${SUB}Ready = "yes"`,
+    '\t\tDim p',
+    ...canalReadLines('dof', 'p', '\t\t'),
+    // Le fichier des bobines est créé par Cyber Pinball avec celui de la partie (jamais par le script : canalAppendLines).
+    `\t\tIf p <> "" Then If CyberPinball_Fso.FileExists(p & "${PINMAME_TAP_SUFFIX}") Then ${SUB}File = p & "${PINMAME_TAP_SUFFIX}" : Set ${SUB}Fso = CyberPinball_Fso : ${SUB}Ready = "yes"`,
     `\t\tIf ${SUB}Ready <> "yes" Then Exit Sub`,
     '\tEnd If',
     '\tDim k, s : k = CLng(n)',
@@ -44,7 +46,8 @@ function solSubLines(): string[] {
     '\tIf s >= 0.5 Then s = 1 Else s = 0',
     `\tIf ${SUB}Prev(k) = s Then Exit Sub`,
     `\t${SUB}Prev(k) = s`,
-    `\t${SUB}File.WriteLine "P," & k & "," & s & "," & Replace(CStr(Round(Timer, 3)), ",", ".")`,
+    `\t${SUB}Pending = ${SUB}Pending & "P," & k & "," & s & "," & Replace(CStr(Round(Timer, 3)), ",", ".") & vbCrLf`,
+    ...canalAppendLines(`${SUB}Fso`, `${SUB}File`, `${SUB}Pending`, '\t'),
     'End Sub',
   ];
 }
@@ -66,7 +69,7 @@ export function removePinmameTap(text: string): string {
  * touche pas).
  */
 export function addPinmameTap(text: string): string | undefined {
-  if (text.includes(PINMAME_TAP_MARK)) return text;
+  if (text.includes(PINMAME_TAP_MARK) && text.includes(canalTag('dof'))) return text;
   if (text.includes("' CyberPinball-pinmame-tap")) return addPinmameTap(removePinmameTap(text));
   const eol = /\r\n/.test(text) ? '\r\n' : '\n';
   let found = 0;

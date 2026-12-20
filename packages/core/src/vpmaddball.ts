@@ -4,20 +4,22 @@
 // touche B même sans bouton Extra Ball sur la borne, et un bouton voisin des flippers a pu le recevoir (sur la
 // MagnaSave droite d'une manette, la boîte s'ouvrait à chaque appui). La fermer par Annuler (vpxwindows.ts) ne
 // suffit pas : elle s'ouvre quand même, met la ROM en pause et prend l'appui.
-// Cyber Pinball retouche donc core.vbs pour ses parties : avec la variable d'environnement ADDBALL_GUARD_ENV, la Sub
-// note l'appui dans ce fichier et sort sans rien ouvrir. Sans la variable (VPX lancé hors de Cyber Pinball), core.vbs
+// Cyber Pinball retouche donc core.vbs pour ses parties : avec le canal « addball » ouvert (canal-vbs.ts : un
+// repère qui désigne ce fichier, sans variable d'environnement, que VPX 10.9 ne sait pas lire), la Sub
+// note l'appui dans ce fichier et sort sans rien ouvrir. Sans canal ouvert (VPX lancé hors de Cyber Pinball), core.vbs
 // se comporte comme avant. Les tables qui se servent elles-mêmes de keyAddBall reçoivent toujours la touche.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { canalReadLines } from './canal-vbs';
 import { t } from './i18n';
 
-/** Fichier où core.vbs note les appuis ; absente : VPX lancé hors de Cyber Pinball, la boîte s'ouvre comme avant. */
+/** Variable d'environnement de la partie (le fichier où core.vbs note les appuis) : plus lue par le script, voir canal-vbs.ts. */
 export const ADDBALL_GUARD_ENV = 'CYBERPINBALL_ADDBALL';
 /** Copie de core.vbs faite avant la première retouche de Cyber Pinball (la même que dof-evenements-jeu.ts). */
 const BACKUP = '.cyberpinball-avant';
 const MARK = "' CyberPinball-addball";
-const BEGIN = `${MARK} debut v1`;
+const BEGIN = `${MARK} debut v2`;
 const END = `${MARK} fin`;
 const SUB_RE = /^[ \t]*(?:(?:Public|Private)[ \t]+)?Sub[ \t]+vpmAddBall\b/i;
 
@@ -29,11 +31,10 @@ function guardLines(): string[] {
     '\tOn Error Resume Next',
     '\tCyberPinball_SkipAddBall = False',
     '\tDim path',
-    '\tpath = ""',
-    `\tpath = CreateObject("WScript." & "Shell").Environment("Process").Item("${ADDBALL_GUARD_ENV}")`,
+    ...canalReadLines('addball', 'path', '\t'),
     '\tIf path = "" Then Exit Function',
     '\tCyberPinball_SkipAddBall = True',
-    '\tCreateObject("Scripting.FileSystemObject").OpenTextFile(path, 8, True).WriteLine Replace(CStr(Round(Timer, 1)), ",", ".")',
+    '\tCyberPinball_Fso.OpenTextFile(path, 8, True).WriteLine Replace(CStr(Round(Timer, 1)), ",", ".")',
     'End Function',
     END,
   ];

@@ -8,6 +8,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
+import { closeCanal, openCanal } from '../canal-vbs';
 import { addDofTap, DOF_TAP_ENV, dofCallLines, dofTapReach, ownDofSubs, parseTapLine } from '../dof-evenements';
 import { applyCompatFixes, compatFixesApplied, compatFixesFound } from '../scriptcompat';
 import { scriptCode } from '../vbscript';
@@ -85,9 +86,10 @@ test('Sub DOF propre : ce qui n’en est pas une', () => {
 
 test('controller.vbs : écoute inchangée par le partage de la Sub d’écoute', () => {
   const ctrl = addDofTap('Sub DOF(DOFevent, State)\r\n\tIf B2SOn Then\r\n\tEnd If\r\nEnd Sub\r\n')!;
-  assert.match(ctrl, /^Dim CyberPinball_DofTapFile, CyberPinball_DofTapReady$/m);
+  assert.match(ctrl, /^Dim CyberPinball_DofTapFile, CyberPinball_DofTapReady, CyberPinball_DofTapFso, CyberPinball_DofTapPending$/m);
   assert.match(ctrl, /^Sub CyberPinball_DofTap\(n, s\)$/m);
-  assert.match(ctrl, /If CyberPinball_DofTapReady = "yes" Then CyberPinball_DofTapFile\.WriteLine "E," & CLng\(n\)/);
+  assert.match(ctrl, /CyberPinball_DofTapPending = CyberPinball_DofTapPending & "E," & CLng\(n\)/);
+  assert.match(ctrl, /Set CyberPinball_Out = CyberPinball_DofTapFso\.OpenTextFile\(CyberPinball_DofTapFile, 8, False\)/);
 });
 
 // Exécution réelle : version courte des Sub DOF (l'antivirus du poste refuse à cscript la copie complète avec
@@ -100,7 +102,7 @@ const RUN = [
   'Sub Flipper_Hit : DOF 101, 2 : End Sub',
   'Sub Bumper1_Hit',
   '\tDOF 105, 1',
-  '\tDOF(105, 0)',
+  '\tCall DOF(105, 0)',
   'End Sub',
   '',
 ].join('\r\n');
@@ -109,20 +111,40 @@ test('exécuté (cscript) : chaque appel DOF du script arrive dans le fichier d�
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-dof-sub-'));
   const tap = path.join(dir, 'tap.txt');
   const file = path.join(dir, 'essai.vbs');
+  process.env.CYBERPINBALL_CANAL_DIR = path.join(dir, 'canal');
   const fixed = applyCompatFixes(RUN, ['dofTapOwnSub'])!;
-  fs.writeFileSync(file, `Option Explicit\r\n${fixed}Flipper_Hit\r\nBumper1_Hit\r\nDOFALT 200, 1\r\nWScript.Echo "fini"\r\n`, 'latin1');
-  const r = spawnSync('cscript', ['//NoLogo', '//E:vbscript', file], { encoding: 'latin1', windowsHide: true, timeout: 60_000, env: { ...process.env, [DOF_TAP_ENV]: tap } });
+  fs.writeFileSync(tap, '');
+  openCanal('dof', tap);
+  // Entre deux événements, aucun fichier tenu ouvert (VPX 10.9 l'ouvre sans partage : Cyber Pinball ne pourrait plus
+  // le lire) : le fichier se renomme pendant que le script tourne, et l'événement suivant arrive encore.
+  const moved = `${tap}.libre`;
+  const check = [
+    'Dim CPFso : Set CPFso = CreateObject("Scripting.FileSystemObject")',
+    'On Error Resume Next',
+    `CPFso.MoveFile "${tap}", "${moved}"`,
+    'If Err.Number <> 0 Then WScript.Echo "tenu " & Err.Description',
+    `CPFso.MoveFile "${moved}", "${tap}"`,
+    'On Error Goto 0',
+  ].join('\r\n');
+  fs.writeFileSync(file, `Option Explicit\r\n${fixed}Flipper_Hit\r\nBumper1_Hit\r\n${check}\r\nDOFALT 200, 1\r\nWScript.Echo "fini"\r\n`, 'latin1');
+  const r = spawnSync('cscript', ['//NoLogo', '//E:vbscript', file], { encoding: 'latin1', windowsHide: true, timeout: 60_000, env: { ...process.env, [DOF_TAP_ENV]: '' } });
   if ((r.error as NodeJS.ErrnoException | undefined)?.code === 'EPERM') return t.skip('cscript refusé par l’antivirus du poste');
   assert.ok(r.status === 0 && r.stdout.includes('fini'), `${r.error?.message} ${r.stdout} ${r.stderr}`);
+  assert.doesNotMatch(r.stdout, /tenu/, 'le fichier d’écoute est refermé après chaque événement');
   const events = fs.readFileSync(tap, 'latin1').split(/\r?\n/).filter(Boolean).map((l) => parseTapLine(l));
   assert.deepEqual(events.map((e) => e && [e.number, e.state]), [[101, 2], [105, 1], [105, 0], [200, 1]]);
-  // Sans la variable : rien d'écrit, aucune erreur.
+  // Canal fermé, ou repère resté après un arrêt brutal (fichier de la partie disparu) : rien d'écrit ni créé, aucune erreur.
+  const quietRun = () => spawnSync('cscript', ['//NoLogo', '//E:vbscript', file], { encoding: 'latin1', windowsHide: true, timeout: 60_000 });
   fs.rmSync(tap);
-  const env = { ...process.env };
-  delete env[DOF_TAP_ENV];
-  const quiet = spawnSync('cscript', ['//NoLogo', '//E:vbscript', file], { encoding: 'latin1', windowsHide: true, timeout: 60_000, env });
+  const stale = quietRun();
+  assert.ok(stale.status === 0 && stale.stdout.includes('fini'), `${stale.error?.message} ${stale.stdout} ${stale.stderr}`);
+  assert.equal(fs.existsSync(tap), false, 'repère resté : le fichier n’est pas recréé');
+  fs.writeFileSync(tap, '');
+  closeCanal('dof', tap);
+  const quiet = quietRun();
   assert.ok(quiet.status === 0 && quiet.stdout.includes('fini'), `${quiet.error?.message} ${quiet.stdout} ${quiet.stderr}`);
-  assert.equal(fs.existsSync(tap), false);
+  assert.equal(fs.readFileSync(tap, 'latin1'), '', 'canal fermé : rien d’écrit');
+  delete process.env.CYBERPINBALL_CANAL_DIR;
   fs.rmSync(dir, { recursive: true, force: true });
 });
 

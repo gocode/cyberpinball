@@ -22,6 +22,7 @@
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { NODE_TEST_ARGS, argumentsDeTests, ensureElectron } from './tests-node.mjs';
@@ -235,7 +236,10 @@ async function main() {
   const voulu = Math.min(chosen.length, jetonsMax());
   const jetons = await prendreJetons({ cwd: repo, voulu, min: Math.ceil(voulu / 3), quoi: nomSuite(repo, 'verifier'), say: console.log });
   const args = [...NODE_TEST_ARGS, `--test-concurrency=${jetons.n}`, ...(opts.name ? ['--test-name-pattern', opts.name] : []), ...argumentsDeTests(chosen.map((t) => t.file), repo)];
-  const run = spawnSync(process.execPath, args, { cwd: repo, stdio: 'inherit' });
+  // Repères du canal des scripts de VPX (canal-vbs.ts) à part : les essais n'écrasent pas ceux d'une vraie partie en cours.
+  const canal = fs.mkdtempSync(path.join(os.tmpdir(), 'cyberpinball-canal-essais-'));
+  const run = spawnSync(process.execPath, args, { cwd: repo, stdio: 'inherit', env: { ...process.env, CYBERPINBALL_CANAL_DIR: canal } });
+  fs.rmSync(canal, { recursive: true, force: true });
   jetons.rendre();
   process.exit(run.status ?? 1);
 }

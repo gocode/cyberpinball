@@ -16,6 +16,7 @@ import {
   removeDofTap,
 } from '../dof-evenements';
 import { dofSoundClass } from '../dof-evenements-script';
+import { canalPointer } from '../canal-vbs';
 
 const REAL = 'D:/CyberPinball/emulators/vpx/current/scripts/controller.vbs';
 const CTRL = ['Sub DOF(DOFevent, State)', '\tIf B2SOn Then', '\t\tController.B2SSetData DOFevent, State', '\tEnd If', 'End Sub', '', 'Sub DOFALT(DOFevent, State)', '\tIf B2SOnALT Then', '\tEnd If', 'End Sub', ''].join('\r\n');
@@ -26,7 +27,8 @@ test('écoute : un appel en tête de DOF et de DOFALT, avant le test de B2S', ()
   assert.match(lines[1]!, /CyberPinball_DofTap DOFevent, State/);
   assert.match(lines[0]!, /^Sub DOF/);
   assert.equal(lines.filter((l) => l.endsWith(DOF_TAP_MARK)).length, 2);
-  assert.ok(out.includes(DOF_TAP_ENV));
+  assert.ok(out.includes(canalPointer('dof')), 'le canal-fichier, pas une variable d’environnement');
+  assert.ok(!out.includes(DOF_TAP_ENV) && !/WScript/i.test(out), 'VPX 10.9 ne lit pas l’environnement');
   assert.ok(out.includes('\r\nSub CyberPinball_DofTap(n, s)'));
 });
 
