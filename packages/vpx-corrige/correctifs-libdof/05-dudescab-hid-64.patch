@@ -1,0 +1,17 @@
+Backport the 59-byte payload limit from vpinball/libdof@6a68c91c
+onto eef645d9 after patch 01. The report ID is part of the five-byte
+header. Keep the existing final fragment for exact multiples.
+
+diff --git a/src/cab/out/dudescab/DudesCab.cpp b/src/cab/out/dudescab/DudesCab.cpp
+--- a/src/cab/out/dudescab/DudesCab.cpp
++++ b/src/cab/out/dudescab/DudesCab.cpp
+@@ -556,7 +556,8 @@
+    std::vector<uint8_t> data = parameters;
+
+    uint8_t bufferOffset = 5;
+-   uint8_t partSize = 60;
++   // Modified by Cyber Pinball, 2026-12-20 (patched Cyber Pinball 32): HID reports include the header.
++   constexpr uint8_t partSize = 59;
+    uint8_t nbParts = static_cast<uint8_t>((data.size() / partSize) + 1);
+
+    for (uint8_t i = 0; i < nbParts; i++)
