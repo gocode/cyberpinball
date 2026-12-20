@@ -3,6 +3,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
+import fsCjs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import {
@@ -124,6 +126,37 @@ test('verrou : exclusif tant que son processus vit, repris quand il a disparu', 
     assert.equal(readJson(file).pid, process.pid);
     again();
   } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('verrou sous Windows : EPERM, EBUSY ou EACCES à l’ouverture veulent dire « occupé », jamais une erreur', () => {
+  // 20/12/2026 : un autre processus supprimait borne.lock, l'ouverture rendait EPERM et l'attente du guichet perdait sa place.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-verrou-eperm-'));
+  const vrai = fsCjs.writeFileSync;
+  try {
+    const file = path.join(dir, 'x.lock');
+    for (const code of ['EPERM', 'EBUSY', 'EACCES']) {
+      fsCjs.writeFileSync = (f, ...reste) => {
+        if (f === file) throw Object.assign(new Error(`${code}: operation not permitted, open '${f}'`), { code });
+        return vrai(f, ...reste);
+      };
+      syncBuiltinESMExports();
+      assert.equal(tryLock(file), undefined, code);
+    }
+    fsCjs.writeFileSync = vrai;
+    syncBuiltinESMExports();
+    // Verrou illisible tout juste créé (un autre l'écrit encore) : laissé ; vieilli, repris.
+    fs.writeFileSync(file, '');
+    assert.equal(tryLock(file), undefined);
+    assert.ok(fs.existsSync(file));
+    fs.utimesSync(file, new Date(Date.now() - 60_000), new Date(Date.now() - 60_000));
+    const release = tryLock(file);
+    assert.ok(release);
+    release();
+  } finally {
+    fsCjs.writeFileSync = vrai;
+    syncBuiltinESMExports();
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

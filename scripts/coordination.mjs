@@ -103,18 +103,51 @@ export function tryLock(file, info = {}) {
     try {
       fs.writeFileSync(file, JSON.stringify({ pid: process.pid, since: new Date().toISOString(), ...info }), { flag: 'wx' });
       const release = () => {
-        if (readJson(file)?.pid === process.pid) fs.rmSync(file, { force: true });
+        // Retiré de 'exit' : un verrou court pris en boucle (borne.mjs) n'empile pas d'écouteurs.
+        process.off('exit', release);
+        if (readJson(file)?.pid === process.pid) retirerVerrou(file, 20);
       };
       process.once('exit', release);
       return release;
     } catch (error) {
+      // Windows : ouvrir un fichier qu'un autre processus supprime ou tient ouvert rend EPERM, EBUSY ou EACCES, pas
+      // EEXIST. Verrou occupé, à reprendre plus tard ; jamais une erreur qui fait abandonner l'appelant (20/12/2026 :
+      // deux attentes du guichet de la borne perdaient ainsi leur place dans la file).
+      if (OCCUPE.includes(error.code)) return undefined;
       if (error.code !== 'EEXIST') throw error;
       const held = readJson(file);
       if (held && alive(held.pid)) return undefined;
-      fs.rmSync(file, { force: true });
+      // Illisible : peut-être créé à l'instant par un autre, pas encore écrit. Retiré seulement s'il a vieilli.
+      if (!held && recent(file)) return undefined;
+      if (!retirerVerrou(file, 0)) return undefined;
     }
   }
   return undefined;
+}
+
+/** Codes d'erreur de Windows pour un fichier tenu ou en cours de suppression par un autre processus. */
+const OCCUPE = ['EPERM', 'EBUSY', 'EACCES'];
+
+function recent(file, ms = 5_000) {
+  try {
+    return Date.now() - fs.statSync(file).mtimeMs < ms;
+  } catch {
+    return false;
+  }
+}
+
+/** Retire le fichier de verrou ; rend false s'il est encore tenu par un autre processus après `essais` reprises. */
+function retirerVerrou(file, essais) {
+  for (let i = 0; ; i++) {
+    try {
+      fs.rmSync(file, { force: true });
+      return true;
+    } catch (error) {
+      if (!OCCUPE.includes(error.code)) throw error;
+      if (i >= essais) return false;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+    }
+  }
 }
 
 export function lockHolder(file) {
@@ -147,6 +180,28 @@ export function markTrainWaiting(dir, on) {
 }
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/**
+ * Une notification Windows au mainteneur, sur le PC de développement (réparation du train, tour de la borne).
+ * Jamais pendant les tests (NODE_TEST_CONTEXT), ni avec CYBERPINBALL_SANS_NOTIFICATION.
+ */
+export function notifierWindows(titre, texte) {
+  if (process.env.NODE_TEST_CONTEXT || process.env.CYBERPINBALL_SANS_NOTIFICATION || process.platform !== 'win32') return;
+  const esc = (s) => String(s).replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[c]);
+  const xml = `<toast><visual><binding template="ToastGeneric"><text>${esc(titre)}</text><text>${esc(texte)}</text></binding></visual></toast>`;
+  const ps = [
+    '[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null',
+    '[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > $null',
+    '$x = New-Object Windows.Data.Xml.Dom.XmlDocument',
+    '$x.LoadXml($env:CYBERPINBALL_TOAST)',
+    "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show([Windows.UI.Notifications.ToastNotification]::new($x))",
+  ].join('; ');
+  try {
+    spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { env: { ...process.env, CYBERPINBALL_TOAST: xml }, windowsHide: true, timeout: 20_000 });
+  } catch {
+    // Notification impossible : le message de la commande le dit quand même.
+  }
+}
 
 /**
  * Lance `node <argv…>` détaché de la session, sans fenêtre, et rend son numéro de processus (train, superviseur de

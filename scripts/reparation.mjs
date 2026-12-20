@@ -30,7 +30,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BASE, alive, coordinationDir, detacher, expectedSuiteMs, git, mainDir, readDurations, readFlaky, readJson, writeJson } from './coordination.mjs';
+import { BASE, alive, coordinationDir, detacher, expectedSuiteMs, git, mainDir, notifierWindows, readDurations, readFlaky, readJson, writeJson } from './coordination.mjs';
 import { SANS_TESTS_RAPIDES } from './avant-fusion.mjs';
 import { installer as installerDependances } from './dependances.mjs';
 
@@ -244,21 +244,7 @@ export function lancerSuperviseur({ main, dir }) {
 
 /** Une notification Windows au mainteneur (début et fin d'une réparation seulement). Jamais pendant les tests. */
 export function notifierMainteneur(titre, texte) {
-  if (process.env.NODE_TEST_CONTEXT || process.env.CYBERPINBALL_SANS_NOTIFICATION || process.platform !== 'win32') return;
-  const esc = (s) => String(s).replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[c]);
-  const xml = `<toast><visual><binding template="ToastGeneric"><text>${esc(titre)}</text><text>${esc(texte)}</text></binding></visual></toast>`;
-  const ps = [
-    '[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] > $null',
-    '[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] > $null',
-    '$x = New-Object Windows.Data.Xml.Dom.XmlDocument',
-    '$x.LoadXml($env:CYBERPINBALL_TOAST)',
-    "[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier('{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\\WindowsPowerShell\\v1.0\\powershell.exe').Show([Windows.UI.Notifications.ToastNotification]::new($x))",
-  ].join('; ');
-  try {
-    spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { env: { ...process.env, CYBERPINBALL_TOAST: xml }, windowsHide: true, timeout: 20_000 });
-  } catch {
-    // Notification impossible : le journal du train le dit quand même.
-  }
+  notifierWindows(titre, texte);
 }
 
 // ---------------------------------------------------------------- ce que voient les sessions
