@@ -1,3 +1,4 @@
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
   configIniPath,
@@ -6,6 +7,7 @@ import {
   readRootPointer,
   resolveLocations,
   setTableIniProfile,
+  withBackglassChoice,
   withVpxIniFolder,
   writeRootPointer,
   type Locations,
@@ -81,8 +83,42 @@ export function vpxProfile(loc: Locations): { profile: VpxProfile; source: strin
     return { profile: DEFAULT_VPX_PROFILE, source: `VPX ${active.version}, absent du manifeste : profil par défaut` }; // i18n-ignore : sortie console de npm run sync
   }
   const settings = (entry?.adapterSettings ?? {}) as Partial<VpxProfile>;
+  const { installed, defaultIni } = backglassFacts(loc);
   return {
-    profile: { ...DEFAULT_VPX_PROFILE, ...settings },
+    profile: withBackglassChoice({ ...DEFAULT_VPX_PROFILE, ...settings }, installed, defaultIni?.text),
     source: `VPX ${entry?.version ?? '?'}${active ? '' : ' (pas encore installé)'}`, // i18n-ignore : sortie console de npm run sync
   };
+}
+
+/**
+ * VPinballX.ini par défaut de VPX : %APPDATA%\\VPinballX\\<majeure.mineure>\\VPinballX.ini, celui que VPX lirait sans -Ini
+ * (Cyber Pinball lance VPX avec le sien, vpx-ini.ts).
+ */
+export function vpxDefaultIniPath(version: string): string {
+  const minor = version.split(/[.-]/).slice(0, 2).join('.');
+  return path.join(process.env.APPDATA ?? '', 'VPinballX', minor, 'VPinballX.ini');
+}
+
+/** Dossiers de plugins\ du VPX des parties qui portent un plugin.cfg (le plugin est posé), et ce que dit le VPinballX.ini par défaut de VPX. */
+export function backglassFacts(loc: Locations): { installed: string[]; defaultIni?: { path: string; text: string } } {
+  const used = loc.root ? vpxInstall(loc) : undefined;
+  if (!used) return { installed: [] };
+  const dir = path.join(path.dirname(used.exe), 'plugins');
+  let installed: string[] = [];
+  try {
+    installed = fs.readdirSync(dir, { withFileTypes: true }).filter((e) => e.isDirectory() && fs.existsSync(path.join(dir, e.name, 'plugin.cfg'))).map((e) => {
+      const cfg = fs.readFileSync(path.join(dir, e.name, 'plugin.cfg'), 'utf8');
+      return /^\s*id\s*=\s*"([^"]+)"/m.exec(cfg)?.[1] ?? e.name;
+    });
+  } catch {
+    /* pas de dossier plugins : rien de posé */
+  }
+  const file = vpxDefaultIniPath(used.version);
+  let text: string | undefined;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch {
+    /* pas d'ini par défaut : VPX n'a jamais tourné sans -Ini */
+  }
+  return { installed, ...(text !== undefined && { defaultIni: { path: file, text } }) };
 }

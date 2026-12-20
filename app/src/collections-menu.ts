@@ -362,7 +362,7 @@ export interface CollectionsHost {
   friends?(tables: readonly TableEntry[]): FriendsShelf;
   /** Collection imposée par le mode invité. */
   guestCollection(): string | undefined;
-  parental?: { allowed(id: string): boolean; hidden(): boolean; tableVisible(table: TableEntry): boolean; mayEdit(id: string): boolean; restoredMembers(id: string): TableEntry[] | undefined; request(id: string, next: () => void): void; changed(id: string): void };
+  parental?: { allowed(id: string): boolean; hidden(): boolean; tableVisible(table: TableEntry): boolean; mayEdit(id: string): boolean; restoredMembers(id: string): TableEntry[] | undefined; request(id: string, next: () => void): void; changed(id: string): void; edited?(): void };
   /** Un médaillon par jeu : les versions d'un même jeu qui partagent un dossier ne forment qu'une entrée de la roue. */
   versions?: { collapse(shown: readonly TableEntry[]): TableEntry[]; representative(table: TableEntry, shown: readonly TableEntry[]): TableEntry | undefined };
   /** Rang de la table de départ dans une collection (« Table au démarrage »). */
@@ -435,6 +435,7 @@ export function createCollectionsMenu(host: CollectionsHost): CollectionsMenu {
       console.log(`Collections : réglage non enregistré (${(error as Error).message}).`);
     }
     console.log(`Collections (réglage) : ${why}.`); // i18n-ignore : journal
+    host.parental?.edited?.();
     host.redraw();
   }
   const memory = new ShelfMemory();

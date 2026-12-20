@@ -33,7 +33,7 @@ import { readDof } from './dof-files';
 import { readVpxLogTail, vpxLogPath } from './dmd-hints';
 import { dmdServerForVpx } from './dmd-server';
 import { dmdHolderNames, withPin2dmdProbe } from './pin2dmd-probe';
-import { backupDir, locations, vpxInstall } from './paths';
+import { backglassFacts, backupDir, locations, vpxInstall } from './paths';
 import { vpxCorrigeInPlace } from './vpx-corrige';
 import { vpxInUse } from './vpx-essai';
 
@@ -54,6 +54,7 @@ export function syncVpxIni(
   const loc = locations();
   const root = loc.root;
   const scoreview = scoreViewLayouts(loc, dataDir);
+  const backglass = backglassFacts(loc);
   const folders = { ...(root ? findGlobalDmdFolders(root) : {}), ...(scoreview && { scoreview }) };
   const result = writeVpxSync(
     dataDir,
@@ -61,7 +62,7 @@ export function syncVpxIni(
     cabinet,
     displays,
     profile,
-    { overwriteManual, audio, frontRearSound: vpxFrontRearSound(loc), usb: usbDevices(), dmdServer: dmdServerForVpx(), dmdHolders: dmdHolderNames(), vpxLog: readVpxLogTail(vpxLogPath(loc)), folders, dof: readDof(loc), hidNames: cabinetJoystickHids(cabinet), only },
+    { overwriteManual, audio, frontRearSound: vpxFrontRearSound(loc), usb: usbDevices(), dmdServer: dmdServerForVpx(), dmdHolders: dmdHolderNames(), vpxLog: readVpxLogTail(vpxLogPath(loc)), folders, dof: readDof(loc), hidNames: cabinetJoystickHids(cabinet), only, installedPlugins: backglass.installed, ...(backglass.defaultIni && { defaultIni: backglass.defaultIni }) },
     backupDir(dataDir),
   );
   mirrorTrialActions(loc, iniPath);

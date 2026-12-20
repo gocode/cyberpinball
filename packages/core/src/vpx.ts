@@ -58,6 +58,11 @@ export interface VpxProfile {
    */
   retiredPlugins?: string[];
   /**
+   * Plugins tiers que le joueur peut poser dans plugins\ (B2SPro, 10.9.0) : écrits seulement une fois posés
+   * (withBackglassChoice), sinon traités comme retirés.
+   */
+  optionalPlugins?: string[];
+  /**
    * VPX corrigé de Cyber Pinball (patched Cyber Pinball 2 et suivants) : « Ajuster la table » sait garder le haut de la
    * table ([Player] CabinetAutofitKeepTop, CabinetAutofitMaxStretch ; VPX_KEEP_TOP_FRAMING).
    */
@@ -77,7 +82,16 @@ export const DEFAULT_VPX_PROFILE: VpxProfile = { displayIdFormat: 'name-position
  * last one loaded wins. B2SLegacy is off by default on Windows, but a
  * value left in VPinballX.ini is enough to turn it back on.
  */
-export const VPX_PLUGIN_CONFLICTS: Record<string, string[]> = { B2S: ['B2SLegacy'] };
+export const VPX_PLUGIN_CONFLICTS: Record<string, string[]> = { B2S: ['B2SLegacy', 'B2SPro'], B2SPro: ['B2S', 'B2SLegacy'] };
+
+/**
+ * B2SPro (github.com/KWildman69/B2S-Pro-Plugin, plugins/b2spro/plugin-b2spro64.dll) n'est pas livré avec VPX : le
+ * joueur le pose dans plugins\. C'est un B2S qui lit en plus les .B2SPro et les .directb2s : il réclame le même
+ * objet B2S.Server (SetCOMObjectOverride, B2SPlugin.cpp) et son renderer s'appelle lui aussi « B2S »
+ * (B2SServer.cpp, m_ancillaryRendererDef), donc `Priority.B2S` vaut pour les deux. Un seul des deux tourne.
+ * Plugins qui fournissent un renderer : le renderer « B2S » vient de B2S ou de B2SPro.
+ */
+export const VPX_RENDERER_PROVIDERS: Record<string, string[]> = { B2S: ['B2S', 'B2SPro'] };
 
 /** Ancillary windows: those where several plugins compete for the display. */
 export type VpxAncillarySection = 'Backglass' | 'ScoreView' | 'Topper';
@@ -235,7 +249,21 @@ export function disabledPlugins(profile: VpxProfile): string[] {
 /** Priorities written for a window: only those of the enabled plugins. */
 export function rendererPriorities(section: string, profile: VpxProfile, dmdKind?: DmdKind): [string, number][] {
   const table = section === 'ScoreView' && dmdKind === 'dmd' ? DMD_ONLY_PRIORITIES : (VPX_RENDERER_PRIORITIES[section as VpxAncillarySection] ?? {});
-  return Object.entries(table).filter(([renderer]) => profile.enabledPlugins.includes(renderer));
+  return Object.entries(table).filter(([renderer]) => (VPX_RENDERER_PROVIDERS[renderer] ?? [renderer]).some((p) => profile.enabledPlugins.includes(p)));
+}
+
+/**
+ * Quel plugin affiche le fronton. Le profil de la version de VPX active B2S ; B2SPro le remplace quand le
+ * joueur l'a posé (dossier plugins\b2spro) et activé dans le VPinballX.ini par défaut de VPX (celui que
+ * lirait VPX sans -Ini). Posé mais non choisi, il est éteint comme B2SLegacy ; absent, jamais écrit (optionalPlugins).
+ * Les deux ne tournent jamais ensemble (VPX_PLUGIN_CONFLICTS).
+ */
+export function withBackglassChoice(profile: VpxProfile, installed: readonly string[], defaultIni: string | undefined): VpxProfile {
+  if (!profile.optionalPlugins?.includes('B2SPro') || !installed.includes('B2SPro')) return profile;
+  const kept = { ...profile, retiredPlugins: (profile.retiredPlugins ?? []).filter((p) => p !== 'B2SPro') };
+  const chosen = defaultIni !== undefined && iniBool(IniDocument.parse(defaultIni).get('Plugin.B2SPro', 'Enable')) === true;
+  if (!chosen || !kept.enabledPlugins.includes('B2S')) return kept;
+  return { ...kept, enabledPlugins: kept.enabledPlugins.map((p) => (p === 'B2S' ? 'B2SPro' : p)) };
 }
 
 /**

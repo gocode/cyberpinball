@@ -625,6 +625,8 @@ export const messages: Record<string, string> = {
   '{action} ({key}, désormais {button})': '{action} ({key}, now {button})',
   'Touches de VPX reprises par les boutons de la borne : {list}.': 'VPX keys taken over by the cabinet buttons: {list}.',
   'le même objet': 'the same object',
+  "Le plugin {plugin} est activé dans le VPinballX.ini par défaut de VPX{where}, mais VPX ne lit pas ce fichier : Cyber Pinball le lance avec le sien. Pour l'activer en partie, mets [Plugin.{plugin}] Enable = 1 dans le VPinballX.ini de Cyber Pinball (Ma borne, réglages de VPX).":
+    "Plugin {plugin} is enabled in VPX's default VPinballX.ini{where}, but VPX does not read that file: Cyber Pinball starts it with its own. To enable it in games, set [Plugin.{plugin}] Enable = 1 in Cyber Pinball's VPinballX.ini (My cabinet, VPX settings).",
   '{plugin} et {other} activés ensemble dans VPinballX.ini : les deux répondent aux tables qui demandent {object}, et le dernier chargé l\'emporte. Remets [Plugin.{other}] Enable = 0.': '{plugin} and {other} both enabled in VPinballX.ini: both answer tables that ask for {object}, and the last one loaded wins. Set [Plugin.{other}] Enable = 0 again.',
   'VPinballX.ini modifié à la main : {edits}. Cyber Pinball n\'y a pas touché : garde ces valeurs ou remets les siennes.': 'VPinballX.ini edited by hand: {edits}. Cyber Pinball left it alone: keep these values or restore its own.',
   '[{section}] {key} = {current} au lieu de {value}': '[{section}] {key} = {current} instead of {value}',

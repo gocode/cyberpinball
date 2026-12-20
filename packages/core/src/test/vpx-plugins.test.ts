@@ -25,7 +25,7 @@ import type { Cabinet, ObservedUsbDevice } from '../model';
 import { keepManualEdits, planVpxSync } from '../sync';
 import { parseAncillaryRenderers, parsePluginConfig, parsePluginSettings } from '../vpx-plugin-settings';
 import { isOwned, vpxOwnedKeys, type VpxSettingsSchema } from '../vpx-settings';
-import { DEFAULT_VPX_PROFILE, vpxSettingsFor, type VpxProfile } from '../vpx';
+import { DEFAULT_VPX_PROFILE, vpxSettingsFor, withBackglassChoice, type VpxProfile } from '../vpx';
 import { devPcDisplays, emptyCabinet } from './fixtures';
 
 const INSTALLER = path.join(__dirname, '..', '..', '..', 'installer');
@@ -480,4 +480,69 @@ test('DMD réel : santé de la borne, prêt ou pilote à installer, rien sans DM
   assert.equal(missing[0]!.state, 'check');
   // Éteint par l'utilisateur : ni ligne, ni pilote réclamé.
   assert.deepEqual(hardwareDmdLines(hardwareDmdFacts([PIN2DMD_SANS_PILOTE], { models: { PIN2DMD: 'off' } })), []);
+});
+
+// ---------------------------------------------------------------------------
+// B2SPro (plugin tiers de KWildman69) : exclusif avec B2S, renderer « B2S »
+
+// Profil réel de VPX 10.9.0-7328 : B2SPro y est facultatif.
+const PROFILE_109 = {
+  displayIdFormat: 'name-position',
+  ...(JSON.parse(fs.readFileSync(path.join(INSTALLER, 'components.json'), 'utf8')) as { components: { version: string; adapterSettings: object }[] }).components.find(
+    (c) => c.version === '10.9.0-7328',
+  )!.adapterSettings,
+} as VpxProfile;
+
+const DEFAULT_INI_PRO = '[Plugin.B2SPro]\nEnable = 1\n';
+
+test('B2SPro posé et choisi dans l\'ini par défaut de VPX : il remplace B2S, qui est éteint', () => {
+  const profile = withBackglassChoice(PROFILE_109, ['B2S', 'B2SPro'], DEFAULT_INI_PRO);
+  assert.ok(profile.enabledPlugins.includes('B2SPro') && !profile.enabledPlugins.includes('B2S'));
+  const ini = planVpxSync(cabinet(), devPcDisplays(), '[Plugin.B2S]\nEnable = 1\n', profile).nextIni;
+  assert.equal(get(ini, 'Plugin.B2SPro', 'Enable'), '1');
+  assert.equal(get(ini, 'Plugin.B2S', 'Enable'), '0');
+  // Le renderer de B2SPro s'appelle « B2S » : la même priorité, dans les deux fenêtres.
+  assert.equal(get(ini, 'Backglass', 'Priority.B2S'), '50');
+  assert.equal(get(ini, 'ScoreView', 'Priority.B2S'), '50');
+  assert.equal(get(ini, 'Backglass', 'Priority.B2SPro'), undefined);
+});
+
+test('B2SPro posé mais non choisi : B2S reste, B2SPro est éteint ; absent : jamais écrit', () => {
+  for (const defaultIni of [undefined, '', '[Plugin.B2SPro]\nEnable = 0\n']) {
+    const profile = withBackglassChoice(PROFILE_109, ['B2S', 'B2SPro'], defaultIni);
+    const ini = planVpxSync(cabinet(), devPcDisplays(), '', profile).nextIni;
+    assert.equal(get(ini, 'Plugin.B2S', 'Enable'), '1');
+    assert.equal(get(ini, 'Plugin.B2SPro', 'Enable'), '0');
+  }
+  // Pas posé : le choix de l'ini par défaut ne change rien et la clé n'est pas écrite.
+  const absent = withBackglassChoice(PROFILE_109, ['B2S'], DEFAULT_INI_PRO);
+  assert.ok(absent.enabledPlugins.includes('B2S'));
+  assert.equal(get(planVpxSync(cabinet(), devPcDisplays(), '', absent).nextIni, 'Plugin.B2SPro', 'Enable'), undefined);
+});
+
+test('B2S et B2SPro jamais écrits à 1 ensemble, dans les deux sens ; activés à la main, signalés', () => {
+  for (const defaultIni of [undefined, DEFAULT_INI_PRO]) {
+    const profile = withBackglassChoice(PROFILE_109, ['B2S', 'B2SPro'], defaultIni);
+    const on = vpxSettingsFor({ backglass: devPcDisplays()[0] }, profile).filter((s) => /^Plugin\.B2S(Pro)?$/.test(s.section) && s.value === '1');
+    assert.equal(on.length, 1);
+  }
+  const profile = withBackglassChoice(PROFILE_109, ['B2S', 'B2SPro'], DEFAULT_INI_PRO);
+  const first = planVpxSync(cabinet(), devPcDisplays(), '', profile);
+  const edited = IniDocument.parse(first.nextIni!);
+  edited.set('Plugin.B2S', 'Enable', '1');
+  const plan = planVpxSync(cabinet(), devPcDisplays(), edited.toString(), profile, { memory: first.memory });
+  assert.ok(plan.findings.some((f) => f.message.includes('B2SPro et B2S activés ensemble')));
+});
+
+test('plugin activé dans l\'ini par défaut de VPX mais pas dans celui de Cyber Pinball : signalé avec la marche à suivre', () => {
+  const options = { installedPlugins: ['B2S', 'B2SPro', 'BAM', 'Inspector'], defaultIni: { path: 'D:\\VPX\\VPinballX.ini', text: '[Plugin.BAM]\nEnable = 1\n[Plugin.Inspector]\nEnable = 0\n[Plugin.B2SLegacy]\nEnable = 1\n' } };
+  const plan = planVpxSync(cabinet(), devPcDisplays(), '', PROFILE, options);
+  const found = plan.findings.filter((f) => f.message.includes('activé dans le VPinballX.ini par défaut de VPX'));
+  assert.equal(found.length, 1);
+  assert.match(found[0]!.message, /Plugin\.BAM\] Enable = 1/);
+  // Activé aussi dans l'ini de Cyber Pinball : rien à signaler.
+  const both = planVpxSync(cabinet(), devPcDisplays(), '[Plugin.BAM]\nEnable = 1\n', PROFILE, options);
+  assert.ok(!both.findings.some((f) => f.message.includes('par défaut de VPX')));
+  // Sans les informations de l'application, aucun constat.
+  assert.ok(!planVpxSync(cabinet(), devPcDisplays(), '', PROFILE).findings.some((f) => f.message.includes('par défaut de VPX')));
 });

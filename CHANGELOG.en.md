@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.24 · 2026-12-20
+
+- The B2S Pro plugin (backglasses in the .B2SPro format, dropped in VPX 10.9's plugins\b2spro folder) is now supported: enabled in VPX's default VPinballX.ini, it replaces B2S in games (never both together), with the same backglass display priority.
+- A plugin enabled in VPX's default VPinballX.ini but not in Cyber Pinball's, the only one VPX reads in games, is now reported with the steps to follow.
+- Parental control: tables of a protected collection stay closed after switching players. Before, a personal collection protected by the main profile did not exist in another profile: its tables came back in "All tables" for a Child profile (broad permission, such as a whole engine) or a secondary Adult. The cabinet now keeps the protected tables with its own setting, whichever profile is playing; removing a table from the protected collection frees it everywhere. A protected table takes precedence over any Child permission, in the wheel, search, surprise table and from the phone.
+
 ### 0.3.1-essai.22 · 2026-12-20
 
 - VPX 10.9: the VPX startup wizard no longer covers the table at the first game, and the touch areas message no longer appears on a touch playfield. Cyber Pinball already sets up the displays the wizard asked for.

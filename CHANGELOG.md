@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.24 · 2026-12-20
+
+- Le plugin B2S Pro (fronton au format .B2SPro, posé dans le dossier plugins\b2spro de VPX 10.9) est enfin pris en compte : activé dans le VPinballX.ini par défaut de VPX, il remplace B2S en partie (jamais les deux ensemble), avec la même priorité d'affichage du fronton.
+- Un plugin activé dans le VPinballX.ini par défaut de VPX mais pas dans celui de Cyber Pinball, le seul que VPX lit en partie, est maintenant signalé avec la marche à suivre.
+- Contrôle parental : les tables d'une collection protégée restent fermées après un changement de joueur. Avant, une collection personnelle protégée par le profil principal n'existait plus chez un autre profil : ses tables réapparaissaient dans "Toutes les tables" d'un profil Enfant (permission large, par exemple tout un moteur) ou d'un Adulte secondaire. La borne garde maintenant les tables protégées avec son réglage, quel que soit le profil qui joue ; retirer une table de la collection protégée la libère partout. Une table protégée l'emporte sur toute permission d'un Enfant, dans la roue, la recherche, la table surprise et depuis le téléphone.
+
 ### 0.3.1-essai.22 · 2026-12-20
 
 - VPX 10.9 : l'assistant de démarrage de VPX ne couvre plus la table à la première partie, et le message des zones tactiles n'apparaît plus sur un playfield tactile. Cyber Pinball règle déjà les écrans que l'assistant demandait.

@@ -582,6 +582,7 @@ import { listDrives } from './file-picker';
 import { createUpdatesMenu } from './updates-menu';
 import { createGuestMenu } from './guest-menu';
 import { createGuestExits } from './guest-exits';
+import { createTableReach } from './table-reach';
 import { collectionsPoster, createCollectionsItem, createCollectionsMenu, tableCollectionsAction, type CollectionsMenu } from './collections-menu';
 import { FlipperCombo, LaunchReservation, SurpriseGesture, SurpriseSession, guestUnlockSlots } from '@cyberpinball/core';
 import { createSurpriseCatalog } from './table-surprise';
@@ -1601,7 +1602,7 @@ function screensSubject(): TableEntry | undefined {
 /** Table fermée à qui joue : protégée par le contrôle parental, ou hors de la liste blanche du profil Enfant. */
 function tableShut(id: string): boolean {
   // Avant le choix du profil, aucune table n'est visible, ni sur les écrans ni depuis le téléphone.
-  return profileChoosing() || parental.tableProtected(id) || !childPolicy.tableAllowed(id);
+  return profileChoosing() || tableReach.shut(id);
 }
 
 /** Le cadenas du coin pour un Enfant : le même, sans le mot « Invité » ni « mode invité » (le joueur a son nom et sa carte). */
@@ -1674,7 +1675,13 @@ let closing = false;
  * Collections du menu des tables (collections-menu.ts) : la roue ne montre que celles de la
  * collection active ; les MagnaSave en changent ; le mode invité peut en imposer une.
  */
-const parental = new ParentalControl({ dataDir: loc.dataDir, groups: protectedGroupInventory });
+// Les tables de chaque collection protégée sont gardées avec le réglage de la borne (parental.ts, `members`) : l'inventaire
+// du joueur actif ne suffit pas, un autre profil n'a pas la collection personnelle du principal. Seul le principal les met à jour.
+const parental = new ParentalControl({
+  dataDir: loc.dataDir,
+  groups: protectedGroupInventory,
+  master: () => !player.enabled || player.profile().id === MAIN_PROFILE_ID,
+});
 
 function protectedGroupInventory() { return collections.parentalInventory(); }
 
@@ -1708,6 +1715,8 @@ const childPolicy = createChildPolicy({
   guestActive: () => guest.active,
   masterName: () => profilesBridge.view()?.list.find((p) => p.id === MAIN_PROFILE_ID)?.nom || t('Le profil principal'),
 });
+/** Le seul endroit où contrôle parental et limites du profil Enfant se rejoignent (table-reach.ts). */
+const tableReach = createTableReach({ parental, child: childPolicy });
 const childMenu = createChildMenu({
   policy: childPolicy,
   library: { openCustom: (build, at) => library.openCustom(build, at) },
@@ -1730,7 +1739,7 @@ function requestParentalCollection(id: string, next: () => void): void {
 function browseTables(remote = false): TableEntry[] {
   if (profileChoosing()) return [];
   if (!parental.enabled && !childPolicy.child()) return tables;
-  return tables.filter((table) => childPolicy.tableAllowed(table.id) && (remote ? !parental.tableProtected(table.id) : parental.tableAllowed(table.id)));
+  return tableReach.browse(tables, remote);
 }
 
 function protectedLibrary(): boolean {
@@ -1779,11 +1788,13 @@ const collections: CollectionsMenu = player.service('collections', () => createC
     allowed: (id) => parental.collectionAllowed(id),
     // Masquage par profil : un Enfant suit sa liste blanche (tables fermées absentes), les autres le réglage de la borne.
     hidden: () => childPolicy.child() || parental.settings.hidden,
-    tableVisible: (table) => (childPolicy.child() ? childPolicy.tableAllowed(table.id) : !parental.settings.hidden || parental.tableAllowed(table.id)),
+    tableVisible: (table) => tableReach.shelved(table.id),
     mayEdit: (id) => !parental.enabled || !parental.collectionConfigured(id) || parental.canConfigure,
     restoredMembers: (id) => id.startsWith('mine:') && parental.collectionProtected(id) ? tables.filter((table) => parental.memberOf(id, table.id)) : undefined,
     request: requestParentalCollection,
     changed: (id) => { if (parental.sync(guest.active, id)) closeProtectedLibrary(); },
+    // Une collection a été modifiée : les tables d'une collection protégée sont regardées de nouveau (et gardées pour la borne).
+    edited: () => parental.remember(),
   },
   startIndex: (list) => startIndex(list, mediaSettings.startTable),
   redraw: () => broadcast(),

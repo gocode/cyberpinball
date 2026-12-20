@@ -97,6 +97,12 @@ export interface SyncOptions {
   /** Noms HID connus (joysticks), qui départagent Pinscape et LedWiz (detectDofControllers). */
   hidNames?: HidName[];
   /**
+   * VPinballX.ini par défaut de VPX (celui que VPX lirait sans -Ini) et plugins posés dans son dossier plugins\ :
+   * un plugin activé là mais pas dans l'ini de Cyber Pinball est signalé (defaultIniPluginFindings).
+   */
+  defaultIni?: { path?: string; text: string };
+  installedPlugins?: string[];
+  /**
    * Étape de l'assistant refaite seule : seules ces clés (« Section.Clé ») sont écrites ;
    * les autres restent telles quelles dans le fichier, et leur dernière valeur écrite en mémoire.
    */
@@ -121,6 +127,30 @@ export interface SyncPlan {
   manualEdits: ManualEdit[];
   /** Mémoire à enregistrer avec le fichier écrit. */
   memory: OwnedMemory;
+}
+
+/**
+ * Cyber Pinball lance VPX avec -Ini sur son propre fichier : le VPinballX.ini par défaut de VPX (AppData) n'est jamais
+ * lu en partie. Un plugin posé, activé dans celui-là mais pas dans celui de Cyber Pinball, laisse croire au joueur que
+ * son choix compte (B2S Pro, rapport d'un joueur de décembre 2026). Ne sont pas signalés : les plugins que
+ * Cyber Pinball écrit lui-même, ceux qu'il éteint exprès (VPX_PLUGIN_CONFLICTS) et ceux que la version ne livre plus.
+ */
+export function defaultIniPluginFindings(defaultIni: string, own: IniDocument, installed: readonly string[], profile: VpxProfile, defaultIniPath?: string): SyncFinding[] {
+  const chosen = IniDocument.parse(defaultIni);
+  const off = new Set(disabledPlugins(profile));
+  const findings: SyncFinding[] = [];
+  for (const plugin of installed) {
+    if (profile.enabledPlugins.includes(plugin) || off.has(plugin) || profile.retiredPlugins?.includes(plugin)) continue;
+    if (iniBool(chosen.get(`Plugin.${plugin}`, 'Enable')) !== true || iniBool(own.get(`Plugin.${plugin}`, 'Enable')) === true) continue;
+    findings.push({
+      severity: 'warning',
+      message: t(
+        "Le plugin {plugin} est activé dans le VPinballX.ini par défaut de VPX{where}, mais VPX ne lit pas ce fichier : Cyber Pinball le lance avec le sien. Pour l'activer en partie, mets [Plugin.{plugin}] Enable = 1 dans le VPinballX.ini de Cyber Pinball (Ma borne, réglages de VPX).",
+        { plugin, where: defaultIniPath ? ` (${defaultIniPath})` : '' },
+      ),
+    });
+  }
+  return findings;
 }
 
 export function ownedId(section: string, key: string): string {
@@ -424,11 +454,15 @@ export function planVpxSync(
           severity: 'warning',
           message: t(
             "{plugin} et {other} activés ensemble dans VPinballX.ini : les deux répondent aux tables qui demandent {object}, et le dernier chargé l'emporte. Remets [Plugin.{other}] Enable = 0.",
-            { plugin, other, object: plugin === 'B2S' ? 'B2S.Server' : t('le même objet') },
+            { plugin, other, object: plugin === 'B2S' || plugin === 'B2SPro' ? 'B2S.Server' : t('le même objet') },
           ),
         });
       }
     }
+  }
+
+  if (options.defaultIni && options.installedPlugins) {
+    findings.push(...defaultIniPluginFindings(options.defaultIni.text, doc, options.installedPlugins, profile, options.defaultIni.path));
   }
 
   // Étape seule : les clés hors de l'étape gardent leur dernière valeur écrite en mémoire.

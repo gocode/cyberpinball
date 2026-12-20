@@ -2,6 +2,8 @@ import { randomBytes, scrypt, timingSafeEqual } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { writeFileAtomic } from './atomicwrite';
+import { loadCollections } from './collections';
+import { MAIN_PROFILE_ID, profileDir } from './profiles';
 
 export interface ParentalSettings {
   enabled: boolean;
@@ -18,7 +20,12 @@ export type ParentalScope = { kind: 'table' | 'collection'; id: string } | { kin
  */
 export type PinResult = 'ok' | 'incorrect' | 'wait' | 'busy' | 'locked' | 'storage' | 'guest';
 type Credential = { salt: string; hash: string };
-type Saved = ParentalSettings & { version: 1; credential?: Credential; failures: number; blockedUntil: number };
+/**
+ * `members` : les tables de chaque collection protégée, gardées avec le réglage de la borne (portée machine) pour que la
+ * protection ne dépende d'aucun profil : le joueur actif n'a pas forcément la collection du principal. Absent : à reconstruire
+ * (premier lancement après la mise à jour) depuis les collections du profil principal.
+ */
+type Saved = ParentalSettings & { version: 1; credential?: Credential; failures: number; blockedUntil: number; members?: Record<string, string[]> };
 type Group = { id: string; tables: readonly { id: string }[] };
 
 export const PARENTAL_TIMEOUTS = [2, 5, 15, 30] as const;
@@ -51,7 +58,24 @@ function load(file: string): Saved {
       (raw.enabled && !credential) ||
       (credential && (typeof credential.salt !== 'string' || !/^[0-9a-f]{32}$/.test(credential.salt) ||
         typeof credential.hash !== 'string' || !/^[0-9a-f]{64}$/.test(credential.hash)))) throw new Error('Invalid parental settings');
-  return { ...raw, tables: ids(raw.tables), collections: ids(raw.collections) } as Saved;
+  return { ...raw, tables: ids(raw.tables), collections: ids(raw.collections), members: memberLists(raw.members) } as Saved;
+}
+
+/** Les membres gardés : tout ce qui est mal formé est ignoré (la liste se reconstruit), jamais une erreur qui ouvrirait ou fermerait tout. */
+function memberLists(raw: unknown): Record<string, string[]> | undefined {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
+  const out: Record<string, string[]> = {};
+  for (const [id, list] of Object.entries(raw)) {
+    if (!Array.isArray(list) || !list.every((item) => typeof item === 'string' && item.length > 0 && item.length < 1000)) return undefined;
+    out[key(id)] = tableKeys(list as string[]);
+  }
+  return out;
+}
+
+const isMine = (id: string) => key(id).startsWith('mine:');
+
+function tableKeys(list: readonly string[]): string[] {
+  return [...new Set(list.map(parentalTableKey))];
 }
 
 function derive(pin: string, salt: string): Promise<Buffer> {
@@ -60,7 +84,10 @@ function derive(pin: string, salt: string): Promise<Buffer> {
 
 export interface ParentalHost {
   dataDir: string;
+  /** Les collections du joueur actif. Elles ne suffisent pas : un autre profil n'a pas la collection du principal (`members`). */
   groups(): readonly Group[];
+  /** Le joueur actif est le profil principal : seul lui met à jour les membres gardés (les collections des autres profils n'y touchent pas). Absent : oui. */
+  master?(): boolean;
   now?(): number;
 }
 
@@ -70,7 +97,7 @@ export class ParentalControl {
   private grant?: { scope: ParentalScope; collection: string | undefined; touched: number };
   private context: { guest: boolean; collection?: string } = { guest: false };
   private checking = false;
-  private membership?: { groups: readonly Group[]; saved: Saved; ids: Set<string> };
+  private membership?: { groups: readonly Group[]; saved: Saved; master: boolean; ids: Set<string> };
   private epoch = 0;
   readonly damaged: boolean;
 
@@ -81,6 +108,45 @@ export class ParentalControl {
       this.damaged = false;
     } catch (error) {
       this.damaged = (error as NodeJS.ErrnoException).code !== 'ENOENT';
+    }
+    if (!this.damaged && this.saved.collections.length && !this.saved.members) this.migrate();
+  }
+
+  /**
+   * Premier lancement après la mise à jour : les membres des collections protégées n'étaient pas gardés. Le seul endroit
+   * qui lit les collections du profil principal (par `profileDir`, le chemin prévu au registre des fichiers) ; ensuite
+   * `remember` les tient à jour quand le principal modifie ou protège une collection.
+   */
+  private migrate(): void {
+    const own = loadCollections(profileDir(this.host.dataDir, MAIN_PROFILE_ID)).mine;
+    const members: Record<string, string[]> = {};
+    for (const id of this.saved.collections) members[id] = tableKeys(own.find((entry) => key(entry.id) === id)?.tables ?? []);
+    this.keep(members);
+  }
+
+  /**
+   * Garde, avec le réglage de la borne, les tables de chaque collection protégée telles que le profil principal les voit :
+   * un autre profil n'a pas ses collections personnelles, et la protection ne doit dépendre d'aucun profil. Appelé quand le
+   * principal protège une collection ou en modifie une ; une table retirée d'une collection protégée est donc libérée partout.
+   * Les autres profils n'y touchent pas (une collection de même nom chez eux n'est pas la protégée).
+   */
+  remember(): void {
+    if (this.damaged || !this.saved.collections.length || !this.isMaster()) return;
+    const groups = this.host.groups();
+    const members: Record<string, string[]> = {};
+    for (const id of this.saved.collections) members[id] = tableKeys(groups.find((group) => key(group.id) === id)?.tables.map((entry) => entry.id) ?? []);
+    this.keep(members);
+  }
+
+  private isMaster(): boolean { return this.host.master?.() !== false; }
+
+  private keep(members: Record<string, string[]>): void {
+    const old = this.saved.members;
+    if (old && Object.keys(members).length === Object.keys(old).length && Object.entries(members).every(([id, list]) => old[id]?.length === list.length && old[id]!.every((item, i) => item === list[i]))) return;
+    try {
+      this.save({ ...this.saved, members });
+    } catch {
+      this.saved = { ...this.saved, members };
     }
   }
 
@@ -125,8 +191,13 @@ export class ParentalControl {
     if (!this.expire() && this.grant) this.grant.touched = this.now();
   }
 
+  /** Les tables d'une collection : celles du joueur actif, plus celles que la borne a gardées (la collection du principal chez un autre profil). */
   private members(collection: string): readonly { id: string }[] {
-    return this.host.groups().find((group) => group.id === collection)?.tables ?? [];
+    const kept = this.saved.members?.[key(collection)];
+    // Une collection personnelle est celle du principal : la même enseigne chez un autre profil n'est pas la protégée.
+    if (kept && isMine(collection) && !this.isMaster()) return kept.map((id) => ({ id }));
+    const active = this.host.groups().find((group) => group.id === collection)?.tables ?? [];
+    return kept ? [...active, ...kept.map((id) => ({ id }))] : active;
   }
 
   collectionConfigured(id: string): boolean { return this.damaged || this.saved.collections.includes(key(id)); }
@@ -141,9 +212,13 @@ export class ParentalControl {
     if (this.damaged || this.saved.tables.includes(table) || this.saved.tables.includes(parentalTableKey(id))) return true;
     if (!this.saved.collections.length) return false;
     const groups = this.host.groups();
-    if (this.membership?.groups !== groups || this.membership.saved !== this.saved) {
-      const members = groups.filter((group) => this.saved.collections.includes(key(group.id))).flatMap((group) => group.tables.map((entry) => parentalTableKey(entry.id)));
-      this.membership = { groups, saved: this.saved, ids: new Set(members) };
+    const master = this.isMaster();
+    if (this.membership?.groups !== groups || this.membership.saved !== this.saved || this.membership.master !== master) {
+      const own = (group: Group) => master || !isMine(group.id) || !this.saved.members?.[key(group.id)];
+      const members = groups.filter((group) => this.saved.collections.includes(key(group.id)) && own(group)).flatMap((group) => group.tables.map((entry) => parentalTableKey(entry.id)));
+      // Les tables gardées pour la borne comptent aussi, quel que soit le profil qui joue.
+      const kept = this.saved.collections.flatMap((id) => this.saved.members?.[id] ?? []);
+      this.membership = { groups, saved: this.saved, master, ids: new Set([...members, ...kept]) };
     }
     return this.membership.ids.has(parentalTableKey(table));
   }
@@ -284,6 +359,7 @@ export class ParentalControl {
         !PARENTAL_TIMEOUTS.some((minutes) => minutes === settings.idleMinutes)) return false;
     try {
       this.save({ ...this.saved, ...settings, collections: ids(settings.collections), tables: ids(settings.tables) });
+      this.remember();
       this.touch();
       return true;
     } catch { return false; }
