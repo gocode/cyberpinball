@@ -8970,6 +8970,9 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     if (sternGame && !playedVr && !displayMode) sternReady ??= watchSternReady(sternGame, sternLaunched, game.pid, played.file);
     // Les amis voient la table en cours, en temps réel (pas pendant un réglage de l'affichage).
     if (!displayMode) socialNet.setPresence({ status: 'playing', table: presenceTable(table), since: new Date().toISOString() });
+    // VPX en priorité au-dessus de la normale, mais seulement le chargement fini : la cadence tient sur une machine
+    // chargée, et l'écran de chargement n'est pas coupé par VPX qui s'initialise (fluidite-partie.ts).
+    if (simulated === undefined) tuneGameProcess(game.pid, (line) => console.log(line), process.env, undefined, Date.now() - sternLaunched);
     hooks.onPlaying?.();
     watchOccupied(simulated?.split(',').filter((r): r is RoleId => ROLES.some((x) => x.id === r)));
     if (simulated === undefined && !gameLoad) gameLoad = watchGameLoad(game.pid);
@@ -9018,6 +9021,11 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   const preparedAt = Date.now();
   // Les fenêtres de VPX paraissent avant celle du jeu : le cartouche du chargement le dit.
   const onWindows = () => launchStep('windows');
+  // Fenêtre du playfield de Cyber Pinball : elle couvre le chargement de VPX 10.9 (launcher.ts, vpx-cover.ts).
+  const playfieldHandle = () => {
+    const win = windows.get('playfield');
+    return win && !win.isDestroyed() ? win.getNativeWindowHandle().readBigUInt64LE(0) : undefined;
+  };
   // Réalité virtuelle (vr.ts) : activée et un runtime OpenXR présent, VPX reçoit un INI à part, la VR
   // en « Autodetect » (dans le casque s'il est prêt, sinon sur les écrans). Jamais pour régler l'affichage.
   const vrGame = simulated === undefined && !displayMode && !otherVpx ? vrFront.prepareVr(played.file, double?.ini) : undefined;
@@ -9360,7 +9368,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   const game =
     simulated !== undefined
       ? simulateVpx({ onPlaying, onForeground, onWindows, ...(simulatedLoadMs ? { loadMs: simulatedLoadMs } : {}), ...(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE ? { crashCode: Number(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE) } : {}) })
-      : launchVpx({ exe: install.exe, ini: otherVpx ? undefined : (vrGame?.ini ?? double?.ini ?? recordIni?.ini ?? qualityIni?.ini ?? activeVpxIni(loc)), table: played.file, display: displayMode, version: install.version, tableIni: classicTableIni, vpxPrefDir: vpxPrefDir(install.version), ...vpxEnv, onVr, onPlaying, onForeground, onWindows });
+      : launchVpx({ exe: install.exe, ini: otherVpx ? undefined : (vrGame?.ini ?? double?.ini ?? recordIni?.ini ?? qualityIni?.ini ?? activeVpxIni(loc)), table: played.file, display: displayMode, version: install.version, tableIni: classicTableIni, vpxPrefDir: vpxPrefDir(install.version), ...vpxEnv, cover: playfieldHandle, onVr, onPlaying, onForeground, onWindows });
   if (soloSetup && soloPlan && soloPort) soloWatch = watchSoloScores({ port: soloPort, plan: soloPlan.plan, onSample: (s) => autoJoin?.sample(s), board: localBoard, ...liveScoreEvents });
   else if (scriptVars && scriptRecipe) soloWatch = watchScriptScores({ files: scriptVars, recipe: scriptRecipe, ...liveScoreEvents });
   else if (segmentSetup && segmentsPort) soloWatch = watchSegmentScores({ port: segmentsPort, log: liveScoreEvents.log, tableId: table.id });
@@ -9378,8 +9386,6 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   if (configuration && simulated === undefined) inGameMenu.watchHiddenDmd({ pid: game.pid, table, cabinet: configuration, displays: observedDisplays(), dataDir: loc.dataDir, ...(cachedScript(table.file, loc.dataDir)?.spa && { spa: true }), ...(dmdPark !== undefined && { park: dmdPark }), ...((dmdScoreSpot ? dmdScoreSpot.shown !== 'score' : pupInDmdWindow(table, pupFacts(cachedScript(table.file, loc.dataDir)))) && { pupInDmdWindow: true }) });
   // Table UnSpike : la machine n'écrit aucun score de partie ; il est lu sur l'image du jeu Stern (unspike-dmd-score.ts).
   if (!soloWatch && !process.env.CYBERPINBALL_SANS_LECTURE_DMD && sternGame && simulated === undefined && !playedVr && !displayMode && process.platform === 'win32') soloWatch = watchSpikeDmdScore({ dataDir: loc.dataDir, table: table.id, log: (line) => console.log(line) });
-  // VPX en priorité au-dessus de la normale : la cadence tient sur une machine chargée (fluidite-partie.ts).
-  if (simulated === undefined) tuneGameProcess(game.pid, (line) => console.log(line));
   // Table UnSpike : l'écran de chargement est tenu devant VPX avant même que sa fenêtre de jeu paraisse.
   if (simulated === undefined && sternGame && !playedVr && !displayMode) sternReady ??= watchSternReady(sternGame, sternLaunched, game.pid, played.file);
   if (joinWanted) {

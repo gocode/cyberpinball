@@ -805,7 +805,8 @@ test('couche du repère pour VPX (essai réel du 13 novembre 2026, 23:50-23:52 :
   assert.match(front, /const roomEnv = vrGame && simulated === undefined \? startGameRoom\(\) : undefined;/);
   // L'INI de la table neutralisé pour le casque d'abord ; sinon, celui des lunettes 3D (anaglyph-menu.ts).
   assert.match(front, /const gameEnv = vpxEnvironment\(roomEnv, [^;]*\);\s*const vpxEnv = \{ \.\.\.\(gameEnv \? \{ env: gameEnv \} : \{\}\), \.\.\.\(vrGame\?\.tableIni \? \{ tableIni: vrGame\.tableIni\.file \} : anaglyphGame \? \{ tableIni: anaglyphGame\.file \} : \{\}\) \};/);
-  assert.match(front, /vpxPrefDir: vpxPrefDir\(install\.version\), \.\.\.vpxEnv, onVr,/);
+  // `cover` (la couverture du chargement) s'intercale entre l'environnement et onVr : seuls les deux ordres comptent.
+  assert.match(front, /vpxPrefDir: vpxPrefDir\(install\.version\), \.\.\.vpxEnv,[^}]*?onVr,/);
   assert.match(front, /if \(gameRoom && \(playing \|\| launch\)\) \{\s*try \{\s*gameRoom\.onJump\(jump\);/);
   assert.match(front, /const room = endGameRoom\(\{ \.\.\.result, stopAsked: gameStopAsked \}\);[\s\S]*?if \(playedVr && vrGame\) checkVrPlaceAfterGame\(vrGame\.ini, played\.file, room\);/);
   assert.match(front, /const carried = room && room\.jumps && room\.corrected\(\) \? room\.jump : undefined;/);

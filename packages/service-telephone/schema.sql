@@ -659,3 +659,9 @@ CREATE TABLE IF NOT EXISTS renvois_catalogue (
   jour TEXT PRIMARY KEY,
   n INTEGER NOT NULL
 );
+-- Clés propres au service, tirées par lui à leur premier usage et jamais rendues. « meme-reseau » : la clé HMAC des
+-- jetons du QR de la télécommande (meme-reseau.mjs), une seule écriture pour toute la vie du service.
+CREATE TABLE IF NOT EXISTS cles_service (
+  nom TEXT PRIMARY KEY,
+  valeur TEXT NOT NULL
+);

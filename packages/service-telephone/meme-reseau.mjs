@@ -1,26 +1,35 @@
 // « Même réseau ? » (19/12/2026, rapport -Owwrmu4_s : le QR de la télécommande affiché sept fois, aucun
-// téléphone n'arrive, et personne ne dit pourquoi). Le QR de la borne mène d'abord à cette page,
-// https://t.cyberpinball.com/q/<id>#k=<clé>&h=<ip>&p=<port> (public/q/index.html, q-page.js), qui compare
-// l'adresse Internet publique du téléphone à celle de la borne :
-// - la borne, tant qu'un QR est affiché, déclare son adresse publique : PUT /api/q/<id>, signé
-//   (Ed25519, la clé de la borne qui donne son identifiant), daté, plus récent que la précédente. Le
-//   service lit l'adresse de la borne dans la connexion elle-même (CF-Connecting-IP) : la borne ne la
-//   connaît pas et ne l'envoie pas. Une déclaration par famille (IPv4, IPv6) : la borne en fait une de
-//   chaque, le téléphone est comparé dans sa propre famille ;
-// - le téléphone : GET /api/q/<id> rend { same: true | false | null } et rien d'autre, jamais l'adresse
-//   de la borne : « true » même réseau, « false » autre réseau, « null » on ne sait pas (rien de
-//   déclaré, ou rien dans la famille du téléphone). Seul « false » arrête le téléphone, et la page lui
-//   laisse « Essayer quand même ».
+// téléphone n'arrive, et personne ne dit pourquoi). Le QR de la borne mène d'abord à la page
+// https://t.cyberpinball.com/q/#k=<clé>&h=<ip>&p=<port>&a=<jeton IPv4>&b=<jeton IPv6> (public/q/index.html,
+// q-page.js), qui demande au service si le téléphone sort sur Internet par le même réseau que la borne.
 //
-// Ce que le service garde : le réseau de la borne (IPv4 entière, ou le préfixe /64 d'une IPv6) et deux
-// dates, 90 secondes (un QR affiché que la borne renouvelle toutes les 30 s ; au-delà tout s'efface de
-// lui-même). Jamais la clé du QR (elle reste dans le fragment de l'adresse, que le navigateur n'envoie
-// pas), jamais l'adresse locale de la borne ni son port, jamais celle du téléphone, aucun journal.
+// Sans rien garder (20/12/2026) : la première version gardait la déclaration de chaque borne dans KV, une
+// écriture toutes les 30 s par famille tant qu'un QR était affiché, soit 5 760 par jour et par borne quand
+// l'offre gratuite en permet 1 000 par jour pour tout le compte. Le quota a sauté le lendemain de la mise en
+// ligne, et l'adresse stable des téléphones (même espace KV) avec lui. Désormais :
+// - la borne, tant qu'un QR est affiché, demande son jeton : GET /api/q, une requête par famille (IPv4,
+//   IPv6), au plus toutes les 15 minutes. Le service lit le réseau de la connexion (CF-Connecting-IP) et rend
+//   { f: 4 | 6, j: <jeton> }, une empreinte HMAC de ce réseau par une clé que lui seul connaît ;
+// - la borne met ses jetons dans le fragment du QR (que le navigateur n'envoie jamais tel quel) ;
+// - le téléphone : POST /api/q avec { a, b } (les jetons du QR). Le service calcule le jeton du réseau du
+//   téléphone, dans sa famille, et rend { same: true | false | null } et rien d'autre : « null » quand le QR
+//   n'a pas de jeton dans la famille du téléphone ou que la clé manque. Seul « false » arrête le téléphone,
+//   et la page lui laisse « Essayer quand même ».
+//
+// Ce que le service garde : rien par requête, aucune écriture, aucun journal. Sa clé HMAC est tirée une seule
+// fois et rangée dans D1 (table cles_service), lue une fois par instance du Worker. Un jeton ne dit rien du
+// réseau à qui ne connaît pas la clé : le téléphone n'apprend jamais l'adresse de la borne.
+//
+// Bornes d'avant (préversions 0.3.1-essai.19 à 24) : PUT /api/q/<id> reçoit 410, sans rien écrire ; la borne
+// garde alors le QR direct et ne réessaie qu'une fois par minute. GET /api/q/<id> rend { same: null }.
 
-export const SAME_PREFIX = 'cyberpinball:meme-reseau:v1\n';
-/** Durée de vie d'une déclaration (KV n'accepte pas moins de 60 s). */
-export const SAME_TTL_S = 90;
-export const SAME_BODY_MAX = 512;
+export const TOKEN_PREFIX = 'cyberpinball:meme-reseau:v2\n';
+/** Octets d'empreinte gardés dans un jeton (12 caractères base64url). */
+export const TOKEN_BYTES = 9;
+export const TOKEN_RE = /^[A-Za-z0-9_-]{12}$/;
+export const ASK_BODY_MAX = 256;
+/** Nom de la clé HMAC dans la table cles_service (schema.sql). */
+export const KEY_NAME = 'meme-reseau';
 
 const encoder = new TextEncoder();
 
@@ -70,76 +79,103 @@ export function networkOf(ip) {
   return { family: 6, net: words.slice(0, 4).map((w) => w.toString(16).padStart(4, '0')).join('') };
 }
 
-const key = (family, id) => `q${family}:${id}`;
+const b64u = (bytes) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
-/** `h` : les aides de worker.mjs (reply, ID, idOf, fromB64u, CLOCK_SKEW_MS). */
+/** Le jeton d'un réseau : HMAC-SHA256(clé, préfixe + famille + réseau), tronqué. */
+export async function tokenOf(cryptoKey, family, net) {
+  const mac = new Uint8Array(await crypto.subtle.sign('HMAC', cryptoKey, encoder.encode(`${TOKEN_PREFIX}${family}\n${net}`)));
+  return b64u(mac.subarray(0, TOKEN_BYTES));
+}
+
+/** Comparaison en temps constant de deux jetons de même forme. */
+function sameToken(a, b) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+/** Clé HMAC par base D1 (une instance du Worker la lit une fois ; les essais ont chacun leur base). */
+const keys = new WeakMap();
+
+/**
+ * La clé HMAC du service : lue dans D1, tirée et rangée la première fois (une seule écriture, jamais
+ * refaite : INSERT OR IGNORE, puis relecture, pour que deux instances qui démarrent ensemble gardent la
+ * même). undefined sans base.
+ */
+async function serviceKey(env) {
+  const db = env.RETOURS;
+  if (!db) return undefined;
+  const known = keys.get(db);
+  if (known) return known;
+  const pending = (async () => {
+    let hex = await db.prepare('SELECT valeur FROM cles_service WHERE nom = ?').bind(KEY_NAME).first('valeur');
+    if (typeof hex !== 'string') {
+      const fresh = [...crypto.getRandomValues(new Uint8Array(32))].map((x) => x.toString(16).padStart(2, '0')).join('');
+      await db.prepare('INSERT OR IGNORE INTO cles_service (nom, valeur) VALUES (?, ?)').bind(KEY_NAME, fresh).run();
+      hex = await db.prepare('SELECT valeur FROM cles_service WHERE nom = ?').bind(KEY_NAME).first('valeur');
+    }
+    if (typeof hex !== 'string' || !/^[0-9a-f]{64}$/.test(hex)) throw new Error('clé du service illisible');
+    const raw = new Uint8Array(hex.match(/../g).map((x) => parseInt(x, 16)));
+    return crypto.subtle.importKey('raw', raw, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  })();
+  keys.set(db, pending);
+  try {
+    return await pending;
+  } catch (e) {
+    keys.delete(db);
+    throw e;
+  }
+}
+
+/** `h` : les aides de worker.mjs (reply). */
 export function createSameNetwork(h) {
-  /** Vérifie une déclaration : forme, identifiant tiré de la clé publique, signature, date, plus récente que `before`. */
-  async function verify(id, payload, now, before) {
-    if (!h.ID.test(id)) return { ok: false, status: 404 };
-    if (!payload || typeof payload.b !== 'string' || typeof payload.s !== 'string' || payload.b.length > SAME_BODY_MAX) return { ok: false, status: 400 };
-    let body;
-    try {
-      body = JSON.parse(payload.b);
-    } catch {
-      return { ok: false, status: 400 };
-    }
-    const pk = h.fromB64u(body?.pk, 32);
-    const sig = h.fromB64u(payload.s, 64);
-    if (body?.v !== 1 || body.id !== id || !pk || !sig || typeof body.t !== 'number') return { ok: false, status: 400 };
-    if ((await h.idOf(pk)) !== id) return { ok: false, status: 403 };
-    let good = false;
-    try {
-      const publicKey = await crypto.subtle.importKey('raw', pk, { name: 'Ed25519' }, false, ['verify']);
-      good = await crypto.subtle.verify({ name: 'Ed25519' }, publicKey, sig, encoder.encode(SAME_PREFIX + payload.b));
-    } catch {
-      good = false;
-    }
-    if (!good) return { ok: false, status: 403 };
-    if (Math.abs(body.t - now) > h.CLOCK_SKEW_MS) return { ok: false, status: 422 };
-    if (before !== undefined && body.t <= before) return { ok: false, status: 409 };
-    return { ok: true, body };
-  }
-
-  /** Ce qui est gardé pour cette famille, s'il est encore frais. */
-  async function kept(env, family, id, now) {
-    let record;
-    try {
-      record = JSON.parse((await env.ADRESSES.get(key(family, id))) ?? 'null');
-    } catch {
-      return undefined;
-    }
-    return record && typeof record.n === 'string' && typeof record.at === 'number' && now - record.at < SAME_TTL_S * 1000 ? record : undefined;
-  }
-
   return {
-    /** GET /api/q/<id> et PUT /api/q/<id>. */
-    async api(request, env, id, now) {
+    /** GET /api/q (la borne : son jeton) et POST /api/q (le téléphone : même réseau ?). Rien n'est écrit. */
+    async api(request, env) {
       const seen = networkOf(request.headers.get('CF-Connecting-IP'));
       if (request.method === 'GET') {
-        // Le téléphone : seulement « même réseau », « autre réseau » ou « on ne sait pas ».
-        const record = seen ? await kept(env, seen.family, id, now) : undefined;
-        return h.reply(200, { same: record && seen ? record.n === seen.net : null });
+        if (!seen) return h.reply(400, { erreur: 'adresse' });
+        if (env.LIMITE) {
+          const { success } = await env.LIMITE.limit({ key: `meme-reseau:${request.headers.get('CF-Connecting-IP')}` });
+          if (!success) return h.reply(429, { erreur: 'trop' });
+        }
+        let key;
+        try {
+          key = await serviceKey(env);
+        } catch {
+          key = undefined;
+        }
+        if (!key) return h.reply(503, { erreur: 'indisponible' });
+        return h.reply(200, { f: seen.family, j: await tokenOf(key, seen.family, seen.net) });
       }
-      if (request.method !== 'PUT') return h.reply(405, { erreur: 'méthode' });
-      if (!seen) return h.reply(400, { erreur: 'adresse' });
-      if (env.LIMITE) {
-        const { success } = await env.LIMITE.limit({ key: `meme-reseau:${request.headers.get('CF-Connecting-IP')}` });
-        if (!success) return h.reply(429, { erreur: 'trop' });
-      }
+      if (request.method !== 'POST') return h.reply(405, { erreur: 'méthode' });
+      // Le téléphone : seulement « même réseau », « autre réseau » ou « on ne sait pas ».
       const text = await request.text();
-      if (text.length > SAME_BODY_MAX * 2) return h.reply(413, { erreur: 'taille' });
-      let payload;
+      if (text.length > ASK_BODY_MAX) return h.reply(413, { erreur: 'taille' });
+      let asked;
       try {
-        payload = JSON.parse(text);
+        asked = JSON.parse(text);
       } catch {
         return h.reply(400, { erreur: 'forme' });
       }
-      const before = (await kept(env, seen.family, id, now))?.t;
-      const checked = await verify(id, payload, now, before);
-      if (!checked.ok) return h.reply(checked.status, { erreur: 'refusée' });
-      await env.ADRESSES.put(key(seen.family, id), JSON.stringify({ n: seen.net, t: checked.body.t, at: now }), { expirationTtl: SAME_TTL_S });
-      return h.reply(204);
+      const theirs = seen && asked && typeof asked === 'object' ? asked[seen.family === 4 ? 'a' : 'b'] : undefined;
+      if (typeof theirs !== 'string' || !TOKEN_RE.test(theirs)) return h.reply(200, { same: null });
+      let key;
+      try {
+        key = await serviceKey(env);
+      } catch {
+        key = undefined;
+      }
+      if (!key) return h.reply(200, { same: null });
+      return h.reply(200, { same: sameToken(theirs, await tokenOf(key, seen.family, seen.net)) });
+    },
+
+    /** /api/q/<id> : les bornes et les pages d'avant (préversions 0.3.1-essai.19 à 24). Rien n'est écrit ni lu. */
+    legacy(request) {
+      if (request.method === 'GET') return h.reply(200, { same: null });
+      if (request.method === 'PUT') return h.reply(410, { erreur: 'remplacée' });
+      return h.reply(405, { erreur: 'méthode' });
     },
   };
 }

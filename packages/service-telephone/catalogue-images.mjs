@@ -421,7 +421,9 @@ export function catalogueImages({ reply, boundedText, verifySigned, signedReques
       const lost = old.filter((o) => !known.has(idOf(o.key))).map((o) => o.key);
       if (lost.length) await env.IMAGES.delete(lost);
     }
-    await env.ADRESSES?.put('cat-images-curseur', page.truncated ? page.cursor : '');
+    // KV : 1 000 écritures par jour pour tout le compte (wrangler.toml). Seulement quand le curseur change.
+    const next = page.truncated ? page.cursor : '';
+    if (next !== (cursor ?? '')) await env.ADRESSES?.put('cat-images-curseur', next);
   }
 
   return { routes, admin, ownsAll, linking, releasing, sweep, tidy };

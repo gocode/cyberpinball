@@ -100,7 +100,7 @@ test('relais : le lanceur ne le donne que quand Windows met la fenêtre de jeu d
   const calls = [...launcher.matchAll(/opts\.onForeground\?\.\(\)/g)];
   assert.equal(calls.length, 2, 'partie réelle et partie simulée');
   const real = launcher.slice(0, calls[0]!.index);
-  assert.match(real.slice(-260), /if \(player && !foreground && !failure && foregroundWindow\(\)\?\.pid === child\.pid\) \{\n\s+foreground = true;\n\s+$/);
+  assert.match(real.slice(-260), /if \(player && playingSince && !foreground && !failure && foregroundWindow\(\)\?\.pid === child\.pid\) \{\n\s+foreground = true;\n\s+$/);
   // Partie simulée : juste après l'apparition de sa fenêtre de jeu.
   const simulated = launcher.slice(launcher.indexOf('export function simulateVpx('));
   assert.ok(simulated.indexOf('opts.onPlaying?.()') < simulated.indexOf('opts.onForeground?.()'));

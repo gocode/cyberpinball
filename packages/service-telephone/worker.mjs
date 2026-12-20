@@ -1563,7 +1563,7 @@ export async function updateRelay(request, url, get = fetch) {
 /** L'observateur du réseau des bornes (démon du serveur) : une clé à lui, qui ne sait que poster des relevés (observateur.mjs). */
 const observateur = observateurReseau({ reply, fromB64, fromHex, ed25519, sha256hex, HEX64, CLOCK_SKEW_MS, seen, markSeen, writeOnce, checkReleve, releveStatements, RESEAU_BODY_MAX });
 /** « Même réseau ? » : le QR de la télécommande compare l'adresse publique du téléphone à celle de la borne (meme-reseau.mjs). */
-const sameNetwork = createSameNetwork({ reply, ID, idOf, fromB64u, CLOCK_SKEW_MS });
+const sameNetwork = createSameNetwork({ reply });
 const ligue = createLigue({ reply, signedRequest, seen, markSeen, writeOnce, limited, cleanWho, idOf, fromHex, fromB64, ed25519 });
 
 export default {
@@ -1571,8 +1571,9 @@ export default {
     const url = new URL(request.url);
     const call = /^\/api\/b\/([^/]+)$/.exec(url.pathname);
     if (call) return ID.test(call[1]) ? api(request, env, call[1], now) : reply(404, { erreur: 'inconnue' });
+    if (url.pathname === '/api/q') return sameNetwork.api(request, env);
     const same = /^\/api\/q\/([^/]+)$/.exec(url.pathname);
-    if (same) return ID.test(same[1]) ? sameNetwork.api(request, env, same[1], now) : reply(404, { erreur: 'inconnue' });
+    if (same) return ID.test(same[1]) ? sameNetwork.legacy(request) : reply(404, { erreur: 'inconnue' });
     const relay = await updateRelay(request, url);
     if (relay) return relay;
     if (url.pathname === '/api/archive/stats') return archiveAck(request, env, now);
@@ -1589,8 +1590,9 @@ export default {
       for (const [k, v] of Object.entries(PAGE_HEADERS)) headers.set(k, v);
       return new Response(page.body, { status: page.status, headers });
     }
-    // La page « même réseau ? » du QR de la télécommande : la même pour toutes les bornes (q-page.js lit l'identifiant dans l'adresse).
-    if (/^\/q\/[A-Za-z0-9_-]{22}\/?$/.test(url.pathname)) {
+    // La page « même réseau ? » du QR de la télécommande : la même pour toutes les bornes (q-page.js lit tout dans le fragment).
+    // /q/ pour les QR d'aujourd'hui, /q/<id> pour ceux des préversions 0.3.1-essai.19 à 24.
+    if (/^\/q\/(?:[A-Za-z0-9_-]{22}\/?)?$/.test(url.pathname)) {
       const page = await env.ASSETS.fetch(new Request(new URL('/q/', url), { headers: request.headers }));
       const headers = new Headers(page.headers);
       for (const [k, v] of Object.entries(PAGE_HEADERS)) headers.set(k, v);

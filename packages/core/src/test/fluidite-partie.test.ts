@@ -14,7 +14,7 @@ import { REPO_ROOT } from './i18n-scan';
 const fp = require(path.join(REPO_ROOT, 'app', 'dist', 'fluidite-partie.js')) as {
   GAME_PRIORITY: number;
   priorityDisabled(env: NodeJS.ProcessEnv): boolean;
-  tuneGameProcess(pid: number | undefined, log: (l: string) => void, env?: NodeJS.ProcessEnv, setPriority?: (pid: number, priority: number) => void): void;
+  tuneGameProcess(pid: number | undefined, log: (l: string) => void, env?: NodeJS.ProcessEnv, setPriority?: (pid: number, priority: number) => void, afterMs?: number): void;
 };
 
 test('priorité au-dessus de la normale, jamais haute ni temps réel', () => {
@@ -29,6 +29,12 @@ test('la partie lancée reçoit la priorité, et le journal le dit', () => {
   fp.tuneGameProcess(4321, (l) => lines.push(l), {}, (pid, prio) => calls.push([pid, prio]));
   assert.deepEqual(calls, [[4321, os.constants.priority.PRIORITY_ABOVE_NORMAL]]);
   assert.match(lines.join('\n'), /VPX en priorité au-dessus de la normale/);
+});
+
+test('le journal dit combien de temps après le lancement la priorité est donnée (chargement fini)', () => {
+  const lines: string[] = [];
+  fp.tuneGameProcess(4321, (l) => lines.push(l), {}, () => {}, 7340);
+  assert.match(lines.join('\n'), /^Fluidité de la partie : VPX en priorité au-dessus de la normale, 7,3 s après son lancement \(chargement fini\)\.$/);
 });
 
 test('un refus de Windows ne fait jamais échouer la partie', () => {
@@ -46,10 +52,16 @@ test('désactivé par CYBERPINBALL_PRIORITE_PARTIE=normale, ou sans processus : 
   assert.deepEqual(calls, []);
 });
 
-test('chaque partie de VPX lancée par le front-end passe par le réglage', () => {
+test('chaque partie de VPX lancée par le front-end passe par le réglage, une fois le chargement fini', () => {
   const src = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
   const launch = src.indexOf(': launchVpx({');
   const tune = src.indexOf('tuneGameProcess(game.pid');
-  assert.ok(launch > 0 && tune > launch, 'tuneGameProcess(game.pid…) juste après launchVpx');
-  assert.ok(tune - launch < 2500, 'branché au lancement, pas plus loin');
+  assert.ok(launch > 0 && tune > 0, 'le réglage est branché');
+  assert.equal(src.split('tuneGameProcess(game.pid').length, 2, 'un seul appel');
+  // Jamais à la suite du lancement (20/12/2026 : VPX prioritaire pendant son initialisation coupait le chargement) :
+  // dans onPlaying, la table à l'écran.
+  assert.ok(tune < launch, 'pas à la suite de launchVpx');
+  const playing = src.lastIndexOf('const onPlaying = () => {', tune);
+  assert.ok(playing > 0 && tune - playing < 4000, 'dans onPlaying');
+  assert.ok(src.indexOf('hooks.onPlaying?.()', tune) - tune < 400, 'avant hooks.onPlaying, dans la même fonction');
 });

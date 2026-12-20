@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.28 · 2026-12-20
+
+- Avec VPX 10.9, tu vois l'écran de chargement de Cyber Pinball sur le playfield jusqu'à ce que la table soit dessinée, au lieu de celui de VPX (logo bleu étoilé, barre "PREPARING"), dès le premier instant de la partie.
+- L'écran de chargement ne saccade plus quand VPX se prépare : son animation et sa musique continuent sans arrêt (VPX n'accélère qu'une fois la table à l'écran).
+- Télécommande du téléphone : la vérification « même réseau ? » du QR ne fait plus rien écrire au service de t.cyberpinball.com. La borne demande au plus tous les quarts d'heure un jeton de son réseau, que la page du téléphone compare. Le 20/12/2026, l'ancienne vérification, renouvelée toutes les 30 secondes, avait épuisé le quota quotidien du service et coupé pour la journée l'adresse stable des téléphones gardés.
+
 ### 0.3.1-essai.27 · 2026-12-20
 
 - Future Pinball et les jeux Pinball FX (FX, FX3, Midnight), qui n'ont aucun choix de sortie audio, choisissent maintenant seuls la sortie de leur son d'après ta configuration (stéréo, SSF, exciters, ampli HDMI) : le plateau quand les bruits mécaniques y sont attendus, le fronton quand le plateau ne reçoit rien d'un jeu stéréo ou n'est que le haut-parleur d'un écran. Le journal de chaque lancement dit la sortie choisie et pourquoi.

@@ -220,6 +220,7 @@ export * from './pupdamaged';
 export * from './vpxcrashsite';
 export * from './vpxcrashfiles';
 export * from './vpxshutdown';
+export * from './vpxloadhold';
 export * from './audio-residual';
 export * from './windowsfault';
 export * from './vpxgamelog';

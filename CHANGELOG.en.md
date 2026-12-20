@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.28 · 2026-12-20
+
+- With VPX 10.9, you see Cyber Pinball's own loading screen on the playfield until the table is drawn, instead of VPX's (starry blue logo, "PREPARING" bar), from the very first moment of the game.
+- The loading screen no longer stutters while VPX gets ready: its animation and music keep going without a break (VPX only speeds up once the table is on screen).
+- Phone remote: the QR code's "same network?" check no longer makes the t.cyberpinball.com service write anything. The machine asks at most every fifteen minutes for a token of its network, which the phone's page compares. On 20/12/2026 the previous check, renewed every 30 seconds, had used up the service's daily quota and cut the stable address of saved phones for the day.
+
 ### 0.3.1-essai.27 · 2026-12-20
 
 - Future Pinball and the Pinball FX games (FX, FX3, Midnight), which have no audio output setting, now pick the output of their sound by themselves from your setup (stereo, SSF, exciters, HDMI amplifier): the playfield when mechanical sounds are expected there, the backbox when the playfield gets nothing from a stereo game or is only a screen's speaker. The log of each launch says which output was chosen and why.
