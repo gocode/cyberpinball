@@ -444,6 +444,7 @@ import { futurePinballRefresh, futurePinballVerticalSync, watchFuturePinballLoad
 import { logFuturePinballLaunch, logFuturePinballLibraries, logFuturePinballView } from './futurepinball-diagnostics';
 import { createFuturePinballBackboxWatch } from './futurepinball-backbox';
 import { createBackboxCut } from './futurepinball-decoupe';
+import { createFuturePinballLoading } from './futurepinball-chargement';
 import { createFuturePinballPupWatch } from './futurepinball-pup';
 import { backboxModeShowsAll, decideBackboxCut, describeBackboxCutSkipped, readFpScript, describeFuturePinballBackboxMode, describeFuturePinballHiddenHud, describeFuturePinballHud, ensureFuturePinballBackboxMode, ensureFuturePinballHiddenHud } from '@cyberpinball/core';
 import { ensureFuturePinballDmdext } from './futurepinball-dmdext';
@@ -459,7 +460,7 @@ import { bridgeNudgeKeys } from './nudge-keys';
 import { observedDisplays, simulatedDisplays } from './displays';
 import { browserScreenFor } from './browser-screen';
 import { createWindow, isShown, OFFSCREEN, primaryRect, refuseOffscreen, whenReadyToShow, windowRect } from './offscreen';
-import { quitWithWindow, timedQuitStep } from './app-lifetime';
+import { closeWindowWithoutQuitting, isMainWindow, quitWithWindow, timedQuitStep } from './app-lifetime';
 import { watchGpuCrashes } from './gpu-recover';
 import { handleSecondLaunch } from './single-instance';
 import { installVpx, vpxArchivePresent } from './install-vpx';
@@ -1585,7 +1586,8 @@ let vpxSettingsOpen: { about?: TableEntry } | undefined;
  */
 function screensSubject(): TableEntry | undefined {
   // Root Access ouvert : aucune table n'est montrée ni entendue (ni PuP-Pack, ni vidéo) ; le jeu a son affichage.
-  if (rootAccess.isOpen() || profileChoosing()) return undefined;
+  // Partie qui se lance : ses écrans parlent de la table lancée, même si le choix du joueur attend encore (viewFor, `launched`).
+  if (rootAccess.isOpen() || (profileChoosing() && !(state.phase === 'loading' && playing))) return undefined;
   const find =(file: string | undefined) => (file ? tables.find((t) => samePath(t.file, file)) : undefined);
   const selected = onMedallion() ? undefined : tables[state.index];
   const subject = screensTable({
@@ -1752,8 +1754,11 @@ function closeProtectedLibrary(): void {
 }
 
 function mediaTableAllowed(table: TableEntry): boolean {
+  // La table lancée (chargement comme partie) garde ses médias et son nom, même si le choix du joueur attend encore : play() a déjà
+  // vérifié les droits ; sans cela l'écran de chargement montrait « Table verrouillée » et le fronton le visuel par défaut (PinCab, 19/12/2026).
+  if ((state.phase === 'playing' || state.phase === 'loading') && table.id === playing?.id) return true;
   if (profileChoosing()) return false;
-  return (state.phase === 'playing' && table.id === playing?.id) || (parental.tableAllowed(table.id) && guestTableAllowed(table));
+  return parental.tableAllowed(table.id) && guestTableAllowed(table);
 }
 
 function parentalSharedDirs(): (string | undefined)[] {
@@ -7818,8 +7823,16 @@ function repairScriptStop(table: TableEntry, message: string): string | undefine
 function closeTopmostWindows(): void {
   for (const win of BrowserWindow.getAllWindows()) {
     if (win.isDestroyed() || !win.isAlwaysOnTop()) continue;
+    // Une fenêtre principale (une fenêtre de rôle : playfield, fronton, DMD…) ne se ferme jamais ici : sa fermeture ferme
+    // toute l'application (quitWithWindow). Elle perd seulement son premier plan, laissé par la découpe du backbox ou la retenue
+    // de l'écran de chargement d'une partie précédente (20/12/2026 : le menu se fermait entièrement au lancement suivant).
+    if (isMainWindow(win)) {
+      console.log(`Partie : « ${win.getTitle()} » n'est plus au premier plan (restes de la partie précédente), elle reste ouverte.`); // i18n-ignore : journal
+      win.setAlwaysOnTop(false);
+      continue;
+    }
     console.log(`Partie : « ${win.getTitle()} » fermée, elle restait au premier plan devant VPX.`);
-    win.close();
+    closeWindowWithoutQuitting(win);
   }
 }
 
@@ -8216,6 +8229,35 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   // Le fronton de Future Pinball : sa fenêtre secondaire reste petite au milieu de l'écran du DMD (PinCab, 18/12/2026) ;
   // posée sur tout l'écran du fronton, d'après la place courante du rôle (futurepinball-backbox.ts).
   // Backbox réparti sur deux écrans : la fenêtre du jeu reste où il l'a posée, ses zones sont montrées par miniatures.
+  // Future Pinball ouvre sa fenêtre bien avant que la table soit à l'écran (elle la charge dans le fil de cette fenêtre, qui
+  // ne répond plus, noire sur le playfield : PinCab, 19/12/2026). La partie ne passe à « playing » (les écrans sont rendus au
+  // jeu) qu'une fois la table chargée ; jusque-là l'écran de chargement reste, gardé devant la fenêtre noire du jeu.
+  let gameOpened = false;
+  let playingStarted = false;
+  const startPlaying = () => {
+    if (playingStarted) return;
+    playingStarted = true;
+    onPlaying();
+  };
+  const fpLoading =
+    simulated === undefined && command && fp
+      ? createFuturePinballLoading({
+          pid: () => launched?.pid,
+          windows: () => listWindows((w) => w.visible),
+          playfieldHandle: () => {
+            const win = windowOfRole('playfield');
+            return win && !win.isDestroyed() ? win.getNativeWindowHandle().readBigUInt64LE(0) : undefined;
+          },
+          log: (line) => console.log(`${zenName} (${table.id}) : ${line}`),
+          onLoaded: () => {
+            if (gameOpened) startPlaying();
+          },
+        })
+      : undefined;
+  const onGameOpened = () => {
+    gameOpened = true;
+    if (!fpLoading || fpLoading.loaded()) startPlaying();
+  };
   const backboxCut =
     simulated === undefined && command && fp && fpCut
       ? createBackboxCut({
@@ -8228,9 +8270,15 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
           },
           windows: () => listWindows((w) => w.visible),
           log: (line) => console.log(`${zenName} (${table.id}) : ${line}`),
+          // Pendant le chargement de la table rien n'est découpé (le jeu montre son logo) : nos fenêtres du fronton et du DMD
+          // ne passent à la découpe (noires dessous) qu'une fois la table en jeu.
+          loaded: () => fpLoading?.loaded() ?? false,
+          onStart: () => {
+            backboxCutRoles = new Set<RoleId>(['backglass', 'dmd']);
+            broadcast();
+          },
         })
       : undefined;
-  if (backboxCut) backboxCutRoles = new Set<RoleId>(['backglass', 'dmd']);
   const backboxWatch =
     simulated === undefined && command && fp && !fpCut
       ? createFuturePinballBackboxWatch({
@@ -8262,6 +8310,7 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
       ? setInterval(() => {
           const stack = () => listWindows((w) => w.visible);
           backboxWatch?.tick();
+          fpLoading?.tick();
           backboxCut?.tick();
           const placed = dmdMirror ? placeDmdMirror(dmdMirror.pid(), roleRects.find((r) => r.role === 'dmd')?.rect, stack, setWindowBounds) : undefined;
           if (placed) console.log(`${zenName} (${table.id}) : DMD recopié posé sur l'écran DMD (${placed.x}, ${placed.y}, ${placed.width} × ${placed.height}).`); // i18n-ignore : journal
@@ -8359,7 +8408,7 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   const game =
     simulated !== undefined || !command
       ? simulateVpx({ onPlaying, onForeground })
-      : launchPinballFx({ command, game: fx3?.store === 'folder' || fx?.store === 'folder' || midnight?.store === 'folder' ? { ...launchGame, direct: true } : launchGame, exitHeld: vrFront.exitHeldNow, onExitPressed: showZenExitHint, onPlaying, onForeground, ...(onWindow ? { onWindow } : {}) });
+      : launchPinballFx({ command, game: fx3?.store === 'folder' || fx?.store === 'folder' || midnight?.store === 'folder' ? { ...launchGame, direct: true } : launchGame, exitHeld: vrFront.exitHeldNow, onExitPressed: showZenExitHint, onPlaying: onGameOpened, onForeground, ...(onWindow ? { onWindow } : {}) });
   launched = game;
   // Pinscape et encodeurs en mode manette : leurs boutons rendus au jeu de Zen comme des touches (zen-keys.ts).
   // Future Pinball ne lit que le clavier, lui aussi : ses touches viennent de ses préférences (futurepinball-play.ts).
@@ -8394,6 +8443,7 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   else giveBackGameAudio();
   if (dmdMirrorWatch) clearInterval(dmdMirrorWatch);
   backboxCut?.stop();
+  fpLoading?.stop();
   backboxCutRoles = new Set();
   if (virtualDmdWatch) clearInterval(virtualDmdWatch);
   if (playfieldWatch) clearInterval(playfieldWatch);
@@ -10822,15 +10872,19 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
   // Plateau d'une table UnSpike dont le jeu démarre : toujours l'écran de chargement (holdLoadingScreen).
   const loading = state.phase === 'loading' || (sternBoot !== undefined && state.phase === 'playing' && role === 'playfield');
   // Avant le choix du profil, aucune table : ni l'attente, ni la sélection, ni les voisines (verrouillées).
-  const choosing = profileChoosing();
+  // Partie lancée : l'écran de chargement parle de la table qui se lance, jamais de la sélection de la roue (lancement par le
+  // téléphone, la surprise, une invitation ou un essai : la roue peut être ailleurs, dans une autre collection, ou attendre
+  // le choix du joueur) ; sans cela, le playfield retombait sur la roue vide et le fronton sur le visuel par défaut (PinCab, 19/12/2026).
+  const launched = loading ? playing : undefined;
+  const choosing = launched ? false : profileChoosing();
   // En mode attente, chaque écran montre la table tirée au hasard ; la sélection ne bouge pas.
-  const shown = attractTable();
+  const shown = launched ? undefined : attractTable();
   // La roue, la liste et le compteur : les tables de la collection active (sa place ramène la sélection dedans).
   const shelf = collections.shelf(state.phase === 'menu');
   const list = shelf.tables;
   const at = shelf.index;
   const shelfSelection = tables[state.index];
-  const table = choosing ? undefined : shown ?? (shelfSelection &&shelf.tables.includes(shelfSelection) && guestTableAllowed(shelfSelection) ? shelfSelection : undefined);
+  const table = launched ?? (choosing ? undefined : shown ?? (shelfSelection &&shelf.tables.includes(shelfSelection) && guestTableAllowed(shelfSelection) ? shelfSelection : undefined));
   // Le logo n'est cherché que pour la liste, dessinée par le playfield.
   const wheel = (t: TableEntry) => (role === 'playfield' ? m?.wheel(t) : undefined);
   // `credit` : la table choisie dans la roue, « Data East · 1990 · par TastyWasps » (l'auteur principal de la recréation).
@@ -10927,7 +10981,7 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
     count: counter.count,
     position: counter.position,
     // Avant le choix du profil : aucune carte, aucune table (ni titre ni logo), voir profileChoosing.
-    table: choosing ? undefined : !shown && onJukebox() ? jukeboxCard() : !shown && onApplications() ? applicationsCard() : !shown && onGames() ? gamesCard() : !shown && onCommunity() ? communityCard() : !shown && onArena() ? arenaCard() : !shown && onCatalogue() ? catalogueCard() : !shown && onCollections() ? collectionsCard() : !shown && shutLead() ? shutCard() : table ? describe(table, !shown) : !shown && !tables.length ? addTableCard() : undefined,
+    table: launched ? describe(launched, true) : choosing ? undefined : !shown && onJukebox() ? jukeboxCard() : !shown && onApplications() ? applicationsCard() : !shown && onGames() ? gamesCard() : !shown && onCommunity() ? communityCard() : !shown && onArena() ? arenaCard() : !shown && onCatalogue() ? catalogueCard() : !shown && onCollections() ? collectionsCard() : !shown && shutLead() ? shutCard() : table ? describe(table, !shown) : !shown && !tables.length ? addTableCard() : undefined,
     neighbors,
     wheelAhead,
     // Repère de la collection active, partout où le menu des tables est dessiné (sous une fiche aussi :

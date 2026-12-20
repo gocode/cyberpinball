@@ -13,6 +13,14 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.25 · 2026-12-20
+
+- Future Pinball (PinEvent V2 table, cabinet with a backglass and a DMD screen): while the game loads the table, Cyber Pinball no longer cuts its backbox. You see Cyber Pinball's own screens on the backglass and DMD screens instead (neither the Future Pinball logo nor its whole backbox shown together before the cut), instead of a cropped piece of the logo and a black screen. The cut starts once the table is really in play: Cyber Pinball knows because the game window, which stops responding for the whole load, responds again (and, for a table that loads in a few seconds without ever freezing, 12 seconds after the game opens). The log says so.
+- Future Pinball: while the table loads, the playfield is no longer black: you see Cyber Pinball's loading screen (the table's loading image, otherwise the fallback) until the table is in play, then the game takes over the screens.
+- Future Pinball: the translite now fills the whole backglass screen, stretched, instead of being fitted with black bars.
+- Game loading (Future Pinball like VPX): the loading screen always talks about the table being launched, even when the wheel was elsewhere or the player choice was still pending. The playfield shows its loading card (the table's loading image, otherwise the fallback) and the backglass screen shows that table's backglass, instead of the empty wheel and the default visual.
+- Future Pinball: Cyber Pinball no longer quits by itself when you launch a game after a Future Pinball game with a cut backbox. The backglass and DMD windows give back their always-on-top state when the game ends, and the launch cleanup never closes a main window anymore.
+
 ### 0.3.1-essai.24 · 2026-12-20
 
 - The B2S Pro plugin (backglasses in the .B2SPro format, dropped in VPX 10.9's plugins\b2spro folder) is now supported: enabled in VPX's default VPinballX.ini, it replaces B2S in games (never both together), with the same backglass display priority.

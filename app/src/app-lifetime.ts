@@ -73,6 +73,27 @@ export function quitWithWindow(win: BrowserWindow, label: string): void {
   mainWindows.set(win, label);
 }
 
+/** Cette fenêtre est-elle une fenêtre principale (celle dont la fermeture ferme toute l'application) ? */
+export function isMainWindow(win: BrowserWindow): boolean {
+  return mainWindows.has(win);
+}
+
+/** Fenêtres fermées par Cyber Pinball lui-même (au lancement d'une partie) : leur fermeture ne ferme jamais l'application. */
+const closedByUs = new WeakSet<BrowserWindow>();
+
+/**
+ * Ferme une fenêtre annexe sans que cette fermeture puisse fermer l'application (même si elle était la dernière
+ * à avoir un bouton dans la barre des tâches). Jamais une fenêtre principale : elle ne se ferme que sur
+ * la demande de Windows ou de l'utilisateur, jamais par un nettoyage (essais du 19 et 20/12/2026 : le menu
+ * se fermait entièrement au lancement d'une partie).
+ */
+export function closeWindowWithoutQuitting(win: BrowserWindow): boolean {
+  if (win.isDestroyed() || mainWindows.has(win)) return false;
+  closedByUs.add(win);
+  win.close();
+  return true;
+}
+
 /** Vrai une fois la fermeture de l'application commencée (before-quit hors relève). */
 export function isQuitting(): boolean {
   return quitting;
@@ -82,6 +103,7 @@ function watchClose(win: BrowserWindow): void {
   installQuitWatch();
   const title = win.getTitle();
   win.on('closed', () => {
+    if (closedByUs.has(win)) return;
     const left = BrowserWindow.getAllWindows().filter((w) => w !== win && !w.isDestroyed() && !withoutTaskbar.has(w)).length;
     const main = mainWindows.get(win);
     const reason = quitAfterWindowClosed({ quitting, relaunching: isRelaunching(), main: main !== undefined, hadTaskbarButton: !withoutTaskbar.has(win), taskbarWindowsLeft: left });

@@ -15,6 +15,14 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.25 · 2026-12-20
+
+- Future Pinball (table PinEvent V2, borne à fronton et à écran DMD) : pendant que le jeu charge la table, Cyber Pinball ne découpe plus son backbox. Tu vois à la place les écrans de Cyber Pinball sur le fronton et sur l'écran DMD (ni le logo de Future Pinball, ni son backbox entier réuni avant la découpe), au lieu d'un morceau rogné du logo et d'un écran noir. La découpe démarre quand la table est vraiment en jeu : Cyber Pinball le sait parce que la fenêtre du jeu, qui ne répond plus pendant tout le chargement, répond de nouveau (et, pour une table qui charge en quelques secondes sans jamais se bloquer, 12 secondes après l'ouverture du jeu). Le journal le dit.
+- Future Pinball : pendant le chargement de la table, le playfield n'est plus noir : tu vois l'écran de chargement de Cyber Pinball (l'image de chargement de la table, sinon le repli) jusqu'à ce que la table soit en jeu, puis le jeu prend les écrans.
+- Future Pinball : le translite occupe maintenant tout l'écran du fronton, étiré, au lieu d'être ajusté avec des bandes noires.
+- Chargement d'une partie (Future Pinball comme VPX) : l'écran de chargement parle toujours de la table lancée, même si la roue était ailleurs ou si le choix du joueur attendait encore. Le playfield montre sa carte de chargement (image de chargement de la table, sinon le repli) et le fronton le backglass de cette table, au lieu de la roue vide et du visuel par défaut.
+- Future Pinball : Cyber Pinball ne se ferme plus tout seul au lancement d'une partie qui suit une partie Future Pinball au backbox découpé. Les écrans du fronton et du DMD rendent leur premier plan à la fin de la partie, et le nettoyage du lancement ne ferme plus jamais une fenêtre principale.
+
 ### 0.3.1-essai.24 · 2026-12-20
 
 - Le plugin B2S Pro (fronton au format .B2SPro, posé dans le dossier plugins\b2spro de VPX 10.9) est enfin pris en compte : activé dans le VPinballX.ini par défaut de VPX, il remplace B2S en partie (jamais les deux ensemble), avec la même priorité d'affichage du fronton.

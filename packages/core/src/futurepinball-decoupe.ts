@@ -66,6 +66,11 @@ export function containRect(source: { width: number; height: number }, screen: {
   return { x: Math.floor((screen.width - width) / 2), y: Math.floor((screen.height - height) / 2), width, height };
 }
 
+/** `source` étiré sur tout l'écran (mode « stretch » : pas de bande noire, proportions du translite non gardées). */
+export function stretchRect(screen: { width: number; height: number }): Rect {
+  return { x: 0, y: 0, width: screen.width, height: screen.height };
+}
+
 /** Une pièce de la découpe : la zone du jeu (source, dans sa fenêtre) montrée sur l'écran d'un de nos rôles (dest, dans cet écran). */
 export interface CutPiece {
   role: 'backglass' | 'dmd';
@@ -106,17 +111,65 @@ export function backboxWindowFits(window: { width: number; height: number }): bo
 }
 
 /**
- * Les deux pièces de la découpe pour la fenêtre du jeu (zone utile `window`) : le translite sur l'écran du fronton, le
- * panneau sur l'écran du DMD, chacun tenant en entier sur son écran. [] quand la fenêtre n'a pas la proportion du gabarit.
+ * Les deux pièces de la découpe pour la fenêtre du jeu (zone utile `window`) : le translite sur l'écran du fronton, ÉTIRÉ
+ * sur tout l'écran (choix du propriétaire de la borne, 19/12/2026 : pas de bandes noires), le panneau sur l'écran du DMD, tenant en entier
+ * (proportions gardées : un DMD étiré serait déformé). [] quand la fenêtre n'a pas la proportion du gabarit.
  */
 export function backboxCutPieces(zones: BackboxZones, window: { width: number; height: number }, backglass: { width: number; height: number }, dmd: { width: number; height: number }): CutPiece[] {
   if (!backboxWindowFits(window)) return [];
   const translite = backboxZoneRect(zones.translite, window);
   const panel = backboxZoneRect(zones.panel, window);
   return [
-    { role: 'backglass', source: translite, dest: containRect(translite, backglass) },
+    { role: 'backglass', source: translite, dest: stretchRect(backglass) },
     { role: 'dmd', source: panel, dest: containRect(panel, dmd) },
   ];
+}
+
+/**
+ * Quand poser la découpe ? Pas pendant le chargement de la table (PinCab, 19/12/2026) : le jeu y affiche son écran
+ * d'accueil (logo) dans la fenêtre du backbox ; découpé, le fronton en montrait un morceau rogné et l'écran du DMD
+ * restait noir. Le signal est celui que Windows donne lui-même : FP charge la table dans le fil de sa fenêtre, qui ne
+ * traite plus ses messages (IsHungAppWindow, la fenêtre « ne répond pas » après 5 s, écrans gelés) ; la table est en
+ * jeu quand le fil répond de nouveau. Mesuré sur la borne (MOTU, 656 Mo) : fenêtre « fantôme » pendant tout le
+ * chargement, et à la seconde où elle disparaît le DMD et le fronton se redessinent.
+ * Une table qui se charge en moins de 5 s ne « ne répond » jamais : sans blocage vu {@link NEVER_HUNG_MS} après la
+ * première fenêtre du jeu (largement plus que les 5 s de Windows), elle est tenue pour chargée.
+ */
+export const LOAD_STEADY_TICKS = 2;
+export const NEVER_HUNG_MS = 12000;
+
+export type BackboxLoadVerdict = { ready: false } | { ready: true; reason: 'answers-again' | 'never-hung' };
+
+export interface BackboxLoadGate {
+  /** Un relevé (chaque seconde) : `windows` = le jeu a ses fenêtres, `hung` = l'une d'elles ne répond plus, `now` en ms. */
+  step(obs: { windows: boolean; hung: boolean; now: number }): BackboxLoadVerdict;
+  /** Le jeu a-t-il déjà été vu bloqué ? (pour le journal) */
+  hungSeen(): boolean;
+}
+
+/** Porte de chargement : une fois « prête » elle le reste (pas de retour en arrière en pleine partie). */
+export function createBackboxLoadGate(): BackboxLoadGate {
+  let firstSeen: number | undefined;
+  let hungSeen = false;
+  let answering = 0;
+  let verdict: BackboxLoadVerdict = { ready: false };
+  return {
+    hungSeen: () => hungSeen,
+    step({ windows, hung, now }) {
+      if (verdict.ready) return verdict;
+      if (!windows) return verdict;
+      firstSeen ??= now;
+      if (hung) {
+        hungSeen = true;
+        answering = 0;
+        return verdict;
+      }
+      answering++;
+      if (hungSeen && answering >= LOAD_STEADY_TICKS) verdict = { ready: true, reason: 'answers-again' };
+      else if (!hungSeen && now - firstSeen >= NEVER_HUNG_MS) verdict = { ready: true, reason: 'never-hung' };
+      return verdict;
+    },
+  };
 }
 
 /** Le message du journal quand la découpe n'a pas lieu. */

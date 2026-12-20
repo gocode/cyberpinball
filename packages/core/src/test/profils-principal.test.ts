@@ -211,14 +211,34 @@ test('frontend.ts : tout ce qui montre une table passe par le garde « avant le 
     return text.slice(at, at + length);
   };
   assert.match(body('function attractTable()', 200), /profileChoosing\(\)/, 'le mode attente');
-  assert.match(body('function screensSubject()', 300), /profileChoosing\(\)/, 'la table montrée par les écrans, la musique, le DMD');
-  assert.match(body('function mediaTableAllowed(', 200), /profileChoosing\(\)/, 'titres, logos et voisines');
+  assert.match(body('function screensSubject()', 700), /profileChoosing\(\) && !\(state\.phase === 'loading' && playing\)/, 'la table montrée par les écrans, la musique, le DMD (seule la table lancée passe, chargement compris)');
+  assert.match(body('function mediaTableAllowed(', 700), /table\.id === playing\?\.id\) return true;\s*if \(profileChoosing\(\)\) return false;/, 'titres, logos et voisines (seule la table lancée fait exception)');
   assert.match(body('function browseTables(', 200), /profileChoosing\(\)\) return \[\]/, 'la liste des tables, dont celle du téléphone (browseTables(true))');
   assert.match(body('function tableShut(', 300), /profileChoosing\(\)/, 'médias et actions du téléphone (tables fermées)');
   assert.match(text, /tables: \(\) => \(profileChoosing\(\) \? \[\]/, 'la liste de la télécommande');
   assert.match(body('const parentalMedia = createParentalMedia(', 400), /profileChoosing\(\)/, 'le verrou des médias servis');
-  const view = body('function viewFor(', 1200);
-  assert.match(view, /const choosing = profileChoosing\(\)/);
-  assert.match(text, /table: choosing \? undefined/, 'la carte de la table');
+  const view = body('function viewFor(', 2200);
+  assert.match(view, /const choosing = launched \? false : profileChoosing\(\)/, 'sauf la table lancée (chargement)');
+  assert.match(text, /table: launched \? describe\(launched, true\) : choosing \? undefined/, 'la carte de la table');
   assert.match(text, /profileChoosing = \(\) => player\.enabled && profileScreens\.choosing\(\)/);
+});
+
+test('frontend.ts : l\'exception du chargement ne vaut que pour la table lancée par play(), après le contrôle des droits du profil', () => {
+  const text = source('app/src/frontend.ts');
+  // La table lancée (`playing`) n'est posée qu'à deux endroits : le lancement de Pinball FX / Future Pinball et celui de VPX.
+  const assigned = [...text.matchAll(/^\s*playing = (?!undefined)([^;]*);/gm)].map((m) => m[1]);
+  assert.deepEqual(assigned, ['table', 'table'], 'aucun autre chemin ne désigne une table lancée');
+  // Les deux sont dans play() ou dans playPinballFx(), que play() seule appelle, et après le contrôle des droits.
+  const play = text.indexOf('async function play(table: TableEntry');
+  const fx = text.indexOf('async function playPinballFx(');
+  assert.ok(play > 0 && fx > 0 && fx < play);
+  const calls = [...text.matchAll(/playPinballFx\(/g)].map((m) => m.index as number);
+  assert.equal(calls.length, 2, 'la définition et un seul appel');
+  const rights = text.indexOf('if (!parental.tableAllowed(table.id) || !guestTableAllowed(table)', play);
+  assert.ok(rights > play && rights < calls[1]!, 'play() refuse une table interdite (profil Enfant, invité) avant de lancer quoi que ce soit');
+  const places = [...text.matchAll(/^\s*playing = table;/gm)].map((m) => m.index as number);
+  assert.ok(places[0]! > fx && places[0]! < play, 'le lancement de Pinball FX / Future Pinball');
+  assert.ok(places[1]! > rights, 'le lancement de VPX, après le contrôle des droits');
+  // Et la table lancée se fait reconnaître à son identifiant, jamais à la sélection de la roue.
+  assert.match(text, /function mediaTableAllowed\([^)]*\)[^{]*\{[\s\S]{0,600}?state\.phase === 'playing' \|\| state\.phase === 'loading'\) && table\.id === playing\?\.id/);
 });
