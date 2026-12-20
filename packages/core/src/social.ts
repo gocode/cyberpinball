@@ -56,6 +56,12 @@ export interface PresenceTable {
   manufacturer?: string;
   year?: number;
   vpsId?: string;
+  /**
+   * Moteur de la table quand ce n'est pas Visual Pinball X : seul un score classé le porte (rankings.ts),
+   * pour que Future Pinball et VPX d'un même jeu ne se mélangent pas (19/12/2026). Les autres messages
+   * (présence, groupes, profil) l'ignorent : leur signature couvre la table telle qu'ils la relisent.
+   */
+  engine?: 'futurepinball';
 }
 
 export type PresenceStatus = 'menu' | 'playing';
@@ -900,7 +906,8 @@ export function setName(state: SocialState, name: string, now = new Date()): Soc
 // Textes
 
 export function presenceTableLabel(table: PresenceTable): string {
-  return table.manufacturer && table.year ? `${table.title} (${table.manufacturer} ${table.year})` : table.title;
+  const label = table.manufacturer && table.year ? `${table.title} (${table.manufacturer} ${table.year})` : table.title;
+  return table.engine === 'futurepinball' ? `${label} · Future Pinball` : label; // i18n-ignore : nom propre
 }
 
 /** « à l'instant », « il y a 5 min », « il y a 3 h », « il y a 2 j » */

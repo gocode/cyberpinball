@@ -87,7 +87,6 @@ export const messages: Record<string, string> = {
   'Écrans et cadrage : dans les préférences de {game} (Vidéo)': 'Screens and framing: in {game}’s preferences (Video)',
   'Le diagnostic lit les tables VPX : une table de {game} n’a ni ROM, ni PuP-Pack, ni script à vérifier': 'The diagnosis reads VPX tables: a {game} table has no ROM, PuP-Pack or script to check',
   'Mise à la corbeille ; l’original n’est pas touché': 'Moved to the recycle bin; the original isn’t touched',
-  'Scores de {game} : pas encore lus par Cyber Pinball': '{game} scores: not read by Cyber Pinball yet',
   // app/src/futurepinball-install.ts : téléchargement et installation de Future Pinball + BAM
   'essai sans opérateur : pas de téléchargement': 'unattended test: no download',
   'Future Pinball et BAM': 'Future Pinball and BAM',

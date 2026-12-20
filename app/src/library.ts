@@ -20,6 +20,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, nativeImage, net, screen as electronScreen, type Input, type WebContents } from 'electron';
 import { repairMojibake,
+  givesScores,
   isFavorite,
   sheetAskKey,
   CONFIG_KEY,
@@ -3406,7 +3407,8 @@ export function createLibrary(host: LibraryHost) {
           ? [{ label: t('Mise à jour disponible'), detail: t('{version} : {reason}', { version: vpsVersionLabel(update.latest), reason: update.reason }), tone: 'info', ...(tableUpdates.isNew(table) && { attention: true }), icon: 'upgrade', door: 'sheet.manage', opens: false as const, run: () => tableUpdatesUi.openFor(table, () => openSheet(table)) }]
           : [];
       })(),
-      ...(host.scores ? [notFx(scoresAction(table), t('{game} ne donne pas ses scores', { game: zenName }), t('Scores de {game} : pas encore lus par Cyber Pinball', { game: zenName }))] : []),
+      // Grisé seulement pour un jeu qui ne donne pas ses scores (scores-source.ts) : Future Pinball a les siens.
+      ...(host.scores ? [givesScores(table.emulator) ? scoresAction(table) : notFx(scoresAction(table), t('{game} ne donne pas ses scores', { game: zenName }))] : []),
       pagesAction(table),
       // Le favori et les collections personnelles au même endroit ; le favori seul si la borne n'a pas de collections.
       ...(host.tableCollections

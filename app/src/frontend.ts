@@ -153,6 +153,7 @@ import {
   pinballFx3LaunchCommand,
   pinballFx3ShortGameMessage,
   isZenEmulator,
+  playedWithVpx,
   futurePinballCommandLine,
   describeUnusablePacks,
   futurePinballPackScreens,
@@ -636,6 +637,7 @@ import { createBallCounts } from './ball-count';
 import { createRomVolumes } from './rom-volume';
 import { createRomAdjust, romAdjustControl, type RomAdjustControl } from './rom-adjust';
 import { createTableScores } from './table-scores';
+import { createFuturePinballScores } from './futurepinball-scores';
 import { createSpikeRecords } from './unspike-records';
 import { createTableRankings, playerStatus } from './table-rankings';
 import { createRemoteRanks } from './remote-ranks';
@@ -4848,6 +4850,8 @@ const tableScores = player.service('table-scores', () => createTableScores({
   changed: () => (library.isActive() ? library.changed() : broadcast()),
   log: (line) => console.log(line),
 }));
+// Future Pinball : le score de la partie, lu dans la mémoire que le jeu écrit en se fermant (futurepinball-scores.ts).
+const futurePinballScores = player.service('futurepinball-scores', () => createFuturePinballScores({ tableScores, log: (line) => console.log(line) }));
 // Classements des amis, du pays et du monde au tableau des scores : la version exacte de chaque table, calculée une fois.
 const tableRankings = player.service('table-rankings', () => createTableRankings({
   net: socialNet,
@@ -8208,6 +8212,9 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
           ? pinballFx3LaunchCommand(fx3, table.pinballFx3Table)
           : undefined;
   console.log(`Lancement : ${zenName} (${table.id}) lancé ${Date.now() - pressedAt} ms après le Start${command ? ` : ${futurePinballCommandLine(command)}` : ' (partie simulée)'}.`); // i18n-ignore : journal
+  // Future Pinball : la mémoire de la table avant la partie, pour savoir au retour quel score le jeu a écrit.
+  const fpScoresBefore = fp && command && fpInstalled && !autoStopAfterMs ? futurePinballScores.snapshot(table, fpInstalled.gameDir) : undefined;
+  if (fp) endCard.close(); // la carte de fin de la partie d'avant (elle paraît au retour de Future Pinball)
   // Future Pinball ouvert en fenêtre ailleurs : posé sur le playfield (le plein écran reste où le jeu l'a mis).
   const onWindow = fp
     ? (w: WindowInfo) => {
@@ -8500,13 +8507,38 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
       }
     }
     tables = tables.map((t) => (t.id === table.id ? rereadTable(t, statsDir()) : t));
-    // Le niveau : la partie (Pinball FX et FX3 ne donnent pas leurs scores), puis les badges qu'elle vaut.
+    // Le niveau : la partie, puis les badges qu'elle vaut. Pinball FX et FX3 ne donnent pas leurs scores ; Future Pinball
+    // donne ceux que le jeu écrit en se fermant (futurepinball-scores.ts), publiés comme ceux d'une partie de VPX.
     if (!autoStopAfterMs) {
-      try {
-        levelTracker.gameEnded({ table: presenceTable(table), seconds: result.seconds, entered: [], newTable: (table.info.User?.StartCount ?? 0) === 0, at: new Date() });
-      } catch (error) {
-        console.log(`Partie (${table.id}) : niveau et badges pas mis à jour (${(error as Error).message}) ; la partie compte quand même.`); // i18n-ignore : journal
-      }
+      const levelAfterFp = (scores?: number[]) => {
+        try {
+          levelTracker.gameEnded({ table: presenceTable(table), seconds: result.seconds, entered: [], newTable: (table.info.User?.StartCount ?? 0) === 0, at: new Date(), ...(scores?.length ? { scores } : {}) });
+        } catch (error) {
+          console.log(`Partie (${table.id}) : niveau et badges pas mis à jour (${(error as Error).message}) ; la partie compte quand même.`); // i18n-ignore : journal
+        }
+      };
+      if (fpScoresBefore) {
+        // Sans retarder le retour au menu : l'empreinte d'une table de plusieurs centaines de Mo se calcule une fois.
+        void futurePinballScores
+          .finish(table, fpScoresBefore)
+          .then(async (kept) => {
+            if (kept.length) broadcast();
+            levelAfterFp(kept.filter((p) => !p.of).map((p) => p.score));
+            const shared = kept.some((p) => (p.of ?? 1) > 1);
+            // La carte de fin de partie (carte-fin-partie.ts) : Future Pinball n'écrit son score qu'en se fermant, elle paraît donc au retour au menu.
+            if (!shared) endCardAfterGame(table, kept.filter((p) => !p.of).map((p) => p.score), loadCabinet(loc.dataDir)?.buttons, () => challengeFromEndCard(table));
+            try {
+              await publishScores(table, kept, shared);
+              await noteChallengeScores(table, kept, shared);
+            } catch (error) {
+              console.log(`Classements (${table.id}) : scores de Future Pinball pas publiés (${(error as Error).message}).`); // i18n-ignore : journal
+            }
+          })
+          .catch((error: Error) => {
+            console.log(`Tableau des scores (${table.id}) : partie de Future Pinball non gardée (${error.message}).`); // i18n-ignore : journal
+            levelAfterFp();
+          });
+      } else levelAfterFp();
     }
     // Pinball FX3 resté sur son écran d'accueil (table pas sur le compte, mode borne pas activé) :
     // rien ne le distingue d'une table ouverte, sauf une partie très courte. Les causes possibles,
@@ -9788,15 +9820,18 @@ async function publishScores(table: TableEntry, kept: readonly PlayedScore[], mu
   }
 }
 
+/** La partie de cette table se joue avec le VPX d'essai (vpx-essai.ts) : jamais celle d'un autre jeu, Future Pinball par exemple (scores-source.ts). */
+const trialVpxGame = (table: TableEntry): boolean => playedWithVpx(table.emulator) && Boolean(vpxInstall(loc)?.trial);
+
 /** Sous quelle version et quel nombre de billes la partie qui vient de finir est classée ; undefined : elle ne l'est pas. */
 async function rankedGame(table: TableEntry): Promise<RankedGame | undefined> {
   // VPX d'essai (vpx-essai.ts) : autre physique (secousses, lanceur), les scores restent sur la borne.
-  if (vpxInstall(loc)?.trial || trialPlayed.has(table.id)) return void console.log(`Classements (${table.id}) : non publiés, partie jouée avec le VPX d'essai.`); // i18n-ignore : journal
+  if (trialVpxGame(table) || (playedWithVpx(table.emulator) && trialPlayed.has(table.id))) return void console.log(`Classements (${table.id}) : non publiés, partie jouée avec le VPX d'essai.`); // i18n-ignore : journal
   const board = boardKey(await liveGames.versionOf(table));
   if (!board) return undefined;
   const balls = (await ballCounts.ranked(table))?.balls;
   if (!balls) console.log(`Classements (${table.id}) : nombre de billes inconnu, raison : ${(await ballCounts.gap(table)) ?? 'aucune'}.`); // i18n-ignore : journal
-  return { board, ...(balls ? { balls } : {}), table: presenceTable(table) };
+  return { board, ...(balls ? { balls } : {}), table: { ...presenceTable(table), ...(table.emulator === 'futurepinball' ? { engine: 'futurepinball' as const } : {}) } };
 }
 
 /**
@@ -9842,7 +9877,7 @@ function endCardFor(table: TableEntry, score: number): EndCardView {
   const version = tableRankings.version(table);
   const unavailable = guest.active
     ? t('Mode invité : pas de classement')
-    : vpxInstall(loc)?.trial
+    : trialVpxGame(table)
       ? t('VPX d’essai : les scores restent sur la borne')
       : !net.enabled
         ? t('Partage désactivé : Communauté > Partage et réseau')
@@ -9889,7 +9924,7 @@ function challengeFromEndCard(table: TableEntry): void {
  */
 async function noteChallengeScores(table: TableEntry, kept: readonly PlayedScore[], multi: boolean): Promise<void> {
   const solo = kept.filter((p) => !p.of);
-  if (guest.active || multi || !solo.length || vpxInstall(loc)?.trial) return;
+  if (guest.active || multi || !solo.length || trialVpxGame(table)) return;
   try {
     const board = boardKey(await liveGames.versionOf(table));
     if (!board) return;

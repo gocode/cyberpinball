@@ -61,7 +61,7 @@ export function futurePinballSoundReport(input: { defaultOutput?: DefaultOutputS
   const elsewhere = !!wanted && !same(wanted.id, defaultOutput.id);
   if (wanted && elsewhere) {
     const target = outputName(wanted.id, outputs, audio) ?? wanted.id;
-    lines.push(`Son : l’étape « Son » de la borne vise « ${target} » (${wanted.role}) , mais la sortie par défaut de Windows est une autre : Future Pinball n’y sort pas (Cyber Pinball la pose avant la partie ; la ligne « Son : » du lancement dit pourquoi elle ne l’a pas fait).`); // i18n-ignore : journal
+    lines.push(`Son : l’étape « Son » de la borne vise « ${target} » (${wanted.role === 'playfield' ? 'plateau' : 'fronton'}), mais la sortie par défaut de Windows est une autre : Future Pinball n’y sort pas (Cyber Pinball la pose avant la partie ; la ligne « Son : » du lancement dit pourquoi elle ne l’a pas fait).`); // i18n-ignore : journal
   }
   if (silent) lines.push(`Son : cette sortie est ${defaultOutput.muted ? 'coupée' : 'à 0 %'} : la partie est muette.`); // i18n-ignore : journal
   return { elsewhere, silent, lines };

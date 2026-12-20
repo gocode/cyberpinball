@@ -15,6 +15,16 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.27 · 2026-12-20
+
+- Future Pinball et les jeux Pinball FX (FX, FX3, Midnight), qui n'ont aucun choix de sortie audio, choisissent maintenant seuls la sortie de leur son d'après ta configuration (stéréo, SSF, exciters, ampli HDMI) : le plateau quand les bruits mécaniques y sont attendus, le fronton quand le plateau ne reçoit rien d'un jeu stéréo ou n'est que le haut-parleur d'un écran. Le journal de chaque lancement dit la sortie choisie et pourquoi.
+- Nouvelle question à la fin de l'étape « Son » de l'assistant quand le fronton et le plateau sont deux sorties : « Son des jeux sans choix de sortie : automatique, plateau ou fronton ». Tout le son du jeu sort par la sortie choisie (un jeu n'en a qu'une pour la musique et les bruits) ; le récapitulatif le rappelle.
+- Future Pinball : le score de ta partie est maintenant relevé, comme celui d'une table VPX. Il entre dans le tableau des scores de la table, les classements, les défis, l'XP et les badges. Cyber Pinball le lit dans la mémoire que la table écrit à la fermeture du jeu : les tables de la famille PinEvent V2 / FizX (Masters of the Universe, Attack From Mars, Retroflair, Sonic 2…) le donnent, avec les initiales quand tu les as entrées au tableau d'honneur de la table.
+- Une partie à plusieurs sur une table Future Pinball garde le score de chaque joueur dans le tableau de la table, sans rien publier en ligne.
+- Une table Future Pinball qui ne donne pas son score (pas de mémoire écrite, ou sans score connu) le dit au journal avec la raison, et la fiche de la table l'indique.
+- Les scores d'une table Future Pinball se classent à part de ceux de la même table sous VPX : « Par jeu » les montre sous deux entrées (la seconde porte « Future Pinball »), et le classement affiché sur la fiche d'une table Future Pinball ne compte que les joueurs Future Pinball.
+- Après une partie de Future Pinball, la carte de fin de partie paraît comme après une partie VPX (ton score, le classement, le défi), et le tableau des scores de la fiche s'ouvre. La mention « scores non lus par Cyber Pinball » a disparu, et une partie Future Pinball n'est plus refusée aux classements comme une partie jouée avec le VPX d'essai.
+
 ### 0.3.1-essai.25 · 2026-12-20
 
 - Future Pinball (table PinEvent V2, borne à fronton et à écran DMD) : pendant que le jeu charge la table, Cyber Pinball ne découpe plus son backbox. Tu vois à la place les écrans de Cyber Pinball sur le fronton et sur l'écran DMD (ni le logo de Future Pinball, ni son backbox entier réuni avant la découpe), au lieu d'un morceau rogné du logo et d'un écran noir. La découpe démarre quand la table est vraiment en jeu : Cyber Pinball le sait parce que la fenêtre du jeu, qui ne répond plus pendant tout le chargement, répond de nouveau (et, pour une table qui charge en quelques secondes sans jamais se bloquer, 12 secondes après l'ouverture du jeu). Le journal le dit.

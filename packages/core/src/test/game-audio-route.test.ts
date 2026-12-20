@@ -9,7 +9,10 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import {
   CHROMIUM_STREAM_CLOSE_DELAY_MS,
+  GAME_OUTPUT_CHOICES,
   gameAudioRoute,
+  gameOutputChoice,
+  futurePinballSoundReport,
   audioSinkScript,
   audioTraceSummary,
   menuStreamsLine,
@@ -24,6 +27,7 @@ import {
   menuAudioCheck,
   menuAudioMustFollowDefault,
   VPX_DEFAULT_AUDIO_ORDER,
+  wantedGameOutput,
   waitMenuOutputFree,
   watchMenuAudio,
   type CabinetAudio,
@@ -39,7 +43,7 @@ interface Deps {
 }
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { routeGameAudio, restoreLeftoverGameAudio } = require(path.join(REPO_ROOT, 'app', 'dist', 'game-audio-route.js')) as {
-  routeGameAudio: (facts: { dataDir: string; label: string; audio: CabinetAudio | undefined; outputs: ObservedAudioOutput[]; log: (line: string) => void; deps: Deps; beforeDefault?: (target: { id: string; name: string }) => Promise<void> }) => Promise<() => void>;
+  routeGameAudio: (facts: { dataDir: string; label: string; audio: CabinetAudio | undefined; outputs: ObservedAudioOutput[]; displays?: ObservedDisplay[]; log: (line: string) => void; deps: Deps; beforeDefault?: (target: { id: string; name: string }) => Promise<void> }) => Promise<() => void>;
   restoreLeftoverGameAudio: (dataDir: string, log: (line: string) => void, deps: Deps) => void;
 };
 
@@ -535,4 +539,225 @@ test('journal du retour sur la roue : relevé des flux de chaque fenêtre, rien 
   // La trace s'arrête avant le premier constat (4 s), donc avant un éventuel redémarrage du service audio.
   assert.ok(MENU_AUDIO_FIRST_CHECK_MS > 3500);
   assert.match(front, /setTimeout\(\(\) => void stopAudioTrace\(label, givenBackUs\), 3500\)/);
+});
+
+// ---------------------------------------------------------------------------------------------------------
+// 20/12/2026 : la sortie des jeux sans choix de sortie suit la configuration (stéréo, SSF, exciters, ampli
+// HDMI…), avec un réglage manuel de secours. La table de décision par profil est ci-dessous.
+
+const SCR = '{0.0.0.00000000}.{ecran-4k}';
+const CARD = '{0.0.0.00000000}.{carte-plateau}';
+const AMP = '{0.0.0.00000000}.{ampli-hdmi}';
+const SCREEN_CONTAINER = '{5C5D31D9-DA90-5984-B322-628AD26691C4}';
+const AMP_CONTAINER = '{11111111-2222-3333-4444-555555555555}';
+const present = {
+  [SCR]: { endpointId: SCR, friendlyName: 'PL4380UH (NVIDIA High Definition Audio)', containerId: SCREEN_CONTAINER, formFactor: 9, channels: 2 },
+  [SPEAKERS]: { endpointId: SPEAKERS, friendlyName: 'Haut-parleurs (High Definition Audio Device)', containerId: '{00000000-0000-0000-FFFF-FFFFFFFFFFFF}', formFactor: 1, channels: 8 },
+  [CARD]: { endpointId: CARD, friendlyName: 'Exciters (USB Audio)', formFactor: 1, channels: 8 },
+  [AMP]: { endpointId: AMP, friendlyName: 'Ampli (NVIDIA High Definition Audio)', containerId: AMP_CONTAINER, formFactor: 9, channels: 2 },
+} as unknown as Record<string, ObservedAudioOutput>;
+const everything = Object.values(present);
+const screens = [{ containerId: SCREEN_CONTAINER.toLowerCase() }] as unknown as ObservedDisplay[];
+const cabinet = (roles: CabinetAudio['roles'], playfieldMode: CabinetAudio['playfieldMode'], gameOutput?: 'playfield' | 'backglass') =>
+  ({ roles, playfieldMode, outputs: [], ...(gameOutput && { gameOutput }) }) as unknown as CabinetAudio;
+
+interface Want {
+  id: string;
+  reason: string;
+  silentFront?: boolean;
+}
+const PROFILES: { name: string; roles: CabinetAudio['roles']; mode: CabinetAudio['playfieldMode']; auto: Want; playfield: Want; backglass: Want }[] = [
+  {
+    name: 'stéréo, plateau sur le haut-parleur d’un écran, autre carte au fronton (borne du 20/12/2026)',
+    roles: { playfield: SCR, backglass: SPEAKERS },
+    mode: 'stereo',
+    auto: { id: SPEAKERS, reason: 'screen-speaker' },
+    playfield: { id: SCR, reason: 'manual' },
+    backglass: { id: SPEAKERS, reason: 'manual' },
+  },
+  {
+    name: 'stéréo, plateau sur une carte dédiée',
+    roles: { playfield: CARD, backglass: SPEAKERS },
+    mode: 'stereo',
+    auto: { id: CARD, reason: 'playfield' },
+    playfield: { id: CARD, reason: 'manual' },
+    backglass: { id: SPEAKERS, reason: 'manual' },
+  },
+  {
+    name: 'exciters sur une carte à part, surround',
+    roles: { playfield: CARD, backglass: SPEAKERS },
+    mode: 'surround',
+    auto: { id: CARD, reason: 'playfield' },
+    playfield: { id: CARD, reason: 'manual' },
+    backglass: { id: SPEAKERS, reason: 'manual' },
+  },
+  {
+    name: 'haut-parleurs d’un écran en avant-arrière, fronton sur une carte',
+    roles: { playfield: SCR, backglass: SPEAKERS },
+    mode: 'frontrear',
+    auto: { id: SPEAKERS, reason: 'screen-speaker' },
+    playfield: { id: SCR, reason: 'manual' },
+    backglass: { id: SPEAKERS, reason: 'manual' },
+  },
+  {
+    name: 'SSF, plateau sur une carte et fronton sur une autre : l’avant du plateau n’alimente rien',
+    roles: { playfield: CARD, backglass: SPEAKERS },
+    mode: 'ssf',
+    auto: { id: SPEAKERS, reason: 'ssf-front' },
+    playfield: { id: CARD, reason: 'manual', silentFront: true },
+    backglass: { id: SPEAKERS, reason: 'manual' },
+  },
+  {
+    name: 'SSF, fronton sur le haut-parleur d’un écran, exciters sur une carte',
+    roles: { playfield: CARD, backglass: SCR },
+    mode: 'ssf',
+    auto: { id: SCR, reason: 'ssf-front' },
+    playfield: { id: CARD, reason: 'manual', silentFront: true },
+    backglass: { id: SCR, reason: 'manual' },
+  },
+  {
+    name: 'SSF 5.1 ou 7.1 sur une seule carte : le stéréo sort sur l’avant, le fronton',
+    roles: { playfield: SPEAKERS, backglass: SPEAKERS },
+    mode: 'ssf',
+    auto: { id: SPEAKERS, reason: 'ssf-shared' },
+    playfield: { id: SPEAKERS, reason: 'ssf-shared' },
+    backglass: { id: SPEAKERS, reason: 'ssf-shared' },
+  },
+  {
+    name: 'une seule sortie en tout',
+    roles: { playfield: SPEAKERS },
+    mode: 'stereo',
+    auto: { id: SPEAKERS, reason: 'single' },
+    playfield: { id: SPEAKERS, reason: 'single' },
+    backglass: { id: SPEAKERS, reason: 'single' },
+  },
+  {
+    name: 'ampli HDMI au plateau (traité comme une carte, pas comme un écran), carte au fronton',
+    roles: { playfield: AMP, backglass: SPEAKERS },
+    mode: 'stereo',
+    auto: { id: AMP, reason: 'playfield' },
+    playfield: { id: AMP, reason: 'manual' },
+    backglass: { id: SPEAKERS, reason: 'manual' },
+  },
+];
+
+test('décision par profil : sortie voulue et pourquoi, pour chaque choix (automatique, plateau, fronton)', () => {
+  for (const p of PROFILES) {
+    for (const choice of ['auto', 'playfield', 'backglass'] as const) {
+      const where = `${p.name} / ${choice}`;
+      const model = cabinet(p.roles, p.mode, choice === 'auto' ? undefined : choice);
+      const got = wantedGameOutput(model, everything, screens);
+      const want = p[choice];
+      assert.equal(got?.id, want.id, where);
+      assert.equal(got?.reason, want.reason, where);
+      assert.equal(Boolean(got?.silentFront), Boolean(want.silentFront), `${where} : avertissement SSF`);
+      // La route pose cette sortie, et le journal dit pourquoi et dans quel mixage.
+      const route = gameAudioRoute({ defaultId: undefined, outputs: everything, audio: model, displays: screens });
+      assert.equal(route.target?.id, want.id, where);
+      assert.match(route.line, /parce que /, where);
+      assert.ok(route.line.includes(`mixage « ${p.mode} »`), `${where} : ${route.line}`);
+      if (want.silentFront) assert.match(route.line, /attention : en SSF/, where);
+    }
+  }
+});
+
+test('décision par profil : une sortie absente ne reçoit jamais la partie, et la présente passe avant (sauf SSF automatique)', () => {
+  for (const p of PROFILES) {
+    const ids = [...new Set([p.roles.playfield, p.roles.backglass].filter((id): id is string => !!id))];
+    // Chaque combinaison de sorties branchées : toutes, chacune seule, aucune des deux.
+    const combos: string[][] = [ids, ...ids.map((id) => [id]), []];
+    for (const choice of ['auto', 'playfield', 'backglass'] as const) {
+      for (const here of combos) {
+        const where = `${p.name} / ${choice} / branchées : ${here.length ? here.join(' ') : 'aucune'}`;
+        const outputs = everything.filter((o) => !ids.includes(o.endpointId) || here.includes(o.endpointId));
+        const model = cabinet(p.roles, p.mode, choice === 'auto' ? undefined : choice);
+        const r = gameAudioRoute({ defaultId: undefined, outputs, audio: model, displays: screens });
+        if (r.target) assert.ok(here.includes(r.target.id), `${where} : une sortie absente est posée`);
+        if (here.length === 0) {
+          assert.equal(r.target, undefined, where);
+          assert.match(r.line, /introuvable/, where);
+        } else if (!(choice === 'auto' && p.mode === 'ssf' && p.roles.playfield !== p.roles.backglass && !here.includes(p.roles.backglass!))) {
+          assert.ok(r.target, `${where} : la sortie qui est là doit recevoir la partie`);
+        }
+      }
+    }
+  }
+});
+
+test('décision : SSF automatique et fronton débranché : rien n’est posé (le plateau n’a pas l’avant, il serait muet), Windows garde sa sortie', () => {
+  const model = cabinet({ playfield: CARD, backglass: SPEAKERS }, 'ssf');
+  const r = gameAudioRoute({ defaultId: SCR, outputs: [present[CARD]!, present[SCR]!], audio: model, displays: screens });
+  assert.equal(r.target, undefined);
+  assert.match(r.line, /introuvable/);
+  // Le choix manuel du plateau, lui, est suivi.
+  assert.equal(gameAudioRoute({ defaultId: SCR, outputs: [present[CARD]!, present[SCR]!], audio: cabinet({ playfield: CARD, backglass: SPEAKERS }, 'ssf', 'playfield'), displays: screens }).target?.id, CARD);
+});
+
+test('décision : le choix manuel suit la sortie choisie, à défaut l’autre qui est là', () => {
+  const split = (choice: 'playfield' | 'backglass') => cabinet({ playfield: SCR, backglass: SPEAKERS }, 'stereo', choice);
+  // Borne du 20/12/2026 : « plateau » donne l’écran PL4380UH ; la ligne du journal le dit.
+  const asked = gameAudioRoute({ defaultId: SPEAKERS, outputs: [present[SCR]!, present[SPEAKERS]!], audio: split('playfield'), displays: screens });
+  assert.equal(asked.target?.id, SCR);
+  assert.match(asked.line, /ton choix dans l’étape « Son »/);
+  // Écran éteint : les enceintes du fronton reçoivent la partie, et le journal le dit.
+  const off = gameAudioRoute({ defaultId: SCR, outputs: [present[SPEAKERS]!], audio: split('playfield'), displays: screens });
+  assert.equal(off.target?.id, SPEAKERS);
+  assert.match(off.line, /absente, l’autre la remplace/);
+  // Un choix qui ne dit rien de net (valeur inconnue dans le fichier) vaut automatique.
+  assert.equal(gameOutputChoice({ gameOutput: 'nimporte' } as unknown as CabinetAudio), 'auto');
+  assert.deepEqual([...GAME_OUTPUT_CHOICES], ['auto', 'playfield', 'backglass']);
+});
+
+test('invariant : Future Pinball, Pinball FX, FX3 et Midnight prennent la même décision pour la même configuration', async () => {
+  const games = ['Future Pinball (t)', 'Pinball FX (t)', 'Pinball FX3 (t)', 'Pinball FX Midnight (t)'];
+  for (const p of PROFILES) {
+    for (const choice of ['auto', 'playfield', 'backglass'] as const) {
+      const model = cabinet(p.roles, p.mode, choice === 'auto' ? undefined : choice);
+      const seen: { sets: string[]; line: string }[] = [];
+      for (const label of games) {
+        const w = windows(HEADSET);
+        const lines: string[] = [];
+        const give = await routeGameAudio({ dataDir: tmp(), label, audio: model, outputs: everything, displays: screens, log: (l) => lines.push(l), deps: w.deps });
+        give();
+        seen.push({ sets: w.state.sets.slice(0, 1), line: lines.join('\n').replaceAll(label, 'JEU') });
+      }
+      for (const s of seen) assert.deepEqual(s, seen[0], `${p.name} / ${choice}`);
+      // Future Pinball : son rapport de diagnostic vise la même sortie que la route.
+      const wanted = wantedGameOutput(model, everything, screens);
+      assert.equal(seen[0]!.sets[0] ?? HEADSET, wanted && present[wanted.id] ? wanted.id : HEADSET, `${p.name} / ${choice}`);
+      const report = futurePinballSoundReport({ defaultOutput: { id: HEADSET, level: 0.5, muted: false }, outputs: everything, audio: model, displays: screens });
+      assert.equal(report.elsewhere, Boolean(wanted && wanted.id.toLowerCase() !== HEADSET.toLowerCase()), `${p.name} / ${choice}`);
+    }
+  }
+  // Une seule porte dans le front-end : Future Pinball et les trois autres passent par le même appel, sans ordre propre.
+  const front = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
+  assert.match(front, /const zenName = fp \? fp\.name : ZEN_GAMES\[zenKey!\]\.name;/);
+  const calls = front.match(/routeGameAudio\(\{[^\r\n]*label: gameAudioLabel[^\r\n]*\}\)/g) ?? [];
+  assert.equal(calls.length, 1);
+  assert.ok(!/order:/.test(calls[0]!), 'ces jeux suivent la règle automatique, pas l’ordre de VPX');
+  assert.ok(/displays: observedDisplays\(\)/.test(calls[0]!), 'les écrans sont donnés : sans eux, le haut-parleur d’un écran ne serait pas reconnu');
+});
+
+test('rapport du 28/11/2026 (Pinball FX) : plateau sur l’écran, enceintes au fronton, la musique ne sort pas de l’écran, et on peut la vouloir là', async () => {
+  const model = cabinet({ playfield: SCR, backglass: SPEAKERS }, 'stereo');
+  const w = windows(SCR);
+  const lines: string[] = [];
+  const give = await routeGameAudio({ dataDir: tmp(), label: 'Pinball FX (t)', audio: model, outputs: everything, displays: screens, log: (l) => lines.push(l), deps: w.deps });
+  assert.equal(w.state.current, SPEAKERS);
+  assert.match(lines.join('\n'), /haut-parleur d’un écran de la borne ne sert qu’à défaut d’autre sortie/);
+  give();
+  assert.equal(w.state.current, SCR);
+  // Le joueur veut les bruits mécaniques au plateau, quitte à y avoir la musique : son choix manuel l’emporte.
+  const manual = windows(SPEAKERS);
+  (await routeGameAudio({ dataDir: tmp(), label: 'Pinball FX (t)', audio: { ...model, gameOutput: 'playfield' }, outputs: everything, displays: screens, log: () => undefined, deps: manual.deps }))();
+  assert.deepEqual(manual.state.sets, [SCR, SPEAKERS]);
+});
+
+test('étape « Son » : la question et le réglage sont dans l’assistant, enregistrés dans le modèle, et la règle ne dépend d’aucune borne en particulier', () => {
+  const wizard = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'wizard.ts'), 'utf8');
+  assert.match(wizard, /function askingGameOutput\(\)/);
+  assert.match(wizard, /GAME_OUTPUT_ANSWERS/);
+  assert.match(wizard, /gameOutput: sound\.gameOutput/);
+  const rule = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'core', 'src', 'game-audio-route.ts'), 'utf8');
+  assert.ok(!/PL4380|iiyama|TYPEC/i.test(rule), 'la règle ne cite aucun matériel : elle suit les rôles, le mixage et les sorties branchées');
 });

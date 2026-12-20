@@ -43,7 +43,7 @@ test('son : une sortie par défaut autre que celle de l’étape « Son », à 0
   assert.equal(r.silent, true);
   const text = r.lines.join('\n');
   assert.match(text, /Écran du playfield \(HDMI\)/);
-  assert.match(text, /vise « Haut-parleurs \(Realtek\) » \(playfield\)/);
+  assert.match(text, /vise « Haut-parleurs \(Realtek\) » \(plateau\)/);
   assert.doesNotMatch(text, /ne change ni la sortie par défaut/, 'Cyber Pinball la pose désormais (game-audio-route.ts)');
   assert.match(text, /à 0 %.*muette/);
   // Coupée : même constat.

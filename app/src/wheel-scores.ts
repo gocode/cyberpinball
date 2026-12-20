@@ -22,6 +22,7 @@ import {
   presenceTable,
   rankingAvatars,
   rankingGames,
+  vpsGameKey,
   rankingLevels,
   t,
   tn,
@@ -187,7 +188,9 @@ export function createWheelScores(host: WheelScoresHost): WheelScoresService {
   function gameOf(table: TableEntry, board: string | undefined): string | undefined {
     const { map } = gamesOf();
     const id = presenceTable(table).vpsId;
-    if (id && map.has(`v:${id}`)) return `v:${id}`;
+    // Une table Future Pinball n'a que le jeu Future Pinball : jamais le classement VPX du même jeu.
+    const key = id ? vpsGameKey(id, table.emulator === 'futurepinball' ? 'futurepinball' : undefined) : undefined;
+    if (key && map.has(key)) return key;
     if (board) for (const [key, scores] of map) if (scores.some((s) => s.board === board)) return key;
     return undefined;
   }

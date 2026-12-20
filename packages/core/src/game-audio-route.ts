@@ -18,36 +18,127 @@ export interface GameAudioRoute {
 const same = (a: string | undefined, b: string | undefined) => !!a && !!b && a.toLowerCase() === b.toLowerCase();
 
 /**
- * Ordre des rôles à essayer. Pinball FX et Future Pinball n'ont qu'une sortie, tout le son de la table :
- * le playfield d'abord. Pour VPX, la sortie par défaut ne reçoit que ce qui n'a pas de choix de sortie
- * (son de la ROM par VPinMAME ou VPinSPA, B2S) : le son du fronton, donc le fronton d'abord.
+ * Ordre des rôles de l'ancienne règle, gardé pour VPX : la sortie par défaut ne reçoit là que ce qui n'a pas
+ * de choix de sortie (son de la ROM par VPinMAME ou VPinSPA, B2S), le son du fronton, donc le fronton d'abord.
  */
 export const GAME_AUDIO_ORDER: readonly AudioRole[] = ['playfield', 'backglass'];
 export const VPX_DEFAULT_AUDIO_ORDER: readonly AudioRole[] = ['backglass', 'playfield'];
 
+/** Choix du joueur pour les jeux sans choix de sortie : automatique (par défaut), plateau ou fronton. */
+export type GameOutputChoice = 'auto' | 'playfield' | 'backglass';
+export const GAME_OUTPUT_CHOICES: readonly GameOutputChoice[] = ['auto', 'playfield', 'backglass'];
+
+/** Le choix enregistré dans l'étape « Son » ; tout ce qui n'est pas « plateau » ou « fronton » vaut automatique. */
+export function gameOutputChoice(audio: Pick<CabinetAudio, 'gameOutput'> | undefined): GameOutputChoice {
+  return audio?.gameOutput === 'playfield' || audio?.gameOutput === 'backglass' ? audio.gameOutput : 'auto';
+}
+
 /**
- * Sortie de l'étape « Son » dont le son compte pour la partie, dans l'ordre `order` (par défaut le
- * playfield, à défaut le fronton). Le haut-parleur d'un écran de la borne (HDMI d'un moniteur) ne
- * vaut que s'il n'y a rien d'autre (28/11/2026 : playfield sur l'écran, enceintes sur le fronton, le son
- * sortait de l'écran). Une sortie absente (carte débranchée) passe après celles qui sont là.
+ * Pourquoi une sortie est voulue. Un jeu sans choix de sortie joue tout (musique, voix, bruits mécaniques)
+ * sur UN périphérique pour tout son processus, et un flux stéréo ne sort que sur l'AVANT d'une carte 5.1 ou 7.1
+ * (Windows ne le recopie pas sur les autres paires, sauf option « Speaker Fill » du pilote) : la règle part de
+ * là. La table de décision par profil est fixée par packages/core/src/test/game-audio-route.test.ts.
+ */
+export type GameOutputReason =
+  | 'single' /** une seule sortie à l'étape « Son », ou les deux rôles sur la même */
+  | 'ssf-shared' /** SSF sur une seule carte : l'avant de la carte est le fronton */
+  | 'ssf-front' /** SSF, cartes distinctes : l'avant du plateau n'alimente rien, le fronton reçoit le stéréo */
+  | 'playfield' /** stéréo, surround, avant-arrière : le plateau d'abord, là où les bruits sont attendus */
+  | 'screen-speaker' /** le haut-parleur d'un écran écarté au profit de l'autre sortie */
+  | 'fallback' /** la sortie préférée est absente : l'autre, présente */
+  | 'manual' /** le choix du joueur */
+  | 'manual-fallback' /** le choix du joueur est absent : l'autre sortie, présente */
+  | 'vpx-order'; /** ordre de VPX : le fronton d'abord */
+
+export interface WantedGameOutput {
+  id: string;
+  role: AudioRole;
+  reason: GameOutputReason;
+  /** Le choix du joueur vise le plateau d'une borne SSF aux cartes distinctes : l'avant de cette carte n'alimente rien. */
+  silentFront?: boolean;
+}
+
+/**
+ * Sortie de l'étape « Son » que Windows doit prendre comme sortie par défaut pour la partie d'un jeu sans choix
+ * de sortie (Future Pinball, Pinball FX, FX3, Midnight : la même décision pour tous). D'après le mixage
+ * (`playfieldMode`), les sorties de l'étape « Son » et les sorties branchées :
+ *  - le choix du joueur (`audio.gameOutput`) d'abord, si cette sortie est là (sinon l'autre) ;
+ *  - une seule sortie, ou la même pour les deux rôles : celle-là ;
+ *  - SSF, cartes distinctes : le fronton, car le plateau n'a que l'arrière et les côtés ; un jeu stéréo sort sur l'avant ;
+ *  - sinon (stéréo, surround, avant-arrière) : le plateau, mais le haut-parleur d'un écran de la borne ne vaut
+ *    que s'il n'y a pas d'autre sortie (28/11/2026 : plateau sur l'écran, enceintes au fronton, la musique sortait de l'écran) ;
+ *  - une sortie absente (carte débranchée, écran éteint) passe après celles qui sont là.
+ * Avec `order` (VPX), l'ancienne règle : l'ordre donné, le haut-parleur d'un écran en dernier.
  */
 export function wantedGameOutput(
   audio: CabinetAudio | undefined,
   outputs: readonly ObservedAudioOutput[] = [],
   displays: readonly ObservedDisplay[] = [],
-  order: readonly AudioRole[] = GAME_AUDIO_ORDER,
-): { id: string; role: AudioRole } | undefined {
-  const candidates: { id: string; role: AudioRole }[] = [];
-  for (const role of order) {
-    const id = audio?.roles[role];
-    if (id) candidates.push({ id, role });
-  }
-  const seen = (c: { id: string }) => outputs.find((o) => same(o.endpointId, c.id));
-  const speakers = (c: { id: string }) => {
-    const o = seen(c);
-    return !!o && !audioScreen(o, [...displays]);
+  order?: readonly AudioRole[],
+): WantedGameOutput | undefined {
+  const seen = (id: string | undefined) => (id ? outputs.find((o) => same(o.endpointId, id)) : undefined);
+  const isScreen = (id: string | undefined) => {
+    const o = seen(id);
+    return !!o && !!audioScreen(o, [...displays]);
   };
-  return candidates.find(speakers) ?? candidates.find((c) => seen(c)) ?? candidates[0];
+  const pick = (role: AudioRole, reason: GameOutputReason): WantedGameOutput | undefined => {
+    const id = audio?.roles[role];
+    return id ? { id, role, reason } : undefined;
+  };
+  const other = (role: AudioRole): AudioRole => (role === 'playfield' ? 'backglass' : 'playfield');
+
+  // VPX : l'ordre donné ; le haut-parleur d'un écran passe après les autres sorties.
+  if (order) {
+    const candidates = order.map((role) => pick(role, 'vpx-order')).filter((c): c is WantedGameOutput => !!c);
+    return candidates.find((c) => seen(c.id) && !isScreen(c.id)) ?? candidates.find((c) => seen(c.id)) ?? candidates[0];
+  }
+
+  const playfield = audio?.roles.playfield;
+  const backglass = audio?.roles.backglass;
+  if (!playfield && !backglass) return undefined;
+  // Une seule sortie en tout, ou les deux rôles sur la même (SSF sur une carte, tout sur la carte en stéréo).
+  if (!playfield || !backglass || same(playfield, backglass)) {
+    const role: AudioRole = playfield ? 'playfield' : 'backglass';
+    return { ...pick(role, audio?.playfieldMode === 'ssf' && playfield && backglass ? 'ssf-shared' : 'single')! };
+  }
+
+  const ssf = audio?.playfieldMode === 'ssf';
+  // Le choix du joueur : sa sortie si elle est là, sinon l'autre si elle est là, sinon sa sortie (« introuvable » au journal).
+  const choice = gameOutputChoice(audio);
+  if (choice !== 'auto') {
+    const first = pick(choice, 'manual')!;
+    const second = pick(other(choice), 'manual-fallback')!;
+    if (seen(first.id)) return { ...first, ...(ssf && choice === 'playfield' && { silentFront: true }) };
+    return seen(second.id) ? second : first;
+  }
+
+  // Automatique. SSF : l'avant du plateau est le fronton, ses rangées arrière et côtés ne reçoivent rien d'un jeu stéréo.
+  if (ssf) return pick('backglass', 'ssf-front');
+  // Sinon, le plateau, sauf si c'est le haut-parleur d'un écran et que l'autre sortie en est un vrai (ou l'inverse : à défaut).
+  const first = pick('playfield', 'playfield')!;
+  const second = pick('backglass', 'fallback')!;
+  if (seen(first.id) && !isScreen(first.id)) return first;
+  if (seen(second.id) && !isScreen(second.id)) return seen(first.id) ? { ...second, reason: 'screen-speaker' } : second;
+  if (seen(first.id)) return first;
+  return seen(second.id) ? second : first;
+}
+
+const ROLE_NAME: Record<AudioRole, string> = { playfield: 'plateau', backglass: 'fronton' }; // i18n-ignore : journal
+
+const REASON_TEXT: Record<GameOutputReason, string> = {
+  single: 'la seule sortie de l’étape « Son »', // i18n-ignore : journal
+  'ssf-shared': 'SSF sur une seule carte : un jeu stéréo ne sort que sur l’avant de la carte, c’est-à-dire au fronton (ses autres prises ne reçoivent rien, sauf si le pilote remplit les autres haut-parleurs)', // i18n-ignore : journal
+  'ssf-front': 'SSF : le plateau n’a que l’arrière et les côtés, un jeu stéréo sort sur l’avant, qui est le fronton', // i18n-ignore : journal
+  playfield: 'le plateau d’abord, là où les bruits sont attendus', // i18n-ignore : journal
+  'screen-speaker': 'le haut-parleur d’un écran de la borne ne sert qu’à défaut d’autre sortie, la musique n’y est pas à sa place', // i18n-ignore : journal
+  fallback: 'la sortie du plateau est absente, le fronton la remplace', // i18n-ignore : journal
+  manual: 'ton choix dans l’étape « Son »', // i18n-ignore : journal
+  'manual-fallback': 'ta sortie choisie est absente, l’autre la remplace', // i18n-ignore : journal
+  'vpx-order': 'ce qui n’a pas de choix de sortie dans VPX (ROM, B2S) suit le fronton d’abord', // i18n-ignore : journal
+};
+
+function why(wanted: WantedGameOutput): string {
+  return `${REASON_TEXT[wanted.reason]}${wanted.silentFront ? ' ; attention : en SSF le plateau n’a que l’arrière et les côtés, et un jeu stéréo sort sur l’avant de cette carte, que rien n’alimente : peu ou pas de son' : ''}`; // i18n-ignore : journal
 }
 
 /**
@@ -60,9 +151,12 @@ export function gameAudioRoute(input: { defaultId: string | undefined; outputs: 
   if (!wanted) return { line: 'aucune sortie à l’étape « Son » : la sortie par défaut de Windows reste celle du jeu.' }; // i18n-ignore : journal
   const seen = input.outputs.find((o) => same(o.endpointId, wanted.id));
   const name = seen?.friendlyName ?? input.audio?.outputs.find((o) => same(o.endpointId, wanted.id))?.lastSeen?.friendlyName ?? wanted.id;
-  if (!seen) return { line: `la sortie « ${name} » de l’étape « Son » (${wanted.role}) est introuvable (écran éteint, carte débranchée ?) : la sortie par défaut de Windows reste celle du jeu.` }; // i18n-ignore : journal
-  if (same(input.defaultId, wanted.id)) return { line: `le jeu joue déjà sur « ${name} », la sortie de l’étape « Son » (${wanted.role}).` }; // i18n-ignore : journal
-  return { target: { id: seen.endpointId, name, role: wanted.role }, line: `ce qui n’a pas de choix de sortie joue sur la sortie par défaut : « ${name} » (étape « Son », ${wanted.role}) est posée comme sortie par défaut de Windows pour la partie.` }; // i18n-ignore : journal
+  const role = ROLE_NAME[wanted.role];
+  const mode = input.audio?.playfieldMode ?? 'stereo';
+  const because = `${why(wanted)} (mixage « ${mode} »)`; // i18n-ignore : journal
+  if (!seen) return { line: `la sortie « ${name} » de l’étape « Son » (${role}) est introuvable (écran éteint, carte débranchée ?) : la sortie par défaut de Windows reste celle du jeu ; voulue parce que ${because}.` }; // i18n-ignore : journal
+  if (same(input.defaultId, wanted.id)) return { line: `le jeu joue déjà sur « ${name} », la sortie de l’étape « Son » (${role}) : ${because}.` }; // i18n-ignore : journal
+  return { target: { id: seen.endpointId, name, role: wanted.role }, line: `ce qui n’a pas de choix de sortie joue sur la sortie par défaut : « ${name} » (étape « Son », ${role}) est posée comme sortie par défaut de Windows pour la partie, parce que ${because}.` }; // i18n-ignore : journal
 }
 
 // Son du menu et sortie par défaut posée pour un jeu. Chromium (Electron) perd la sortie nommée d'un flux

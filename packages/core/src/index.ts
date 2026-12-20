@@ -455,6 +455,8 @@ export * from './futurepinball-archive';
 export * from './futurepinball-diagnostics';
 export * from './futurepinball-charge';
 export * from './futurepinball-dof';
+export * from './futurepinball-scores';
+export * from './scores-source';
 export * from './game-audio-route';
 export * from './futurepinball-libraries';
 export * from './futurepinball-view';

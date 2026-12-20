@@ -458,6 +458,12 @@ export interface CabinetAudio {
   /** In frontrear: channel of the speaker on the lockbar side (left: Sound3D 6, right: 7). */
   lockbarChannel?: 'left' | 'right';
   /**
+   * Games without an output choice (Future Pinball, Pinball FX, FX3, Midnight) play everything on one
+   * Windows output. Absent: automatic (game-audio-route.ts picks from the mix and the outputs);
+   * "playfield" or "backglass": the player's choice, kept when that output is there.
+   */
+  gameOutput?: 'playfield' | 'backglass';
+  /**
    * Where the player heard each pair of speakers of the playfield output during the channel test of the
    * "Son" step (audio.ts SpeakerPlace). Absent: cabinet from before this, or settings kept without a new test.
    */

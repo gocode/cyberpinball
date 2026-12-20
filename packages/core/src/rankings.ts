@@ -113,7 +113,9 @@ function parseTable(raw: unknown): PresenceTable | undefined {
   const manufacturer = typeof r.manufacturer === 'string' && r.manufacturer.length <= 60 && !/[\x00-\x1f]/.test(r.manufacturer) ? r.manufacturer : undefined;
   const year = typeof r.year === 'number' && Number.isInteger(r.year) && r.year >= 1900 && r.year <= 2200 ? r.year : undefined;
   const vpsId = typeof r.vpsId === 'string' && /^[A-Za-z0-9_-]{1,40}$/.test(r.vpsId) ? r.vpsId : undefined;
-  return { title: r.title, ...(manufacturer ? { manufacturer } : {}), ...(year ? { year } : {}), ...(vpsId ? { vpsId } : {}) };
+  // Non signé (signedText ne le couvre pas) : il ne sert qu'à ranger le score dans le bon jeu.
+  const engine = r.engine === 'futurepinball' ? ('futurepinball' as const) : undefined;
+  return { title: r.title, ...(manufacturer ? { manufacturer } : {}), ...(year ? { year } : {}), ...(vpsId ? { vpsId } : {}), ...(engine ? { engine } : {}) };
 }
 
 /** Un score reçu, vérifié champ par champ puis par sa signature ; undefined : laissé de côté. */
@@ -381,7 +383,13 @@ export function rankingPlayers(store: RankingStore, q: Omit<RankingQuery, 'limit
 // Affichage seulement : XP, badges, défis, dépassements, fin de partie et tables du jour lisent
 // toujours rankingBoard, sur la version exacte.
 
-const titleKey = (table: PresenceTable) => `${vpsKey(table.title) || table.title.toLowerCase()}|${table.year ?? ''}`;
+const titleKey = (table: PresenceTable) => `${table.engine === 'futurepinball' ? 'fp|' : ''}${vpsKey(table.title) || table.title.toLowerCase()}|${table.year ?? ''}`;
+
+/**
+ * La clé du jeu d'un identifiant VPS (« v:<id> »). Future Pinball a son propre jeu, à part de celui de
+ * VPX : une même table ne classe pas ses joueurs FP et VPX ensemble (physiques et fins de partie différentes).
+ */
+export const vpsGameKey = (vpsId: string, engine?: PresenceTable['engine']) => `${engine === 'futurepinball' ? 'f' : ''}v:${vpsId}`;
 
 /**
  * Les scores réunis par jeu : l'identifiant VPS ; sans lui, le titre et l'année. Un score sans
@@ -400,7 +408,7 @@ export function rankingGames(store: Pick<RankingStore, 'scores'>): Map<string, R
     const title = titleKey(s.table);
     const claimed = ids.get(title);
     const id = s.table.vpsId ?? (claimed?.size === 1 ? [...claimed][0] : undefined);
-    const key = id ? `v:${id}` : `t:${title}`;
+    const key = id ? vpsGameKey(id, s.table.engine) : `t:${title}`;
     const list = games.get(key);
     if (list) list.push(s);
     else games.set(key, [s]);

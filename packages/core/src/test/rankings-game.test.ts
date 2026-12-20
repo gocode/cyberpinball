@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import * as assert from 'node:assert/strict';
-import { emptyRankings, gameBalls, gameBoard, ladderReach, rankingBoard, rankingGames, type RankedScore, type RankingStore } from '../rankings';
+import { emptyRankings, gameBalls, gameBoard, ladderReach, rankingBoard, rankingGames, signScore, verifyScore, vpsGameKey, type RankedScore, type RankingStore } from '../rankings';
+import { createPlayerKey } from '../sharing';
+import { presenceTableLabel } from '../social';
 
 const BOARD_A = `${'a'.repeat(64)}:`;
 const BOARD_B = `${'b'.repeat(64)}:`;
@@ -67,4 +69,29 @@ test('bloquer un joueur ne rend pas sûre une place qui ne l’était pas', () =
   const board = gameBoard(s, only(s), { balls: 3, period: 'all', scope: 'world', me, blocked: new Set([crowd[0]!.key]) }, NOW);
   assert.equal(board.lines.length, 100);
   assert.equal(board.lines[board.mine!]!.unsure, true);
+});
+
+test('Future Pinball et VPX d’un même jeu ont chacun leur classement, jamais mélangés (19/12/2026)', () => {
+  const fp = { title: 'Essai', year: 1990, vpsId: 'jeu1', engine: 'futurepinball' as const };
+  const s = store(score('moi', 100), score('sam', 200), score('fred', 900, { table: fp, board: BOARD_B }), score('zoe', 700, { table: fp, board: BOARD_B }));
+  const games = rankingGames(s);
+  assert.deepEqual([...games.keys()].sort(), [vpsGameKey('jeu1'), vpsGameKey('jeu1', 'futurepinball')].sort());
+  assert.deepEqual(games.get(vpsGameKey('jeu1'))!.map((x) => x.name), ['moi', 'sam']);
+  assert.deepEqual(games.get(vpsGameKey('jeu1', 'futurepinball'))!.map((x) => x.name), ['fred', 'zoe']);
+  // Sans identifiant VPS, le titre et l'année séparent aussi les deux moteurs.
+  const bare = store(score('a', 1, { table: { title: 'Essai !', year: 1990 } }), score('b', 2, { table: { title: 'Essai !', year: 1990, engine: 'futurepinball' } }));
+  assert.equal(rankingGames(bare).size, 2);
+});
+
+test('le moteur Future Pinball d’un score reçu est gardé sans casser la signature, et nomme le jeu', () => {
+  const key = createPlayerKey();
+  const fields = { name: 'Ana', board: BOARD_A, table: { title: 'Essai', year: 1990, vpsId: 'jeu1', engine: 'futurepinball' as const }, score: 5, at: AT, how: 'rom' as const };
+  const sent = signScore(key, fields);
+  const got = verifyScore(JSON.parse(JSON.stringify(sent)), new Date(AT));
+  assert.equal(got?.table.engine, 'futurepinball');
+  // Une borne plus ancienne relaie le score sans le champ : la signature ne le couvre pas, le score reste valable.
+  const old = { ...sent, table: { title: 'Essai', year: 1990, vpsId: 'jeu1' } };
+  assert.equal(verifyScore(JSON.parse(JSON.stringify(old)), new Date(AT))?.table.engine, undefined);
+  assert.equal(presenceTableLabel(fields.table).endsWith('Future Pinball'), true);
+  assert.equal(presenceTableLabel({ title: 'Essai' }), 'Essai');
 });

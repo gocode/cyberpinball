@@ -155,9 +155,10 @@ test('la carte ne vient que d’une partie finie du relevé en direct', () => {
   const front = read('app', 'src', 'frontend.ts');
   const calls = front.split('endCard.gameOver(').length - 1;
   assert.equal(calls, 1, 'un seul déclencheur');
-  assert.equal(front.split('endCardAfterGame(').length - 1, 2, 'une définition, un appel');
+  // Une définition, deux appels : la partie VPX relevée en direct, et la partie Future Pinball au retour du jeu (sa mémoire n'est écrite qu'à la fermeture).
+  assert.equal(front.split('endCardAfterGame(').length - 1, 3, 'une définition, deux appels');
   // Le rappel de fin de partie est commun aux deux relevés en direct : inspector (table à ROM) et variables du script (sans ROM).
-  const at = front.indexOf('endCardAfterGame(');
+  const at = front.indexOf('endCardAfterGame(', front.indexOf('const liveScoreEvents'));
   const before = front.slice(front.lastIndexOf('const liveScoreEvents', at), at);
   assert.match(before, /onGame: \(g, finished\) =>/);
   assert.match(before, /if \(finished\) $/);

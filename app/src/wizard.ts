@@ -149,6 +149,7 @@ import {
   saveCabinet,
   toPhysicalScreen,
   vpxDisplayId,
+  wantedGameOutput,
   writeWithBackup,
   sizeFromDiagonal,
   vpxFlipperEdge,
@@ -411,6 +412,13 @@ interface SoundStep {
   frontRearAsk?: boolean;
   /** Réponse à cette question, pour la sortie testée : canal côté joueur, stéréo, ou rien entendu. */
   frontRear?: { endpointId: string; answer: 'left' | 'right' | 'stereo' | 'none' };
+  /**
+   * « Son des jeux sans choix de sortie » (Future Pinball, Pinball FX…) : question posée en fin d'étape quand le
+   * fronton et le plateau sont deux sorties. Pendant la question, la phase est « channels ».
+   */
+  gameOutputAsk?: boolean;
+  /** Réponse : absente, automatique (CabinetAudio.gameOutput). */
+  gameOutput?: 'playfield' | 'backglass';
   /** Configurations proposées avant toute question (audio-setups.ts) ; la dernière place est « pas à pas ». */
   setups?: { list: AudioSetup[]; index: number; detected: string };
   /** Configuration essayée : la vérification rapide attend chaque paire à sa place. */
@@ -2119,9 +2127,26 @@ function startGameButtons(): void {
 }
 
 /** Fin de l'étape « Son » : seule, son récapitulatif ; dans l'assistant complet, les boutons du jeu. */
-function soundDone(): void {
+function soundFinish(): void {
   if (only) wizard.phase = 'summary';
   else startGameButtons();
+}
+
+/** Le fronton et le plateau sont deux sorties : le joueur peut dire laquelle prendre pour les jeux sans choix de sortie. */
+function gameOutputChoosable(roles: Partial<Record<AudioRole, string>>): boolean {
+  return Boolean(roles.playfield && roles.backglass && roles.playfield.toLowerCase() !== roles.backglass.toLowerCase());
+}
+
+/** Fin des réponses de l'étape « Son » : la question « Son des jeux sans choix de sortie », si elle a un sens, puis la suite. */
+function soundDone(): void {
+  const sound = wizard.sound;
+  if (sound && gameOutputChoosable(sound.roles)) {
+    sound.gameOutputAsk = true;
+    sound.choice = undefined;
+    wizard.phase = 'channels';
+    return;
+  }
+  soundFinish();
 }
 
 /** Retour au dernier écran des boutons du jeu, les boutons avancés : l'étape d'avant le lanceur. */
@@ -3129,7 +3154,7 @@ function startSound(back = false): void {
   // Les sorties qui ont un rôle passent en premier : fronton, puis plateau.
   const rank = (o: ObservedAudioOutput) => (o.endpointId === roles.backglass ? 0 : o.endpointId === roles.playfield ? 1 : 2);
   outputs.sort((a, b) => rank(a) - rank(b));
-  wizard.sound = { outputs, index: 0, roles, reasons, pairIndex: 0, places: {} };
+  wizard.sound = { outputs, index: 0, roles, reasons, pairIndex: 0, places: {}, ...(previous?.audio?.gameOutput && { gameOutput: previous.audio.gameOutput }) };
   // D'abord les configurations proposées d'après ce qui est détecté ; « pas à pas » reste le dernier choix.
   const input = {
     outputs,
@@ -3471,12 +3496,60 @@ function handleFrontRearKey(is: (group: string[]) => boolean): boolean {
   return true;
 }
 
+/** « Son des jeux sans choix de sortie » est posée (fin de l'étape, fronton et plateau sur deux sorties). */
+function askingGameOutput(): boolean {
+  const sound = wizard.sound;
+  return wizard.phase === 'channels' && Boolean(sound?.gameOutputAsk);
+}
+
+/** Réponses : automatique (la règle de gameAudioRoute), le plateau, le fronton. */
+const GAME_OUTPUT_ANSWERS: { role: ControlRole; value: 'playfield' | 'backglass' | undefined }[] = [
+  { role: 'previous', value: undefined },
+  { role: 'next', value: 'playfield' },
+  { role: 'confirm', value: 'backglass' },
+];
+
+/** Ce que choisit « Automatique » pour la configuration en cours : la sortie, et de quel rôle. */
+function autoGameOutput(): { role: AudioRole; name: string } | undefined {
+  const built = buildAudio();
+  if (!built) return undefined;
+  const model: CabinetAudio = { ...built };
+  delete model.gameOutput;
+  const wanted = wantedGameOutput(model, audio, displays);
+  const output = audioById(wanted?.id);
+  return wanted && output ? { role: wanted.role, name: output.friendlyName } : undefined;
+}
+
+function gameOutputAnswerLabel(value: 'playfield' | 'backglass' | undefined): string {
+  if (value === 'playfield') return t('Sur le plateau');
+  if (value === 'backglass') return t('Dans le fronton');
+  const auto = autoGameOutput();
+  return auto ? t('Automatique ({role}) : {output}', { role: auto.role === 'playfield' ? t('plateau') : t('fronton'), output: auto.name }) : t('Automatique');
+}
+
+function handleGameOutputKey(is: (group: string[]) => boolean): boolean {
+  const sound = wizard.sound!;
+  if (is(KEYS.back)) {
+    sound.gameOutputAsk = false;
+    backFromSoundEnd(sound);
+    return true;
+  }
+  const answer = GAME_OUTPUT_ANSWERS.find((a) => is(KEYS[a.role]));
+  if (!answer) return false;
+  if (answer.value) sound.gameOutput = answer.value;
+  else delete sound.gameOutput;
+  sound.gameOutputAsk = false;
+  soundFinish();
+  return true;
+}
+
 /**
  * Une paire de haut-parleurs à la fois : flipper gauche, plateau près du joueur ;
  * flipper droit, plateau côté fronton ; Start, dans le fronton ; Exit, rien entendu.
  */
 function handleChannelKey(is: (group: string[]) => boolean): boolean {
   const sound = wizard.sound!;
+  if (askingGameOutput()) return handleGameOutputKey(is);
   if (askingFrontRear()) return handleFrontRearKey(is);
   if (sound.stereoCard) return handleStereoCardKey(is);
   const output = playfieldAudio()!;
@@ -3559,6 +3632,13 @@ function soundQuestion(): { key: string; answers: SoundAnswer[]; initial: number
     };
   }
   if (wizard.phase !== 'channels') return undefined;
+  if (askingGameOutput()) {
+    return {
+      key: 'gameoutput',
+      answers: [...GAME_OUTPUT_ANSWERS.map((a) => ({ label: gameOutputAnswerLabel(a.value), role: a.role })), back],
+      initial: Math.max(0, GAME_OUTPUT_ANSWERS.findIndex((a) => a.value === sound.gameOutput)),
+    };
+  }
   if (askingFrontRear()) return { key: 'frontrear', answers: [...FRONT_REAR_ANSWERS.map((a) => ({ label: a.label(), role: a.role })), back], initial: 0 };
   const card = sound.stereoCard;
   if (card) {
@@ -3640,6 +3720,17 @@ function backFromSummary(): void {
   if (!only) return startTilt(true);
   const sound = wizard.sound;
   if (!sound) return askQuit();
+  // Fin de l'étape « Son » : la question des jeux sans choix de sortie, quand elle a été posée.
+  if (gameOutputChoosable(sound.roles)) {
+    sound.gameOutputAsk = true;
+    wizard.phase = 'channels';
+    return;
+  }
+  backFromSoundEnd(sound);
+}
+
+/** Retour arrière depuis la fin de l'étape « Son » : la dernière question posée avant elle. */
+function backFromSoundEnd(sound: SoundStep): void {
   // Haut-parleurs de l'écran du playfield : la question « D'où vient ce son ? ».
   if (sound.chosen?.frontRearTest && playfieldAudio()) {
     sound.frontRearAsk = true;
@@ -3723,6 +3814,8 @@ function buildAudio(): CabinetAudio | undefined {
     ...(lockbarPair && { lockbarPair }),
     ...(lockbarChannel && { lockbarChannel }),
     ...(places && Object.keys(places).length > 0 && { places }),
+    // Le choix des jeux sans choix de sortie n'a de sens qu'avec deux sorties distinctes.
+    ...(sound.gameOutput && gameOutputChoosable(sound.roles) && { gameOutput: sound.gameOutput }),
   };
 }
 
@@ -3748,6 +3841,7 @@ function wantedSound(): { kind: string; key: string; [field: string]: unknown } 
     const output = sound.outputs[sound.index]!;
     return { kind: 'output', key: `sortie:${output.endpointId}`, friendlyName: output.friendlyName, ...sameNameRank(output), beeps: sound.index + 1 };
   }
+  if (askingGameOutput()) return { kind: 'stop', key: '' };
   const output = playfieldAudio();
   if (askingFrontRear() && output) {
     // Le seul canal gauche : d'où il vient dit où sont les haut-parleurs de l'écran.
@@ -3848,7 +3942,10 @@ function audioSummary(): string[] {
       sound3D,
     });
   };
-  return AUDIO_ROLES.map(line);
+  const lines = AUDIO_ROLES.map(line);
+  if (!gameOutputChoosable(model.roles)) return lines;
+  const choice = model.gameOutput === 'playfield' ? t('plateau') : model.gameOutput === 'backglass' ? t('fronton') : t('automatique');
+  return [...lines, t('Jeux sans choix de sortie : {choice}', { choice })];
 }
 
 /** Un rôle passé faute d'écran à proposer (ni affecté, ni « aucun écran ») est sauté aussi en revenant. */
@@ -4865,6 +4962,12 @@ function unusedView(index: number, base: Record<string, unknown>, assignedRole: 
   };
 }
 
+/** En SSF aux cartes distinctes, le plateau n'a que l'arrière et les côtés : un jeu stéréo sort sur l'avant, le fronton. */
+function gameOutputNotice(): string | undefined {
+  const model = buildAudio();
+  return model?.playfieldMode === 'ssf' ? t('En SSF, le plateau n’a que l’arrière et les côtés : un jeu en stéréo y serait presque muet. Le fronton convient mieux.') : undefined;
+}
+
 function soundView(index: number, base: { notice?: string } & Record<string, unknown>, assignedRole: RoleId | undefined) {
   const sound = wizard.sound!;
   const card = wizard.phase === 'channels' ? sound.stereoCard : undefined;
@@ -4896,6 +4999,21 @@ function soundView(index: number, base: { notice?: string } & Record<string, unk
       }),
       hint: SOUND_HINT(),
       // Les réponses en liste, la réponse actuelle en surbrillance (soundQuestion).
+      buttons: soundAnswersView(),
+    };
+  }
+
+  if (askingGameOutput()) {
+    // Même présentation que la question précédente : pas de grand titre, la question et ses réponses.
+    return {
+      ...base,
+      highlight: true,
+      prompt: '',
+      name: '',
+      details: '',
+      notice: gameOutputNotice() ?? notice,
+      step: t('Future Pinball, Pinball FX et Pinball FX Midnight n’ont pas de réglage de sortie audio : tout leur son sort par une seule sortie. Laquelle ?'),
+      hint: SOUND_HINT(),
       buttons: soundAnswersView(),
     };
   }
@@ -5012,7 +5130,7 @@ function progressCount(): string | undefined {
   if (wizard.phase === 'assign' && ROLES[wizard.roleIndex]) return t('Rôle {n} sur {total}', { n: wizard.roleIndex + 1, total: ROLES.length });
   const sound = wizard.sound;
   if (wizard.phase === 'sound' && sound) return t('Sortie {n} sur {total}', { n: sound.index + 1, total: sound.outputs.length });
-  const output = wizard.phase === 'channels' && sound && !sound.stereoCard && !askingFrontRear() ? playfieldAudio() : undefined;
+  const output = wizard.phase === 'channels' && sound && !sound.stereoCard && !askingFrontRear() && !askingGameOutput() ? playfieldAudio() : undefined;
   if (output) return sound!.chosen ? t('Vérification {n} sur {total}', { n: sound!.pairIndex + 1, total: speakerPairsOf(output).length }) : t('Haut-parleurs {n} sur {total}', { n: sound!.pairIndex + 1, total: speakerPairsOf(output).length });
   return undefined;
 }

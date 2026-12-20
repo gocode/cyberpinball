@@ -169,6 +169,15 @@ export const messages: Record<string, string> = {
   'Trois bips sur un seul des deux haut-parleurs de l’écran du playfield. D’où vient ce son ?': 'Three beeps on only one of the playfield screen’s two speakers. Where does this sound come from?',
   'Rien entendu sur les haut-parleurs de l’écran du playfield : son volume est-il monté, ses haut-parleurs activés dans ses menus ? Le plateau reste en stéréo.':
     'Nothing heard on the playfield screen speakers: is its volume up, are its speakers enabled in its menus? The playfield stays in stereo.',
+  // Son des jeux sans choix de sortie (wizard.ts).
+  'Future Pinball, Pinball FX et Pinball FX Midnight n’ont pas de réglage de sortie audio : tout leur son sort par une seule sortie. Laquelle ?':
+    'Future Pinball, Pinball FX and Pinball FX Midnight have no audio output setting: all their sound comes out of a single output. Which one?',
+  'Automatique ({role}) : {output}': 'Automatic ({role}): {output}',
+  Automatique: 'Automatic',
+  'En SSF, le plateau n’a que l’arrière et les côtés : un jeu en stéréo y serait presque muet. Le fronton convient mieux.':
+    'In SSF mode the playfield only has the rear and side speakers: a stereo game would be almost silent there. The backbox suits it better.',
+  'Jeux sans choix de sortie : {choice}': 'Games with no output setting: {choice}',
+  automatique: 'automatic',
   'la gauche de ton côté': 'left on your side',
   'la droite de ton côté': 'right on your side',
   '{role} : {output}{where}, avant-arrière, {side} (Sound3D {sound3D})': '{role}: {output}{where}, front-rear, {side} (Sound3D {sound3D})',

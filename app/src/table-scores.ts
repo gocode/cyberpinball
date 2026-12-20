@@ -25,6 +25,7 @@ import {
   newGameRecords,
   newRecords,
   readRomLastGame,
+  readsEveryGame,
   romBlankScores,
   readRomRecords,
   readTableRecords,
@@ -138,6 +139,8 @@ export interface TableScores {
    * d'essai) : cette mémoire, figée pour `finish`, qui la lit plus tard.
    */
   settle(table: TableEntry, snapshot: ScoresSnapshot): ScoresSnapshot;
+  /** Garde des scores lus ailleurs que dans une ROM (Future Pinball) : refusés les non-scores, profil, journal ; ce qui a été gardé. */
+  keep(table: TableEntry, scores: PlayedScore[]): PlayedScore[];
   /** Au retour : les scores de la partie, gardés ; ce qui a été gardé. */
   finish(table: TableEntry, snapshot: ScoresSnapshot, game: GameScores): Promise<PlayedScore[]>;
   /** Le tableau d'une période. */
@@ -269,7 +272,26 @@ export function createTableScores(opts: TableScoresOptions): TableScores {
     return { scores, romWithoutMap, everyGame };
   }
 
+  /**
+   * Les parties lues par un autre relevé que la mémoire d'une ROM (Future Pinball, futurepinball-scores.ts) : mêmes
+   * règles, gardées au journal des scores de la table. Rendu : ce qui a été gardé.
+   */
+  function keep(table: TableEntry, scores: PlayedScore[]): PlayedScore[] {
+    let played = scores;
+    // Rendu à l'appelant, qui publie et compte les niveaux : rien qui ne soit un score (score.ts).
+    const refused = played.filter((p) => !isScore(p.score));
+    if (refused.length) log(`Tableau des scores (${table.id}) : écarté, pas un score : ${refused.map((p) => p.score).join(', ')} (${refused[0]!.how}).`); // i18n-ignore : journal
+    played = played.filter((p) => isScore(p.score));
+    if (!played.length) return [];
+    if (opts.profile) played = played.map((p) => ({ ...p, profile: opts.profile }));
+    if (addPlayed(load(), table.id, played, now())) save();
+    log(`Tableau des scores (${table.id}) : ${played.map((p) => `${p.score}${p.initials ? ` ${p.initials}` : ''}`).join(', ')} (${played[0]!.how}).`); // i18n-ignore : journal
+    return played;
+  }
+
   return {
+    keep,
+
     reload() {
       journal = undefined;
     },
@@ -324,15 +346,7 @@ export function createTableScores(opts: TableScoresOptions): TableScores {
       // Relevé en direct (solo-score-watch.ts) : chaque partie de la session, la partie quittée en cours
       // comprise. Les initiales viennent de la mémoire de la ROM quand son score y est entré.
       if (game.tracked?.length) played = mergeTracked(game.tracked, played, at);
-      // Rendu à l'appelant, qui publie et compte les niveaux : rien qui ne soit un score (score.ts).
-      const refused = played.filter((p) => !isScore(p.score));
-      if (refused.length) log(`Tableau des scores (${table.id}) : écarté, pas un score : ${refused.map((p) => p.score).join(', ')} (${refused[0]!.how}).`); // i18n-ignore : journal
-      played = played.filter((p) => isScore(p.score));
-      if (!played.length) return [];
-      if (opts.profile) played = played.map((p) => ({ ...p, profile: opts.profile }));
-      if (addPlayed(load(), table.id, played, now())) save();
-      log(`Tableau des scores (${table.id}) : ${played.map((p) => `${p.score}${p.initials ? ` ${p.initials}` : ''}`).join(', ')} (${played[0]!.how}).`); // i18n-ignore : journal
-      return played;
+      return keep(table, played);
     },
 
     solo(table) {
@@ -408,7 +422,8 @@ export function createTableScores(opts: TableScoresOptions): TableScores {
         lines: scoreBoard(played, records.scores, period, at),
         games: gamesInPeriod(played, period, at),
         tableBoard: Boolean(records.scores?.length),
-        everyGame: records.everyGame,
+        // Future Pinball : chaque partie se relit dans la mémoire du jeu (scores-source.ts), sans ROM ni carte.
+        everyGame: records.everyGame || readsEveryGame(table.emulator),
         romWithoutMap: records.romWithoutMap && !records.everyGame,
         ...(unread.has(table.id) && !played.length ? { unreadable: true } : {}),
       };

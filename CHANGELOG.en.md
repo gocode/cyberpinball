@@ -13,6 +13,16 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.27 · 2026-12-20
+
+- Future Pinball and the Pinball FX games (FX, FX3, Midnight), which have no audio output setting, now pick the output of their sound by themselves from your setup (stereo, SSF, exciters, HDMI amplifier): the playfield when mechanical sounds are expected there, the backbox when the playfield gets nothing from a stereo game or is only a screen's speaker. The log of each launch says which output was chosen and why.
+- New question at the end of the wizard's "Sound" step when the backbox and the playfield are two outputs: "Sound of games with no output setting: automatic, playfield or backbox". All of the game's sound comes out of the chosen output (a game has only one for music and effects); the summary reminds it.
+- Future Pinball: your game score is now read like a VPX table's. It enters the table's score board, the rankings, the challenges, XP and badges. Cyber Pinball reads it from the memory the table writes when the game closes: tables of the PinEvent V2 / FizX family (Masters of the Universe, Attack From Mars, Retroflair, Sonic 2…) provide it, with the initials when you entered them on the table's honour board.
+- A multiplayer game on a Future Pinball table keeps each player's score in the table's board, without publishing anything online.
+- A Future Pinball table that gives no score (no memory written, or no known score in it) says so in the log with the reason, and the table's sheet shows it.
+- Scores on a Future Pinball table are ranked apart from the same table under VPX: "By game" shows two entries (the second carries "Future Pinball"), and the ranking shown on a Future Pinball table's sheet counts Future Pinball players only.
+- After a Future Pinball game, the end-of-game card appears as after a VPX game (your score, the ranking, the challenge), and the table sheet's score board opens. The "scores not read by Cyber Pinball" note is gone, and a Future Pinball game is no longer refused by the rankings as a game played with the trial VPX.
+
 ### 0.3.1-essai.25 · 2026-12-20
 
 - Future Pinball (PinEvent V2 table, cabinet with a backglass and a DMD screen): while the game loads the table, Cyber Pinball no longer cuts its backbox. You see Cyber Pinball's own screens on the backglass and DMD screens instead (neither the Future Pinball logo nor its whole backbox shown together before the cut), instead of a cropped piece of the logo and a black screen. The cut starts once the table is really in play: Cyber Pinball knows because the game window, which stops responding for the whole load, responds again (and, for a table that loads in a few seconds without ever freezing, 12 seconds after the game opens). The log says so.
