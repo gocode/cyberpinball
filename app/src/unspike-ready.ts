@@ -10,8 +10,12 @@ import * as fs from 'node:fs';
 
 import { readSpikeMemory, SPIKE_GATE_OPEN, type SpikeMemory } from '@cyberpinball/core';
 
-/** Au-delà, l'écran de chargement s'en va quand même : la partie n'est jamais retenue. */
-export const SPIKE_READY_CAP_MS = 90_000;
+/**
+ * Au-delà, l'écran de chargement s'en va quand même : la partie n'est jamais retenue, et le joueur est prévenu
+ * (onTimeout). 60 s : le démarrage mesuré dure 31 à 40 s en VPX 10.8.1 (13/12/2026) ; passé un tiers de plus que le
+ * plus lent relevé, la machine Stern ne démarrera pas (VPX 10.9 bêta : jamais, 20/12/2026).
+ */
+export const SPIKE_READY_CAP_MS = 60_000;
 /** Avec la retenue : après son propre plafond (120 s depuis le départ de la table). */
 export const SPIKE_GATE_CAP_MS = 150_000;
 const POLL_MS = 500;
@@ -90,6 +94,8 @@ export interface SpikeReadyOptions {
   upper?: string;
   cover: SpikeReadyCover;
   log(line: string): void;
+  /** Le plafond est atteint sans que la machine Stern ait démarré : le joueur doit le savoir et pouvoir quitter. */
+  onTimeout?(seconds: number): void;
   now?(): number;
   everyMs?: number;
 }
@@ -146,7 +152,8 @@ export function startSpikeReady(o: SpikeReadyOptions): { poll(): void; end(): vo
       const steps = spikeBootSteps(freshLog(o.logFile, o.since) ?? '', o.since, readyAt);
       if (steps) o.log(steps);
     } else if (now() - o.since >= cap) {
-      finish(`[avertissement] UnSpike : boutons non rendus après ${seconds()} s ; ${state}.`); // i18n-ignore : journal
+      finish(`[avertissement] UnSpike : boutons non rendus après ${seconds()} s, machine Stern jamais démarrée (écran de chargement levé) ; ${state}.`); // i18n-ignore : journal
+      o.onTimeout?.(seconds());
     }
   };
   const timer = setInterval(poll, o.everyMs ?? POLL_MS);

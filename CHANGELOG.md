@@ -15,6 +15,13 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.20 · 2026-12-20
+
+- Table UnSpike : l'écran de chargement ne reste plus jamais sans sortie. Si la machine Stern n'a pas démarré après 60 s (elle met 31 à 40 s en VPX 10.8.1), l'écran se lève, le journal dit "machine Stern jamais démarrée" et un message invite à appuyer sur Exit pour quitter la table. Exit de la borne ferme la partie dès le chargement, même quand VPX ne lit pas les boutons.
+- Quand deux fenêtres se disputent le premier plan (VPX 10.9 et son ScoreView), Cyber Pinball cesse de les remettre derrière ou devant pendant 10 s au lieu d'entretenir la dispute, et le dit. Un blocage complet du programme pendant une partie est maintenant écrit au journal par un fil à part, avec sa durée.
+- Choisir le VPX d'essai pour une table UnSpike passe par un avertissement (la machine Stern ne démarre pas en 10.9 bêta, la borne peut rester bloquée) ; le VPX de Cyber Pinball y est proposé en premier, et le choix reste possible.
+- Le détail sous "Jouer" et la ligne "Jouée avec" annoncent maintenant le VPX réellement lancé pour la table (son choix, la règle UnSpike, sinon le mode de la borne), plus la version du mode global.
+
 ### 0.3.1-essai.19 · 2026-12-19
 
 - Télécommande du téléphone : quand le QR est affiché depuis plus d'une minute et demie sans qu'aucun téléphone n'arrive, la borne le dit : le bloc du QR (Menu système > Ma borne > Télécommande du téléphone, et la fenêtre "Récupérer") passe en "Toujours rien ?" et rappelle l'essentiel : même Wi-Fi que la borne, ni 4G ni Wi-Fi invité, l'option qui isole les appareils désactivée sur la box.

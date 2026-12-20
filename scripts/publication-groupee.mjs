@@ -773,7 +773,7 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
       // le lot avance et part en préversion, la suite lente complète passe ensuite sur proto/ecrans (suiteLente).
       const chemin = { chemin: certified ? PORTE_CERTIFIEE : PORTE };
       const expected = expectedSuiteMs(readDurations(dir), undefined, chemin);
-      // Le lot et le candidat sont écrits pour la vue du train (scripts/train-vue.mjs, console d'administration).
+      // Le lot et le candidat sont écrits pour la vue du train (scripts/train-vue.mjs).
       setState('publication', 'verification', { finPrevue: new Date(Date.now() + expected).toISOString(), envoi: envoi?.version, lot: noms, candidat: candSha.slice(0, 8) });
       if (certified) say(`Arbre déjà certifié vert par ${certified.branche} (${certified.head.slice(0, 8)}, tous les tests rapides passés) : tests rapides sautés.`);
       say(`Candidat ${candSha.slice(0, 8)} (${noms.join(', ')} sur ${base.slice(0, 8)}) : porte rapide${certified ? ' sans tests rapides' : ''} (sans les tests lents), fin prévue vers ${hhmm(Date.now() + expected)}${envoi ? `, pendant l'envoi de la ${envoi.version}` : ''}. ${BASE} n'avance qu'une fois elle verte ; la suite lente passe ensuite.`);

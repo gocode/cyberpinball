@@ -48,7 +48,7 @@ import { signFeedback, signFeedbackAdmin, type SignedBody } from '../feedback';
 import { createPlayerKey, type PlayerKey } from '../sharing';
 import { fakePasskey, type FakePasskeyOptions } from './fausse-cle-acces';
 import { memoryD1, SERVICE_DIR } from './fausse-d1';
-import { REPO_ROOT } from './i18n-scan';
+import { internalModule, withoutInternal } from './modules-internes';
 
 const NOW = Date.UTC(2026, 11, 11, 12);
 const DAY = 86_400_000;
@@ -330,8 +330,8 @@ test('catalogue : révoquée pendant la création, l’invitation ne laisse aucu
   for (const table of ['cat_comptes', 'cat_cles', 'cat_recup']) assert.equal(await s.d1.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first('n'), 0, table);
 });
 
-test('console : le sommaire précédent n’est signé à nouveau que s’il porte notre signature', { skip: !fs.existsSync(path.join(REPO_ROOT, 'interne')) && 'console interne absente' }, async () => {
-  const { creerInvitations } = require(path.join(REPO_ROOT, 'interne', 'gestion-retours', 'invitations.cjs')) as { creerInvitations(o: object): { publierSommaire(): Promise<{ numero: number }> } };
+test('console : le sommaire précédent n’est signé à nouveau que s’il porte notre signature', { skip: withoutInternal('invitations.cjs') }, async () => {
+  const { creerInvitations } = require(internalModule('invitations.cjs')!) as { creerInvitations(o: object): { publierSommaire(): Promise<{ numero: number }> } };
   const s = await service();
   const key = createPlayerKey();
   await s.activate(key, (await s.invite('Orbitale')).key);

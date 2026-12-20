@@ -14,7 +14,7 @@ import { pathToFileURL } from 'node:url';
 import { buildUsageBatch, buildUsageLive, checkUsageBatch, checkUsageLive, newUsageLog, noteUsageLaunch, USAGE_LIVE_EVERY_MS, type UsageLive } from '../statistiques';
 import * as core from '../index';
 import { memoryD1, SERVICE_DIR } from './fausse-d1';
-import { REPO_ROOT } from './i18n-scan';
+import { internalModule, withoutInternal } from './modules-internes';
 
 const NOW = Date.UTC(2026, 11, 12, 15, 0);
 const MIN = 60_000;
@@ -168,9 +168,9 @@ test('un relevé inchangé : seul le créneau qui le suit est comblé, jamais da
   assert.equal((slots[1]!.rows as { online: number }[])[0]!.online, 3);
 });
 
-test('la console n’envoie pas un relevé identique au précédent avant dix minutes ; elle envoie à chaque changement', async () => {
+test('la console n’envoie pas un relevé identique au précédent avant dix minutes ; elle envoie à chaque changement', { skip: withoutInternal('reseau-observateur.cjs') }, async () => {
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  const { creerObservateur } = require(path.join(REPO_ROOT, 'interne', 'gestion-retours', 'reseau-observateur.cjs')) as { creerObservateur(deps: object): { demarrer(): Promise<void>; arreter(): Promise<void>; releve(): Promise<void> } };
+  const { creerObservateur } = require(internalModule('reseau-observateur.cjs')!) as { creerObservateur(deps: object): { demarrer(): Promise<void>; arreter(): Promise<void>; releve(): Promise<void> } };
   const envoyes: unknown[] = [];
   class Swarm {
     dht = { online: true };

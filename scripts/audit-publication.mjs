@@ -53,10 +53,13 @@ export const PUBLIC = [
 /**
  * Dossiers internes : suivis par git sur ce poste, jamais publiés. Le développement de
  * l'application (interne/ : démonstrations et bancs hors écran, tests manuels ; docs/recherche :
- * notes de recherche ; docs/Design : maquettes et relevés, logos de tables sous licence). Rien
- * d'autre : pas d'exception par nom de fichier. La promotion n'est pas suivie (hors-depot/).
+ * notes de recherche ; docs/Design : maquettes et relevés, logos de tables sous licence), et les
+ * tests des outils internes (packages/core/src/test/interne-*) : rangés avec les autres pour la même
+ * compilation et le même lanceur, ils décrivent ces outils et ne partent pas avec eux (20/12/2026).
+ * Rien d'autre : pas d'exception par nom de fichier. La promotion n'est pas suivie (hors-depot/).
  */
-const PRIVATE = [/^interne\//, /^docs\/recherche\//, /^docs\/design\//i];
+const PRIVATE_TEST = /^packages\/core\/src\/test\/interne-[^/]+$/;
+const PRIVATE = [/^interne\//, /^docs\/recherche\//, /^docs\/design\//i, PRIVATE_TEST];
 export function isPrivate(file) {
   return PRIVATE.some((re) => re.test(file.replace(/\\/g, '/')));
 }
@@ -82,10 +85,39 @@ export function unplacedFiles(tracked) {
 /**
  * Emplacements internes qu'un fichier publié pourrait citer : chaque dossier interne et ce qu'il
  * contient au premier niveau (« interne/demos », « docs/recherche »), quel que soit le
- * séparateur. Un renvoi vers eux pointe dans le vide sur GitHub.
+ * séparateur, et chaque test interne par son chemin. Un renvoi vers eux pointe dans le vide sur GitHub.
  */
 export function internalPlaces(tracked) {
-  return [...new Set(tracked.filter(isPrivate).map((f) => f.split('/').slice(0, 2).join('/')))];
+  return [...new Set(tracked.filter(isPrivate).map((f) => (PRIVATE_TEST.test(f) ? f : f.split('/').slice(0, 2).join('/'))))];
+}
+
+/** Un fichier publié qui charge un test interne : absent de l'instantané, le dépôt public ne compilerait plus. */
+export function internalImports(file, text) {
+  if (!/\.(ts|js|cjs|mjs)$/i.test(file) || MAY_NAME_TOOLS.test(file)) return [];
+  const found = [];
+  text.split(/\r?\n/).forEach((line, i) => {
+    const m = /(?:\bfrom\s+|\brequire\(\s*|\bimport\(\s*)['"](?:\.{1,2}\/)+(?:[\w.-]+\/)*interne-[\w.-]+['"]/.exec(line);
+    if (m) found.push({ line: i + 1, what: 'charge un test interne, absent du dépôt public', excerpt: m[0] });
+  });
+  return found;
+}
+
+/**
+ * Renvois vers hors-depot/ (communication, serveur, fichiers de tiers), que git ne suit jamais : un chemin
+ * qui y mène dit ce que le poste du mainteneur garde à part, et pointe dans le vide sur GitHub. Seuls le
+ * nomment ce contrôle et son test, ce qui l'écarte de la construction (publication-figee) et la source par
+ * défaut de pin2color64.dll, que CYBERPINBALL_PIN2COLOR remplace ailleurs.
+ */
+const OUTSIDE = /(?<![\w-])hors-depot(?:[\\/]+[\w.-]|['"]\s*[,)])/i;
+const MAY_CITE_OUTSIDE = /^scripts\/(audit-publication(\.test)?|pin2color|publication-figee)\.mjs$|^packages\/core\/src\/test\/publication-figee\.test\.ts$/;
+export function outsideReferences(file, text) {
+  if (MAY_CITE_OUTSIDE.test(file.replace(/\\/g, '/'))) return [];
+  const found = [];
+  text.split(/\r?\n/).forEach((line, i) => {
+    const m = OUTSIDE.exec(line);
+    if (m) found.push({ line: i + 1, what: 'renvoi vers hors-depot/, jamais publié', excerpt: line.trim().slice(0, 80) });
+  });
+  return found;
 }
 
 /**
@@ -160,6 +192,7 @@ const RULES = [
  * Motifs internes (interne/motifs-internes.txt, jamais publié) : ce qui ne doit apparaître dans
  * aucun fichier publié, ni dans son contenu (« texte: <expression> ») ni dans son chemin
  * (« fichier: <expression> »). Ils restent sur ce poste : les écrire ici les publierait.
+ * Sans égard à la casse, sauf « texte-casse: <expression> » (un nom propre qui est aussi un mot courant).
  * Le fichier se vérifie lui-même par ses exemples : « refuse-texte: », « accepte-texte: »,
  * « refuse-fichier: », « accepte-fichier: ».
  */
@@ -173,6 +206,7 @@ export function internalPatterns(file = path.join(repo, 'interne', 'motifs-inter
     if (!m) throw new Error(`interne/motifs-internes.txt : ligne illisible (${line})`);
     const [, kind, value] = m;
     if (kind === 'texte') patterns.text.push(new RegExp(value, 'i'));
+    else if (kind === 'texte-casse') patterns.text.push(new RegExp(value));
     else if (kind === 'fichier') patterns.file.push(new RegExp(value, 'i'));
     else if (/^(refuse|accepte)-(texte|fichier)$/.test(kind)) patterns.examples.push({ kind, value });
     else throw new Error(`interne/motifs-internes.txt : sorte de ligne inconnue (${kind})`);
@@ -252,7 +286,7 @@ export function auditRepository({ commits } = {}) {
     const buffer = fs.readFileSync(full);
     if (buffer.includes(0)) continue;
     const text = buffer.toString('utf8');
-    for (const f of [...auditText(text, names, { emails: !THIRD_PARTY.test(file) }), ...internalReferences(file, text, places), ...workTraces(file, text), ...internalMentions(text, patterns)]) problems.push(`${file}:${f.line} : ${f.what} (${f.excerpt})`);
+    for (const f of [...auditText(text, names, { emails: !THIRD_PARTY.test(file) }), ...internalReferences(file, text, places), ...internalImports(file, text), ...outsideReferences(file, text), ...workTraces(file, text), ...internalMentions(text, patterns)]) problems.push(`${file}:${f.line} : ${f.what} (${f.excerpt})`);
   }
   if (commits) {
     const log = execFileSync('git', ['log', '--format=%H%x00%an <%ae>%x00%cn <%ce>%x00%B%x01', commits], { cwd: repo, encoding: 'utf8' });

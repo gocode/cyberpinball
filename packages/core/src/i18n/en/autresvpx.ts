@@ -131,4 +131,14 @@ export const messages: Record<string, string> = {
   'choix actuel': 'current choice',
   'Le VPX qui jouera cette table : celui de Cyber Pinball, ou le VPX d’essai (préversion), qui a ses propres réglages et dont les scores ne sont pas publiés.': 'The VPX that will play this table: Cyber Pinball’s, or the trial VPX (prerelease), which has its own settings and whose scores are not published.',
   'Le VPX qui joue cette table : celui de Cyber Pinball, ou le VPX d’essai (préversion), qui a ses propres réglages et dont les scores ne sont pas publiés.': 'The VPX that plays this table: Cyber Pinball’s, or the trial VPX (prerelease), which has its own settings and whose scores are not published.',
+  // Table UnSpike : le VPX d'essai ne démarre pas la machine Stern
+  'Table UnSpike : la machine Stern ne démarre pas · choix actuel': 'UnSpike table: the Stern machine does not start · current choice',
+  'Table UnSpike : la machine Stern ne démarre pas': 'UnSpike table: the Stern machine does not start',
+  'VPX d’essai : table UnSpike': 'Trial VPX: UnSpike table',
+  'Avec le VPX d’essai, la machine Stern de cette table ne démarre pas : l’écran de chargement ne s’en va pas et la borne peut rester bloquée jusqu’à ce que VPX soit fermé. Le VPX de Cyber Pinball la joue très bien.': 'With the trial VPX, this table’s Stern machine does not start: the loading screen does not go away and the cabinet can stay stuck until VPX is closed. Cyber Pinball’s VPX plays it very well.',
+  'Recommandé pour cette table': 'Recommended for this table',
+  'Choisir quand même {vpx}': 'Choose {vpx} anyway',
+  'Pour essayer : Exit quitte la partie': 'To try it: Exit leaves the game',
+  'La machine Stern ne démarre pas. Appuie sur Exit pour quitter la table.': 'The Stern machine does not start. Press Exit to leave the table.',
+  'La fenêtre de jeu et « {title} » se disputent le premier plan : Cyber Pinball cesse de la reprendre pendant 10 s.': 'The game window and "{title}" are fighting over the foreground: Cyber Pinball stops retaking it for 10 s.',
 };

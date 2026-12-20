@@ -18,6 +18,7 @@ import * as path from 'node:path';
 import { adminRefusalMessage, ADDBALL_GUARD_ENV, addBallNotice, isElevationRefusal, classifyVpxWindow, DIALOG_CLASS, findCoreVbs, IniDocument, installAddBallGuard, installSpikeCore, loadCabinet, PINUP_PLAYER_PROCESSES, resolveLocations, spikeAction, spikeTableScript, repairMojibake, readTextIfExists, t,vpxClosingLogged, vpxExitName, vpxMissingLibrary, vpxPupStopSilenceMs, vpxStuckInPup, VR_PREVIEW_TITLE, VPX_HUNG_EXIT_CODE, vpxCrashFile, watchVpxShutdown, type SpikeAction, type WindowsFault } from '@cyberpinball/core';
 import { readWindowsFault } from './windows-fault';
 import { checkResidualAudio } from './audio-residual';
+import { createRetakeGuard, FOCUS_RETAKE_LIMIT } from './focus-guard';
 import {
   allowAnyForeground,
   bringToFront,
@@ -229,6 +230,7 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
   let helperPidsAt = 0;
   let relatedAt = 0;
   let focusTaken = 0;
+  const focusGuard = createRetakeGuard(FOCUS_RETAKE_LIMIT);
 
   const stop = () => {
     const target = player ?? visibleWindowsOf(child.pid ?? -1).find((w) => GAME_TITLES.includes(w.title));
@@ -418,8 +420,13 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
             helperPidsAt = Date.now();
           }
           if (front.pid === child.pid || helperPids.has(front.pid)) {
-            bringToFront(player);
-            if (focusTaken++ === 0) notices.push(t('La fenêtre de jeu a repris le premier plan pris par « {title} ».', { title: front.title.trim() || front.className.trim() }));
+            // Dispute du premier plan (VPX 10.9 et son ScoreView, 20/12/2026) : la reprise s'arrête un moment au lieu de l'entretenir.
+            if (focusGuard.allow(Date.now())) {
+              bringToFront(player);
+              if (focusTaken++ === 0) notices.push(t('La fenêtre de jeu a repris le premier plan pris par « {title} ».', { title: front.title.trim() || front.className.trim() }));
+            } else if (focusGuard.justTripped()) {
+              notices.push(t('La fenêtre de jeu et « {title} » se disputent le premier plan : Cyber Pinball cesse de la reprendre pendant 10 s.', { title: front.title.trim() || front.className.trim() }));
+            }
           }
         }
       }

@@ -43,6 +43,7 @@ import { noteAppRunning, runRelaunchWatcher } from './start-relaunch';
 import { focusSafeLookup, noApplicationMenu } from './app-menu';
 import { journalConsole } from './journal';
 import { setLoopPhase, watchEventLoop } from './event-loop-watch';
+import { startFreezeWatch } from './freeze-watch';
 import { profileRepeatedStalls, profileStartup } from './stall-profile';
 import { journalIncidents, journalNativeCrashes, journalPolicyViolations, journalProcessesGone, journalUncaught, reviveCrashedWindows } from './uncaught';
 import { startWizard } from './wizard';
@@ -61,6 +62,8 @@ journalConsole(loc.dataDir);
 watchEventLoop();
 // La première minute, quel code occupait le processus principal pendant chacun (stall-profile.ts).
 const stopStartupProfile = profileStartup({ stateFile: path.join(loc.dataDir, 'releve-demarrage.json') });
+// Un blocage sans fin pendant une partie (journal figé, 20/12/2026) : un fil à part l'écrit au journal (freeze-watch.ts).
+if (!OFFSCREEN) startFreezeWatch({ file: path.join(loc.dataDir, 'logs', 'journal.txt') });
 // Banc de fluidité hors écran (CYBERPINBALL_ARRET_MS) : les piles des arrêts sont notées à la sortie, pas après 75 s.
 if (process.env.CYBERPINBALL_ARRET_MS) app.once('before-quit', stopStartupProfile);
 // Contenu des .info des tables gardé d'un lancement à l'autre (infocache.ts) : l'inventaire n'ouvre plus 1 400 fichiers.

@@ -285,6 +285,10 @@ export interface LibraryHost {
   vpxVersion?(): string | undefined;
   /** Le VPX d'essai installé (10.9 bêta) que les tables peuvent choisir ; `global` : le mode d'essai de la borne l'applique aux tables sans choix. */
   trialVpx?(): { version: string; own: string | undefined; global: boolean } | undefined;
+  /** Le VPX que la partie de cette table lancera (choix de la table, règle UnSpike, mode de la borne) : ce que les textes annoncent. `bySetting` : il vient du mode de la borne. */
+  /** La table est une table UnSpike (machine Stern SPIKE 2). */
+  tableUnspike?(table: TableEntry): boolean;
+  tableVpx?(table: TableEntry): { kind: 'own' | 'trial'; version: string | undefined; bySetting: boolean };
   /** VPX classique géré par Cyber Pinball (vpx-gere.ts) : la copie d'un VPX d'une autre installation, et son installation. */
   managedVpx?: ManagedVpxPort;
   /** Espace d'un lecteur (essais : lecteurs simulés) ; sans lui, celui du vrai lecteur. */

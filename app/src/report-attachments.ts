@@ -6,8 +6,7 @@
 //     scellé tienne sous REPORT_SEALED_MAX avec le rapport technique. Une image lourde (capture en
 //     4K) est réduite en JPEG plutôt que refusée.
 //   - Seul le nom du fichier part, jamais son chemin : il contient le nom du compte Windows.
-//   - Dans le ZIP du rapport : le dossier pieces-jointes/, que la fenêtre de gestion des retours
-//     montre avec les autres fichiers.
+//   - Dans le ZIP du rapport : le dossier pieces-jointes/, que l'équipe lit avec les autres fichiers.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';

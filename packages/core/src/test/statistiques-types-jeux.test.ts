@@ -37,6 +37,7 @@ import {
 } from '../statistiques';
 import { memoryD1, SERVICE_DIR } from './fausse-d1';
 import { REPO_ROOT } from './i18n-scan';
+import { internalModule, withoutInternal } from './modules-internes';
 
 const DAY = '2026-12-09';
 const NOW = Date.UTC(2026, 11, 10, 12);
@@ -264,8 +265,9 @@ test('les textes de l’option disent le type de jeu et la version de VPX', () =
   assert.match(read('packages', 'core', 'src', 'i18n', 'en', 'statistiques.ts'), /type of game/);
 });
 
-const DIR = path.join(REPO_ROOT, 'interne', 'gestion-retours');
-const skip = !fs.existsSync(path.join(DIR, 'statistiques.js')) && 'démonstration interne absente';
+// La console d'administration du mainteneur (absente du dépôt public) lit ces chiffres.
+const skip = withoutInternal('statistiques.js', 'statistiques-simule.cjs');
+const DIR = skip ? '' : path.dirname(internalModule('statistiques.js')!);
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 function ouvrir(): { appel: (expression: string, ...args: unknown[]) => any } {
@@ -321,7 +323,7 @@ test('la console : les deux cartes, en installations-jours, avec la couverture (
 });
 
 test('la démonstration porte les types, les versions et la couverture que la console lit', { skip }, () => {
-  const demo = require(path.join(DIR, '..', 'demos', 'statistiques-simule.cjs')) as { periode(from: string, to: string, now: number): any };
+  const demo = require(internalModule('statistiques-simule.cjs')!) as { periode(from: string, to: string, now: number): any };
   const d = demo.periode('2026-11-12', '2026-12-10', NOW);
   assert.ok(d.typesJeux.length >= 5);
   assert.ok(d.typesJeux.every((t: any) => (USAGE_GAME_TYPES as readonly string[]).includes(t.type)));

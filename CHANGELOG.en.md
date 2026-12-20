@@ -13,6 +13,13 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.20 · 2026-12-20
+
+- UnSpike tables: the loading screen can no longer stay up with no way out. If the Stern machine has not started after 60 s (it takes 31 to 40 s on VPX 10.8.1), the screen lifts, the log says "Stern machine never started" and a message asks you to press Exit to leave the table. The cabinet's Exit button closes the game from the loading stage, even when VPX is not reading buttons.
+- When two windows fight over the foreground (VPX 10.9 and its ScoreView), Cyber Pinball stops pushing them back and forth for 10 s instead of feeding the fight, and logs it. A complete freeze of the program during a game is now written to the log by a separate thread, with its duration.
+- Choosing the trial VPX for an UnSpike table now goes through a warning (the Stern machine does not start on the 10.9 beta, the cabinet can stay stuck); Cyber Pinball's VPX is offered first, and the choice remains possible.
+- The detail under "Play" and the "Played with" line now announce the VPX actually launched for the table (its choice, the UnSpike rule, otherwise the cabinet's mode), not the global mode's version.
+
 ### 0.3.1-essai.19 · 2026-12-19
 
 - Phone remote: when the QR code has been shown for more than a minute and a half and no phone arrives, the cabinet says so: the QR block (System menu > My cabinet > Phone remote, and the "Récupérer" window) switches to "Still nothing?" and recalls the essentials: same Wi-Fi as the cabinet, no mobile data or guest Wi-Fi, the router option that isolates devices turned off.

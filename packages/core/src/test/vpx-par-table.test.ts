@@ -27,6 +27,7 @@ const essai = require(path.join(REPO_ROOT, 'app', 'dist', 'vpx-essai.js')) as {
   vpxInUse(loc: { root: string; dataDir: string }, opts?: { manifest?: Entry[] }): { version: string; trial: boolean } | undefined;
 };
 const parTable = require(path.join(REPO_ROOT, 'app', 'dist', 'vpx-par-table.js')) as {
+  launchedVpxKind(d: { game: Game | undefined }, globalTrial: boolean): 'own' | 'trial';
   decideTableVpx(o: { choice: 'own' | 'trial' | undefined; globalTrial: boolean; trialVersion: string | undefined; unspike: boolean }): { game: Game | undefined; note?: string };
 };
 
@@ -86,4 +87,33 @@ test('le VPX d’une partie : posé pour la table, retiré ensuite, le mode de l
     essai.setGameVpx(undefined);
   }
   assert.equal(essai.vpxInUse(loc, { manifest })?.version, '10.9.0-1', 'la partie finie : le mode de la borne');
+});
+
+test('le VPX annoncé est celui qui se lance : choix, mode de la borne et règle UnSpike', () => {
+  for (const choice of ['own', 'trial', undefined] as const) {
+    for (const globalTrial of [false, true]) {
+      for (const unspike of [false, true]) {
+        const decision = parTable.decideTableVpx({ choice, globalTrial, trialVersion: '10.9.0-7328', unspike });
+        const announced = parTable.launchedVpxKind(decision, globalTrial);
+        // Ce que vpxInUse lance : la surcharge de la partie, sinon le mode de la borne.
+        const launched = decision.game ? decision.game.kind : globalTrial ? 'trial' : 'own';
+        assert.equal(announced, launched, JSON.stringify({ choice, globalTrial, unspike }));
+      }
+    }
+  }
+  const trialGlobal = (unspike: boolean, choice?: 'own' | 'trial') => parTable.launchedVpxKind(parTable.decideTableVpx({ choice, globalTrial: true, trialVersion: '10.9.0-7328', unspike }), true);
+  assert.equal(trialGlobal(true), 'own', 'UnSpike sans choix, mode d’essai : 10.8.1');
+  assert.equal(trialGlobal(false), 'trial', 'autre table sans choix : le mode de la borne');
+  assert.equal(trialGlobal(true, 'trial'), 'trial', 'le choix explicite l’emporte sur UnSpike');
+  assert.equal(parTable.launchedVpxKind(parTable.decideTableVpx({ choice: 'trial', globalTrial: false, trialVersion: undefined, unspike: false }), false), 'own', 'essai choisi mais non installé : 10.8.1');
+});
+
+test('les textes (Jouer, fiche) suivent le VPX lancé de la table', () => {
+  const menu = require(path.join(REPO_ROOT, 'app', 'dist', 'autres-vpx-menu.js')) as {
+    playedWithText(chosen: undefined, own: string, trial: { version: string; global: boolean }, choice: string | undefined, launched: { kind: 'own' | 'trial'; version: string | undefined; bySetting: boolean }): string;
+  };
+  const trial = { version: '10.9.0-7328', global: false };
+  assert.match(menu.playedWithText(undefined, '10.8.1-5436', trial, 'essai', { kind: 'trial', version: undefined, bySetting: false }), /10\.9/);
+  assert.match(menu.playedWithText(undefined, '10.8.1-5436', trial, undefined, { kind: 'own', version: undefined, bySetting: false }), /10\.8\.1/);
+  assert.match(menu.playedWithText(undefined, '10.8.1-5436', { ...trial, global: true }, undefined, { kind: 'own', version: undefined, bySetting: false }), /10\.8\.1/, 'UnSpike sans choix en mode d’essai : 10.8.1');
 });

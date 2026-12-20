@@ -22,6 +22,7 @@ import {
 } from '@cyberpinball/core';
 import { listWindows, placeWindowBelow, type WindowInfo } from '@cyberpinball/win-displays';
 import { coverDisplay } from './cover-display';
+import { createRetakeGuard, FOCUS_RETAKE_LIMIT } from './focus-guard';
 import { isShown, OFFSCREEN, windowRect } from './offscreen';
 import { nameScreen } from './screen-guard';
 
@@ -102,10 +103,16 @@ export function uncoverVpxWindows(input: { stack: readonly WindowInfo[]; ownPid:
   }
 }
 
-/** Un PuP-Pack ou le ScoreView de VPX repassé devant la fenêtre du jeu Stern (UnSpike) est remis derrière elle. */
+const spikeTopGuard = createRetakeGuard({ ...FOCUS_RETAKE_LIMIT, max: 40 });
+
+/** Un PuP-Pack ou le ScoreView de VPX repassé devant la fenêtre du jeu Stern (UnSpike) est remis derrière elle (borné : focus-guard.ts). */
 export function keepSpikeOnTop(stack: readonly WindowInfo[], ownPid: number): string[] {
   const found = windowsOverSpike(stack, ownPid);
   if (!found) return [];
+  if (!spikeTopGuard.allow(Date.now())) {
+    if (spikeTopGuard.justTripped()) console.log('[avertissement] Partie : une fenêtre repasse sans cesse devant le jeu Stern (plus de 40 remises derrière en 10 s) ; Cyber Pinball cesse de la remettre pendant 10 s.'); // i18n-ignore : journal
+    return [];
+  }
   for (const w of found.over) placeWindowBelow(w, found.spike);
   return found.over.map((w) => w.title || w.className);
 }
@@ -142,6 +149,7 @@ export function coverGame(input: CoverGameInput): { release(): void } {
   };
   let lost = false;
   let check: NodeJS.Timeout | undefined;
+  const guard = createRetakeGuard({ ...FOCUS_RETAKE_LIMIT, max: 40 });
   const hold = () => {
     const { ours, over } = read();
     if (!ours) {
@@ -150,6 +158,11 @@ export function coverGame(input: CoverGameInput): { release(): void } {
       return;
     }
     if (!over.length) return;
+    // Dispute du premier plan (VPX 10.9 et son ScoreView, 20/12/2026) : trop de remises derrière en peu de temps, pause.
+    if (!guard.allow(Date.now())) {
+      if (guard.justTripped()) input.log(`[avertissement] Table Stern : l’écran de chargement et le jeu se disputent le premier plan (plus de 40 remises derrière en 10 s) ; l’écran cesse de les remettre pendant 10 s.`); // i18n-ignore : journal
+      return;
+    }
     // De la plus basse à la plus haute : leur ordre entre elles est gardé.
     const moved = [...over].reverse().filter((w) => below(w, ours)).length;
     if (check) return;

@@ -1,7 +1,7 @@
 // Numéro de la borne pour l'équipe (demande du 18/11/2026) : les rapports portaient un identifiant tiré
 // au hasard (ReportEnvelope.borne) que le joueur ne voyait nulle part ; impossible de savoir quel joueur
 // avait envoyé quel rapport. Il est montré, discrètement, en dernière ligne du bloc Cyber Pinball de la
-// fiche technique, sous une forme facile à dicter, et la gestion des retours le retrouve.
+// fiche technique, sous une forme facile à dicter, et l'équipe le retrouve dans les rapports reçus.
 // Invariants : le numéro est enregistré dès sa première lecture (il ne change plus d'un démarrage à
 // l'autre) ; le code est stable, lisible (alphabet de Crockford) et se calcule pour les anciens rapports.
 
@@ -51,7 +51,4 @@ test('fiche technique : le numéro en dernière ligne du bloc Cyber Pinball, en 
   // Le relevé de la fiche le prend dans l'état des retours, celui des rapports envoyés.
   const library = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'library.ts'), 'utf8');
   assert.match(library, /borne: borneCode\(loadFeedbackState\(playerDir\(\)\)\.borne\)/);
-  // La gestion des retours (démonstration interne) le cherche, quand elle est là.
-  const gestion = path.join(REPO_ROOT, 'interne', 'gestion-retours', 'main.cjs');
-  if (fs.existsSync(gestion)) assert.match(fs.readFileSync(gestion, 'utf8'), /borneCode: core\.borneCode\(envelope\.borne\)/);
 });

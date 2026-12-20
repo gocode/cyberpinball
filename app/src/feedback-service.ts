@@ -522,7 +522,7 @@ function simulatedStore(seedFile: string, dataDir: string) {
     // Pas de graine : aucune réaction.
   }
   // Réponses de l'équipe (POST /api/fils) : la graine peut en faire écrire une à chaque rapport reçu
-  // (champ « reponseEquipe » : son texte), scellée pour le fil comme le ferait la gestion des retours.
+  // (champ « reponseEquipe » : son texte), scellée pour le fil comme le ferait l'équipe en répondant.
   const teamReplies: { fil: string; id: string; at: number; data: string }[] = [];
   let autoReply: string | undefined;
   try {

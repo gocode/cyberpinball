@@ -15,7 +15,7 @@ const TABLE = '21:36:31.500 switch table: 95 ids\n';
 
 function bench(upper?: string, gateLog?: string) {
   const logFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cp-ready-')), 'vpx.log');
-  const seen = { shown: 0, closed: 0, lines: [] as string[] };
+  const seen = { shown: 0, closed: 0, lines: [] as string[], timeouts: [] as number[] };
   let clock = Date.now();
   const since = clock;
   const watch = R.startSpikeReady({
@@ -27,6 +27,7 @@ function bench(upper?: string, gateLog?: string) {
     now: () => clock,
     cover: { show: () => void seen.shown++, close: () => void seen.closed++ },
     log: (line: string) => seen.lines.push(line),
+    onTimeout: (seconds: number) => void seen.timeouts.push(seconds),
   });
   const write = (text: string, at = clock) => {
     fs.writeFileSync(logFile, text);
@@ -66,14 +67,23 @@ test('voile gardé jusqu’à la liste des contacts de cette partie ; durée et 
   assert.match(b.seen.lines[1]!, /étapes du démarrage : VPX > Run .* ; Run > jeu rattaché \? ; rattaché > contacts lus \? ; contacts > boutons rendus /);
 });
 
-test('rien ne vient : l’écran de chargement s’en va au plafond, sans message', () => {
+test('rien ne vient : l’écran de chargement s’en va au plafond (60 s), le joueur est prévenu et la cause est au journal', () => {
+  assert.equal(R.SPIKE_READY_CAP_MS, 60_000, 'plafond justifié : 31 à 40 s relevés en 10.8.1');
   const b = bench(memory());
   b.at(R.SPIKE_READY_CAP_MS - 1);
   assert.equal(b.seen.closed, 0);
   b.at(R.SPIKE_READY_CAP_MS);
   assert.equal(b.seen.closed, 1);
   assert.equal(b.seen.shown, 1);
-  assert.match(b.seen.lines[0]!, /avertissement.*enregistrée : non ; Free Play : non/);
+  assert.match(b.seen.lines[0]!, /avertissement.*machine Stern jamais démarrée.*enregistrée : non ; Free Play : non/);
+  assert.deepEqual(b.seen.timeouts, [60]);
+});
+
+test('boutons rendus à temps ou partie quittée : jamais d’avertissement au joueur', () => {
+  const b = bench();
+  b.at(10_000);
+  b.watch.end();
+  assert.deepEqual(b.seen.timeouts, []);
 });
 
 test('partie quittée avant les boutons : écran de chargement rendu, état inconnu dit', () => {

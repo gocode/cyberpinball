@@ -5,12 +5,14 @@
 
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
 import { test } from 'node:test';
-import { auditText, internalPlaces, internalReferences, isPrivate, isPublic, unplacedFiles, workTraces } from './audit-publication.mjs';
+import { auditText, checkExamples, internalImports, internalMentions, internalPatterns, internalPlaces, internalReferences, isPrivate, isPublic, outsideReferences, unplacedFiles, workTraces } from './audit-publication.mjs';
 
-test('trois dossiers internes, sans exception par nom de fichier ; la communication n\'est pas suivie', () => {
-  for (const f of ['interne/demos/demo-x.ps1', 'interne/tests-manuels/tests-manuels.md', 'docs/recherche/medias.md', 'docs/Design/maquette.html']) assert.equal(isPrivate(f), true, f);
-  for (const f of ['docs/manuel.md', 'docs/images/fr/launch.webp', 'app/src/frontend.ts', 'README.md', 'docs/design-system/README.md']) assert.equal(isPrivate(f), false, f);
+test('trois dossiers internes et les tests des outils internes, sans exception par nom de fichier ; la communication n\'est pas suivie', () => {
+  for (const f of ['interne/demos/demo-x.ps1', 'interne/tests-manuels/tests-manuels.md', 'docs/recherche/medias.md', 'docs/Design/maquette.html', 'packages/core/src/test/interne-outil.test.ts']) assert.equal(isPrivate(f), true, f);
+  for (const f of ['docs/manuel.md', 'docs/images/fr/launch.webp', 'app/src/frontend.ts', 'README.md', 'docs/design-system/README.md', 'packages/core/src/test/retours-service.test.ts', 'packages/core/src/interne-x.ts', 'packages/core/src/test/sous/interne-x.test.ts']) assert.equal(isPrivate(f), false, f);
   // hors-depot/ (et l'ancien video/) ne sont jamais suivis : ni internes, ni publics.
   for (const f of ['hors-depot/forum/message.md', 'video/clips/rendu.ps1']) assert.equal(isPrivate(f) || isPublic(f), false, f);
 });
@@ -42,6 +44,45 @@ test('un fichier publié ne cite aucun document interne, quel que soit le sépar
   assert.deepEqual(cited('app/src/a.ts', "const type = 'video/mp4'; // video/clips-de-rendu, docs/recherche-de-tables"), []);
   // Les tests qui relisent les démonstrations (et s'en passent sans elles) peuvent les nommer.
   assert.deepEqual(cited('packages/core/src/test/a.test.ts', "path.join(REPO, 'interne', 'demos') // interne/demos"), []);
+});
+
+// 20/12/2026 : les tests des outils internes partaient sur GitHub avec le reste de packages/core/src/test/.
+test('un test interne : son chemin est un document interne, et aucun fichier publié ne le charge', () => {
+  const places = internalPlaces(['packages/core/src/test/interne-outil.test.ts', 'interne/demos/a.ps1']);
+  assert.deepEqual(places.sort(), ['interne/demos', 'packages/core/src/test/interne-outil.test.ts']);
+  assert.deepEqual(internalReferences('docs/manual.md', 'See `packages/core/src/test/interne-outil.test.ts`.', places).map((f) => f.excerpt), ['packages/core/src/test/interne-outil.test.ts']);
+  const loads = (file, text) => internalImports(file, text).length;
+  assert.equal(loads('packages/core/src/test/a.test.ts', "import { aide } from './interne-outil.test';"), 1);
+  assert.equal(loads('packages/core/src/test/a.test.ts', "const m = require('./interne-aide');"), 1);
+  assert.equal(loads('app/src/a.ts', "const m = await import('../../packages/core/src/test/interne-aide.js');"), 1);
+  assert.equal(loads('packages/core/src/test/a.test.ts', "import { internalModule } from './modules-internes';"), 0);
+  assert.equal(loads('docs/manual.md', "from './interne-outil'"), 0);
+});
+
+test('un fichier publié ne mène pas dans hors-depot/ ; le contrôle, la construction et pin2color le peuvent', () => {
+  const refused = (file, text) => outsideReferences(file, text).length > 0;
+  assert.equal(refused('packages/service-telephone/a.mjs', '// Voir hors-depot/notes/a.md.'), true);
+  assert.equal(refused('packages/core/src/test/a.test.ts', "const rel = path.join('hors-depot', 'notes', 'x.mjs');"), true);
+  assert.equal(refused('app/src/a.ts', '// hors-depot\\pac\\x.zip'), true);
+  // Le dossier nommé sans rien dedans, et un mot plus long, passent.
+  assert.equal(refused('app/src/a.ts', '// la communication vit dans hors-depot/, jamais suivi'), false);
+  assert.equal(refused('app/src/a.ts', "const x = 'hors-depots-anciens';"), false);
+  for (const f of ['scripts/audit-publication.mjs', 'scripts/audit-publication.test.mjs', 'scripts/pin2color.mjs', 'scripts/publication-figee.mjs', 'packages/core/src/test/publication-figee.test.ts'])
+    assert.equal(refused(f, "path.join(principal, 'hors-depot', 'pac', 'x.zip')"), false, f);
+});
+
+test('motifs internes : « texte-casse: » tient compte de la casse, « texte: » non', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-motifs-'));
+  const file = path.join(dir, 'motifs.txt');
+  fs.writeFileSync(file, 'texte-casse: \\bNomPropre\\b\ntexte: \\bmot-secret\\b\nrefuse-texte: le NomPropre\naccepte-texte: un nompropre\nrefuse-texte: un MOT-SECRET\n');
+  try {
+    const patterns = internalPatterns(file);
+    assert.deepEqual(checkExamples(patterns), []);
+    assert.equal(internalMentions('le NomPropre ici', patterns).length, 1);
+    assert.equal(internalMentions('le nompropre ici', patterns).length, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 // La garde de publication du poste refuse ces lignes à l'envoi : l'audit les voit dès les contrôles (16/12/2026,

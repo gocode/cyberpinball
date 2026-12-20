@@ -32,3 +32,11 @@ export function decideTableVpx(o: {
   if (o.globalTrial && o.unspike) return { game: { kind: 'own' }, note: "Table UnSpike sans choix de VPX, mode d'essai de la borne actif : VPX de Cyber Pinball (la machine Stern ne démarre pas en 10.9 bêta)." }; // i18n-ignore : journal
   return { game: undefined };
 }
+
+/**
+ * Le VPX réellement lancé pour une table, et donc celui que les textes annoncent (bouton Jouer, fiche, plan) : la
+ * décision de la table, sinon le mode de la borne. Une seule règle pour la partie et pour ce qui l'annonce.
+ */
+export function launchedVpxKind(decision: TableVpxDecision, globalTrial: boolean): 'own' | 'trial' {
+  return decision.game ? decision.game.kind : globalTrial ? 'trial' : 'own';
+}

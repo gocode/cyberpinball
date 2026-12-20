@@ -529,8 +529,8 @@ const BORNE_CODE_ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
 /**
  * Le numéro de la borne, lisible et facile à dicter : « 7KQ2-M9XD ». Tiré de ReportEnvelope.borne (une
- * empreinte, sans retour possible au numéro), il se calcule aussi pour les rapports déjà reçus : la
- * gestion des retours le retrouve. Montré au joueur dans la fiche technique, pour qu'il le donne à l'équipe.
+ * empreinte, sans retour possible au numéro), il se calcule aussi pour les rapports déjà reçus : l'équipe
+ * le retrouve. Montré au joueur dans la fiche technique, pour qu'il le donne à l'équipe.
  */
 export function borneCode(borne: string): string {
   const hash = crypto.createHash('sha256').update(`cyberpinball-borne:${borne}`).digest();

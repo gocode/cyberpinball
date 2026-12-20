@@ -205,7 +205,7 @@ test('messages en attente : la pastille compte hors sourdine, rien quand rien n�
 
 test('messages en attente : la pastille au coin d’état et sur la ligne de la roue dentée ; son clic ouvre l’écran', () => {
   const front = frontendSource();
-  assert.match(front, /function menuCorner\(\)[\s\S]{0,2500}inboxMenu\.pill\(\)/, 'la pastille vient de l’écran des messages');
+  assert.match(front, /function menuCorner\(\)[\s\S]{0,2700}inboxMenu\.pill\(\)/, 'la pastille vient de l’écran des messages');
   assert.match(front, /action\.type === 'inbox'[\s\S]{0,300}inboxMenu\.open\(/);
   const js = fs.readFileSync(path.join(REPO_ROOT, 'app', 'renderer', 'frontend.js'), 'utf8');
   assert.match(js, /if \(s\.inbox\) nodes\.push\(inboxPill\(s\.inbox\)\)/);

@@ -1,4 +1,4 @@
-// cp-stats : archive des statistiques en direct de t.cyberpinball.com sur le VPS (SQLite, ajout seul). Voir hors-depot/vps/services/stats.md.
+// cp-stats : archive des statistiques en direct de t.cyberpinball.com sur le VPS (SQLite, ajout seul).
 //   node cp-stats.mjs archiver        tire les jours finis depuis D1 (SELECT), ajoute à l'archive, copie vers R2, puis prévient le Worker
 //   node cp-stats.mjs verifier        intégrité de l'archive, comptes par table, accusé connu du Worker
 //   node cp-stats.mjs generer-cle     crée la paire Ed25519 de ce service (la privée reste ici) et affiche la clé PUBLIQUE à donner au Worker

@@ -12,6 +12,7 @@ import { partOfFileLink, partsWithoutAddress, readWorkSheet } from '../creator-w
 import { MEDIA_TYPES } from '../medias';
 import { createPlayerKey } from '../sharing';
 import { REPO_ROOT } from './i18n-scan';
+import { internalModule } from './modules-internes';
 
 const part = (sorte: string, nom = 'fichier.zip') => ({ sorte, nom, taille: 10, sha256: 'a'.repeat(64), url: `https://fichiers.example.com/${nom}`, permission: 'telechargement', apercus: ['https://fichiers.example.com/a.png'] });
 const sheet = (parties: object[], more: object = {}) => ({ titre: 'Une création', texte: '', version: '1.0', tables: [{ titre: 'Table inventée' }], parties, ...more });
@@ -75,7 +76,10 @@ test('catégories : le service et la console connaissent toutes les catégories'
   const accepted = [...(/const CAT_KINDS = new Set\(\[([^\]]*)\]/.exec(service)?.[1] ?? '').matchAll(/'([^']+)'/g)].map((m) => m[1]!);
   for (const kind of [...WORK_KINDS, 'table', 'topper', 'media']) assert.ok(accepted.includes(kind), `le service refuserait « ${kind} »`);
   for (const kind of accepted) assert.ok(readWorkKind(kind), `« ${kind} » : catégorie inconnue de la borne`);
-  const console_ = fs.readFileSync(path.join(REPO_ROOT, 'interne', 'gestion-retours', 'creations.js'), 'utf8');
+  // L'outil d'administration du mainteneur (absent du dépôt public) nomme chaque catégorie.
+  const tool = internalModule('creations.js');
+  if (!tool) return;
+  const console_ = fs.readFileSync(tool, 'utf8');
   const labelled = [...(/const SORTES = \{([^}]*)\}/.exec(console_)?.[1] ?? '').matchAll(/^\s*'?([a-z0-9-]+)'?:/gm)].map((m) => m[1]!);
   for (const kind of WORK_KINDS) assert.ok(labelled.includes(kind), `la console n’a pas de libellé pour « ${kind} »`);
 });

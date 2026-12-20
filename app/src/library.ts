@@ -361,7 +361,7 @@ import { createDofMenu } from './dof-menu';
 import { loadEventSettings, saveEventSettings } from './dof-evenements-jeu';
 import { planJob, type InstallPlanRequest, type InstallPlanResult } from './install-plan';
 import { createGameVersionsMenu } from './game-versions-menu';
-import { buildVpxChoice, createOtherVpxMenu, createPlanVpx, otherVpxLimitsText, playedWithText, vpxChoiceCursor } from './autres-vpx-menu';
+import { buildTrialUnspikeWarning, buildVpxChoice, createOtherVpxMenu, createPlanVpx, otherVpxLimitsText, playedWithText, trialVpxLabel, vpxChoiceCursor } from './autres-vpx-menu';
 import { createHardwareDmdMenu } from './hardware-dmd-menu';
 import { applyMenuDmdServer, dmdServerForVpx, dmdServerProblem, dmdServerReady, onDmdServerState } from './dmd-server';
 import { onPin2dmdProbe } from './pin2dmd-probe';
@@ -3443,9 +3443,12 @@ export function createLibrary(host: LibraryHost) {
   function playSummary(table: TableEntry): string | undefined {
     if (table.emulator !== 'vpx') return undefined;
     const other = otherVpxFor(table.info, otherVpxMenu.list(), table.file);
-    const own = host.vpxVersion?.();
+    const trial = host.trialVpx?.();
+    const launched = !other && trial ? host.tableVpx?.(table) : undefined;
+    const own = launched ? trial?.own : host.vpxVersion?.();
+    const engine = launched?.kind === 'trial' ? trialVpxLabel(launched.version ?? trial!.version) : own && ownVpxShortLabel(own);
     const version = table.version?.trim().replace(/^v(?=\d)/i, '');
-    const parts = [version && t('Version {version}', { version }), other ? otherVpxLabel(other) : own && ownVpxShortLabel(own), other ? undefined : host.tableQuality?.mode(table)].filter(Boolean);
+    const parts = [version && t('Version {version}', { version }), other ? otherVpxLabel(other) : engine, other ? undefined : host.tableQuality?.mode(table)].filter(Boolean);
     return parts.length ? parts.join(' · ') : undefined;
   }
 
@@ -3551,10 +3554,10 @@ export function createLibrary(host: LibraryHost) {
     const choice = shownVpxChoice(table.info, others, table.file);
     const detail = chosen
       ? t('{limits} (Valider : choisir)', { limits: otherVpxLimitsText() })
-      : choice === TRIAL_VPX_CHOICE
+      : (trial && host.tableVpx?.(table).kind === 'trial') || choice === TRIAL_VPX_CHOICE
         ? t('Préversion de VPX : ses propres réglages, scores non publiés (Valider : choisir)')
         : t('Avec toutes les fonctions de Cyber Pinball (Valider : choisir)');
-    return [{ label: playedWithText(chosen, trial?.own ?? host.vpxVersion?.(), trial, choice), detail, icon: 'layers', door: 'sheet.vpx', opens: false as const, run: () => openTableVpx(table) }];
+    return [{ label: playedWithText(chosen, trial?.own ?? host.vpxVersion?.(), trial, choice, trial ? host.tableVpx?.(table) : undefined), detail, icon: 'layers', door: 'sheet.vpx', opens: false as const, run: () => openTableVpx(table) }];
   }
 
   const gameVersionsMenu = createGameVersionsMenu({
@@ -3583,7 +3586,12 @@ export function createLibrary(host: LibraryHost) {
       openSheet(find(table.file) ?? table);
     };
     const back = () => openSheet(table);
-    openCustom(() => buildVpxChoice({ subheading: table.title, planned: false, others, current, ownVersion: trial?.own ?? host.vpxVersion?.(), ...(trial && { trial }), choose, back }), vpxChoiceCursor(others, current, trial));
+    const ownVersion = trial?.own ?? host.vpxVersion?.();
+    // Table UnSpike : le VPX d'essai ne démarre pas sa machine Stern ; l'avertissement passe avant le choix.
+    const confirmTrial = trial && host.tableUnspike?.(table)
+      ? () => openCustom(() => buildTrialUnspikeWarning({ subheading: table.title, ownVersion, trialVersion: trial.version, choose, back: () => openTableVpx(table) }), 0)
+      : undefined;
+    openCustom(() => buildVpxChoice({ subheading: table.title, planned: false, others, current, ownVersion, ...(trial && { trial }), ...(confirmTrial && { confirmTrial }), choose, back }), vpxChoiceCursor(others, current, trial));
   }
 
   /** « Ajouter aux favoris » : la table entre dans la collection Favoris (MagnaSave, sur la roue) ; le choix reste sur l'entrée. */

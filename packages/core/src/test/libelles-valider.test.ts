@@ -15,6 +15,8 @@ const BUTTON = /\b(Start|Exit|START|EXIT)\b/;
 const PHYSICAL: Record<string, string[]> = {
   'en jeu, VPX ou le jeu lit ses propres boutons': [
     '{keys} ou Retour : arrêter · en partie, appui long sur Exit : quitter {game}',
+    'La machine Stern ne démarre pas. Appuie sur Exit pour quitter la table.',
+    'Pour essayer : Exit quitte la partie',
     'Appui long sur Exit : {game} fermé, retour au front-end.',
     'Pour revenir à Cyber Pinball : maintiens Exit {seconds} s',
     'Dans le jeu : icône de borne à côté du profil, « Activer », puis la rotation du plateau et les écrans du fronton et du DMD. Cyber Pinball ne peut pas le faire à sa place : ces réglages sont chiffrés. Ferme ensuite le jeu (Exit tenu) et relance la table.',

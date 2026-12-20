@@ -508,6 +508,7 @@ import { onKeyInput } from './key-input';
 import { foregroundHolder } from './foreground-state';
 import { claimForegroundAtStart } from './startup-foreground';
 import { loopTask, setLoopPhase } from './event-loop-watch';
+import { setFreezeWatchActive } from './freeze-watch';
 import { joystickAxes, onJoystickInput, retryJoysticks, watchJoystickButtons } from './joystick-input';
 import { createApplicationsMenu } from './applications-menu';
 import { createRootAccess } from './root-access';
@@ -525,7 +526,7 @@ import { locations, ownVpxIni, vpxInstall, vpxProfile } from './paths';
 import { lendTrialMemory, recoverTrialMemory, returnTrialMemory, trialMemoryStore } from './vpx-essai-memoire';
 import { createVpxTrialMenu } from './vpx-essai-menu';
 import { currentGameVpx, installedTrialVpx, setGameVpx, trialVpxInUse } from './vpx-essai';
-import { decideTableVpx } from './vpx-par-table';
+import { decideTableVpx, launchedVpxKind } from './vpx-par-table';
 import { activeComponent } from '@cyberpinball/installer';
 import { createVpxPresetsMenu, prepareQuality, qualityMachine, qualitySummary } from './qualite-vpx';
 import { applyTableQualityTo, chooseTableQuality, createTableQualityMenu, finishTableQualityIni, noteTableQualityLaunched, playedTableQuality, prepareTableQualityIni, tableQualityAfterGame, type TableQualityIni } from './qualite-vpx-table';
@@ -2605,6 +2606,11 @@ const library = createLibrary({
   trialVpx: () => {
     const trial = installedTrialVpx(loc.root, loc.dataDir);
     return trial ? { version: trial.version, own: loc.root ? activeComponent(loc.root, 'vpx')?.version : undefined, global: Boolean(loc.root && trialVpxInUse(loc.root, loc.dataDir)) } : undefined;
+  },
+  tableUnspike: (table) => table.emulator === 'vpx' && spikeFactsOf(table, loc.dataDir)?.engine === 'unspike',
+  tableVpx: (table) => {
+    const plan = tableVpxPlan(table);
+    return { kind: plan.kind, version: plan.kind === 'trial' ? (plan.decision.game?.kind === 'trial' ? plan.decision.game.version : trialVpxInUse(loc.root ?? '', loc.dataDir)?.version) : undefined, bySetting: !plan.decision.game && plan.globalTrial };
   },
   managedVpx: managedVpxPort,
   // Un téléchargement fini : au menu des tables, la notification du menu (selon son réglage) ; sur
@@ -8525,6 +8531,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // VPX de cette table : celui de Cyber Pinball (10.8.1) ou le VPX d'essai (10.9 bêta), par partie (vpx-par-table.ts).
   // Pose le VPX de la partie : les .ini, le profil de table et vpxInstall(loc) le suivent jusqu'à la fin de la partie.
   if (table.emulator === 'vpx') applyTableVpx(table);
+  setFreezeWatchActive(true);
   const otherVpx = table.emulator === 'vpx' ? otherVpxFor(table.info, readOtherVpx(loc.dataDir, vpxInstall(loc)?.version), table.file) : undefined;
   const install = otherVpx ? { exe: otherVpx.exe, version: otherVpx.version } : vpxInstall(loc);
   if (!install && table.emulator === 'vpx') return undefined;
@@ -8743,6 +8750,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   debug.releaseWindow();
   closeTopmostWindows();
   // Table UnSpike : le jeu Stern a sa fenêtre, placée sur l'écran du DMD (unspike-screen.ts) ; rien d'autre ne s'y dessine.
+  sternStuck = false;
   sternGame = table.emulator === 'vpx' && simulated === undefined ? spikeFactsOf(table, loc.dataDir) : undefined;
   if (sternGame?.engine !== 'unspike') sternGame = undefined;
   if (sternGame) placeSternScreen(sternGame.game);
@@ -9307,6 +9315,12 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // la partie et ramène à la roue (essai.30 : le joueur restait bloqué sur cet écran).
   // Un autre VPX peut avoir des boutons différents : Exit de la borne ferme toujours sa partie.
   let otherExitPressed = false;
+  // Table UnSpike : tant que l'écran de chargement tient devant VPX (ou que la machine n'a pas démarré), VPX ne lit pas
+  // les boutons (premier plan disputé, 20/12/2026 : Exit sans effet) ; Exit de la borne ferme la partie.
+  const stopSternExit = sternGame && simulated === undefined && !playedVr && !displayMode ? vrFront.watchExitWhileWaiting(() => sternBoot !== undefined || sternStuck, () => {
+    console.log(`Table Stern (${table.id}) : Exit pendant le chargement ; la partie s'arrête, retour à la roue.`); // i18n-ignore : journal
+    game.stop();
+  }) : undefined;
   const stopOtherExit = otherVpx && simulated === undefined ? vrFront.watchExitWhileWaiting(() => true, () => { otherExitPressed = true; game.stop(); }) : undefined;
   const stopWaitExit = vrGame !== undefined ? vrFront.watchExitWhileWaiting(() => Boolean(vrFront.vrWearHint) && !vrFront.headset?.worn, () => {
     console.log(`Réalité virtuelle (${played.id}) : Exit pendant l'attente du casque ; la partie s'arrête, retour à la roue.`); // i18n-ignore : journal
@@ -9378,6 +9392,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   stopReplay?.();
   localBoard?.close();
   sternReady?.end();
+  sternStuck = false;
   vp10Loan?.giveBack(); // VPX parti : le registre de VPX 10 est rendu (un arrêt brutal avant ici est rattrapé au démarrage suivant)
   stopPupPlacement?.();
   stopVirtualDmd?.();
@@ -9420,6 +9435,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     }
   }
   stopOtherExit?.();
+  stopSternExit?.();
   pinmameWatch?.stop();
   backdropGame?.stop();
   if (vpxDmdWatch) clearInterval(vpxDmdWatch);
@@ -9653,6 +9669,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     throw error;
   } finally {
     launchReservation.release(owner);
+    setFreezeWatchActive(false);
     clearTableVpx();
     ledAnimations.update(ledContext());
   }
@@ -9665,12 +9682,18 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
  */
 const trialPlayed = new Set<string>();
 
-function applyTableVpx(table: TableEntry): void {
+/** Ce que la partie de la table lancera comme VPX (décision, mode de la borne, version d'essai) : applyTableVpx la pose, les textes l'annoncent. */
+function tableVpxPlan(table: TableEntry) {
   const globalTrial = Boolean(loc.root && trialVpxInUse(loc.root, loc.dataDir));
   const trial = installedTrialVpx(loc.root, loc.dataDir);
   const choice = engineChoiceOf(table.info, table.file);
   const unspike = (choice === 'trial' || (!choice && globalTrial)) && spikeFactsOf(table, loc.dataDir)?.engine === 'unspike';
   const decision = decideTableVpx({ choice, globalTrial, trialVersion: trial?.version, unspike });
+  return { decision, globalTrial, trial, kind: launchedVpxKind(decision, globalTrial) };
+}
+
+function applyTableVpx(table: TableEntry): void {
+  const { decision, globalTrial } = tableVpxPlan(table);
   if (decision.note) console.log(`Partie (${table.id}) : ${decision.note}`);
   // La dernière partie de la table s'est jouée avec le VPX d'essai : ses scores ne se publient jamais, même relevés après le retour.
   if (decision.game ? decision.game.kind === 'trial' : globalTrial) trialPlayed.add(table.id);
@@ -10087,9 +10110,16 @@ function watchOccupied(simulated: RoleId[] | undefined, other?: { name: string; 
   occupiedWatch = setInterval(check, OCCUPIED_CHECK_MS);
 }
 
+/** La ligne posée sur VPX quand la machine Stern n'a pas démarré (sternStuck). */
+function sternStuckNotice(): NoticeView {
+  return { id: 'stern-stuck', icon: 'alert', tone: 'warning', title: t('La machine Stern ne démarre pas. Appuie sur Exit pour quitter la table.') };
+}
+
 /** Partie d'une table UnSpike : sa fenêtre Stern, à garder visible. */
 let sternGame: SpikeFacts | undefined;
 let sternCoveredSeen = false;
+/** Le plafond du chargement est passé sans que la machine Stern ait démarré : le joueur le lit, Exit quitte. */
+let sternStuck = false;
 
 /** Ce que la préparation d'une machine Stern demande pour cette table ; undefined : pas une table UnSpike gérée. */
 function sternBeforeGame(table: TableEntry, facts = table.emulator === 'vpx' ? spikeFactsOf(table, loc.dataDir) : undefined): SpikeBeforeGame | undefined {
@@ -10216,7 +10246,7 @@ function watchSternReady(facts: SpikeFacts, since: number, gamePid: number | und
   const dll = registeredUnspike();
   if (!dll || !facts.game) return undefined;
   const machine = spikeGameMachine(loc.dataDir, path.dirname(dll), spikeMap(facts.game)?.game ?? facts.game);
-  return startSpikeReady({ logFile: path.join(path.dirname(dll), 'logs', 'vpx.log'), since, ...(machine && { upper: machine.upper }), ...(spikeGated(tableFile) && { gateLog: path.join(os.tmpdir(), 'unspike-vpx.log') }), cover: { show: () => holdLoadingScreen(gamePid), close: releaseLoadingScreen }, log: (line) => console.log(line) });
+  return startSpikeReady({ logFile: path.join(path.dirname(dll), 'logs', 'vpx.log'), since, ...(machine && { upper: machine.upper }), ...(spikeGated(tableFile) && { gateLog: path.join(os.tmpdir(), 'unspike-vpx.log') }), cover: { show: () => holdLoadingScreen(gamePid), close: releaseLoadingScreen }, log: (line) => console.log(line), onTimeout: () => { sternStuck = true; broadcast(); } });
 }
 
 /** Onglet « Machine » d’une table UnSpike : les réglages de la machine Stern, à la place de ceux d’une ROM. */
@@ -11082,7 +11112,8 @@ function menuCorner(): { zone?: 'corner' | 'head'; friendsOnline?: { count: numb
   // En partie sur les écrans, sans autre notification : l'indice des réglages en partie (les premières parties seulement, in-game-hint.ts).
   const gameHint = !over && !appHint && zone.place === 'over' && zoneScreen() === 'playing' ? (autoJoinNotice() ?? inGameHint.view()) : undefined;
   const zenHint = !over && !appHint && zone.place === 'over' ? zenExitHintTitle() : undefined;
-  if (appHint && !over) gameNotices.line({ id: 'app-exit-hint', icon: 'exit', tone: 'info', title: appHint.text }, { zone: appHint.rect, rotation: 0, corner: 'bottom-left' });
+  if (sternStuck && zone.place === 'over') gameNotices.line(sternStuckNotice());
+  else if (appHint && !over) gameNotices.line({ id: 'app-exit-hint', icon: 'exit', tone: 'info', title: appHint.text }, { zone: appHint.rect, rotation: 0, corner: 'bottom-left' });
   else if (zenHint) gameNotices.line({ id: 'zen-exit-hint', icon: 'exit', tone: 'info', title: zenHint });
   else if (gameHint) gameNotices.line(gameHint);
   else gameNotices.line(over, browser ? { zone: browser, rotation: 0, corner: 'bottom-left' } : undefined);

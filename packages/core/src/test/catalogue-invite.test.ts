@@ -14,6 +14,7 @@ import { createPlayerKey, type PlayerKey } from '../sharing';
 import { fakePasskey } from './fausse-cle-acces';
 import { memoryD1, SERVICE_DIR } from './fausse-d1';
 import { REPO_ROOT } from './i18n-scan';
+import { internalModule, withoutInternal } from './modules-internes';
 
 const dist = (name: string) => require(path.join(REPO_ROOT, 'app', 'dist', name));
 
@@ -644,13 +645,13 @@ interface Console {
 /** La vraie logique de l'onglet Invitations, branchée sur le service d'essai. */
 function consoleOf(w: Awaited<ReturnType<typeof world>>) {
   const copied: string[] = [];
-  const { creerInvitations } = require(path.join(REPO_ROOT, 'interne', 'gestion-retours', 'invitations.cjs')) as { creerInvitations(o: object): Console };
+  const { creerInvitations } = require(internalModule('invitations.cjs')!) as { creerInvitations(o: object): Console };
   const fichier = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'cat-console-')), 'cles.json');
   const tool = creerInvitations({ core: require('../index'), appel: w.appel, cleAdmin: () => w.admin.privateKey, fichier, copier: (text: string) => void copied.push(text) });
   return { tool, copied };
 }
 
-test('console : rendre le compte, sa clé saisie comme une clé d’invitation, dix codes neufs', async (t) => {
+test('console : rendre le compte, sa clé saisie comme une clé d’invitation, dix codes neufs', { skip: withoutInternal('invitations.cjs') }, async (t) => {
   const { w, codes, catalog } = await lostPc(t);
   const { tool, copied } = consoleOf(w);
   const account = async () => (await tool.lister()).invitations.find((i) => i.compte)!;
@@ -673,7 +674,7 @@ test('console : rendre le compte, sa clé saisie comme une clé d’invitation, 
   assert.equal((await other.recover(made.codes[0]!)).ok, true);
 });
 
-test('console : effacer un compte libère son nom, ne touche pas aux autres et sort du sommaire', async (t) => {
+test('console : effacer un compte libère son nom, ne touche pas aux autres et sort du sommaire', { skip: withoutInternal('invitations.cjs') }, async (t) => {
   const w = await world(t);
   const { tool } = consoleOf(w);
   for (const [nom, pc] of [['Comète', w.pc()], ['Boréale', w.pc()]] as const) {

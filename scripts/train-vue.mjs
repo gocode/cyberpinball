@@ -1,6 +1,6 @@
 // Vue du train de fusion et de publication, en lecture seule : un instantané de ce que les scripts écrivent dans
-// .git/coordination (chef du train, file des branches, places de vérification, refus, durées), prêt à afficher dans la
-// console d'administration interne ou en ligne de commande :
+// .git/coordination (chef du train, file des branches, places de vérification, refus, durées), prêt à afficher dans un
+// outil de suivi ou en ligne de commande :
 //
 //   node scripts/train-vue.mjs            un instantané lisible, une fois
 //   node scripts/train-vue.mjs --json     le même, en JSON
