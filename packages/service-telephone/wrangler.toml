@@ -24,6 +24,9 @@ run_worker_first = ["/api/*", "/b/*", "/q/*"]
 # du service sur une journée de QR affiché.
 #
 # Identifiant de l'espace KV : donné par `wrangler kv namespace create ADRESSES`, à la première mise en ligne.
+# Depuis le 20/12/2026, plus rien n'est écrit dans KV (adresses stables et curseur du ménage : D1, schema.sql). La liaison
+# ne sert plus qu'à lire les adresses enregistrées avant la migration (worker.mjs, keptAddress) : à retirer, avec cette
+# lecture, le 2027-03-01 (les entrées KV expirent seules après 60 jours).
 [[kv_namespaces]]
 binding = "ADRESSES"
 id = "9486f531637642a89539b14f22668f45"

@@ -411,7 +411,7 @@ export function catalogueImages({ reply, boundedText, verifySigned, signedReques
   async function tidy(env, now) {
     if (!env.IMAGES || !env.RETOURS) return;
     await sweep(env, now);
-    const cursor = (await env.ADRESSES?.get('cat-images-curseur')) || undefined;
+    const cursor = (await env.RETOURS.prepare('SELECT valeur FROM cles_service WHERE nom = ?1').bind('cat-images-curseur').first('valeur')) || undefined;
     const page = await env.IMAGES.list({ prefix: 'g/', limit: LISTED_MAX, cursor });
     const old = page.objects.filter((o) => now - new Date(o.uploaded).getTime() > HOUR_MS);
     if (old.length) {
@@ -421,9 +421,11 @@ export function catalogueImages({ reply, boundedText, verifySigned, signedReques
       const lost = old.filter((o) => !known.has(idOf(o.key))).map((o) => o.key);
       if (lost.length) await env.IMAGES.delete(lost);
     }
-    // KV : 1 000 écritures par jour pour tout le compte (wrangler.toml). Seulement quand le curseur change.
+    // Seulement quand le curseur change (24 écritures D1 par jour au plus).
     const next = page.truncated ? page.cursor : '';
-    if (next !== (cursor ?? '')) await env.ADRESSES?.put('cat-images-curseur', next);
+    if (next !== (cursor ?? '')) {
+      await env.RETOURS.prepare('INSERT INTO cles_service (nom, valeur) VALUES (?1, ?2) ON CONFLICT(nom) DO UPDATE SET valeur = excluded.valeur').bind('cat-images-curseur', next).run();
+    }
   }
 
   return { routes, admin, ownsAll, linking, releasing, sweep, tidy };

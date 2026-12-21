@@ -56,9 +56,7 @@ export function creerServiceCatalogue({ db, env = {}, images, maintenant = Date.
   }
 
   /** Chaque heure (serveur.mjs) : les images mortes et les objets sans ligne, comme le cron du Worker. */
-  let curseur = '';
-  const memoire = { get: async () => curseur, put: async (_nom, valeur) => { curseur = valeur; } };
-  const entretien = (now = maintenant()) => catalogue.tidy({ ...portee, ADRESSES: memoire }, now);
+  const entretien = (now = maintenant()) => catalogue.tidy(portee, now);
 
   async function service(request) {
     const now = maintenant();

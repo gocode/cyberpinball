@@ -5,7 +5,7 @@
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
-/** Les ordres de schema.sql qui créent une table ou un index du registre, ou la table de rejeu. */
+/** Les ordres de schema.sql qui créent une table ou un index du registre, la table de rejeu ou `cles_service` (curseur du ménage des images). */
 export function schemaDuRegistre(texte) {
   const ordres = texte
     .split('\n')
@@ -14,7 +14,7 @@ export function schemaDuRegistre(texte) {
     .split(';')
     .map((s) => s.trim())
     .filter(Boolean);
-  return ordres.filter((o) => /^CREATE (?:UNIQUE )?(?:TABLE|INDEX)(?: IF NOT EXISTS)? (?:cat_\w+|signatures\w*)\b/.test(o));
+  return ordres.filter((o) => /^CREATE (?:UNIQUE )?(?:TABLE|INDEX)(?: IF NOT EXISTS)? (?:cat_\w+|signatures\w*|cles_service)\b/.test(o));
 }
 
 /** Les tables `cat_*` du schéma (ce que la copie D1 → VPS doit rendre identique). */

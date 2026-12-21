@@ -665,3 +665,14 @@ CREATE TABLE IF NOT EXISTS cles_service (
   nom TEXT PRIMARY KEY,
   valeur TEXT NOT NULL
 );
+-- Adresse stable des téléphones (routes /api/b/<id>), jadis dans KV : une ligne par borne, `expire` en millisecondes
+-- (60 jours après la dernière déclaration ; effacée par la tâche horaire). `vide` : la borne a retiré tous ses téléphones.
+-- Le curseur du ménage du seau d'images (catalogue-images.mjs) est dans cles_service, nom « cat-images-curseur ».
+CREATE TABLE IF NOT EXISTS adresses_telephones (
+  id TEXT PRIMARY KEY,
+  b TEXT NOT NULL,
+  s TEXT NOT NULL,
+  vide INTEGER NOT NULL DEFAULT 0,
+  expire INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS adresses_telephones_expire ON adresses_telephones (expire);

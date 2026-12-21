@@ -146,12 +146,26 @@ function reply(status, body) {
   return new Response(body === undefined ? null : JSON.stringify(body), { status, headers: API_HEADERS });
 }
 
+/**
+ * L'adresse stable d'une borne : une ligne de la table adresses_telephones (D1), qui expire après TTL_S.
+ * KV n'est plus lu que pour une adresse enregistrée avant la migration (ADRESSES, retrait prévu le 2027-03-01 :
+ * les bornes réenregistrent leur adresse au plus tard dans la semaine, et l'entrée KV expire d'elle-même) ; il n'y est plus rien écrit.
+ */
+async function keptAddress(env, id, now) {
+  if (env.RETOURS) {
+    const row = await env.RETOURS.prepare('SELECT b, s, vide FROM adresses_telephones WHERE id = ?1 AND expire > ?2').bind(id, now).first();
+    if (row) return row.vide ? null : JSON.stringify({ b: row.b, s: row.s });
+  }
+  return (await env.ADRESSES?.get(id)) ?? null;
+}
+
 async function api(request, env, id, now) {
   if (request.method === 'GET') {
-    const kept = await env.ADRESSES.get(id);
+    const kept = await keptAddress(env, id, now);
     return kept ? new Response(kept, { status: 200, headers: API_HEADERS }) : reply(404, { erreur: 'inconnue' });
   }
   if (request.method !== 'PUT') return reply(405, { erreur: 'méthode' });
+  if (!env.RETOURS) return reply(503, { erreur: 'indisponible' });
   // Une écriture par borne compte : les écritures d'une même adresse IP sont limitées (LIMITE).
   if (env.LIMITE) {
     const { success } = await env.LIMITE.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'inconnue' });
@@ -165,7 +179,9 @@ async function api(request, env, id, now) {
   } catch {
     return reply(400, { erreur: 'forme' });
   }
-  const kept = await env.ADRESSES.get(id);
+  // La dernière déclaration, même vide : elle garde la protection contre le rejeu.
+  const row = await env.RETOURS.prepare('SELECT b FROM adresses_telephones WHERE id = ?1 AND expire > ?2').bind(id, now).first();
+  const kept = row ? JSON.stringify({ b: row.b }) : await env.ADRESSES?.get(id);
   let before;
   try {
     before = kept ? JSON.parse(JSON.parse(kept).b).t : undefined;
@@ -174,9 +190,12 @@ async function api(request, env, id, now) {
   }
   const checked = await verify(id, payload, now, before);
   if (!checked.ok) return reply(checked.why === 'rejeu' ? 409 : checked.why === 'date' ? 422 : 403, { erreur: checked.why });
-  // Plus aucun téléphone (tous oubliés, ou fonction coupée à la borne) : l'entrée est effacée.
-  if (!checked.body.e.length) await env.ADRESSES.delete(id);
-  else await env.ADRESSES.put(id, JSON.stringify({ b: payload.b, s: payload.s }), { expirationTtl: TTL_S });
+  // Plus aucun téléphone (tous oubliés, ou fonction coupée à la borne) : l'adresse n'est plus rendue (vide).
+  await env.RETOURS.prepare(
+    'INSERT INTO adresses_telephones (id, b, s, vide, expire) VALUES (?1, ?2, ?3, ?4, ?5) ON CONFLICT(id) DO UPDATE SET b = excluded.b, s = excluded.s, vide = excluded.vide, expire = excluded.expire',
+  )
+    .bind(id, payload.b, payload.s, checked.body.e.length ? 0 : 1, now + TTL_S * 1000)
+    .run();
   return reply(204);
 }
 
@@ -1608,6 +1627,10 @@ export default {
     await inBackground(ctx, ligue.tick(env, now).catch((e) => console.error('ligue', e)));
     // Le Catalogue : les images de présentation mortes (création refusée, retirée, jamais rattachée) et les objets sans ligne.
     await inBackground(ctx, catalogue.tidy(env, now).catch((e) => console.error('catalogue-images', e)));
+    // Les adresses stables expirées (une seule requête).
+    if (env.RETOURS) {
+      await inBackground(ctx, env.RETOURS.prepare('DELETE FROM adresses_telephones WHERE expire <= ?1').bind(now).run().catch((e) => console.error('adresses', e)));
+    }
     // Statistiques d'usage : le détail des heures et des jours finis est agrégé par jour, PUIS les lignes périmées s'effacent.
     if (env.RETOURS) {
       await inBackground(

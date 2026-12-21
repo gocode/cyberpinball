@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.31 · 2026-12-21
+
+- Phone service: the phones' stable address and the image cleanup now live in the service's D1 database, which no longer writes to KV: the Cloudflare account's daily quota (1,000 writes) can no longer block the remote, even with hundreds of cabinets.
+- Table wheel: holding a flipper now speeds up without skipping a single table. For the first second the wheel moves at 10 tables per second so you can aim; then it climbs to 25 tables per second on keyboard and joystick (14 on the phone and headset controllers), every table passing through the centre. A large collection goes by twice as fast as before. A small collection (under 40 tables) keeps 10 tables per second.
+
 ### 0.3.1-essai.30 · 2026-12-21
 
 - Future Pinball: a table that showed shrunk in the middle of the playfield (black on the side) fills the screen again. Cause: BAM had reset the camera in the table's setting to zero; Cyber Pinball now restores it at launch from BAM's own default (a backup is kept next to it, a view tuned by the player is never touched) and says so in the log.

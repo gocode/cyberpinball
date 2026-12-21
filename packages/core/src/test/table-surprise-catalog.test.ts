@@ -170,7 +170,7 @@ test('S23–S28 : raccordement commun avant await ; continuations Zen repassent 
 test('S30 : la roue ignore les répétitions des flippers tenus ensemble, avant la cadence de la roue', () => {
   const src = frontendSource();
   const freeze = src.indexOf("input.isAutoRepeat && surpriseGesture.pair) return true;");
-  assert.ok(freeze > 0 && freeze < src.indexOf('!wheelRepeat.take(Boolean(input.isAutoRepeat))'));
+  assert.ok(freeze > 0 && freeze < src.indexOf('!wheelRepeat.take(Boolean(input.isAutoRepeat)'));
 });
 test('S31 : Pinball FX tirable dans toutes ses boutiques, comme au Start', () => {
   const src = frontendSource();

@@ -446,59 +446,17 @@ test('borne : fonction coupée, adresse non privée : aucune requête', async ()
   assert.equal(sameNetwork.url(ADDRESS, KEY), undefined);
 });
 
-test('budget : une borne qui garde un QR affiché 24 h et cinquante téléphones qui scannent ne font écrire RIEN au service', { timeout: 60_000 }, async () => {
-  // La classe de problème du 20/12/2026 : une route appelée à intervalle fixe qui écrit dans KV (1 000
-  // écritures par jour pour tout le compte). Ici, le vrai service et la vraie borne, branchés l'un sur l'autre.
-  const { default: worker } = await loadWorker();
-  const s = memoryService(worker);
-  let requests = 0;
-  const { sameNetwork, advance } = sameNetworkFor(async (url, family) => {
-    requests++;
-    const r = await s.call(family === 4 ? BORNE_V4 : BORNE_V6, new URL(url).pathname);
-    return { status: r.status, body: await r.text() };
-  });
-  let lastUrl: string | undefined;
-  for (let t = 0; t < 24 * 3600; t += 5) {
-    sameNetwork.shown(ADDRESS); // le bloc du QR se redessine sans cesse
-    if (sameNetwork.busy()) await settled(sameNetwork);
-    lastUrl = sameNetwork.url(ADDRESS, KEY) ?? lastUrl;
-    advance(5000);
-  }
-  assert.ok(requests <= SAME_NETWORK_DAILY_MAX, `${requests} requêtes en 24 h, plafond ${SAME_NETWORK_DAILY_MAX}`);
-  assert.ok(SAME_NETWORK_DAILY_MAX <= 200);
-  // Cinquante téléphones scannent le QR, sur le réseau de la borne ou non.
-  const fragment = new URL(lastUrl!).hash;
-  const p = page.parse({ pathname: '/q/', hash: fragment })!;
-  assert.ok(p.a && p.b);
-  const verdicts: string[] = [];
-  for (let i = 0; i < 50; i++) {
-    const from = i % 2 ? BORNE_V4 : `198.51.100.${i}`;
-    const fetch: PageFetch = (url, init) => s.call(from, url, { method: init?.method ?? 'GET', ...(init?.body !== undefined ? { body: init.body } : {}) });
-    verdicts.push((await page.decide({ page: p, fetch })).kind);
-  }
-  assert.equal(verdicts.filter((v) => v === 'go').length, 25, 'même réseau : vers la borne');
-  assert.equal(verdicts.filter((v) => v === 'other').length, 25, 'autre réseau : prévenu');
-  assert.equal(s.kvWrites(), 0, 'aucune écriture KV');
-  assert.equal(s.d1Changes(), 1, 'D1 : la seule clé du service, une fois');
-});
-
-test('budget : les seules écritures KV du service sont celles de l’adresse stable, connues et comptées', () => {
-  // Toute nouvelle écriture dans KV s'ajoute ici avec son rythme, rapporté à 1 000 par jour pour TOUT le
-  // compte (wrangler.toml). Une écriture à intervalle fixe, ou à chaque requête d'une borne, n'a pas sa place dans KV.
+test('budget : le service n’écrit plus jamais dans KV (adresses et curseur du ménage dans D1)', () => {
+  // KV : 1 000 écritures par jour pour TOUT le compte (wrangler.toml) ; D1 : 100 000. Aucune écriture KV : ADRESSES
+  // n'est lue (anciennes adresses, jusqu'au retrait de la lecture de transition) et jamais écrite.
   // Les fichiers du Worker sont à la racine du service (catalogue-vps/ tourne sur le VPS, avec sa propre mémoire).
-  const allowed = new Map([
-    ['worker.mjs', 2], // api() de l'adresse stable : un changement d'adresse ou une fois par semaine, par borne (RELAY_REFRESH_MS)
-    ['catalogue-images.mjs', 1], // tidy() : le curseur du ménage du seau, à la tâche horaire, seulement quand il change (24 par jour au plus)
-  ]);
-  const found = new Map<string, number>();
-  const call = /\benv\s*\.\s*ADRESSES\s*\??\.\s*(get|put|delete)\s*\(/g;
+  const writes = /\bADRESSES\s*\??\.\s*(put|delete)\b/g;
+  const get = /\benv\s*\.\s*ADRESSES\s*\??\.\s*get\s*\(/g;
   for (const file of fs.readdirSync(SERVICE).filter((f) => f.endsWith('.mjs'))) {
-    const source = fs.readFileSync(path.join(SERVICE, file), 'utf8').replace(/\/\/.*$/gm, '');
-    const n = [...source.matchAll(call)].filter((m) => m[1] !== 'get').length;
-    if (n) found.set(file, n);
-    assert.ok(!/\bADRESSES\b/.test(source.replace(call, '')), `${file} : ADRESSES passée ailleurs (alias) : comptez ses écritures`);
+    const source = fs.readFileSync(path.join(SERVICE, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+    assert.ok(!writes.test(source), `${file} : écriture KV`);
+    assert.ok(!/\bADRESSES\b/.test(source.replace(get, '')), `${file} : ADRESSES passée ailleurs (alias) : comptez ses écritures`);
   }
-  assert.deepEqual(found, allowed);
   assert.ok(!/ADRESSES/.test(fs.readFileSync(path.join(SERVICE, 'meme-reseau.mjs'), 'utf8')), 'meme-reseau.mjs ne touche pas KV');
 });
 

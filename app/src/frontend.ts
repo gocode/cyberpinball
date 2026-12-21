@@ -912,7 +912,7 @@ function wheelPlays(): boolean {
  * ne lance jamais une partie par surprise).
  */
 let wheelPress: { code: string; file: string; timer: NodeJS.Timeout } | undefined;
-/** Bouton tenu sur la roue : une table toutes les 100 ms au plus (wheel-repeat.ts). */
+/** Bouton tenu sur la roue : une table toutes les 100 ms, puis plus vite (wheel-repeat.ts). */
 const wheelRepeat = new WheelRepeat();
 
 function cancelWheelPress(): void {
@@ -7679,8 +7679,9 @@ function handleKey(input: Input, fromPhone = false): boolean {
       // Les deux flippers tenus (geste de la table surprise) : la roue ne bouge plus. Le second appui
       // a déjà ramené la roue sur sa table ; leurs répétitions sont ignorées jusqu'au relâchement.
       if ((button === 'previous' || button === 'next') && input.isAutoRepeat && surpriseGesture.pair) return true;
-      // Bouton tenu : la roue tourne au plus de 10 tables par seconde ; une répétition écartée ne renvoie rien.
-      if ((button === 'previous' || button === 'next') && !wheelRepeat.take(Boolean(input.isAutoRepeat))) return true;
+      // Bouton tenu : une table par cran, 10 par seconde, puis plus vite sur une grande collection
+      // (wheel-repeat.ts) ; une répétition écartée ne renvoie rien.
+      if ((button === 'previous' || button === 'next') && !wheelRepeat.take(Boolean(input.isAutoRepeat), collections.shelf().tables.length)) return true;
       if (button === 'help') rights.peut('menu.commands') && (state = { ...state, help: !state.help });
       else if (state.help && button === 'exit') state = { ...state, help: false };
       else if (button === 'previous') rights.peut('menu.choose') && moveSelection(-1);
@@ -11364,7 +11365,18 @@ function ownPlayerCard(): PlayerCardView {
   };
 }
 
-/** Table voisine dans le menu des tables (boutons, roue cliquée) : le solénoïde claque à chaque table. */
+/** Solénoïde de la roue : un claquement par table, espacé d'au moins WHEEL_CLICK_MS en défilement rapide. */
+const WHEEL_CLICK_MS = 90;
+let wheelClickAt = -Infinity;
+function wheelClick(): void {
+  const now = Date.now();
+  // À 25 tables par seconde, un claquement à chaque table faisait un bourdonnement : un sur deux ou trois.
+  if (now - wheelClickAt < WHEEL_CLICK_MS) return;
+  wheelClickAt = now;
+  playUiSound('solenoid');
+}
+
+/** Table voisine dans le menu des tables (boutons, roue cliquée) : le solénoïde claque à chaque table (wheelClick). */
 function moveSelection(offset: number): void {
   if (offset) wheelDirection = offset > 0 ? 1 : -1;
   const leads = wheelLeads();
@@ -11377,25 +11389,25 @@ function moveSelection(offset: number): void {
     if ('medallion' in target) {
       if (chosen === target.medallion) return;
       state = { ...state, medallion: target.medallion };
-      return playUiSound('solenoid');
+      return wheelClick();
     }
     // Sans aucune table, la place visée est l'entrée d'ajout : quitter le médaillon suffit à la choisir.
     if (!tables.length) {
       if (!chosen) return;
       state = { ...state, medallion: undefined };
-      return playUiSound('solenoid');
+      return wheelClick();
     }
     const picked = collections.move(target.table - shelf.index);
     const index = picked ? tables.indexOf(picked) : -1;
     if (index < 0 || (index === state.index && !chosen)) return;
     pointAtTable(index);
-    return playUiSound('solenoid');
+    return wheelClick();
   }
   const next = collections.move(offset);
   const index = next ? tables.indexOf(next) : -1;
   if (index < 0 || index === state.index) return;
   pointAtTable(index);
-  playUiSound('solenoid');
+  wheelClick();
 }
 
 /**

@@ -24,6 +24,7 @@ import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { aeadSeal } from '../chacha';
 import { createKeptPhones, keptFingerprint, relayAddressOk, relayId, relayKeys, relayOpen, relayRecord, relaySeed, relayVerify, toBase64Url, type RelayPayload } from '../index';
+import { memoryD1 } from './fausse-d1';
 import { REPO_ROOT } from './i18n-scan';
 
 const SERVICE = path.join(REPO_ROOT, 'packages', 'service-telephone');
@@ -53,6 +54,7 @@ const page = require(path.join(SERVICE, 'public', 'page.js')) as {
 };
 interface Worker {
   fetch(request: Request, env: unknown, ctx: unknown, now?: number): Promise<Response>;
+  scheduled(event: unknown, env: unknown, ctx: unknown, now?: number): Promise<void>;
 }
 const loadWorker = async () => (await import(pathToFileURL(path.join(SERVICE, 'worker.mjs')).href)) as { default: Worker; verify(id: string, payload: unknown, now: number, before?: number): Promise<{ ok: boolean; why?: string }> };
 
@@ -67,20 +69,25 @@ const { createPhoneRelay, RELAY_RETRY_MS } = require(path.join(REPO_ROOT, 'app',
 
 const NOW = Date.UTC(2026, 10, 13, 12);
 
-/** Le service en mémoire : son KV, ses fichiers (la page), et chaque requête reçue. */
+/** Le service en mémoire : sa base D1 (adresses), son KV (lu seulement : anciennes adresses), ses fichiers (la page), et chaque requête reçue. */
 function memoryService(worker: Worker, clock: () => number = () => NOW) {
   const kv = new Map<string, string>();
-  const ttl = new Map<string, number>();
+  let kvWrites = 0;
+  const d1 = memoryD1();
   const seen: { method: string; url: string; body: string }[] = [];
   const env = {
     ADRESSES: {
       get: async (k: string) => kv.get(k) ?? null,
-      put: async (k: string, v: string, o?: { expirationTtl?: number }) => {
+      put: async (k: string, v: string) => {
+        kvWrites++;
         kv.set(k, v);
-        if (o?.expirationTtl) ttl.set(k, o.expirationTtl);
       },
-      delete: async (k: string) => void kv.delete(k),
+      delete: async (k: string) => {
+        kvWrites++;
+        kv.delete(k);
+      },
     },
+    RETOURS: d1,
     ASSETS: { fetch: async () => new Response('<!doctype html><title>page</title>', { status: 200, headers: { 'Content-Type': 'text/html' } }) },
   };
   const call = async (url: string, init: RequestInit = {}) => {
@@ -89,7 +96,9 @@ function memoryService(worker: Worker, clock: () => number = () => NOW) {
     seen.push({ method: init.method ?? 'GET', url: full.href, body });
     return worker.fetch(new Request(full, { method: init.method ?? 'GET', ...(body ? { body } : {}), headers: init.headers ?? {} }), env, {}, clock());
   };
-  return { kv, ttl, seen, env, fetch: call };
+  /** Ligne de l'adresse stable d'une borne dans D1. */
+  const row = (id: string) => d1.db.prepare('SELECT b, s, vide, expire FROM adresses_telephones WHERE id = ?').get(id) as { b: string; s: string; vide: number; expire: number } | undefined;
+  return { kv, kvWrites: () => kvWrites, d1, row, seen, env, fetch: call };
 }
 
 function memoryStorage(): Storage & { map: Map<string, string> } {
@@ -176,9 +185,10 @@ test('adresse stable : le service garde la déclaration, la page la déchiffre s
   assert.equal((await put(relayRecord({ seed, host: '192.168.68.52', port: 47820, phones: [phoneA, phoneB], now: NOW }))).status, 204);
   // L'ancienne, rejouée par un tiers : refusée, l'adresse reste la bonne.
   assert.equal((await put(relayRecord({ seed, host: '192.168.68.54', port: 47820, phones: [phoneA, phoneB], now: NOW - 60_000 }))).status, 409);
-  assert.ok(svc.ttl.get(ID)! > 0, 'la déclaration expire chez le service');
+  assert.ok(svc.row(ID)!.expire > NOW, 'la déclaration expire chez le service');
+  assert.equal(svc.kvWrites(), 0, 'plus aucune écriture KV');
   // Le service ne garde rien de lisible.
-  const stored = svc.kv.get(ID)!;
+  const stored = JSON.stringify(svc.row(ID));
   assert.ok(!stored.includes('192.168') && !stored.includes(toBase64Url(phoneA)));
 
   const storage = memoryStorage();
@@ -219,8 +229,39 @@ test('adresse stable : un téléphone oublié ne retrouve plus l’adresse ; plu
   assert.equal(storage.map.size, 0);
   // Tous oubliés (ou fonction coupée) : déclaration vide, effacée.
   assert.equal((await put(relayRecord({ seed, host: '0.0.0.0', port: 0, phones: [], now: NOW }))).status, 204);
-  assert.equal(svc.kv.has(ID), false);
+  assert.equal(svc.row(ID)!.vide, 1);
   assert.equal((await svc.fetch(`/api/b/${ID}`)).status, 404);
+  assert.equal(svc.kvWrites(), 0);
+});
+
+test('adresse stable : une adresse d’avant la migration se lit dans KV une fois, une nouvelle déclaration passe dans D1 sans écrire KV ; la tâche horaire efface les lignes expirées et garde le curseur du seau dans D1', async () => {
+  const w = await loadWorker();
+  const svc = memoryService(w.default);
+  const old = relayRecord({ seed, host: '10.0.0.9', port: 47820, phones: [phoneA], now: NOW - 120_000 });
+  svc.kv.set(ID, JSON.stringify({ b: old.payload.b, s: old.payload.s }));
+  assert.equal((await svc.fetch(`/api/b/${ID}`)).status, 200, 'lecture de transition');
+  // Le rejeu d'une déclaration plus ancienne que celle de KV reste refusé.
+  assert.equal((await svc.fetch(`/api/b/${ID}`, { method: 'PUT', body: JSON.stringify(relayRecord({ seed, host: '10.0.0.8', port: 47820, phones: [phoneA], now: NOW - 180_000 }).payload) })).status, 409);
+  assert.equal((await svc.fetch(`/api/b/${ID}`, { method: 'PUT', body: JSON.stringify(relayRecord({ seed, host: '10.0.0.7', port: 47820, phones: [phoneA], now: NOW }).payload) })).status, 204);
+  assert.ok(svc.row(ID));
+  assert.equal(svc.kvWrites(), 0);
+  // Ménage horaire : la ligne expirée part, le curseur du seau est écrit dans D1.
+  let cursor = 'c1';
+  const IMAGES = { list: async () => ({ objects: [], truncated: true, cursor }), delete: async () => undefined };
+  const env = { ...svc.env, IMAGES };
+  const later = NOW + 61 * 86_400_000;
+  await w.default.scheduled({}, env, undefined, later);
+  assert.equal(svc.row(ID), undefined, 'ligne expirée effacée');
+  const saved = () => (svc.d1.db.prepare("SELECT valeur FROM cles_service WHERE nom = 'cat-images-curseur'").get() as { valeur: string } | undefined)?.valeur;
+  assert.equal(saved(), 'c1');
+  const before = svc.d1.db.prepare('SELECT total_changes() AS n').get() as { n: number };
+  await w.default.scheduled({}, env, undefined, later + 3_600_000);
+  const after = svc.d1.db.prepare('SELECT total_changes() AS n').get() as { n: number };
+  assert.equal(after.n, before.n, 'curseur inchangé : aucune écriture');
+  cursor = 'c2';
+  await w.default.scheduled({}, env, undefined, later + 7_200_000);
+  assert.equal(saved(), 'c2');
+  assert.equal(svc.kvWrites(), 0);
 });
 
 test('adresse stable : service injoignable, la dernière adresse connue ; aucune, « Borne introuvable »', async () => {
@@ -360,7 +401,7 @@ test('adresse stable : la borne déclare ce qui change, réessaie en s’espaça
   relay.update({ host: '192.168.68.60', port: 47820 });
   await settle();
   assert.equal(calls.length, 5);
-  assert.equal(svc.kv.has(id), false);
+  assert.equal(svc.row(id)!.vide, 1);
   assert.equal(relay.url(), undefined);
   assert.equal(kept.relayPublished(), undefined);
   // Coupée et effacée : plus rien ne part.

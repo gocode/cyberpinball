@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.31 · 2026-12-21
+
+- Service du téléphone : l'adresse stable des téléphones et le ménage des images passent dans la base D1 du service, qui n'écrit plus dans KV : le quota quotidien du compte Cloudflare (1 000 écritures) ne peut plus bloquer la télécommande, même avec des centaines de bornes.
+- Roue des tables : un flipper maintenu accélère sans sauter aucune table. La première seconde, la roue avance à 10 tables par seconde pour viser ; ensuite elle monte jusqu'à 25 tables par seconde au clavier et au joystick (14 au téléphone et aux manettes du casque), chaque table passant au centre. Une grande collection se traverse deux fois plus vite qu'avant. Une petite collection (moins de 40 tables) garde 10 tables par seconde.
+
 ### 0.3.1-essai.30 · 2026-12-21
 
 - Future Pinball : une table qui s'affichait réduite au centre du playfield (noir sur le côté) remplit de nouveau l'écran. Cause : BAM avait remis à zéro la caméra du réglage de la table ; Cyber Pinball la rétablit au lancement d'après celle que BAM donne par défaut (une sauvegarde est posée à côté, une vue réglée par le joueur n'est jamais touchée) et le dit au journal.

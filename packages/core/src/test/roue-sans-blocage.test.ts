@@ -149,8 +149,9 @@ test('roue : les tables juste au-delà des neuf places se chargent d’avance, d
   assert.deepEqual(tablesAhead(wheel(9, 3), 1), []);
   const few = tablesAhead(wheel(12, 0), 1);
   assert.deepEqual([...few].sort((a, b) => a - b), [5, 6, 7]);
-  // Dix tables par seconde, bouton tenu : plus d'une seconde d'avance.
-  assert.ok(WHEEL_AHEAD >= 12);
+  // Bouton tenu, à pleine vitesse (wheel-repeat.ts) : plus d'une seconde d'avance.
+  const { WHEEL_FASTEST_MS } = require(dist('wheel-repeat.js')) as { WHEEL_FASTEST_MS: number };
+  assert.ok(WHEEL_AHEAD * WHEEL_FASTEST_MS >= 1000, `${WHEEL_AHEAD} tables d'avance à un cran toutes les ${WHEEL_FASTEST_MS} ms`);
 });
 
 // ---------------------------------------------------------------------------

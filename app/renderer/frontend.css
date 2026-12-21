@@ -975,6 +975,15 @@ html[data-menu-band='arche'] #root {
   --ring-d: 252;
 }
 
+/*
+ * Défilement rapide (bouton tenu, jusqu'à 25 tables par seconde ; wheelMoved, frontend.js) : chaque
+ * logo se pose au centre avant le cran suivant, au lieu de glissements de 320 ms relancés en cours de
+ * route. Après les styles de roue, pour l'emporter à force égale.
+ */
+.wheel-stage.wheel-fast {
+  --wheel-time: 40ms;
+}
+
 .wheel-stage.roue-medaillons {
   background-image: url('roues/medaillons.svg');
   --roue-lumiere: url('roues/medaillons-lumiere.svg');

@@ -119,7 +119,7 @@ test('catalogue VPS : le schéma couvre toutes les tables cat_* et rien du reste
   assert.deepEqual([...base.tablesDuRegistre(schema)].sort(), voulues);
   const { sqlite } = base.ouvrirBase();
   const presentes = (sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all() as { name: string }[]).map((r) => r.name).filter((n) => !n.startsWith('sqlite_'));
-  assert.deepEqual(presentes.filter((n) => !n.startsWith('cat_')).sort(), ['signatures']);
+  assert.deepEqual(presentes.filter((n) => !n.startsWith('cat_')).sort(), ['cles_service', 'signatures']);
   sqlite.close();
 });
 

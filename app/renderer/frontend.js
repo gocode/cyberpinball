@@ -660,19 +660,33 @@ function wheelTime(stage) {
  */
 function wheelMoved(v, dir) {
   clearTimeout(v.landing);
+  // Durée lue une fois par style de roue : relue à chaque appui, elle forçait le calcul des styles
+  // de toute la page au milieu de l'appui. Lue avant .wheel-fast, qui la raccourcit.
+  if (v.timeOf !== v.style && v.stage.isConnected && !v.fast) {
+    v.timeOf = v.style;
+    v.time = wheelTime(v.stage);
+  }
+  // Défilement rapide (bouton tenu, jusqu'à 25 tables par seconde, wheel-repeat.ts) : chaque logo se
+  // pose au centre en WHEEL_FAST_TIME, au lieu de glissements de 320 ms relancés avant leur fin, et
+  // une onde au plus toutes les WHEEL_PULSE_EVERY_MS (une par appui en faisait vingt à la fois).
+  const now = Date.now();
+  const fast = now - (v.movedAt ?? -Infinity) < WHEEL_FAST_GAP_MS;
+  v.movedAt = now;
+  if (fast !== Boolean(v.fast)) {
+    v.fast = fast;
+    v.stage.classList.toggle('wheel-fast', fast);
+  }
   v.stage.classList.remove('landed');
   v.stage.classList.add('moving');
   // Fluidité relevée sur la borne, pendant le défilement seulement (cadence-ecran.js, journal).
   if (role === 'playfield') window.CyberCadence?.watch();
-  if (dir) wheelPulse(v, dir);
-  // Durée lue une fois par style de roue : relue à chaque appui, elle forçait le calcul des styles
-  // de toute la page au milieu de l'appui.
-  if (v.timeOf !== v.style && v.stage.isConnected) {
-    v.timeOf = v.style;
-    v.time = wheelTime(v.stage);
+  if (dir && (!fast || now - (v.pulseAt ?? -Infinity) >= WHEEL_PULSE_EVERY_MS)) {
+    v.pulseAt = now;
+    wheelPulse(v, dir);
   }
   v.landing = setTimeout(() => {
-    v.stage.classList.remove('moving');
+    v.fast = false;
+    v.stage.classList.remove('moving', 'wheel-fast');
     livenWheel(v);
     // Le titre d'une rafale reçoit son effet à l'arrêt (menuPanel, titleOnLanding).
     v.onLanded?.();
@@ -680,8 +694,22 @@ function wheelMoved(v, dir) {
     // Classe reposée d'un coup : ses animations (souffle du halo, lueur) repartent de zéro.
     void v.stage.offsetWidth;
     v.stage.classList.add('landed');
-  }, (v.timeOf === v.style ? v.time : 320) + 40);
+  }, fast ? WHEEL_FAST_LAND_MS : (v.timeOf === v.style ? v.time : 320) + 40);
 }
+
+/** Moins de tant entre deux appuis : défilement rapide (wheelMoved). */
+const WHEEL_FAST_GAP_MS = 80;
+/** Glissement d'un logo en défilement rapide, celui de .wheel-fast (frontend.css). */
+const WHEEL_FAST_TIME = 40;
+/**
+ * Arrêt d'un défilement rapide : la roue n'est dite arrêtée (logo animé lu, halo, lueur) qu'après ce
+ * silence. Le glissement, lui, finit en WHEEL_FAST_TIME : guetter l'arrêt aussi tôt, une répétition un
+ * peu en retard suffisait à faire décoder un logo animé de plusieurs Mo en pleine course. Même délai
+ * que l'attente des médias pendant une rafale (WHEEL_BURST_MS).
+ */
+const WHEEL_FAST_LAND_MS = 200;
+/** En défilement rapide, une onde au plus dans ce délai. */
+const WHEEL_PULSE_EVERY_MS = 150;
 
 /**
  * Onde d'un appui (maquette validée) : une lueur part du médaillon choisi et court le long de l'arc
