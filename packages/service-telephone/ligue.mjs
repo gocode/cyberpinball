@@ -353,7 +353,7 @@ export function createLigue(h) {
 
     /** Requêtes /api/admin/ligue…, signature déjà vérifiée ; undefined : pas pour ici. */
     async admin(env, method, route, raw, date, now) {
-      if (route !== 'ligue' && route !== 'ligue/scores') return undefined;
+      if (route !== 'ligue' && route !== 'ligue/scores' && route !== 'ligue/versions') return undefined;
       const db = env.RETOURS;
       const season = await seasonAt(db);
       if (method === 'GET') {
@@ -381,6 +381,22 @@ export function createLigue(h) {
             db.prepare('DELETE FROM ligue_scores WHERE saison = ?1 AND n = ?2 AND pk = ?3 AND board = ?4 AND held = 1').bind(season.id, n, pk, board),
           ],
           { ok: true },
+        );
+      }
+      if (route === 'ligue/versions') {
+        // Pose le fichier VPS de la ligue sur les tables DÉJÀ tirées de la saison en cours (réservoir, semaines et votes) : ni tirage, ni inscription, ni score ne change.
+        const files = body?.files;
+        if (!season || !files || typeof files !== 'object' || Array.isArray(files)) return reply(400, { erreur: 'forme' });
+        const entries = Object.entries(files);
+        if (!entries.length || entries.some(([board, f]) => !BOARD.test(board) || typeof f !== 'string' || !/^[A-Za-z0-9_-]{6,14}$/.test(f))) return reply(400, { erreur: 'forme' });
+        const put = (list) => (Array.isArray(list) ? list.map((e) => (typeof files[e?.board] === 'string' ? { ...e, file: files[e.board] } : e)) : list);
+        const { results } = await db.prepare('SELECT n, tables, vote FROM ligue_semaines WHERE saison = ?1').bind(season.id).all();
+        return write(
+          [
+            db.prepare('UPDATE ligue_saisons SET reservoir = ?2 WHERE id = ?1').bind(season.id, JSON.stringify(put(season.reservoir))),
+            ...results.map((w) => db.prepare('UPDATE ligue_semaines SET tables = ?3, vote = ?4 WHERE saison = ?1 AND n = ?2').bind(season.id, w.n, JSON.stringify(put(JSON.parse(w.tables))), JSON.stringify(put(JSON.parse(w.vote))))),
+          ],
+          { ok: true, tables: entries.length },
         );
       }
       const { id, debut, semaines, reservoir } = body ?? {};

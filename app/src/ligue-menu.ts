@@ -35,6 +35,8 @@ export interface LeagueMenuHost {
   play(table: TableEntry): void;
   /** Le fichier VPS reconnu de cette table de la borne (jeu et fichier) ; undefined : pas reconnue. */
   file?(table: TableEntry): { gameId: string; fileId: string } | undefined;
+  /** Le nom de la version de la ligue, lu dans la base VPS de la borne (« v1.3 · VPW ») ; undefined : inconnu. */
+  versionName?(table: LeagueTable): string | undefined;
   /** Installer la version de la ligue (son fichier VPS, sinon la fiche du jeu au catalogue). */
   install(table: LeagueTable): void;
   /** La borne parle-t-elle au service (profil en ligne) ? Sinon, seul l'état gardé se montre. */
@@ -96,6 +98,7 @@ export function createLeagueMenu(host: LeagueMenuHost): LeagueMenu {
   function tableCard(table: LeagueTable, mine: LeagueLine | undefined, here: () => void): HubCardSpec {
     const entry = host.table({ title: table.title, vpsId: table.vpsId });
     const local = entry ? host.rankings.version(entry) : undefined;
+    const versionName = table.version ?? host.versionName?.(table);
     const mineFile = entry && table.file ? host.file?.(entry) : undefined;
     // Même version : l'empreinte exacte, ou le même fichier VPS (un .vpx ou un script retouché reste la version de la ligue).
     const same = local?.state === 'ok' && (local.board === table.board || (mineFile?.gameId === table.vpsId && mineFile.fileId === table.file));
@@ -107,8 +110,8 @@ export function createLeagueMenu(host: LeagueMenuHost): LeagueMenu {
       : local?.state === 'pending'
         ? t('Version en calcul…')
         : !same
-          ? table.version
-            ? t('Version de la ligue : {v}. Valider pour l’installer', { v: table.version })
+          ? versionName
+            ? t('Version de la ligue : {v}. Valider pour l’installer', { v: versionName })
             : t('Ta version diffère de celle de la ligue : Valider pour l’installer')
           : balls
             ? t('Règle-la sur {n} billes par partie (tu es à {mine})', { n: table.balls, mine: balls })
@@ -120,7 +123,7 @@ export function createLeagueMenu(host: LeagueMenuHost): LeagueMenu {
                   ? t('Ton meilleur : {score}', { score: fmt(played.score) })
                   : t('Prête : Valider pour jouer');
     const kind = table.voted ? t('Choisie au vote') : table.kind === 'connue' ? t('Connue') : t('Découverte');
-    const facts = [table.manufacturer, table.year ? String(table.year) : undefined, table.version ? t('version {v}', { v: table.version }) : undefined, tn(table.balls, '{n} bille', '{n} billes')];
+    const facts = [table.manufacturer, table.year ? String(table.year) : undefined, versionName ? t('version {v}', { v: versionName }) : undefined, tn(table.balls, '{n} bille', '{n} billes')];
     return {
       key: `league:table:${table.board}`,
       eyebrow: kind,

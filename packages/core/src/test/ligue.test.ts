@@ -314,15 +314,16 @@ test('le parc des bornes : la version la plus installée par jeu, lue par l’ad
   await put('2026-12-19', 'acdc_game', 'fileV13aaa', '1.3', 40);
   await put('2026-12-20', 'acdc_game', 'fileV13aaa', '1.3', 44);
   await put('2026-12-20', 'acdc_game', 'fileV12bbb', '1.2', 9);
+  await put('2026-12-20', 'acdc_game', 'fileV13aaa', '1.13', 3);
   await put('2026-12-20', 'acdc_game', '', '', 6);
   await put('2026-12-20', 'rare_game1', 'fileRareAA', '2', 1);
   const r = await s.adminCall('GET', 'statistiques/parc?from=2026-12-14&to=2026-12-20');
   assert.equal(r.status, 200, JSON.stringify(r.json));
   const acdc = (r.json.jeux as { jeu: string; fichiers: { fichier: string; version: string; bornes: number }[] }[]).find((j) => j.jeu === 'acdc_game')!;
-  assert.deepEqual(acdc.fichiers, [{ fichier: 'fileV13aaa', version: '1.3', bornes: 44 }, { fichier: 'fileV12bbb', version: '1.2', bornes: 9 }]);
+  assert.deepEqual(acdc.fichiers, [{ fichier: 'fileV13aaa', version: '1.3', bornes: 44 }, { fichier: 'fileV12bbb', version: '1.2', bornes: 9 }, { fichier: 'fileV13aaa', version: '1.13', bornes: 3 }]);
   assert.equal((await s.adminCall('GET', 'statistiques/parc?from=2026-12-21&to=2026-12-14')).status, 400);
-  const { chooseFile } = (await import(pathToFileURL(path.join(SERVICE_DIR, '..', '..', 'interne', 'ligue.mjs')).href)) as { chooseFile(parc: unknown, vpsId: string): { file: string; version?: string } | undefined };
-  assert.deepEqual(chooseFile(r.json, 'acdc_game'), { file: 'fileV13aaa', version: 'v1.3', bornes: 44 });
+  const { chooseFile } = (await import(pathToFileURL(path.join(SERVICE_DIR, '..', '..', 'interne', 'ligue.mjs')).href)) as { chooseFile(parc: unknown, vpsId: string): { file: string; bornes: number } | undefined };
+  assert.deepEqual(chooseFile(r.json, 'acdc_game'), { file: 'fileV13aaa', bornes: 47 });
   assert.equal(chooseFile(r.json, 'rare_game1'), undefined, 'un fichier à une borne ne fait pas la version de la ligue');
   assert.equal(chooseFile(undefined, 'acdc_game'), undefined);
 });
@@ -333,4 +334,21 @@ test('un fichier mal formé dans le réservoir est ignoré, la table reste valid
   assert.equal((await s.adminCall('POST', 'ligue', { id: 'essai', debut: START, semaines: 4, reservoir: bad })).status, 200);
   const all = (await s.state()).vote!;
   assert.ok(all.every((t) => t.file === undefined || /^fichier\d+$/.test(t.file)));
+});
+
+test('versions : le fichier VPS se pose sur la saison déjà ouverte sans changer les tables tirées ni les inscrits', async () => {
+  const s = await service();
+  const bare = reservoir.map(({ file: _f, version: _v, ...e }) => e);
+  assert.equal((await s.adminCall('POST', 'ligue', { id: 'essai', debut: START, semaines: 4, reservoir: bare })).status, 200);
+  const alix = s.borne('Alix');
+  await alix.join();
+  const before = (await s.state()).ouvertes![0]!.tables;
+  assert.ok(before.every((t) => t.file === undefined));
+  const files = Object.fromEntries(reservoir.map((e) => [e.board, e.file]));
+  assert.equal((await s.adminCall('POST', 'ligue/versions', { files: { ...files, ['x'.repeat(5)]: 'bad' } })).status, 400);
+  assert.equal((await s.adminCall('POST', 'ligue/versions', { files })).status, 200);
+  const after = (await s.state()).ouvertes![0]!.tables;
+  assert.deepEqual(after.map((t) => t.board), before.map((t) => t.board));
+  assert.ok(after.every((t) => /^fichier\d+$/.test(t.file ?? '')));
+  assert.equal((await s.state()).joueurs!.length, 1);
 });

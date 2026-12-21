@@ -5842,6 +5842,7 @@ const leagueMenu = createLeagueMenu({
   table: shelfTableOf,
   play: (table) => playFromNotice(table),
   file: (table) => library.vpsFileOf(table),
+  versionName: (table) => library.vpsFileName(table.vpsId, table.file),
   install: (table) => (table.file ? library.catalog.quickInstall(table.vpsId, table.file) : library.catalog.openGame(table.vpsId)),
   online: leagueOnline,
 });

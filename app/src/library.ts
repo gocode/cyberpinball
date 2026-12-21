@@ -8330,6 +8330,12 @@ export function createLibrary(host: LibraryHost) {
     tableUpdate: (table: TableEntry) => tableUpdates.forTable(table),
     /** Le fichier VPS reconnu d'une table installée (jeu et fichier) ; undefined : pas reconnue. */
     vpsFileOf: (table: TableEntry) => tableUpdates.vpsFileOf(table),
+    /** Le nom d'un fichier VPS (« v1.3 · VPW ») d'après la base VPS en cache ; undefined : inconnu. */
+    vpsFileName: (gameId: string, fileId: string | undefined): string | undefined => {
+      const f = fileId ? vpsCached()?.games.find((g) => g.id === gameId)?.tableFiles?.find((x) => x.id === fileId) : undefined;
+      if (!f) return undefined;
+      return [f.version ? `v${f.version.replace(/^v/i, '')}` : undefined, f.authors?.slice(0, 2).join(', ')].filter(Boolean).join(' · ') || undefined;
+    },
     /** Cette mise à jour n'a pas encore été vue : sa pastille (menu en partie). */
     tableUpdateNew: (table: TableEntry) => tableUpdates.isNew(table),
     /** L'écran de mise à jour d'une table (après une partie, depuis le menu en partie) ; son « Retour » ramène à `back`. */
