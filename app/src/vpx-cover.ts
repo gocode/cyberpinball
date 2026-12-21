@@ -36,6 +36,10 @@ export interface LoadCover {
   start(): boolean;
   /** La couverture est-elle en place (démarrée, pas encore rendue) ? */
   readonly active: boolean;
+  /** Instants vus où la couverture n'était pas devant VPX (remise devant à chaque fois). */
+  readonly holes: number;
+  /** Depuis quand elle est en place (ms epoch), 0 si jamais. */
+  readonly since: number;
   /** À chaque tour de l'interrogation : remet la couverture devant si VPX l'a dépassée. */
   keep(playerTitles: readonly string[]): void;
   /** Rend la main : la couverture passe sous VPX (jamais l'inverse). */
@@ -54,6 +58,8 @@ export function createLoadCover(handle: bigint, log: (line: string) => void, api
   let active = false;
   let raised = 0;
   let tries = 0;
+  let holes = 0;
+  let since = 0;
 
   const find = (titles: readonly string[]) => {
     const stack = api.list((w) => w.handle === handle || (w.visible && titles.includes(w.title)));
@@ -66,11 +72,18 @@ export function createLoadCover(handle: bigint, log: (line: string) => void, api
     get active() {
       return active;
     },
+    get holes() {
+      return holes;
+    },
+    get since() {
+      return since;
+    },
     start() {
       const cover = api.list((w) => w.handle === handle)[0];
       if (!cover || !cover.visible || cover.minimized) return false;
       if (!api.setTopmost(cover, true)) return false;
       active = true;
+      since = Date.now();
       return true;
     },
     keep(titles) {
@@ -83,6 +96,7 @@ export function createLoadCover(handle: bigint, log: (line: string) => void, api
       const above = !player || coverAbovePlayer(stack, handle, player.handle);
       if (cover.topmost && above) return;
       api.setTopmost(cover, true);
+      holes++;
       if (raised++ === 0) log(`Chargement de VPX : l'écran de Cyber Pinball est repassé devant la fenêtre de VPX (relevé ${raised}).`);
     },
     release(titles) {

@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.41 · 2026-12-21
+
+- Stern table (UnSpike): the loading video now stays in front from Start until the buttons are live, no longer letting the table show through for a moment, whether you play on VPX 10.8 or 10.9.
+
 ### 0.3.1-essai.40 · 2026-12-21
 
 - System menu > My cabinet: the "VPX" entry becomes "Emulators", with one page per emulator: VPX (settings, presets, framing, other versions, trial VPX), UnSpike (version, source, install, update, removal) and VPMU (VPX 10.9's plugin for Stern SPIKE 2 machines). The path to VPX's settings is now System menu > My cabinet > Emulators > VPX.

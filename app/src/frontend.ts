@@ -8994,9 +8994,11 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     if (!playedVr) vrFront.vrWearHint = undefined;
     // Journal des écrans : la pile des fenêtres, la fenêtre de jeu de VPX affichée (le gardien des barres n'y touche pas).
     settleScreens('vpx');
+    // Table UnSpike : la table ne doit être à l'écran qu'une fois la retenue levée (boutons lus) ; sinon la couverture n'a pas tenu depuis le lancement.
+    if (sternGame && simulated === undefined && !playedVr && !displayMode && sternBoot !== undefined) console.log('[avertissement] Table Stern : la table est à l\'écran avant la fin de la retenue, l\'écran de chargement n\'a pas été tenu sans interruption depuis le lancement.'); // i18n-ignore : journal
     // Table UnSpike : la table est à l'écran, mais le jeu Stern ne lit pas encore ses boutons (casque
     // demandé mais introuvable : la couverture n'a pas été posée au lancement).
-    if (sternGame && !playedVr && !displayMode) sternReady ??= watchSternReady(sternGame, sternLaunched, game.pid, played.file);
+    if (sternGame && !playedVr && !displayMode) sternReady ??= watchSternReady(sternGame, sternLaunched, game.pid, played.file, () => game.coverActive?.() === true);
     // Les amis voient la table en cours, en temps réel (pas pendant un réglage de l'affichage).
     if (!displayMode) socialNet.setPresence({ status: 'playing', table: presenceTable(table), since: new Date().toISOString() });
     // VPX en priorité au-dessus de la normale, mais seulement le chargement fini : la cadence tient sur une machine
@@ -9411,10 +9413,12 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     console.log(`Partie (${table.id}) : fermeture de VPX lente, la roue reprend le premier plan sans attendre.`); // i18n-ignore : journal
     void showMenuAgain();
   };
+  // Table UnSpike : la couverture du lanceur tient le plateau jusqu'aux boutons lus (launcher.ts, sternHold).
+  const sternHold = sternGame && !playedVr && !displayMode ? { active: () => sternBoot !== undefined, held: endLaunch } : undefined;
   const game =
     simulated !== undefined
       ? simulateVpx({ onPlaying, onForeground, onWindows, ...(simulatedLoadMs ? { loadMs: simulatedLoadMs } : {}), ...(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE ? { crashCode: Number(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE) } : {}) })
-      : launchVpx({ exe: install.exe, ini: otherVpx ? undefined : (vrGame?.ini ?? double?.ini ?? recordIni?.ini ?? qualityIni?.ini ?? activeVpxIni(loc)), table: played.file, display: displayMode, version: install.version, tableIni: classicTableIni, vpxPrefDir: vpxPrefDir(install.version), ...vpxEnv, cover: playfieldHandle, onClosing, onVr, onPlaying, onForeground, onWindows });
+      : launchVpx({ exe: install.exe, ini: otherVpx ? undefined : (vrGame?.ini ?? double?.ini ?? recordIni?.ini ?? qualityIni?.ini ?? activeVpxIni(loc)), table: played.file, display: displayMode, version: install.version, tableIni: classicTableIni, vpxPrefDir: vpxPrefDir(install.version), ...vpxEnv, cover: playfieldHandle, sternHold, onClosing, onVr, onPlaying, onForeground, onWindows });
   if (soloSetup && soloPlan && soloPort) soloWatch = watchSoloScores({ port: soloPort, plan: soloPlan.plan, onSample: (s) => autoJoin?.sample(s), board: localBoard, ...liveScoreEvents });
   else if (scriptVars && scriptRecipe) soloWatch = watchScriptScores({ files: scriptVars, recipe: scriptRecipe, ...liveScoreEvents });
   else if (segmentSetup && segmentsPort) soloWatch = watchSegmentScores({ port: segmentsPort, log: liveScoreEvents.log, tableId: table.id });
@@ -9433,7 +9437,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // Table UnSpike : la machine n'écrit aucun score de partie ; il est lu sur l'image du jeu Stern (unspike-dmd-score.ts).
   if (!soloWatch && !process.env.CYBERPINBALL_SANS_LECTURE_DMD && sternGame && simulated === undefined && !playedVr && !displayMode && process.platform === 'win32') soloWatch = watchSpikeDmdScore({ dataDir: loc.dataDir, table: table.id, log: (line) => console.log(line) });
   // Table UnSpike : l'écran de chargement est tenu devant VPX avant même que sa fenêtre de jeu paraisse.
-  if (simulated === undefined && sternGame && !playedVr && !displayMode) sternReady ??= watchSternReady(sternGame, sternLaunched, game.pid, played.file);
+  if (simulated === undefined && sternGame && !playedVr && !displayMode) sternReady ??= watchSternReady(sternGame, sternLaunched, game.pid, played.file, () => game.coverActive?.() === true);
   if (joinWanted) {
     const join = { table: table.id, wanted: joinWanted, buttons: configuration?.buttons, log: (line: string) => console.log(line), say: (message: string | undefined) => { autoJoinMessage = message; broadcast(); } };
     autoJoin = joinReal ? startAutoJoin({ ...join, keys: joinKeys, counts: Boolean(soloSetup && soloPlan?.plan.counts), gamePid: () => (inGameMenu.isOpen() ? undefined : game.pid) }) : simulatedAutoJoin(join);
@@ -10342,7 +10346,7 @@ function startSternMachines(): void {
 let sternBoot: ReturnType<typeof coverGame> | undefined;
 
 /** Rien par-dessus le DMD ni le full DMD : la fenêtre n'est montée que si elle ne dessine que le plateau. */
-function holdLoadingScreen(gamePid: number | undefined): void {
+function holdLoadingScreen(gamePid: number | undefined, launcherHolds: boolean): void {
   const win = windows.get('playfield');
   if (sternBoot) return;
   const shared = (windowRoles.get('playfield') ?? []).filter((r) => r !== 'playfield');
@@ -10353,10 +10357,12 @@ function holdLoadingScreen(gamePid: number | undefined): void {
   // Toujours dessinée pendant la retenue : VPX peut la recouvrir un instant avant d'être glissé derrière.
   const contents = win.webContents;
   const giveBack = keepContentsDrawn(contents);
-  const cover = coverGame({ title: playfieldTitle, ownPid: process.pid, gamePid, log: (line) => console.log(line) });
+  // La couverture du lanceur tient déjà le plateau devant VPX, du lancement aux boutons : un seul tenant, la retenue
+  // ne pose pas la sienne (deux mécanismes sur la même fenêtre se disputaient l'ordre, 21/12/2026).
+  const cover = launcherHolds ? undefined : coverGame({ title: playfieldTitle, ownPid: process.pid, gamePid, log: (line) => console.log(line) });
   sternBoot = {
     release() {
-      cover.release();
+      cover?.release();
       giveBack();
     },
   };
@@ -10394,11 +10400,11 @@ function releaseLoadingScreen(): void {
 }
 
 /** Lit le journal d'UnSpike jusqu'à ce que le jeu Stern lise ses boutons (unspike-ready.ts). */
-function watchSternReady(facts: SpikeFacts, since: number, gamePid: number | undefined, tableFile: string): { end(): void } | undefined {
+function watchSternReady(facts: SpikeFacts, since: number, gamePid: number | undefined, tableFile: string, launcherHolds: () => boolean = () => false): { end(): void } | undefined {
   const dll = registeredUnspike();
   if (!dll || !facts.game) return undefined;
   const machine = spikeGameMachine(loc.dataDir, path.dirname(dll), spikeMap(facts.game)?.game ?? facts.game);
-  return startSpikeReady({ logFile: path.join(path.dirname(dll), 'logs', 'vpx.log'), since, ...(machine && { upper: machine.upper }), ...(spikeGated(tableFile) && { gateLog: path.join(os.tmpdir(), 'unspike-vpx.log') }), cover: { show: () => holdLoadingScreen(gamePid), close: releaseLoadingScreen }, log: (line) => console.log(line), onTimeout: () => { sternStuck = true; broadcast(); } });
+  return startSpikeReady({ logFile: path.join(path.dirname(dll), 'logs', 'vpx.log'), since, ...(machine && { upper: machine.upper }), ...(spikeGated(tableFile) && { gateLog: path.join(os.tmpdir(), 'unspike-vpx.log') }), cover: { show: () => holdLoadingScreen(gamePid, launcherHolds()), close: releaseLoadingScreen }, log: (line) => console.log(line), onTimeout: () => { sternStuck = true; broadcast(); } });
 }
 
 /** Onglet « Machine » d’une table UnSpike : les réglages de la machine Stern, à la place de ceux d’une ROM. */

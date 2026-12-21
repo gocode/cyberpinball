@@ -84,3 +84,23 @@ export function coverReleaseMove(player: { topmost: boolean } | undefined): 'unt
   if (!player) return 'untop-only';
   return player.topmost ? 'untop' : 'below-player';
 }
+
+/**
+ * Table UnSpike (Stern SPIKE 2), 21/12/2026 : l'écran de chargement reste devant du lancement aux boutons
+ * rendus, quelle que soit la version de VPX. Tant que la retenue Stern tient (`sternHolding`), ni la
+ * fenêtre de jeu de VPX (10.8 : table prête, 10.9 : repère du journal) ni son journal ne libèrent la
+ * couverture : la table n'est « à l'écran » (onPlaying, priorité de VPX) que lorsque la machine Stern lit
+ * ses boutons. Sans retenue Stern, le chemin d'avant : 10.9 suit le journal de VPX, 10.8 libère aussitôt.
+ */
+export function loadingVerdict(input: { sternHolding: boolean; vpxOwnLoading: boolean; sinceMs: number; log: string }): 'hold' | 'release' {
+  if (input.sternHolding) return 'hold';
+  return input.vpxOwnLoading ? holdLoadingScreen({ sinceMs: input.sinceMs, log: input.log }) : 'release';
+}
+
+/** Journal de la couverture à sa libération : combien d'instants sans écran de chargement devant ont été vus. */
+export function holeLine(holes: number, heldMs: number): string {
+  const s = Math.round(heldMs / 100) / 10;
+  return holes === 0
+    ? `Chargement : l'écran de Cyber Pinball est resté devant le jeu pendant ${s} s, aucun trou vu.` // i18n-ignore : journal
+    : `[avertissement] Chargement : ${holes} instant(s) sans écran de Cyber Pinball devant le jeu en ${s} s (la table était visible) ; la couverture l'a remis devant.`; // i18n-ignore : journal
+}

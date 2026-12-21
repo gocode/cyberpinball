@@ -15,7 +15,7 @@ import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { adminRefusalMessage, ADDBALL_GUARD_ENV, addBallNotice, closeCanal, isElevationRefusal, classifyVpxWindow, DIALOG_CLASS, findCoreVbs, IniDocument, installAddBallGuard, installSpikeCore, loadCabinet, openCanal, PINUP_PLAYER_PROCESSES, resolveLocations, spikeAction, spikeTableScript, repairMojibake, readTextIfExists, t, vpxClosing, vpxClosingLogged, VPX_CLOSING_REACT_MS, holdLoadingScreen, vpxDrawsOwnLoading, vpxLaunchLog, vpxExitName, vpxMissingLibrary, vpxPupStopSilenceMs, vpxStuckInPup, VR_PREVIEW_TITLE, VPX_HUNG_EXIT_CODE, vpxCrashFile, watchVpxShutdown, type SpikeAction, type WindowsFault } from '@cyberpinball/core';
+import { adminRefusalMessage, ADDBALL_GUARD_ENV, addBallNotice, closeCanal, isElevationRefusal, classifyVpxWindow, DIALOG_CLASS, findCoreVbs, IniDocument, installAddBallGuard, installSpikeCore, loadCabinet, openCanal, PINUP_PLAYER_PROCESSES, resolveLocations, spikeAction, spikeTableScript, repairMojibake, readTextIfExists, t, vpxClosing, vpxClosingLogged, VPX_CLOSING_REACT_MS, holeLine, loadingVerdict, vpxDrawsOwnLoading, vpxLaunchLog, vpxExitName, vpxMissingLibrary, vpxPupStopSilenceMs, vpxStuckInPup, VR_PREVIEW_TITLE, VPX_HUNG_EXIT_CODE, vpxCrashFile, watchVpxShutdown, type SpikeAction, type WindowsFault } from '@cyberpinball/core';
 import { readWindowsFault } from './windows-fault';
 import { checkResidualAudio } from './audio-residual';
 import { createRetakeGuard, FOCUS_RETAKE_LIMIT } from './focus-guard';
@@ -149,6 +149,12 @@ export interface LaunchOptions {
    * qu'au repère du journal de VPX (vpx-cover.ts). Absent : pas de couverture, la partie démarre dès la fenêtre.
    */
   cover?: () => bigint | undefined;
+  /**
+   * Table UnSpike (Stern SPIKE 2) : la couverture est posée dès le lancement quelle que soit la version de VPX et
+   * ne rend la main qu'une fois cette fonction redevenue fausse (la machine Stern lit ses boutons) : un seul
+   * tenant du lancement aux boutons, sans trou entre la couverture de 10.9 et la retenue Stern (21/12/2026).
+   */
+  sternHold?: { active(): boolean; /** Appelé une fois, la fenêtre de VPX là, quand la partie reste retenue (le lancement est fini côté joueur). */ held(): void };
 }
 
 /**
@@ -162,6 +168,8 @@ export interface RunningGame {
   /** Arrêt demandé par le frontend : fermeture polie, puis forcée après 5 s. */
   stop: () => void;
   done: Promise<LaunchResult>;
+  /** La couverture du chargement est en place (la retenue Stern n'a alors pas à poser la sienne). */
+  coverActive?: () => boolean;
 }
 
 /** Appuis sur Extra Ball notés par core.vbs pendant la partie : la ligne du journal, et le fichier effacé. */
@@ -240,12 +248,13 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
   let playerSeenAt = 0;
   /** Après la libération : quand relire l'ordre des fenêtres. */
   let verifyAt = 0;
-  const coverHandle = vpxDrawsOwnLoading(opts.version) ? opts.cover?.() : undefined;
+  let loadHeldSeen = false;
+  const coverHandle = vpxDrawsOwnLoading(opts.version) || opts.sternHold ? opts.cover?.() : undefined;
   if (coverHandle !== undefined) {
     const candidate = createLoadCover(coverHandle, (line) => console.log(line));
     if (candidate.start()) {
       cover = candidate;
-      console.log("Chargement de VPX : l'écran de Cyber Pinball est tenu devant dès le lancement, jusqu'au repère du journal de VPX.");
+      console.log(opts.sternHold ? "Chargement de VPX : l'écran de Cyber Pinball est tenu devant dès le lancement, jusqu'aux boutons lus par la machine Stern." : "Chargement de VPX : l'écran de Cyber Pinball est tenu devant dès le lancement, jusqu'au repère du journal de VPX.");
     }
   }
   let foreground = false;
@@ -408,10 +417,16 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
             } catch {
               log = '';
             }
-            verdict = holdLoadingScreen({ sinceMs: Date.now() - playerSeenAt, log });
+            const sternHolding = opts.sternHold?.active() === true;
+            verdict = loadingVerdict({ sternHolding, vpxOwnLoading: vpxDrawsOwnLoading(opts.version), sinceMs: Date.now() - playerSeenAt, log });
+            if (sternHolding && !loadHeldSeen) {
+              loadHeldSeen = true;
+              opts.sternHold?.held();
+            }
           }
           if (verdict === 'hold') cover.keep(GAME_TITLES);
           else {
+            console.log(holeLine(cover.holes, Date.now() - cover.since));
             const how = cover.release(GAME_TITLES);
             console.log(`Chargement de VPX : ${Math.round((Date.now() - playerSeenAt) / 100) / 10} s après l'apparition de sa fenêtre, l'écran de Cyber Pinball rend la main (${how}).`);
             verifyAt = Date.now() + COVER_VERIFY_MS;
@@ -608,7 +623,7 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
     });
   });
 
-  return { pid: child.pid, stop, done };
+  return { pid: child.pid, stop, done, coverActive: () => cover?.active === true };
 }
 
 /**

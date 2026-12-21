@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.41 · 2026-12-21
+
+- Table Stern (UnSpike) : la vidéo de chargement reste devant du Start jusqu'aux boutons, sans plus laisser voir la table un instant, que tu joues sous VPX 10.8 ou 10.9.
+
 ### 0.3.1-essai.40 · 2026-12-21
 
 - Menu système > Ma borne : l'entrée "VPX" devient "Émulateurs", avec une page par émulateur : VPX (réglages, pré-réglages, cadrage, autres versions, VPX d'essai), UnSpike (version, source, installation, mise à jour, retrait) et VPMU (le plugin de VPX 10.9 pour les machines Stern SPIKE 2). Le chemin des réglages de VPX est désormais Menu système > Ma borne > Émulateurs > VPX.
