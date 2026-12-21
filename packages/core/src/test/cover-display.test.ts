@@ -33,6 +33,8 @@ test('chaque module qui crée une fenêtre la fait couvrir son écran par coverD
   // réglages en partie, calques transparents posés sur chaque écran par-dessus VPX (menuScreens), le
   // temps du réglage : VPX garde ses fenêtres plein écran dessous, et on le voit au travers.
   const notScreens: Record<string, RegExp[]> = {
+    // L’éditeur MX est une boîte de dialogue annexe du menu, sans bouton dans la barre des tâches.
+    'led-mx-editor.ts': [/parent,\s*modal:\s*true/, /skipTaskbar:\s*true/, /sandbox:\s*true/, /nodeIntegration:\s*false/],
     // La première image d'une animation de galerie : fenêtre de 64 px jamais montrée, détruite aussitôt.
     'creator-animation.ts': [/show: false, width: 64, height: 64,/],
     'game-recording.ts': [/show: false,\s+width: 320,/, /transparent: true,[\s\S]*?\.\.\.windowRect\(bounds\)/],
