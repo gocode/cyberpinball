@@ -10,7 +10,10 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { REPO_ROOT } from './i18n-scan';
-import { vpxClosingLogged, vpxLogLineTime, vpxPupStopSilenceMs, vpxStuckInPup, VPX_PUP_STOP_KILL_MS, VPX_SHUTDOWN_KILL_MS, watchVpxShutdown } from '../index';
+import { vpxClosing, vpxClosingLogged, vpxLogLineTime, vpxPupStopSilenceMs, vpxStuckInPup, VPX_CLOSING_REACT_MS, VPX_CLOSING_SILENCE_KILL_MS, VPX_PUP_STOP_KILL_MS, VPX_SHUTDOWN_KILL_MS, watchVpxShutdown } from '../index';
+
+// Les tests de app/ chargent app/dist.
+const { closingMute } = require(path.join(REPO_ROOT, 'app', 'dist', 'vpx-closing-mute.js'));
 
 const local = (h: number, m: number, s: number) => new Date(2026, 10, 28, h, m, s, 0).getTime();
 
@@ -71,9 +74,85 @@ test('silence après « PUP Manager stop » : seuil court de 3 s, sans toucher u
   assert.equal(watchVpxShutdown(undefined, false, 1000, undefined, 60_000).kill, false);
 });
 
+// VPX 10.9.0-7328 (PinCab, 19 et 20/12/2026, cinq parties sur treize, jamais sous 10.8.1) : « Closing player… »
+// puis un silence de 15 à 20 s à un endroit qui change (arrêt de DOF, déchargement de plugins), fenêtre
+// figée, musique du PuP-Pack qui continue. Une fermeture normale écrit « Player closed. » 0,4 à 0,5 s plus tard.
+const dix = (s: number, ms = 0) => new Date(2026, 11, 20, 11, 37, s, ms).getTime();
+const NORMALE = [
+  '2026-12-20 11:37:43.100 INFO  Closing player...',
+  '2026-12-20 11:37:43.250 INFO  CyberPinballPac unloaded',
+  '2026-12-20 11:37:43.520 INFO  Player closed.',
+].join('\n');
+const LENTE = ['2026-12-20 11:37:30.000 INFO  Game started', '2026-12-20 11:37:43.100 INFO  Closing player...', '2026-12-20 11:37:43.300 INFO  Nixie unloaded'].join('\n');
+
+test('la fermeture se lit dans le journal : durée, silence, fin écrite', () => {
+  assert.equal(vpxClosing('2026-12-20 11:37:30.000 INFO  Game started', dix(44), dix(0)), undefined);
+  const lente = vpxClosing(LENTE, dix(46, 300), dix(0))!;
+  assert.deepEqual({ closed: lente.closed, silenceMs: lente.silenceMs, elapsedMs: lente.elapsedMs }, { closed: false, silenceMs: 3000, elapsedMs: 3200 });
+  assert.equal(vpxClosing(NORMALE, dix(44), dix(0))!.closed, true);
+  // Closing d'une partie précédente (journal cumulé) : pas de mesure.
+  assert.equal(vpxClosing(LENTE, dix(50), dix(59)), undefined);
+  // Ligne sans heure : rien de mesurable.
+  assert.equal(vpxClosing('Closing player...', dix(50), 0), undefined);
+});
+
+test('fermeture lente : le joueur est servi après 1 s, VPX fermé après 4 s de silence, jamais une fermeture normale', () => {
+  assert.equal(VPX_CLOSING_REACT_MS < VPX_CLOSING_SILENCE_KILL_MS && VPX_CLOSING_SILENCE_KILL_MS < VPX_SHUTDOWN_KILL_MS, true);
+  // La plus longue fermeture normale relevée (0,5 s) ne déclenche rien : ni réaction, ni coupure.
+  const normale = vpxClosing(NORMALE.split('\n').slice(0, 2).join('\n'), dix(43, 600), dix(0))!;
+  assert.equal(normale.elapsedMs > VPX_CLOSING_REACT_MS || normale.silenceMs > VPX_CLOSING_SILENCE_KILL_MS, false);
+  // Fermeture bloquée : à 4 s de silence exactement, pas encore ; au-delà, oui, bien avant les 10 s.
+  let w = watchVpxShutdown(undefined, true, 1000, undefined, undefined, VPX_CLOSING_SILENCE_KILL_MS);
+  assert.equal(w.kill, false);
+  w = watchVpxShutdown(w.since, true, 1500, undefined, undefined, VPX_CLOSING_SILENCE_KILL_MS + 1);
+  assert.equal(w.kill, true);
+  // Sans fermeture en cours, le silence du journal ne coupe rien.
+  assert.equal(watchVpxShutdown(undefined, false, 1000, undefined, undefined, 60_000).kill, false);
+  // Le blocage relevé le 20/12 (16,8 s) aurait été coupé à 4,2 s de silence au plus.
+  assert.equal(vpxClosing(LENTE, dix(47, 400), dix(0))!.silenceMs > VPX_CLOSING_SILENCE_KILL_MS, true);
+});
+
+test('le launcher réagit à la fermeture lente : roue au premier plan, son coupé puis rendu avant la fermeture forcée', () => {
+  const launcher = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'launcher.ts'), 'utf8');
+  assert.match(launcher, /vpxClosing\(tail, Date\.now\(\), t0\)/);
+  assert.match(launcher, /closing\.elapsedMs > VPX_CLOSING_REACT_MS && !closingReacted[\s\S]*?mute\.mute\(\)[\s\S]*?opts\.onClosing\?\.\(\)/);
+  // Le curseur audio revient à 1 avant child.kill() de la fermeture forcée, et dès « Player closed. ».
+  assert.match(launcher, /if \(watch\.kill\) \{\s*shutdownKilled = true;[\s\S]*?mute\.restore\(\)[\s\S]*?child\.kill\(\)/);
+  assert.match(launcher, /closing\?\.closed && mute\.muted/);
+  // Une coupure jamais rendue est réparée au départ de la partie suivante.
+  assert.match(launcher, /if \(muteUnsettled\) \{[\s\S]*?mute\.reset\(\)/);
+  // Aucun tube jamais lu : stdout et stderr de VPX ne bloquent personne.
+  assert.match(launcher, /spawn\(opts\.exe, args, \{[^}]*stdio: 'ignore'/);
+  const front = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
+  assert.match(front, /const onClosing = \(\) => \{[\s\S]*?void showMenuAgain\(\)/);
+  assert.match(front, /launchVpx\(\{[^}]*onClosing, onVr, onPlaying, onForeground, onWindows \}\)/);
+});
+
+test('le son de VPX coupé est rendu : curseur à 0 puis à 1 sur les mêmes sorties, jamais une erreur', () => {
+  const calls: string[] = [];
+  const host = { endpoints: () => ['a', 'b'], set: (pid: number, id: string, level: number) => void calls.push(`${pid}|${id}|${level}`) };
+  const mute = closingMute(42, host);
+  assert.equal(mute.muted, false);
+  assert.equal(mute.mute(), 2);
+  assert.equal(mute.muted, true);
+  assert.equal(mute.restore(), true);
+  assert.equal(mute.muted, false);
+  assert.deepEqual(calls, ['42|a|0', '42|b|0', '42|a|1', '42|b|1']);
+  // Sans coupure en cours, restore ne touche rien ; reset remet toutes les sorties à 1.
+  calls.length = 0;
+  mute.restore();
+  assert.deepEqual(calls, []);
+  mute.reset();
+  assert.deepEqual(calls, ['42|a|1', '42|b|1']);
+  // Une sortie qui refuse n'interrompt rien et restore le dit.
+  const broken = closingMute(1, { endpoints: () => ['x'], set: () => { throw new Error('session partie'); } });
+  assert.equal(broken.mute(), 0);
+  broken.reset();
+});
+
 test('le launcher ferme VPX bloqué à la fermeture, avec une notice, et lit le journal par la fin', () => {
   const launcher = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'launcher.ts'), 'utf8');
-  assert.match(launcher, /watchVpxShutdown\(shutdownSince, ending, Date\.now\(\), undefined, pupSilence\)/);
+  assert.match(launcher, /watchVpxShutdown\(shutdownSince, ending, Date\.now\(\), undefined, pupSilence, closingSilence\)/);
   assert.match(launcher, /vpxPupStopSilenceMs\(tail, Date\.now\(\), t0\)/);
   assert.match(launcher, /if \(watch\.kill\) \{[\s\S]*?notices\.push\([\s\S]*?child\.kill\(\)/);
   assert.match(launcher, /vpxClosingLogged\(tail, t0\)/);

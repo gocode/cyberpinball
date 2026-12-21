@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.29 · 2026-12-21
+
+- VPX 10.9: when leaving a game drags on (frozen window, PuP-Pack music still playing), Cyber Pinball mutes VPX and brings the wheel back to the front after 1 s, then closes VPX after 4 s of silence in its log, instead of waiting 15 to 20 s.
+
 ### 0.3.1-essai.28 · 2026-12-20
 
 - With VPX 10.9, you see Cyber Pinball's own loading screen on the playfield until the table is drawn, instead of VPX's (starry blue logo, "PREPARING" bar), from the very first moment of the game.

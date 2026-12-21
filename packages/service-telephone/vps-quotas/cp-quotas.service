@@ -1,0 +1,21 @@
+[Unit]
+Description=Alerte avant le mur des quotas gratuits de Cloudflare (lecture de l'usage du jour)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=cpquotas
+Group=cpquotas
+EnvironmentFile=/etc/cp-quotas/quotas.env
+ExecStart=/usr/bin/node /opt/cp-quotas/quotas.mjs surveiller
+TimeoutStartSec=3min
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/cp-quotas
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+MemoryMax=150M
+LogRateLimitIntervalSec=1min
+LogRateLimitBurst=20

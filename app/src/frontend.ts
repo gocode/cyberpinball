@@ -9365,10 +9365,16 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   if (simulated === undefined && Date.now() - preparedAt > 1000) console.log(`Lancement : VPX ne démarre vraiment que ${Date.now() - preparedAt} ms après « VPX lancé » (suite de la préparation de la partie) ; l'écran de chargement attend.`); // i18n-ignore : journal
   // L'INI à part de la table tel que VPX le reçoit (touches et lunettes 3D comprises) : ce qu'il y change ensuite revient à la borne.
   if (qualityIni && simulated === undefined) noteTableQualityLaunched(qualityIni);
+  // VPX 10.9 met 15 à 20 s à se fermer par moments (fenêtre figée, musique du PuP-Pack qui continue) : la roue
+  // reprend le premier plan dès que la fermeture traîne ; la fin de partie suit quand le processus est parti.
+  const onClosing = () => {
+    console.log(`Partie (${table.id}) : fermeture de VPX lente, la roue reprend le premier plan sans attendre.`); // i18n-ignore : journal
+    void showMenuAgain();
+  };
   const game =
     simulated !== undefined
       ? simulateVpx({ onPlaying, onForeground, onWindows, ...(simulatedLoadMs ? { loadMs: simulatedLoadMs } : {}), ...(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE ? { crashCode: Number(process.env.CYBERPINBALL_PARTIE_SIMULEE_PLANTAGE) } : {}) })
-      : launchVpx({ exe: install.exe, ini: otherVpx ? undefined : (vrGame?.ini ?? double?.ini ?? recordIni?.ini ?? qualityIni?.ini ?? activeVpxIni(loc)), table: played.file, display: displayMode, version: install.version, tableIni: classicTableIni, vpxPrefDir: vpxPrefDir(install.version), ...vpxEnv, cover: playfieldHandle, onVr, onPlaying, onForeground, onWindows });
+      : launchVpx({ exe: install.exe, ini: otherVpx ? undefined : (vrGame?.ini ?? double?.ini ?? recordIni?.ini ?? qualityIni?.ini ?? activeVpxIni(loc)), table: played.file, display: displayMode, version: install.version, tableIni: classicTableIni, vpxPrefDir: vpxPrefDir(install.version), ...vpxEnv, cover: playfieldHandle, onClosing, onVr, onPlaying, onForeground, onWindows });
   if (soloSetup && soloPlan && soloPort) soloWatch = watchSoloScores({ port: soloPort, plan: soloPlan.plan, onSample: (s) => autoJoin?.sample(s), board: localBoard, ...liveScoreEvents });
   else if (scriptVars && scriptRecipe) soloWatch = watchScriptScores({ files: scriptVars, recipe: scriptRecipe, ...liveScoreEvents });
   else if (segmentSetup && segmentsPort) soloWatch = watchSegmentScores({ port: segmentsPort, log: liveScoreEvents.log, tableId: table.id });

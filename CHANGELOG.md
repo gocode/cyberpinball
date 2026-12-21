@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.29 · 2026-12-21
+
+- VPX 10.9 : quand la sortie d'une partie traîne (fenêtre figée, musique du PuP-Pack qui continue), Cyber Pinball coupe le son de VPX et ramène la roue au premier plan après 1 s, puis ferme VPX après 4 s de silence de son journal, au lieu d'attendre 15 à 20 s.
+
 ### 0.3.1-essai.28 · 2026-12-20
 
 - Avec VPX 10.9, tu vois l'écran de chargement de Cyber Pinball sur le playfield jusqu'à ce que la table soit dessinée, au lieu de celui de VPX (logo bleu étoilé, barre "PREPARING"), dès le premier instant de la partie.

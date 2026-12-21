@@ -15,10 +15,11 @@ import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { adminRefusalMessage, ADDBALL_GUARD_ENV, addBallNotice, closeCanal, isElevationRefusal, classifyVpxWindow, DIALOG_CLASS, findCoreVbs, IniDocument, installAddBallGuard, installSpikeCore, loadCabinet, openCanal, PINUP_PLAYER_PROCESSES, resolveLocations, spikeAction, spikeTableScript, repairMojibake, readTextIfExists, t,vpxClosingLogged, holdLoadingScreen, vpxDrawsOwnLoading, vpxLaunchLog, vpxExitName, vpxMissingLibrary, vpxPupStopSilenceMs, vpxStuckInPup, VR_PREVIEW_TITLE, VPX_HUNG_EXIT_CODE, vpxCrashFile, watchVpxShutdown, type SpikeAction, type WindowsFault } from '@cyberpinball/core';
+import { adminRefusalMessage, ADDBALL_GUARD_ENV, addBallNotice, closeCanal, isElevationRefusal, classifyVpxWindow, DIALOG_CLASS, findCoreVbs, IniDocument, installAddBallGuard, installSpikeCore, loadCabinet, openCanal, PINUP_PLAYER_PROCESSES, resolveLocations, spikeAction, spikeTableScript, repairMojibake, readTextIfExists, t, vpxClosing, vpxClosingLogged, VPX_CLOSING_REACT_MS, holdLoadingScreen, vpxDrawsOwnLoading, vpxLaunchLog, vpxExitName, vpxMissingLibrary, vpxPupStopSilenceMs, vpxStuckInPup, VR_PREVIEW_TITLE, VPX_HUNG_EXIT_CODE, vpxCrashFile, watchVpxShutdown, type SpikeAction, type WindowsFault } from '@cyberpinball/core';
 import { readWindowsFault } from './windows-fault';
 import { checkResidualAudio } from './audio-residual';
 import { createRetakeGuard, FOCUS_RETAKE_LIMIT } from './focus-guard';
+import { closingMute } from './vpx-closing-mute';
 import {
   allowAnyForeground,
   bringToFront,
@@ -137,12 +138,24 @@ export interface LaunchOptions {
    */
   onForeground?: () => void;
   /**
+   * Appelé une fois, quand la fermeture de VPX dure plus de VPX_CLOSING_REACT_MS (« Closing player… »
+   * écrit, « Player closed. » pas encore) : VPX 10.9 met 15 à 20 s à se fermer par moments, fenêtre figée et
+   * musique du PuP-Pack qui continue. Le front-end montre la roue sans attendre la fin du processus.
+   */
+  onClosing?: () => void;
+  /**
    * HWND de la fenêtre du playfield de Cyber Pinball (son chargement y est dessiné). VPX 10.9 montre son propre
    * écran de chargement dans sa fenêtre de jeu : cette fenêtre passe devant dès le lancement et ne rend la main
    * qu'au repère du journal de VPX (vpx-cover.ts). Absent : pas de couverture, la partie démarre dès la fenêtre.
    */
   cover?: () => bigint | undefined;
 }
+
+/**
+ * Le son de VPX a été coupé pendant une fermeture et le curseur n'a peut-être pas été rendu (le processus
+ * est parti entre deux relevés) : Windows retient ce curseur, la partie suivante le remet à 100 %.
+ */
+let muteUnsettled = false;
 
 export interface RunningGame {
   pid: number | undefined;
@@ -213,6 +226,8 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
   const pinupBefore = PINUP_PLAYER_PROCESSES.flatMap((exe) => processIdsByName(exe));
   const child = spawn(opts.exe, args, {
     cwd: path.dirname(opts.exe),
+    // Jamais lus : un tube plein bloquerait VPX (ou un de ses plugins) à la première écriture.
+    stdio: 'ignore',
     windowsHide: false,
     env: { ...process.env, ...opts.env, [ADDBALL_GUARD_ENV]: addBallLog },
   });
@@ -246,6 +261,9 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
   /** Depuis quand VPX se ferme sans y arriver, et si Cyber Pinball l'a fermé pour ça. */
   let shutdownSince: number | undefined;
   let shutdownKilled = false;
+  /** La fermeture traîne : le front-end a été appelé (onClosing) et le son de VPX coupé. */
+  let closingReacted = false;
+  const mute = closingMute(child.pid ?? -1);
   /** Fermé de force (arrêt demandé resté sans effet) : son flux audio a pu rester ouvert dans Windows. */
   let stopKilled = false;
   /** Fenêtres déjà traitées (masquées, fermées ou signalées), par HWND. */
@@ -401,6 +419,11 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
         }
         if (!cover?.active) {
           playingSince = Date.now();
+          // Coupure du son d'une fermeture précédente jamais rendue (VPX parti entre deux relevés) : curseur à 100 %.
+          if (muteUnsettled) {
+            muteUnsettled = false;
+            mute.reset();
+          }
           if (foregroundWindow()?.pid !== child.pid) bringToFront(player);
           if (player.title === VR_PREVIEW_TITLE) opts.onVr?.();
           opts.onPlaying?.();
@@ -451,19 +474,39 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
       if (player && !failure && !shutdownKilled) {
         let ending = !windows.some((w) => w.handle === player!.handle);
         let pupSilence: number | undefined;
+        let closingSilence: number | undefined;
         try {
           const tail = readLogEnd(opts.vpxPrefDir);
           // Dernière ligne « PUP Manager stop » de cette partie : silence mesuré, seuil court (3 s).
           pupSilence = vpxPupStopSilenceMs(tail, Date.now(), t0);
+          // « Closing player… » sans « Player closed. » (VPX 10.9, 20/12/2026) : la fermeture est en cours,
+          // quelle que soit la fenêtre ; le silence du journal mesure le blocage, la durée sert au joueur.
+          const closing = vpxClosing(tail, Date.now(), t0);
+          if (closing && !closing.closed) {
+            ending = true;
+            closingSilence = closing.silenceMs;
+            if (closing.elapsedMs > VPX_CLOSING_REACT_MS && !closingReacted) {
+              closingReacted = true;
+              const muted = mute.mute();
+              if (muted) muteUnsettled = true;
+              console.log(`VPX se ferme depuis ${(closing.elapsedMs / 1000).toFixed(1)} s sans l'avoir fini : la roue reprend le premier plan${muted ? ', son de VPX coupé' : ''}.`); // i18n-ignore : journal
+              opts.onClosing?.();
+            }
+          } else if (closing?.closed && mute.muted) {
+            // VPX a fini sa fermeture de lui-même : le curseur audio est rendu avant que le processus parte.
+            if (mute.restore()) muteUnsettled = false;
+          }
           if (pupSilence !== undefined) ending = true;
           else if (!ending) ending = isHung(player) && vpxClosingLogged(tail, t0);
         } catch {
           // journal illisible : seul l'état de la fenêtre compte
         }
-        const watch = watchVpxShutdown(shutdownSince, ending, Date.now(), undefined, pupSilence);
+        const watch = watchVpxShutdown(shutdownSince, ending, Date.now(), undefined, pupSilence, closingSilence);
         shutdownSince = watch.since;
         if (watch.kill) {
           shutdownKilled = true;
+          // Le curseur audio revient à 100 % avant la fermeture forcée : Windows le retient pour la partie suivante.
+          if (mute.muted && mute.restore()) muteUnsettled = false;
           const secs = shutdownSince ? Math.round((Date.now() - shutdownSince) / 1000) : 0;
           notices.push(
             vpxStuckInPup(readLogEnd(opts.vpxPrefDir))
@@ -479,7 +522,7 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
       // boutons (DirectInput) que fenêtre de jeu au premier plan : plus de crédit ni de Start (PinCab,
       // 29/11/2026, Halloween avec VPX 10.7, PuP-Pack sur le FullDMD). Popper fait de même
       // (PopperKeepFocus). Jamais devant une boîte de dialogue de VPX ni une fenêtre de Cyber Pinball.
-      if (player && !failure && !cover?.active && player.title !== VR_PREVIEW_TITLE && child.pid !== undefined) {
+      if (player && !failure && !cover?.active && player.title !== VR_PREVIEW_TITLE && !closingReacted && child.pid !== undefined) {
         const front = foregroundWindow();
         if (front && front.handle !== player.handle && front.className.trim() !== DIALOG_CLASS) {
           if (Date.now() - helperPidsAt > 2000) {
