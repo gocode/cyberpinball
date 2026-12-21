@@ -666,7 +666,7 @@ function wheelMoved(v, dir) {
     v.timeOf = v.style;
     v.time = wheelTime(v.stage);
   }
-  // Défilement rapide (bouton tenu, jusqu'à 25 tables par seconde, wheel-repeat.ts) : chaque logo se
+  // Défilement rapide (bouton tenu, jusqu'à 30 tables par seconde, wheel-repeat.ts) : chaque logo se
   // pose au centre en WHEEL_FAST_TIME, au lieu de glissements de 320 ms relancés avant leur fin, et
   // une onde au plus toutes les WHEEL_PULSE_EVERY_MS (une par appui en faisait vingt à la fois).
   const now = Date.now();
@@ -700,7 +700,7 @@ function wheelMoved(v, dir) {
 /** Moins de tant entre deux appuis : défilement rapide (wheelMoved). */
 const WHEEL_FAST_GAP_MS = 80;
 /** Glissement d'un logo en défilement rapide, celui de .wheel-fast (frontend.css). */
-const WHEEL_FAST_TIME = 40;
+const WHEEL_FAST_TIME = 30;
 /**
  * Arrêt d'un défilement rapide : la roue n'est dite arrêtée (logo animé lu, halo, lueur) qu'après ce
  * silence. Le glissement, lui, finit en WHEEL_FAST_TIME : guetter l'arrêt aussi tôt, une répétition un
@@ -1658,6 +1658,11 @@ const zones = parts.map((p) => {
  * liveDmd (DMD classique, partie en cours), il disparaît et la zone montre son média comme avant.
  */
 const dmdZone = zones.find((z) => z.role === 'dmd');
+/**
+ * Grille du fronton (grille-fronton.js) : les haut-parleurs dans le noir autour de la zone du DMD,
+ * sous les zones (jamais sur un média) ; masquée avec elles quand les médias de partie sont éteints.
+ */
+const frontGrille = dmdZone && parts.some((p) => p.role === 'backglass') ? window.CyberFrontGrille?.create(zoneLayer) : undefined;
 let liveDmd;
 /** Dernière image reçue : elle peut arriver avant l'état qui crée l'afficheur. */
 let lastDmdShot;
@@ -2416,6 +2421,8 @@ window.cyber.onState((s) => {
   else document.documentElement.style.removeProperty('--table-tint');
   // En partie, seul le fond de Cyber Pinball reste (s.game.liveDmd : le DMD de VPX dans sa bande).
   syncLiveDmd(s.game ? s.game.liveDmd : s.liveDmd, s);
+  // Grille du fronton autour du DMD, au menu comme en partie (s.frontGrille) ; pas pendant le casque VR.
+  frontGrille?.update(s.vrWear ? undefined : s.frontGrille);
   // Juke-box en FullDMD : le reflet des points sous la bande, sur le noir (frontend.css).
   liveDmd?.holder.classList.toggle('jukebox', s.phase === 'jukebox');
   // Lancement en cinéma : posé au Start, effacé quand VPX paraît (avant le fond de partie).

@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.33 · 2026-12-21
+
+- Backbox speaker grille (a player's idea): on a two-screen cabinet, the black space on either side of the DMD at the bottom of the backbox becomes the speaker panel of a real pinball machine, in the front-end and during play. Shape (round two-way, oval, rectangles, slots or panel only), grille (perforated metal, cloth, honeycomb), panel material (vertical or horizontal brushed, carbon, smooth lacquer, plain) and its colour (natural, table colours or a dark shade), LEDs behind the grille (ring, matrix or none) and backglass placement (above in its original proportions, above and stretched, full screen behind the panel, or full screen with the speakers on top of it) are set in System menu › My cabinet › DMD and LED › Backbox speaker grille. Unless full screen is chosen, it never covers a media, and it only appears when there is room. During play, a B2S backglass keeps the position set in B2S.
+- Server presence service: the nightly backup now creates its own folder; on a fresh install, the first backup failed.
+- Table wheel: holding a flipper now speeds up without skipping a single table. For the first second the wheel moves at 10 tables per second so you can aim; then it climbs to 30 tables per second on keyboard and joystick (14 on the phone and headset controllers), every table passing through the centre. A large collection goes by twice as fast as before. A small collection (under 40 tables) keeps 10 tables per second. Logos pass at a steady interval and the wheel's click sounds on every table, shorter and softer as it speeds up, so you can hear it accelerate.
+
 ### 0.3.1-essai.31 · 2026-12-21
 
 - Phone service: the phones' stable address and the image cleanup now live in the service's D1 database, which no longer writes to KV: the Cloudflare account's daily quota (1,000 writes) can no longer block the remote, even with hundreds of cabinets.

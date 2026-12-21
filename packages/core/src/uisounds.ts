@@ -197,6 +197,12 @@ export interface UiSoundCue {
    * du plateau (INTRO_TIMELINE.ignition), quels que soient le délai du message et celui de la sortie.
    */
   hitAt?: number;
+  /**
+   * Roue qui défile (frontend.ts, wheelClick) : écart en ms avec le claquement précédent. Un claquement
+   * par table, en rythme avec les images : plus l'écart est court, plus il est bref et discret
+   * (ui-sounds.js), sans jamais en sauter un.
+   */
+  pace?: number;
 }
 
 /**
@@ -205,14 +211,14 @@ export interface UiSoundCue {
  * bobine, à l'instant où VPX prend la main) et le son d'un appel (une invitation d'un ami, qui
  * attend une réponse) ; jamais en mode attente, jamais quand les sons de l'interface sont coupés
  * ou à 0 %. Le chargement est permis : la pièce tombe au Start, avant que VPX ne prenne les écrans.
- * `hitAt` : son calé sur une animation (UiSoundCue.hitAt).
+ * `hitAt` : son calé sur une animation (UiSoundCue.hitAt) ; `pace` : cadence de la roue (UiSoundCue.pace).
  */
-export function uiSoundCue(id: UiSoundId, settings: Pick<MenuMediaSettings, 'uiSounds' | 'uiSoundsVolume'>, moment: MenuMoment, hitAt?: number): UiSoundCue | undefined {
+export function uiSoundCue(id: UiSoundId, settings: Pick<MenuMediaSettings, 'uiSounds' | 'uiSoundsVolume'>, moment: MenuMoment, hitAt?: number, pace?: number): UiSoundCue | undefined {
   const handover = UI_SOUNDS[id].handover === true;
   // Un appel, ou le son d'une notification qui se montre aussi pendant la partie : la fenêtre les laisse sonner.
   const call = UI_SOUNDS[id].call === true || UI_SOUNDS[id].notice === true;
   if (!settings.uiSounds || (moment === 'game' && !handover && !call) || moment === 'attract') return undefined;
   const volume = playVolume(settings.uiSoundsVolume);
   if (!(volume > 0)) return undefined;
-  return { id, volume, ...(handover ? { handover } : {}), ...(call ? { call } : {}), ...(typeof hitAt === 'number' ? { hitAt } : {}) };
+  return { id, volume, ...(handover ? { handover } : {}), ...(call ? { call } : {}), ...(typeof hitAt === 'number' ? { hitAt } : {}), ...(typeof pace === 'number' && pace > 0 ? { pace } : {}) };
 }

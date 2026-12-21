@@ -1,5 +1,5 @@
 // Les tables qui vont entrer dans la roue. Elle montre neuf places (jukebox-screens.ts, medallionWheel) ;
-// bouton tenu, jusqu'à 25 tables passent par seconde (wheel-repeat.ts). Sans avance, le logo de chacune
+// bouton tenu, jusqu'à 30 tables passent par seconde (wheel-repeat.ts). Sans avance, le logo de chacune
 // n'était demandé qu'au moment où elle paraissait : un fichier un peu long à lire, et la roue défilait à
 // vide (12/12/2026). Les logos des tables suivantes partent donc d'avance, surtout du côté où la roue va.
 
@@ -8,7 +8,7 @@ import { medallionWheelMove, type MedallionWheelInput } from '@cyberpinball/core
 /** Places dessinées de part et d'autre du choix. */
 const DRAWN = 4;
 /** Tables chargées au-delà des places dessinées, dans le sens du défilement : plus d'une seconde d'avance à pleine vitesse. */
-export const WHEEL_AHEAD = 28;
+export const WHEEL_AHEAD = 32;
 /** Dans l'autre sens : de quoi faire demi-tour. */
 export const WHEEL_BEHIND = 5;
 

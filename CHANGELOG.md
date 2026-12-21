@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.33 · 2026-12-21
+
+- Grille du fronton (idée d'un joueur) : sur une borne à deux écrans, le noir de part et d'autre du DMD, au bas du fronton, devient le panneau des haut-parleurs d'un vrai flipper, dans le front-end comme en partie. Forme (ronds deux voies, ovales, rectangles, ouïes ou panneau seul), grille (métal perforé, toile, nid d'abeille), matière du panneau (brossé vertical ou horizontal, carbone, laqué lisse, uni) et sa couleur (naturelle, couleurs de la table ou une teinte sombre), LED derrière la grille (anneau, matrice ou aucune) et placement du backglass (au-dessus aux proportions d'origine, au-dessus étiré, plein écran derrière le panneau, ou plein écran avec les haut-parleurs posés dessus) se règlent dans Menu système › Ma borne › DMD et LED › Grille du fronton. Hors du plein écran choisi, elle ne se pose jamais sur un média, et ne paraît que s'il y a la place. En partie, un fronton B2S garde la place réglée dans B2S.
+- Service de présence du serveur : la sauvegarde de nuit crée elle-même son dossier ; sur une installation neuve, la première sauvegarde échouait.
+- Roue des tables : un flipper maintenu accélère sans sauter aucune table. La première seconde, la roue avance à 10 tables par seconde pour viser ; ensuite elle monte jusqu'à 30 tables par seconde au clavier et au joystick (14 au téléphone et aux manettes du casque), chaque table passant au centre. Une grande collection se traverse deux fois plus vite qu'avant. Une petite collection (moins de 40 tables) garde 10 tables par seconde. Les logos passent à intervalles réguliers et le claquement de la roue sonne à chaque table, plus bref et plus discret à mesure qu'elle accélère : on entend la vitesse monter.
+
 ### 0.3.1-essai.31 · 2026-12-21
 
 - Service du téléphone : l'adresse stable des téléphones et le ménage des images passent dans la base D1 du service, qui n'écrit plus dans KV : le quota quotidien du compte Cloudflare (1 000 écritures) ne peut plus bloquer la télécommande, même avec des centaines de bornes.

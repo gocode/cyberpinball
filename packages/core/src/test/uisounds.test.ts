@@ -54,6 +54,9 @@ test('rien ne joue quand les sons sont coupés, à 0 %, en mode attente ou penda
     assert.deepEqual(uiSoundCue(id, S, 'browse'), { id, volume: playVolume(50), ...relay });
     // La pièce tombe au Start : le chargement précède l'arrivée de VPX.
     assert.deepEqual(uiSoundCue(id, { ...S, uiSoundsVolume: 80 }, 'loading'), { id, volume: 0.8, ...relay });
+    // Roue en rafale : l'écart avec le claquement précédent passe à la fenêtre, et rien quand il n'y en a pas.
+    assert.deepEqual(uiSoundCue(id, S, 'browse', undefined, 33), { id, volume: playVolume(50), ...relay, pace: 33 });
+    assert.deepEqual(uiSoundCue(id, S, 'browse', undefined, 0), { id, volume: playVolume(50), ...relay });
   }
   assert.deepEqual(UI_SOUND_IDS.filter((id) => UI_SOUNDS[id].handover), ['coil'], 'un seul son de relais');
   assert.deepEqual(UI_SOUND_IDS.filter((id) => UI_SOUNDS[id].call), ['invite'], 'un seul son d’appel');
@@ -190,7 +193,7 @@ function uiSoundsWindow(audio: { outputLatency?: number; state?: string } = {}) 
   });
   vm.runInContext(read('app', 'renderer', 'ui-sounds.js'), ctx, { filename: 'ui-sounds.js' });
   const api = window.CyberUiSounds as {
-    play(id: string, volume: number, handover?: boolean, call?: boolean, hitAt?: number): boolean;
+    play(id: string, volume: number, handover?: boolean, call?: boolean, hitAt?: number, pace?: number): boolean;
     setPhase(phase: string): void;
     setSink(id: string): void;
     recipes(): string[];
@@ -237,6 +240,28 @@ test('fenêtre : volume nul, son inconnu et rafale du même son ne jouent pas', 
   assert.equal(w.api.play('coin', 1), true, 'un autre son passe');
   w.clock.now += 1;
   assert.equal(w.api.play('solenoid', 1), true, 'même son après 45 ms');
+});
+
+test('fenêtre : roue en rafale, un claquement par table, plus bref à mesure qu’elle accélère', () => {
+  // Rafale à 30 tables par seconde : aucun claquement écarté.
+  const w = uiSoundsWindow();
+  for (let i = 0; i < 30; i++) {
+    assert.equal(w.api.play('solenoid', 1, false, false, undefined, i ? 33 : undefined), true, `claquement ${i}`);
+    w.clock.now += 33;
+  }
+  // Le claquement raccourcit avec l'écart, et tient dans un cran à pleine vitesse.
+  const length = (pace?: number) => {
+    const one = uiSoundsWindow();
+    one.api.play('solenoid', 1, false, false, undefined, pace);
+    return Math.max(...one.log.stops);
+  };
+  assert.ok(length(33) < length(70) && length(70) < length(undefined), `${length(33)} < ${length(70)} < ${length(undefined)}`);
+  assert.ok(length(33) <= 0.033 + 0.02 + 0.01, `${length(33)} s à 33 ms`);
+  // Hors rafale, la règle des 45 ms demeure.
+  const calm = uiSoundsWindow();
+  calm.api.play('solenoid', 1);
+  calm.clock.now += 20;
+  assert.equal(calm.api.play('solenoid', 1), false);
 });
 
 test('fenêtre : chaque recette tient dans sa durée et sort sur la sortie du menu', () => {
@@ -310,7 +335,7 @@ test('branchements : le processus principal ne joue un son que par uiSoundCue, a
   const main = frontendSource();
   assert.equal(main.match(/'ui-sound'/g)?.length, 1, 'un seul envoi du canal ui-sound');
   const fn = main.slice(main.indexOf('function playUiSound('), main.indexOf('function moment('));
-  assert.match(fn, /uiSoundCue\(id, mediaSettings, moment\(\), hitAt\)/);
+  assert.match(fn, /uiSoundCue\(id, mediaSettings, moment\(\), hitAt, pace\)/);
   assert.match(fn, /windows\.get\('playfield'\)/);
   // Chaque son du registre a son déclencheur : un appel explicite, ou, pour le son d'une
   // notification, la règle qui le porte (NoticeRule.sound), jouée par menu-notices.ts.

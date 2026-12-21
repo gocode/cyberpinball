@@ -15,6 +15,7 @@ import { DEFAULT_ARCADE_HOURS, normalizeArcadeHours, type ArcadeHoursSettings } 
 import { DEFAULT_NIGHT_MODE, normalizeNightMode, type NightModeSettings } from './modenuit';
 import { DEFAULT_DMD_COLOR, normalizeDmdColor } from './dmdcolor';
 import { DEFAULT_FULLDMD_BACKDROP, isFullDmdBackdropMode, type FullDmdBackdropMode } from './fulldmdbackdrop';
+import { DEFAULT_FRONT_GRILLE, normalizeFrontGrille, type FrontGrilleSettings } from './grillefronton';
 import { t } from './i18n';
 import { DEFAULT_INTRO_SETTINGS, normalizeIntroSettings, type IntroSettings } from './intro';
 import { DEFAULT_JUKEBOX_VISUALIZER, isVisualizerMode, type JukeboxVisualizerMode } from './jukebox-visualizer';
@@ -679,6 +680,11 @@ export interface MenuMediaSettings {
    */
   fullDmdBackdrop: FullDmdBackdropMode;
   /**
+   * Grille du fronton (grillefronton.ts) : sur une borne à deux écrans, les haut-parleurs dessinés de
+   * part et d'autre du DMD, au bas du fronton ; forme, matière, fond et LED au choix.
+   */
+  frontGrille: FrontGrilleSettings;
+  /**
    * Couleur de chaque table au menu (tabletint.ts) : la lueur du bandeau de la roue, le halo des
    * cadres et le fond des replis prennent la teinte de ses médias (oui par défaut) ; la sélection
    * reste au vert signal.
@@ -782,6 +788,7 @@ export const DEFAULT_MENU_MEDIA_SETTINGS: MenuMediaSettings = {
   dmd: 'live',
   dmdColor: DEFAULT_DMD_COLOR,
   fullDmdBackdrop: DEFAULT_FULLDMD_BACKDROP,
+  frontGrille: DEFAULT_FRONT_GRILLE,
   tableColor: true,
   wheelMotion: 'selected',
   wheelScores: 'band',
@@ -839,6 +846,7 @@ export function normalizeMenuMediaSettings(raw: unknown): MenuMediaSettings {
     dmd: MENU_DMD_MODES.includes(r.dmd as MenuDmdMode) ? (r.dmd as MenuDmdMode) : d.dmd,
     dmdColor: normalizeDmdColor(r.dmdColor),
     fullDmdBackdrop: isFullDmdBackdropMode(r.fullDmdBackdrop) ? r.fullDmdBackdrop : d.fullDmdBackdrop,
+    frontGrille: normalizeFrontGrille(r.frontGrille),
     tableColor: typeof r.tableColor === 'boolean' ? r.tableColor : d.tableColor,
     wheelMotion: WHEEL_MOTIONS.includes(r.wheelMotion as WheelMotion) ? (r.wheelMotion as WheelMotion) : d.wheelMotion,
     wheelScores: WHEEL_SCORES.includes(r.wheelScores as WheelScores) ? (r.wheelScores as WheelScores) : d.wheelScores,

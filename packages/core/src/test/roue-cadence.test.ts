@@ -6,7 +6,10 @@
 // Accélération (20/12/2026) : 500 tables prenaient 50 s. Chaque table passe toujours au centre, une par
 // cran (le joueur doit voir le jeu qu'il cherche) ; c'est la cadence qui monte, sur une grande
 // collection seulement, jusqu'à WHEEL_FASTEST_MS entre deux tables. Ce qui coûte par cran est allégé en
-// défilement rapide : glissement court, onde et solénoïde espacés.
+// défilement rapide : glissement court, onde espacée.
+// Régularité (21/12/2026) : un cran visé à l'horloge sur des répétitions de 33 ms donnait des crans
+// rapprochés puis un trou, et un solénoïde sans rapport avec les images. Le cran se compte en
+// répétitions (3, 2, puis 1) et le solénoïde claque à chaque table, raccourci en rafale.
 
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
@@ -22,12 +25,18 @@ const { WheelRepeat, WHEEL_REPEAT_MS, WHEEL_FASTEST_MS, WHEEL_FAST_AFTER_MS, whe
   WheelRepeat: new (every?: number, now?: () => number) => { take(repeat: boolean, count?: number): boolean };
 };
 
-/** Bouton tenu `ms` (l'appui, puis une répétition tous les `every` ms) : l'heure de chaque cran, d'une table chacun. */
-function hold(count: number, ms: number, every = 33): number[] {
+/**
+ * Bouton tenu `ms` (l'appui, puis une répétition tous les `every` ms, `jitter` ms d'avance ou de retard
+ * une fois sur deux, comme la minuterie de Windows) : l'heure de chaque cran, d'une table chacun.
+ */
+function hold(count: number, ms: number, every = 33, jitter = 0): number[] {
   let clock = 0;
   const wheel = new WheelRepeat(WHEEL_REPEAT_MS, () => clock);
   const at = wheel.take(false, count) ? [0] : [];
-  for (clock = every; clock <= ms; clock += every) if (wheel.take(true, count)) at.push(clock);
+  for (let n = 1; n * every <= ms; n++) {
+    clock = n * every + (n % 2 ? jitter : -jitter);
+    if (wheel.take(true, count)) at.push(clock);
+  }
   return at;
 }
 /** Tables passées par seconde entre `from` et `to` ms de maintien. */
@@ -60,7 +69,7 @@ test('roue, bouton tenu : la cadence monte sur une grande collection, jamais sur
     previous = every;
   }
   assert.equal(wheelInterval(6000, 500), WHEEL_FASTEST_MS);
-  // Pleine vitesse : 25 tables par seconde au clavier (répétition 33 ms), ce que permet le téléphone (70 ms).
+  // Pleine vitesse : 30 tables par seconde au clavier (répétition 33 ms), ce que permet le téléphone (70 ms).
   const keyboard = rate(hold(500, 8000), 4000, 8000);
   assert.ok(keyboard >= 24 && keyboard <= 1000 / WHEEL_FASTEST_MS + 0.5, `${keyboard} tables par seconde au clavier`);
   const phone = rate(hold(500, 8000, 70), 4000, 8000);
@@ -68,6 +77,16 @@ test('roue, bouton tenu : la cadence monte sur une grande collection, jamais sur
   // Petite collection : la roue s'y traverse déjà vite, elle reste à 10 tables par seconde.
   const small = rate(hold(39, 8000), 4000, 8000);
   assert.ok(small >= 9.5 && small <= 10.5, `${small} tables par seconde sur 39 tables`);
+});
+
+test('roue, bouton tenu : les crans tombent à intervalle régulier, une répétition sur 3, puis 2, puis 1', () => {
+  for (const jitter of [0, 2, 4]) {
+    const at = hold(500, 6000, 33, jitter);
+    // Répétitions par cran : seulement 3, 2 ou 1, et sans jamais revenir en arrière (pas de crans rapprochés puis d'un trou).
+    const strides = at.slice(1).map((t, i) => Math.round((t - at[i]!) / 33));
+    for (let i = 1; i < strides.length; i++) assert.ok(strides[i]! <= strides[i - 1]!, `gigue ${jitter} ms : ${strides.slice(Math.max(0, i - 4), i + 2)}`);
+    assert.deepEqual([...new Set(strides.slice(1))], [3, 2, 1], `gigue ${jitter} ms`);
+  }
 });
 
 test('roue, bouton tenu : une grande collection se traverse deux fois plus vite, sans sauter une table', () => {
@@ -101,9 +120,13 @@ test('écran des tables : le plafond s’applique à précédent et suivant, ava
   );
   assert.match(block, /moveSelection\(-1\)/);
   assert.match(block, /moveSelection\(1\)/);
-  // Le solénoïde de la roue passe par wheelClick, qui l'espace en défilement rapide.
+  // Le solénoïde de la roue passe par wheelClick : un claquement par table, jamais sauté, avec l'écart au précédent.
   const move = src.slice(src.indexOf('function moveSelection('), src.indexOf('\n}\n', src.indexOf('function moveSelection(')));
   assert.doesNotMatch(move, /playUiSound\('solenoid'\)/);
+  const from = src.indexOf('function wheelClick(');
+  const click = src.slice(from, src.indexOf('\n}', from));
+  assert.doesNotMatch(click, /return/, 'aucun claquement écarté');
+  assert.match(click, /playUiSound\('solenoid', undefined, gap < WHEEL_PACE_MS \? gap : undefined\)/);
 });
 
 test('page de la roue : le défilement rapide raccourcit le glissement et espace les ondes', () => {
@@ -119,7 +142,7 @@ test('page de la roue : le défilement rapide raccourcit le glissement et espace
   // Le défilement rapide se reconnaît à des appuis plus rapprochés que la cadence de la première seconde.
   const gap = Number(/const WHEEL_FAST_GAP_MS = (\d+);/.exec(js)?.[1]);
   assert.ok(gap < WHEEL_REPEAT_MS && gap > WHEEL_FASTEST_MS, `seuil ${gap} ms`);
-  // L'arrêt (logo animé lu, halo) attend un vrai silence, pas la fin d'un glissement de 40 ms : une
+  // L'arrêt (logo animé lu, halo) attend un vrai silence, pas la fin d'un glissement de 30 ms : une
   // répétition un peu en retard ne fait pas décoder un logo animé en pleine course.
   const land = Number(/const WHEEL_FAST_LAND_MS = (\d+);/.exec(js)?.[1]);
   const burst = Number(/const WHEEL_BURST_MS = (\d+);/.exec(js)?.[1]);

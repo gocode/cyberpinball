@@ -95,6 +95,7 @@ export const SYSTEM_ITEM_IDS = [
   'menu-dmd',
   'dmd-color',
   'fulldmd-backdrop',
+  'front-grille',
   'hardware-dmd',
   'dof',
   'switch-player',
@@ -232,7 +233,7 @@ export const SYSTEM_GROUPS: Readonly<Record<SystemGroupId, SystemGroup>> = {
     icon: 'dmd',
     get label() { return t('DMD et LED'); },
     get detail() { return t('Écran du DMD, DMD du front-end et sa couleur, DMD réel, LED et retours (DOF)'); },
-    entries: ['dmd-screen', 'menu-dmd', 'dmd-color', 'fulldmd-backdrop', 'hardware-dmd', 'dof'],
+    entries: ['dmd-screen', 'menu-dmd', 'dmd-color', 'fulldmd-backdrop', 'front-grille', 'hardware-dmd', 'dof'],
   },
   // Tous les réglages du casque ensemble, l'activation en tête (12/11/2026 : « les options VR doivent être
   // dans VR »), et la vision 3D, l'autre façon de voir la table en relief (20/11/2026). Le nom dit les deux ;
@@ -453,6 +454,8 @@ export const SYSTEM_ITEMS: Readonly<Record<SystemItemId, SystemEntry>> = {
   'dmd-color': { icon: 'palette', get label() { return t('Couleur du DMD'); } },
   // Fond animé de Cyber Pinball autour des points, sur un écran FullDMD (fulldmdbackdrop.ts).
   'fulldmd-backdrop': { icon: 'sparkle', get label() { return t('Fond du FullDMD'); } },
+  // Haut-parleurs dessinés autour du DMD au bas du fronton, sur une borne à deux écrans (grillefronton.ts).
+  'front-grille': { icon: 'volume', get label() { return t('Grille du fronton'); } },
   'hardware-dmd': { icon: 'usb', get label() { return t('DMD réel'); } },
   dof: { icon: 'bulb', get label() { return t('LED et retours (DOF)'); } },
   'switch-player': { icon: 'account', get label() { return t('Changer de joueur'); } },

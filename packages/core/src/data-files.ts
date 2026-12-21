@@ -336,6 +336,7 @@ export const MENU_MEDIA_SCOPES: Readonly<Record<keyof MenuMediaSettings, 'machin
   dmd: 'machine',
   dmdColor: 'machine',
   fullDmdBackdrop: 'machine',
+  frontGrille: 'machine',
   jukeboxAudio: 'machine',
   hours: 'machine',
   nightMode: 'machine',

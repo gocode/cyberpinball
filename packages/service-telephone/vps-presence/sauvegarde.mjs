@@ -3,7 +3,7 @@
 //   PRESENCE_BASE, CP_COPIE_DISTANTE (« r2:cp-donnees-sauvegardes »), CP_RCLONE_CONFIG / RCLONE_CONFIG, CP_SURVEILLANCE_PRESENCE (adresse de ping, SECRÈTE)
 // Restaurer : rclone copyto r2:…/presence/presence-AAAA-MM-JJ.sqlite.gz, vérifier l'empreinte, gunzip, remplacer le fichier (service arrêté).
 import { createHash } from 'node:crypto';
-import { createReadStream, createWriteStream, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { createReadStream, createWriteStream, mkdirSync, readdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
 import { createGzip } from 'node:zlib';
 import { spawnSync } from 'node:child_process';
@@ -16,6 +16,8 @@ const empreinte = (f) => new Promise((ok, non) => { const h = createHash('sha256
 /** Instantané compressé dans `dossier` (les 7 derniers sont gardés), copié vers `distant` si réglé. Rend { gz, distant }. */
 export async function sauvegarder({ base, dossier, distant, maintenant = new Date(), rclone = 'rclone' }) {
   const jour = maintenant.toISOString().slice(0, 10);
+  // L'installeur ne crée que le dossier de la base : sans ceci, la première sauvegarde échouait (« unable to open database », 21/12/2026).
+  mkdirSync(dossier, { recursive: true, mode: 0o700 });
   const instantane = path.join(dossier, `instantane-${jour}.sqlite`);
   rmSync(instantane, { force: true });
   const db = new DatabaseSync(base, { readOnly: true });

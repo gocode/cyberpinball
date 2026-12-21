@@ -976,12 +976,12 @@ html[data-menu-band='arche'] #root {
 }
 
 /*
- * Défilement rapide (bouton tenu, jusqu'à 25 tables par seconde ; wheelMoved, frontend.js) : chaque
+ * Défilement rapide (bouton tenu, jusqu'à 30 tables par seconde ; wheelMoved, frontend.js) : chaque
  * logo se pose au centre avant le cran suivant, au lieu de glissements de 320 ms relancés en cours de
  * route. Après les styles de roue, pour l'emporter à force égale.
  */
 .wheel-stage.wheel-fast {
-  --wheel-time: 40ms;
+  --wheel-time: 30ms;
 }
 
 .wheel-stage.roue-medaillons {
@@ -2778,6 +2778,54 @@ html.annex,
 html.annex body,
 html.annex .zone {
   background: #000;
+}
+
+/* Grille du fronton (grille-fronton.js) : dans le noir hors des zones, sous elles (premier enfant de #zones). */
+.front-grille {
+  position: absolute;
+  pointer-events: none;
+}
+
+/*
+ * Placement du backglass avec la grille (grille-fronton.js pose data-backglass et --grille-haut, le haut
+ * de la bande) : ratio, le haut de l'écran jusqu'aux haut-parleurs, image entière sur le panneau, avec
+ * son ombre portée ; stretch, la même zone, étirée ; behind, tout l'écran, étiré, son bas caché
+ * par le panneau ; under, tout l'écran, étiré, sous la grille (choix
+ * du joueur : les haut-parleurs se posent sur le backglass). Les zones sont placées en ligne : !important.
+ */
+#zones[data-backglass] > .zone-backglass {
+  left: 0 !important;
+  top: 0 !important;
+  width: 100% !important;
+  height: var(--grille-haut) !important;
+}
+
+#zones:is([data-backglass='behind'], [data-backglass='under']) > .zone-backglass {
+  height: 100% !important;
+  z-index: 0;
+}
+
+#zones:is([data-backglass='behind'], [data-backglass='under']) > .front-grille {
+  z-index: 1;
+}
+
+#zones:is([data-backglass='behind'], [data-backglass='under']) > .zone:not(.zone-backglass) {
+  z-index: 2;
+}
+
+#zones[data-backglass='stretch'] > .zone-backglass :is(.media-element, .media-still),
+#zones[data-backglass='behind'] > .zone-backglass :is(.media-element, .media-still),
+#zones[data-backglass='under'] > .zone-backglass :is(.media-element, .media-still) {
+  object-fit: fill !important;
+}
+
+#zones[data-backglass='ratio'] > .zone-backglass :is(.media-element, .media-still) {
+  object-fit: contain !important;
+  filter: drop-shadow(0 6px 11px rgba(0, 0, 0, 0.75));
+}
+
+html #zones[data-backglass='ratio'] > .zone-backglass {
+  background: transparent;
 }
 
 /*

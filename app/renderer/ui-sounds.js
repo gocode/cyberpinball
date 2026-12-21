@@ -11,7 +11,7 @@
 // prend la main) : il part au tout début de la partie et y finit de sonner. Et le son d'un
 // appel (cue.call : le carillon d'une invitation d'un ami) : il sonne aussi pendant la partie.
 //
-//   CyberUiSounds.play(id, volume, handover, call, hitAt)  // volume de 0 à 1 ; hitAt : accent daté (HIT) ; rend true si le son part
+//   CyberUiSounds.play(id, volume, handover, call, hitAt, pace)  // volume de 0 à 1 ; hitAt : accent daté (HIT) ; pace : écart de la roue en rafale ; rend true si le son part
 //   CyberUiSounds.setPhase(phase)   // phase de l'état (frontend.js)
 //   CyberUiSounds.setSink(sinkId)   // sortie Chromium du son du menu ; '' : par défaut
 //   CyberUiSounds.status()          // ce qui a joué, pour les essais sans opérateur
@@ -25,6 +25,17 @@
   const CALL = new Set(['invite', 'news', 'friend']);
   /** Écart minimal entre deux fois le même son, en ms : la roue qui défile vite ne mitraille pas. */
   const MIN_GAP_MS = 45;
+  /**
+   * Roue en rafale (cue.pace : écart avec le claquement précédent) : en deçà de PACE_FULL_MS, le
+   * claquement raccourcit pour finir avant le suivant, et son gain descend jusqu'à PACE_QUIET à 33 ms.
+   * Un claquement par table, jamais sauté : l'écart minimal tombe à la moitié de la cadence.
+   */
+  const PACE_FULL_MS = 130;
+  const PACE_QUIET = 0.6;
+  /** Raccourcissement du claquement pour un écart `pace` : 1 au repos, 0,25 au plus rapide. */
+  const paceScale = (pace) => (pace > 0 && pace < PACE_FULL_MS ? Math.max(0.25, pace / PACE_FULL_MS) : 1);
+  /** Gain du claquement pour un écart `pace` : 1 au repos, PACE_QUIET au plus rapide. */
+  const paceGain = (pace) => PACE_QUIET + ((1 - PACE_QUIET) * (paceScale(pace) - 0.25)) / 0.75;
   /** Contexte audio fermé après ce temps sans son : aucun flux ouvert sur la sortie pendant le reste du menu. */
   const IDLE_CLOSE_MS = 4000;
   /**
@@ -117,12 +128,16 @@
   const RECIPES = {
     // Clic de solénoïde : le plongeur claque contre sa butée (choc métallique bref et corps
     // sourd de la bobine), puis revient au repos un peu plus bas.
-    solenoid(ac, out, t) {
-      hiss(ac, out, t, { freq: 3200, q: 1.2, peak: 0.9, decay: 0.035 });
-      tone(ac, out, t, { from: 150, to: 70, glide: 0.05, peak: 0.6, decay: 0.07 });
-      tone(ac, out, t, { type: 'triangle', from: 1850, peak: 0.05, decay: 0.06 });
-      hiss(ac, out, t + 0.075, { freq: 2400, q: 1.5, peak: 0.3, decay: 0.025 });
-      return 0.12;
+    // En rafale (pace), le même claquement en plus bref pour finir avant le suivant ; sans le retour
+    // au repos quand il n'a plus la place.
+    solenoid(ac, out, t, pace) {
+      const k = paceScale(pace);
+      hiss(ac, out, t, { freq: 3200, q: 1.2, peak: 0.9, decay: 0.035 * Math.max(0.5, k) });
+      tone(ac, out, t, { from: 150, to: 70, glide: 0.05 * k, peak: 0.6, decay: 0.07 * k });
+      tone(ac, out, t, { type: 'triangle', from: 1850, peak: 0.05, decay: 0.06 * k });
+      if (k < 0.75) return 0.08 * k + 0.02;
+      hiss(ac, out, t + 0.075 * k, { freq: 2400, q: 1.5, peak: 0.3, decay: 0.025 * k });
+      return 0.12 * k;
     },
     // Pièce : elle sonne en frappant la glissière du monnayeur, rebondit de plus en plus vite
     // et de moins en moins fort (modes inharmoniques d'un disque de métal), puis tombe dans
@@ -433,20 +448,21 @@
    * tourne (un contexte suspendu n'avance pas : compté avant, le son glisserait d'autant), moins
    * le retard de la sortie (outputLatency). Sans hitAt, le son part tout de suite.
    */
-  function play(id, volume, relay = false, ring = false, hitAt = undefined) {
+  function play(id, volume, relay = false, ring = false, hitAt = undefined, pace = undefined) {
     const recipe = RECIPES[id];
     const handover = relay && HANDOVER.has(id);
     const call = ring && CALL.has(id);
     if ((silent && !handover && !call) || !recipe || !(volume > 0)) return false;
     const now = Date.now();
-    if (now - (lastAt[id] ?? -Infinity) < MIN_GAP_MS) return false;
+    const burst = typeof pace === 'number' && pace > 0 ? pace : 0;
+    if (now - (lastAt[id] ?? -Infinity) < (burst ? Math.min(MIN_GAP_MS, burst * 0.5) : MIN_GAP_MS)) return false;
     const timed = typeof hitAt === 'number' && Number.isFinite(hitAt) && typeof HIT[id] === 'number';
     // Accent déjà passé : le son tomberait à contretemps de l'animation.
     if (timed && (now - hitAt) / 1000 > HIT_LATE_S) return false;
     lastAt[id] = now;
     const ac = context();
     const out = ac.createGain();
-    out.gain.value = Math.min(1, volume);
+    out.gain.value = Math.min(1, volume) * paceGain(burst);
     out.connect(ac.destination);
     // Un son permis pendant la partie (relais, appel) n'est pas coupé par son début.
     const entry = { out, handover: handover || call };
@@ -463,7 +479,7 @@
         if (-lead > HIT_LATE_S) return forget(entry);
         delay = Math.max(0.01, lead);
       }
-      const length = recipe(ac, out, ac.currentTime + delay);
+      const length = recipe(ac, out, ac.currentTime + delay, burst);
       entry.timer = setTimeout(() => forget(entry), (delay + length + 0.2) * 1000);
     };
     if (timed && ac.state !== 'running') ac.resume().then(start, start);
@@ -502,5 +518,5 @@
     status: () => ({ joues: history.slice(), muet: silent, enCours: live.size }),
   };
 
-  window.cyber?.onUiSound?.((cue) => play(cue?.id, cue?.volume, cue?.handover === true, cue?.call === true, cue?.hitAt));
+  window.cyber?.onUiSound?.((cue) => play(cue?.id, cue?.volume, cue?.handover === true, cue?.call === true, cue?.hitAt, cue?.pace));
 })();

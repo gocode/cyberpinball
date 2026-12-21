@@ -271,3 +271,22 @@ test('VPS désactivé (presenceOrigin: null) : le Worker seul, comme avant', asy
     nettoyer(t);
   }
 });
+
+// ─── La sauvegarde de nuit ───────────────────────────────────────────────────────────────────
+
+test('sauvegarde : crée son dossier, qui n’existe pas après une installation neuve', async () => {
+  const { sauvegarder } = await charger<{ sauvegarder(o: { base: string; dossier: string; distant?: string; maintenant?: Date }): Promise<{ gz: string }> }>('vps-presence', 'sauvegarde.mjs');
+  const base = await charger<BasePresence>('vps-presence', 'base.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-presence-sauvegarde-'));
+  try {
+    const fichier = path.join(dir, 'presence.sqlite');
+    base.ouvrirBase(fichier).fermer();
+    const dossier = path.join(dir, 'sauvegardes');
+    assert.equal(fs.existsSync(dossier), false);
+    const r = await sauvegarder({ base: fichier, dossier, maintenant: new Date(NOW) });
+    assert.ok(fs.statSync(r.gz).size > 0, 'instantané compressé écrit');
+    assert.ok(fs.existsSync(r.gz + '.sha256'), 'empreinte écrite');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

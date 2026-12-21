@@ -562,6 +562,7 @@ import { createInvitationsService, createMachineTag } from './invitations-servic
 import { createMenuSettings } from './menu-settings';
 import { createFullDmdBackdrop, type FullDmdBackdropView } from './fond-fulldmd';
 import { startBackdropGame } from './fond-fulldmd-partie';
+import { createFrontGrille } from './grille-fronton';
 import { createWheelSettings } from './wheel-settings';
 import { createWheelQuick } from './wheel-quick';
 import { createWheelScores } from './wheel-scores';
@@ -1068,6 +1069,8 @@ let broadcastPhase: State['phase'] = state.phase;
 let windowRoles = new Map<RoleId, RoleId[]>();
 /** Zone de chaque rôle à l'écran, en pixels physiques : pour savoir lesquels VPX occupe pendant la partie. */
 let roleRects: RoleRect[] = [];
+/** Écrans du front-end, une fenêtre chacun (openWindows) : la grille du fronton y cherche sa place. */
+let frontSurfaces: ScreenSurface[] = [];
 /** Les pages du menu, écran par écran (pixels physiques) : rendues aussi pour le casque (casque-vues.ts). */
 let headsetPages: HeadsetPage[] = [];
 /** Rôles que VPX occupe pendant la partie (sa fenêtre passe devant la nôtre) : figés, quel que soit le réglage. */
@@ -4100,6 +4103,15 @@ const fullDmdBackdrop = createFullDmdBackdrop({
   },
 });
 library.provideSystemItem('fulldmd-backdrop', fullDmdBackdrop.item);
+// Grille du fronton : haut-parleurs dessinés autour du DMD au bas du fronton (grille-fronton.ts).
+const frontGrille = createFrontGrille({
+  library,
+  settings: () => mediaSettings,
+  save: (next) => saveMediaSettings(next),
+  surfaces: () => frontSurfaces,
+  tint: () => tints?.current(),
+});
+library.provideSystemItem('front-grille', frontGrille.item);
 // Roue des tables (Tables > Roue) : présentation, ordre, Valider, logos animés, couleur, Juke-box ; dans medias.json aussi.
 const wheelSettings = createWheelSettings({
   library,
@@ -7278,6 +7290,7 @@ function openWindows(assignments: Partial<Record<RoleId, ObservedDisplay>>, zone
   windows = new Map();
   windowRoles = new Map();
   const surfaces = screenSurfaces(assignments, zones);
+  frontSurfaces = surfaces;
   const cabinet = loadCabinet(loc.dataDir);
   const labelOf = (role: RoleInfo) => ({ ...role, label: cabinetRoleLabel(cabinet, role.id, role.label) });
   roleRects = surfaceRoleRects(surfaces);
@@ -11051,6 +11064,8 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
     tint: mediaSettings.tableColor ? tints?.current()?.color : undefined,
     // DMD du menu vivant : où poser les points dans la zone du DMD de cette fenêtre (absent : DMD classique).
     liveDmd: liveDmdView(role),
+    // Grille du fronton autour du DMD, au menu comme en partie (grille-fronton.ts) ; absente : le noir d'avant.
+    frontGrille: frontGrille.view(role),
     // Root Access ouvert : où en est la partie, pour la carte du fronton (app/renderer/root-access-ecran.js).
     rootAccess: rootAccess.isOpen() ? rootAccessCard() : undefined,
     medias: subject ? mediasOf(subject) : defaults,
@@ -11365,15 +11380,19 @@ function ownPlayerCard(): PlayerCardView {
   };
 }
 
-/** Solénoïde de la roue : un claquement par table, espacé d'au moins WHEEL_CLICK_MS en défilement rapide. */
-const WHEEL_CLICK_MS = 90;
+/**
+ * Solénoïde de la roue : un claquement par table, toujours. Espacé à l'horloge (un sur deux ou trois
+ * en défilement rapide), il ne suivait plus les images et se raréfiait quand la roue accélérait : on
+ * n'entendait pas l'accélération. En rafale, la fenêtre reçoit l'écart avec le précédent (pace) et le
+ * raccourcit et l'adoucit d'autant (ui-sounds.js) : le rythme du son est celui des logos.
+ */
+const WHEEL_PACE_MS = 200;
 let wheelClickAt = -Infinity;
 function wheelClick(): void {
   const now = Date.now();
-  // À 25 tables par seconde, un claquement à chaque table faisait un bourdonnement : un sur deux ou trois.
-  if (now - wheelClickAt < WHEEL_CLICK_MS) return;
+  const gap = now - wheelClickAt;
   wheelClickAt = now;
-  playUiSound('solenoid');
+  playUiSound('solenoid', undefined, gap < WHEEL_PACE_MS ? gap : undefined);
 }
 
 /** Table voisine dans le menu des tables (boutons, roue cliquée) : le solénoïde claque à chaque table (wheelClick). */
@@ -11413,10 +11432,11 @@ function moveSelection(offset: number): void {
 /**
  * Son de l'interface (uisounds.ts), joué par la fenêtre du playfield (renderer/ui-sounds.js)
  * sur la sortie du son du menu : seulement s'il est activé, et jamais pendant une partie.
- * `hitAt` : son calé sur une animation, l'instant (Date.now()) où son accent doit s'entendre.
+ * `hitAt` : son calé sur une animation, l'instant (Date.now()) où son accent doit s'entendre ;
+ * `pace` : écart avec le claquement précédent de la roue (UiSoundCue.pace).
  */
-function playUiSound(id: UiSoundId, hitAt?: number): void {
-  const cue = uiSoundCue(id, mediaSettings, moment(), hitAt);
+function playUiSound(id: UiSoundId, hitAt?: number, pace?: number): void {
+  const cue = uiSoundCue(id, mediaSettings, moment(), hitAt, pace);
   const win = windows.get('playfield');
   if (cue && win && !win.isDestroyed()) win.webContents.send('ui-sound', cue);
 }
@@ -11712,7 +11732,7 @@ function followTint(): void {
 
 /** La couleur de la table sert-elle quelque part (ambiance, points du DMD, LED) ? Sinon rien n'est mesuré. */
 function tintUsed(): boolean {
-  return mediaSettings.tableColor || mediaSettings.dmdColor === DMD_TABLE_COLOR || (menuDmdKind === 'fulldmd' && fullDmdBackdrop.used());
+  return mediaSettings.tableColor || mediaSettings.dmdColor === DMD_TABLE_COLOR || (menuDmdKind === 'fulldmd' && fullDmdBackdrop.used()) || frontGrille.used();
 }
 
 /** Ce que la teinte d'une table lit : ses médias dans l'ordre fronton, plateau, roue ; l'écran du DMD ; les visuels des LED. */
