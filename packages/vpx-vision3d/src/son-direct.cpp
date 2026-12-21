@@ -31,7 +31,8 @@ namespace
 
 constexpr float FACTEUR_MAX = 4000.f; // un gain enregistré à 0,001 monté à 200 % : 2000
 /** Les identifiants des plugins de VPX dont le son se règle (packages/core/src/table-mix.ts, GAIN_SOURCES). */
-constexpr std::string_view SOURCES[] = { "PUP", "PinMAME", "AltSound" };
+/** VPMU : le son d'une machine Stern SPIKE 2 jouée par le plugin VPMU de VPX 10.9 (la ROM d'une table VPMU). */
+constexpr std::string_view SOURCES[] = { "PUP", "PinMAME", "AltSound", "VPMU" };
 constexpr size_t NB_SOURCES = std::size(SOURCES);
 
 Contexte ctx;
@@ -39,7 +40,7 @@ std::wstring fichier;
 unsigned int onAudioUpdateId = 0;
 bool abonne = false;
 ULONGLONG lu = 0;
-float facteurs[NB_SOURCES] = { 1.f, 1.f, 1.f };
+float facteurs[NB_SOURCES] = { 1.f, 1.f, 1.f, 1.f };
 bool sonRecu[NB_SOURCES] = {};
 
 void ecrireJournal(const char* ligne)

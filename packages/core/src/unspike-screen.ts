@@ -5,11 +5,21 @@
 // de l'image dans sa fenêtre (bandes noires) : la fenêtre prend donc la zone entière.
 
 import { currentFlipperEdge } from './layout';
+import { VPX_SCORE_VIEW_TITLE } from './vpinspa-dmd';
 import type { Cabinet, FlipperEdge, ObservedDisplay, Rect, ScreenZone } from './model';
 import { FULL_ZONE, isFullZone, roleZone, zoneRect } from './zones';
 
 /** Classe de la fenêtre de jeu d'UnSpike (src/display.cpp). */
 export const SPIKE_WINDOW_CLASS = 'unspike-display';
+
+/**
+ * Table VPMU : l'écran du jeu Stern est dessiné par VPX dans sa fenêtre Score View (ctrl://VPMU/display),
+ * celle de la partie seulement (son processus) : c'est elle que la lecture du score copie. Même titre en 10.8
+ * et en 10.9 (lu dans VPinballX_BGFX64.exe 10.9.0-7328).
+ */
+export function vpmuScoreWindow(pid: number): (w: { pid?: number; title?: string }) => boolean {
+  return (w) => w.pid === pid && w.title === VPX_SCORE_VIEW_TITLE;
+}
 
 /** En deçà, UnSpike ignore la place enregistrée (restore_placement). */
 const MIN_WIDTH = 160;
@@ -194,11 +204,12 @@ export function spikeMachines(romsIni: string, game: string | undefined, existin
  * La fenêtre du jeu Stern (la plus grande des visibles) quand aucune fenêtre ne la recouvre (pas même une
  * du front-end) : l'écran à cet endroit est alors son image, qu'on peut copier sans lui parler. `windows` :
  * de la plus haute à la plus basse. Une fenêtre recouvrant moins de 1 % de la sienne (ombre, infobulle) ne compte pas.
+ * `isGame` : la fenêtre d'UnSpike par défaut ; pour VPMU, la fenêtre Score View de VPX (vpmuScoreWindow).
  */
-export function uncoveredSpikeWindow<W extends { className: string; minimized: boolean; visible?: boolean; rect: Rect }>(windows: readonly W[]): W | undefined {
+export function uncoveredSpikeWindow<W extends { className: string; minimized: boolean; visible?: boolean; rect: Rect }>(windows: readonly W[], isGame: (w: W) => boolean = (w) => w.className === SPIKE_WINDOW_CLASS): W | undefined {
   let best = -1;
   windows.forEach((w, i) => {
-    if (w.className !== SPIKE_WINDOW_CLASS || w.minimized || w.visible === false) return;
+    if (!isGame(w) || w.minimized || w.visible === false) return;
     if (best < 0 || w.rect.width * w.rect.height > windows[best]!.rect.width * windows[best]!.rect.height) best = i;
   });
   if (best < 0) return undefined;

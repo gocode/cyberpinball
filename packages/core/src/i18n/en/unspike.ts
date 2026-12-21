@@ -116,6 +116,9 @@ export const messages: Record<string, string> = {
   'Mémoire de la machine Stern': 'Stern machine memory',
   'machine Stern introuvable': 'Stern machine not found',
   'Bouton d’action': 'Action button',
+  'UnSpike ne démarre pas avec VPX {version}': 'UnSpike does not start with VPX {version}',
+  'Ce VPX ne crée pas UnSpike.Controller : la machine Stern ne démarre pas et la table ne finit jamais de charger. Joue-la avec le VPX de Cyber Pinball.':
+    'This VPX does not create UnSpike.Controller: the Stern machine does not start and the table never finishes loading. Play it with Cyber Pinball’s VPX.',
   'Le fichier {file} est une version de la carte que ton UnSpike ne connaît pas. Reprends la carte actuelle sur la page de Stern ; ce fichier reste où il est.': 'The file {file} is a version of the card that your UnSpike does not know. Get the current card from Stern’s page; this file stays where it is.',
   'La carte {file} est plus récente que ce que connaît UnSpike. C’est la bonne : garde-la dans Téléchargements, rien n’est à refaire.': 'The card {file} is newer than what UnSpike knows. It is the right one: keep it in Downloads, nothing has to be redone.',
   'Mets UnSpike à jour : Cyber Pinball la rangera ensuite.': 'Update UnSpike: Cyber Pinball will then store it.',

@@ -13,6 +13,13 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.42 · 2026-12-21
+
+- Stern SPIKE 2 tables converted for VPMU (Visual Pinball X 10.9): they launch from the wheel, the machine is set up in advance (language, Free Play, factory volume), and DOF, the LCD screen in full FullDMD and scores work.
+- A VPMU table's sound is adjusted along with the table's other sources.
+- An UnSpike or VPMU table no longer starts on a Visual Pinball X without its engine: a message says which one to choose, instead of a load that never ends.
+- Guardians of the Galaxy (VPMU): the ball no longer stays stuck in Groot's mouth. Switches misnumbered by the conversion are fixed from the ROM before each game, for every VPMU table.
+
 ### 0.3.1-essai.41 · 2026-12-21
 
 - Stern table (UnSpike): the loading video now stays in front from Start until the buttons are live, no longer letting the table show through for a moment, whether you play on VPX 10.8 or 10.9.

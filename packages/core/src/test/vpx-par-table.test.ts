@@ -9,6 +9,7 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import { REPO_ROOT } from './i18n-scan';
 import { componentPaths } from '../locations';
+import { vpxStartsUnspike } from '../unspike';
 import { engineChoiceOf, OWN_VPX_CHOICE, readOtherVpx, repairReplacedOtherVpx, shownVpxChoice, TRIAL_VPX_CHOICE, withVpxChoice } from '../autres-vpx';
 
 interface Entry {
@@ -28,7 +29,7 @@ const essai = require(path.join(REPO_ROOT, 'app', 'dist', 'vpx-essai.js')) as {
 };
 const parTable = require(path.join(REPO_ROOT, 'app', 'dist', 'vpx-par-table.js')) as {
   launchedVpxKind(d: { game: Game | undefined }, globalTrial: boolean): 'own' | 'trial';
-  decideTableVpx(o: { choice: 'own' | 'trial' | undefined; globalTrial: boolean; trialVersion: string | undefined; unspike: boolean }): { game: Game | undefined; note?: string };
+  decideTableVpx(o: { choice: 'own' | 'trial' | undefined; globalTrial: boolean; trialVersion: string | undefined; unspike: boolean; vpmu?: boolean }): { game: Game | undefined; note?: string; unspikeKept?: true };
 };
 
 const tmp = (prefix: string) => fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -61,10 +62,44 @@ test('décision : le choix de la table passe avant le mode de la borne ; une tab
   assert.deepEqual(spike.game, { kind: 'own' });
   assert.match(spike.note ?? '', /UnSpike/, 'journalisé');
   assert.deepEqual(d({ ...base, choice: undefined, unspike: true }), { game: undefined }, 'borne en 10.8.1 : déjà le bon VPX');
-  assert.deepEqual(d({ ...base, choice: 'trial', unspike: true, globalTrial: true }).game, { kind: 'trial', version: '10.9.0-7328' }, 'choix explicite respecté');
+  const chosenTrial = d({ ...base, choice: 'trial', unspike: true, globalTrial: true });
+  assert.deepEqual(chosenTrial.game, { kind: 'own' }, 'choix explicite de l’essai : jamais, la 10.9 ne démarre pas UnSpike');
+  assert.equal(chosenTrial.unspikeKept, true, 'la fiche le dit');
+  assert.match(chosenTrial.note ?? '', /UnSpike\.Controller/, 'journalisé avec la raison');
   const missing = d({ ...base, choice: 'trial', trialVersion: undefined });
   assert.deepEqual(missing.game, { kind: 'own' }, 'VPX d’essai absent : VPX de Cyber Pinball');
   assert.ok(missing.note);
+});
+
+test('invariant : une table UnSpike ne part jamais sur un VPX sans UnSpike.Controller', () => {
+  // vpxStartsUnspike : la 10.9 (API de plugins) ne crée pas UnSpike.Controller (Guardians, borne, 19 et 21/12/2026).
+  assert.equal(vpxStartsUnspike('10.8.1-5436'), true);
+  assert.equal(vpxStartsUnspike(undefined), true, 'version du VPX de Cyber Pinball inconnue : la 10.8');
+  for (const v of ['10.9.0-7328', '10.9.1', '10.10.0', '11.0']) assert.equal(vpxStartsUnspike(v), false, v);
+  for (const trialVersion of ['10.9.0-7328', '10.9.1-8000', undefined]) {
+    for (const choice of ['own', 'trial', undefined] as const) {
+      for (const globalTrial of [false, true]) {
+        // tableVpxPlan : `unspike` vaut vrai quand l'essai jouerait la table (son choix ou le mode de la borne).
+        const unspike = choice === 'trial' || (!choice && globalTrial);
+        const decision = parTable.decideTableVpx({ choice, globalTrial, trialVersion, unspike });
+        const kind = parTable.launchedVpxKind(decision, globalTrial);
+        const version = decision.game?.kind === 'trial' ? decision.game.version : kind === 'trial' ? trialVersion : undefined;
+        assert.ok(kind === 'own' || vpxStartsUnspike(version), JSON.stringify({ trialVersion, choice, globalTrial, kind, version }));
+        if (unspike && (trialVersion || globalTrial)) assert.equal(decision.unspikeKept, true, `la fiche le dit : ${JSON.stringify({ trialVersion, choice, globalTrial })}`);
+      }
+    }
+  }
+});
+
+test('décision : une table VPMU part toujours avec le VPX d’essai 10.9, quel que soit le choix', () => {
+  const d = parTable.decideTableVpx;
+  const base = { globalTrial: false, trialVersion: '10.9.0-7328', unspike: false, vpmu: true };
+  for (const choice of [undefined, 'trial', 'own'] as const) assert.deepEqual(d({ ...base, choice }).game, { kind: 'trial', version: '10.9.0-7328' }, `choix ${choice ?? 'aucun'}`);
+  assert.match(d({ ...base, choice: 'own' }).note ?? '', /VPMU/, 'le choix contourné est journalisé');
+  assert.equal(d({ ...base, choice: undefined }).note, undefined);
+  const none = d({ ...base, choice: undefined, trialVersion: undefined });
+  assert.deepEqual(none.game, { kind: 'own' });
+  assert.match(none.note ?? '', /VPMU/, 'refusée ensuite au lancement (vpmu-partie.ts)');
 });
 
 test('le VPX d’une partie : posé pour la table, retiré ensuite, le mode de la borne reste celui du fichier de choix', () => {
@@ -104,7 +139,7 @@ test('le VPX annoncé est celui qui se lance : choix, mode de la borne et règle
   const trialGlobal = (unspike: boolean, choice?: 'own' | 'trial') => parTable.launchedVpxKind(parTable.decideTableVpx({ choice, globalTrial: true, trialVersion: '10.9.0-7328', unspike }), true);
   assert.equal(trialGlobal(true), 'own', 'UnSpike sans choix, mode d’essai : 10.8.1');
   assert.equal(trialGlobal(false), 'trial', 'autre table sans choix : le mode de la borne');
-  assert.equal(trialGlobal(true, 'trial'), 'trial', 'le choix explicite l’emporte sur UnSpike');
+  assert.equal(trialGlobal(true, 'trial'), 'own', 'UnSpike : même le choix explicite de la 10.9 reste en 10.8.1');
   assert.equal(parTable.launchedVpxKind(parTable.decideTableVpx({ choice: 'trial', globalTrial: false, trialVersion: undefined, unspike: false }), false), 'own', 'essai choisi mais non installé : 10.8.1');
 });
 

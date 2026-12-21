@@ -9,7 +9,7 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import * as zlib from 'node:zlib';
 
-import { keepDigitSizedShapes, readBandScore, scoreBand, SPIKE2_SCORE_FRAMES, type BgraImage, type OcrLine } from '../unspike-dmd-score';
+import { keepDigitSizedShapes, readBandScore, scoreBand, SPIKE2_SCORE_FRAMES, SPIKE2_SCORE_ROWS, type BgraImage, type OcrLine } from '../unspike-dmd-score';
 
 const rows = [
   { top: 0, bottom: 100 },
@@ -39,6 +39,26 @@ test('bande : une image trop petite ou sans forme d\'écran ne donne pas de band
   const band = scoreBand(screen(1920, 1080, () => 0), 'binaire');
   assert.ok(band && band.rows.length === 4);
   assert.ok(band.rows.every((r, i) => r.bottom > r.top && (i === 0 || r.top === band.rows[i - 1]!.bottom)));
+});
+
+test('bande copiée seule (SPIKE2_SCORE_ROWS) : la même image que lue dans la fenêtre entière', () => {
+  // La lecture ne copie plus que ces lignes de l'écran : ce qu'elle lit ne doit pas changer.
+  const draw = (x: number, y: number) => (x * 7 + y * 13) % 251;
+  for (const [w, h] of [
+    [1920, 1080],
+    [1366, 768],
+    [2560, 1440],
+  ] as const) {
+    const whole = screen(w, h, draw);
+    const top = Math.floor(SPIKE2_SCORE_ROWS.y0 * h);
+    const bottom = Math.ceil(SPIKE2_SCORE_ROWS.y1 * h);
+    assert.ok(bottom - top < h * 0.12, 'une bande, pas la fenêtre');
+    const slice = screen(w, bottom - top, (x, y) => draw(x, y + top));
+    for (const variant of ['binaire', 'gris'] as const) {
+      assert.deepEqual(scoreBand(slice, variant, { top, height: h }), scoreBand(whole, variant), `${w}x${h} ${variant}`);
+    }
+    assert.equal(scoreBand(slice, 'binaire', { top: top + 40, height: h }), undefined, 'bande décalée : rien plutôt qu\'un cadre coupé');
+  }
 });
 
 test('bande : un cadre vide (noir uni) ne donne aucun texte noir', () => {

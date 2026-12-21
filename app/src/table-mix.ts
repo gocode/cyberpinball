@@ -13,7 +13,7 @@ import {
   directReady,
   directText,
   findTableIni,
-  GAIN_SOURCES,
+  gainSourcesOf,
   GAIN_VOLUME_MAX,
   mixText,
   outputVolumeSlots,
@@ -56,8 +56,12 @@ const relativeHint = (): string => t('Au-dessus de 100 %, monter l’un baisse l
 export const hasPupPack = (table: TableEntry): boolean => activePacks(table.folder).length > 0;
 /** La table joue le son d'une ROM (PinMAME), d'après son script. */
 export const hasRomSound = (table: TableEntry, dataDir: string): boolean => cachedScript(table.file, dataDir)?.usesPinmame === true;
+/** La table fait tourner sa machine Stern SPIKE 2 par VPMU, dont le son est la source VPMU (et non PinMAME). */
+const isVpmuTable = (table: TableEntry, dataDir: string): boolean => cachedScript(table.file, dataDir)?.spike?.engine === 'vpmu';
 
-const applies = (kind: GainKind, table: TableEntry, dataDir: string): boolean => (kind === 'pup' ? hasPupPack(table) : hasRomSound(table, dataDir));
+const applies = (kind: GainKind, table: TableEntry, dataDir: string): boolean => (kind === 'pup' ? hasPupPack(table) : hasRomSound(table, dataDir) || isVpmuTable(table, dataDir));
+/** Les sources de ce son pour cette table (gainSourcesOf). */
+const sourcesOf = (kind: GainKind, table: TableEntry, dataDir: string): readonly GainSource[] => gainSourcesOf(kind, kind === 'rom' && isVpmuTable(table, dataDir));
 
 /** Ce qui se dit d'un volume de source (PuP-Pack, ROM). */
 const GAIN_TEXT: Record<GainKind, { log: string; live(): string; later(): string; saturation(): string; failed(reason: string): string }> = {
@@ -170,14 +174,14 @@ export function prepareSoundDirect(game: Pick<MixGame, 'table' | 'dataDir'>, log
 export function startGainVolume(kind: GainKind, game: MixGame & { pid: number | undefined }, log: (line: string) => void): GainSession | undefined {
   if (!applies(kind, game.table, game.dataDir)) return undefined;
   const text = GAIN_TEXT[kind];
-  const sources: readonly GainSource[] = GAIN_SOURCES[kind];
+  const sources = sourcesOf(kind, game.table, game.dataDir);
   const ini = findTableIni(game.table.file).path;
   const control = path.join(game.dataDir, SOUND_DIRECT_FILE);
   const globalIni = () => readTextIfExists(game.configurationIni) || undefined;
   const atLaunch = readTextIfExists(ini) || undefined;
   /** Les gains que VPX a lus en lançant la table : le direct les multiplie. */
   const launchGains = sources.map((source) => [source, readSourceGain(source, atLaunch, globalIni())] as const);
-  let current = readGainVolume(kind, atLaunch, globalIni());
+  let current = readGainVolume(kind, atLaunch, globalIni(), sources);
   let changed = false;
   /** Les facteurs à écrire ; undefined : un gain nul au lancement ne se multiplie pas. */
   function factors(): Partial<Record<GainSource, number>> | undefined {
@@ -194,7 +198,7 @@ export function startGainVolume(kind: GainKind, game: MixGame & { pid: number | 
   const note = (live: boolean) => `${live ? text.live() : text.later()}${saturation(kind, current)}`;
   function write(): void {
     const before = readTextIfExists(ini);
-    const next = withGainVolume(kind, before, current, globalIni());
+    const next = withGainVolume(kind, before, current, globalIni(), sources);
     if (next !== before) writeFileAtomic(ini, next);
   }
   function applyLive(): boolean {
@@ -298,8 +302,9 @@ export function tableMixRow(host: TableMixHost, id: TableMixId): TableMixRow {
     volume = host.cabinet ? volumeOf(readTableOutputVolumes(host.dataDir, host.cabinet.id, host.table.id), TABLE_VOLUME_KEY) : TABLE_VOLUME_MAX;
     own = volume !== TABLE_VOLUME_MAX;
   } else if (id === 'pup' || id === 'rom') {
-    volume = readGainVolume(id, tableIni, globalIni);
-    own = volume !== readGainVolume(id, undefined, globalIni);
+    const sources = sourcesOf(id, host.table, host.dataDir);
+    volume = readGainVolume(id, tableIni, globalIni, sources);
+    own = volume !== readGainVolume(id, undefined, globalIni, sources);
   } else {
     volume = wantedVolumes(readStoredRelative(host.dataDir, host.table.id), readRealVolumes(tableIni, globalIni))[id];
     own = volume !== readRealVolumes(undefined, globalIni)[id];
@@ -317,7 +322,7 @@ export function tableMixChoices(host: TableMixHost, id: TableMixId): { label: st
     if (next === v) break;
   }
   const globalIni = host.readGlobalIni() || undefined;
-  const base = id === 'table' ? TABLE_VOLUME_MAX : id === 'pup' || id === 'rom' ? readGainVolume(id, undefined, globalIni) : readRealVolumes(undefined, globalIni)[id];
+  const base = id === 'table' ? TABLE_VOLUME_MAX : id === 'pup' || id === 'rom' ? readGainVolume(id, undefined, globalIni, sourcesOf(id, host.table, host.dataDir)) : readRealVolumes(undefined, globalIni)[id];
   return [
     { label: t('Comme le réglage général : {value}', { value: mixText(base) }), value: undefined, note: t('retire la surcharge') },
     ...[...values].sort((a, b) => a - b).map((v) => ({ label: mixText(v), value: v })),
@@ -331,7 +336,8 @@ export function chooseTableMix(host: TableMixHost, id: TableMixId, value: number
   } else if (id === 'pup' || id === 'rom') {
     const globalIni = host.readGlobalIni() || undefined;
     const text = host.readTableIni();
-    const next = withGainVolume(id, text, value ?? readGainVolume(id, undefined, globalIni), globalIni);
+    const sources = sourcesOf(id, host.table, host.dataDir);
+    const next = withGainVolume(id, text, value ?? readGainVolume(id, undefined, globalIni, sources), globalIni, sources);
     if (next !== text) host.writeTableIni(next);
   } else {
     const text = host.readTableIni();

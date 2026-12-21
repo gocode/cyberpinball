@@ -8,7 +8,7 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import type { DofEventClass, DofEventKind } from '../dof-evenements-script';
 import { backdropEventFor, FULLDMD_BACKDROP_MODES, type BackdropEventKind } from '../fulldmdbackdrop';
-import { fullDmdPlan, type FullDmdInput } from '../fulldmdframe';
+import { fullDmdPlan, fullDmdReasonLabel, type FullDmdInput } from '../fulldmdframe';
 
 /** Toutes les sortes d'évènements que la partie sait reconnaître (DofEventKind). */
 const ALL_KINDS: readonly DofEventKind[] = [
@@ -231,4 +231,13 @@ test('fond en partie : pas quand le .directb2s, un PuP-Pack ou l’absence de DM
   assert.equal(reason({ drawsDmd: undefined }), 'fond');
   assert.equal(reason({ placement: 'embedded' }), 'embedded');
   assert.equal(reason({ dmdKind: 'dmd' }), 'notFullDmd');
+});
+
+test('écran LCD d’une Stern SPIKE 2 : tout l’écran du FullDMD, ni bande ni cadre, quel que soit le réglage du fond', () => {
+  // Guardians VPMU posé dans la bande 1920 × 480 (borne, 20/12/2026) : un LCD 16:9 rapetissé au quart de l'écran.
+  for (const backdrop of [undefined, ...FULLDMD_BACKDROP_MODES]) {
+    assert.deepEqual(fullDmdPlan({ ...BASE, lcd: true, ...(backdrop && { backdrop }) }), { dressed: false, reason: 'lcd' }, `sans média, fond ${backdrop}`);
+    assert.deepEqual(fullDmdPlan({ ...BASE, ...MEDIA, lcd: true, ...(backdrop && { backdrop }) }), { dressed: false, reason: 'lcd' }, `média à cadre, fond ${backdrop}`);
+  }
+  assert.match(fullDmdReasonLabel('lcd'), /LCD/);
 });

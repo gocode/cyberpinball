@@ -33,6 +33,8 @@ function bench() {
   write(path.join(folder, 'Galaxie_2.vbs'), "' corrections du joueur");
   write(path.join(folder, 'Galaxie.info'), JSON.stringify({ Info: { Title: 'Galaxie', Manufacturer: 'Exemple', VPSId: 'abc' } }));
   write(path.join(folder, 'medias', '(Wheel) Galaxie_2.png'), 'roue');
+  write(path.join(folder, 'medias', '(Backglass) Galaxie 2.png'), 'fronton, page 2');
+  write(path.join(folder, 'medias', '(Loading) Galaxie.jpg'), 'chargement');
   write(path.join(folder, 'pupvideos', 'gotg', 'a.mp4'), 'pup');
   write(path.join(root, 'sources', 'f'), 'programme');
   fs.mkdirSync(downloads);
@@ -155,6 +157,9 @@ test('parcours complet : installer, prendre la carte chez Stern, la ranger, pré
   assert.equal(copy.info.Info?.VPSId, undefined, 'pas prise pour une mise à jour de l’originale');
   assert.ok(fs.existsSync(path.join(copy.folder, 'pupvideos', 'gotg', 'a.mp4')));
   assert.ok(fs.existsSync(path.join(copy.folder, 'medias', '(Wheel) Galaxie_2 (UnSpike).png')), 'médias au nom de la copie');
+  // Au nom du dossier, page 2 comprise : la copie les trouve sous son propre nom.
+  assert.ok(fs.existsSync(path.join(copy.folder, 'medias', '(Loading) Galaxie (UnSpike).jpg')), 'chargement au nom de la copie');
+  assert.ok(fs.existsSync(path.join(copy.folder, 'medias', '(Backglass) Galaxie (UnSpike) 2.png')), 'page 2 au nom de la copie');
   p.run('spike:copy');
   assert.equal(p.opened(), copy.file);
 });

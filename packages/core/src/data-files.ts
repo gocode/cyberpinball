@@ -152,6 +152,10 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('unspike-ecran.json'),
   machine('unspike-reglages.json'),
   machine('unspike-preparation.json'),
+  // Réglages de VPinballX.ini posés pour une partie et remis ensuite (partie-ini.ts : VPMU, plugin DOF coupé).
+  machine('partie-ini.json'),
+  // VPMU (vpmu-partie.ts) : machines Stern réglées et leur NVRAM d'origine.
+  machine('vpmu/'),
   machine('applications-icones/'),
   machine('Musique/'),
   machine('Rythme/'),

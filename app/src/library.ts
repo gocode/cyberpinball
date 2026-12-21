@@ -345,6 +345,8 @@ import { repairMojibake,
   zoneGestureText,
   hasZoneMagna,
   entriesFromPlan,
+  vpmuScriptOutdated,
+  vpxStartsUnspike,
   type ScreenRow,
 } from '@cyberpinball/core';
 import { createCreditsMenu, type CreditsDepth } from './credits-menu';
@@ -3258,6 +3260,12 @@ export function createLibrary(host: LibraryHost) {
       const what = [...(inv.scriptPatched.pup ? [t('PuP-Pack allumé par Cyber Pinball')] : []), ...(inv.scriptPatched.compat ? [t('vpmInit exécuté une seule fois')] : [])];
       files.push({ text: t('Script adapté'), detail: what.join(', '), tone: 'ok' });
     }
+    // Table VPMU qui charge spike2.vbs elle-même : la notice du plugin est coupée en partie, l'information reste ici.
+    // Table VPMU : ce qu'elle demande, dit d'avance (une version sans VPMU la lançait sans le plugin : table cassée).
+    if (script?.spike?.engine === 'vpmu') {
+      files.push({ text: 'VPMU', detail: t('la machine Stern tourne par le plugin VPMU : se joue avec le VPX d’essai 10.9, ses ROM et le plugin installés'), tone: 'quiet' });
+      if (vpmuScriptOutdated(script.spike)) files.push({ text: 'VPMU', detail: t('script de la table à mettre à jour par son auteur (ancien départ par spike2.vbs) : la table tourne normalement'), tone: 'quiet' });
+    }
     if (inv.scriptOverride) check.push(t('un .vbs remplace le script de la table'));
     if (inv.crashReports.length) check.push(t('un rapport de plantage laissé par VPX'));
     if (absent.length) files.push({ text: t('Absents'), detail: absent.join(', '), tone: 'quiet' });
@@ -3605,8 +3613,8 @@ export function createLibrary(host: LibraryHost) {
     };
     const back = () => openSheet(table);
     const ownVersion = trial?.own ?? host.vpxVersion?.();
-    // Table UnSpike : le VPX d'essai ne démarre pas sa machine Stern ; l'avertissement passe avant le choix.
-    const confirmTrial = trial && host.tableUnspike?.(table)
+    // Table UnSpike que le VPX d'essai ne démarre pas (vpxStartsUnspike) : l'essai ne se choisit pas, l'écran dit pourquoi.
+    const confirmTrial = trial && host.tableUnspike?.(table) && !vpxStartsUnspike(trial.version)
       ? () => openCustom(() => buildTrialUnspikeWarning({ subheading: table.title, ownVersion, trialVersion: trial.version, choose, back: () => openTableVpx(table) }), 0)
       : undefined;
     openCustom(() => buildVpxChoice({ subheading: table.title, planned: false, others, current, ownVersion, ...(trial && { trial }), ...(confirmTrial && { confirmTrial }), choose, back }), vpxChoiceCursor(others, current, trial));

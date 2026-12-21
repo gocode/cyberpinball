@@ -29,6 +29,7 @@ import {
   romBlankScores,
   readRomRecords,
   readTableRecords,
+  recordsSilence,
   romMapMissing,
   romPlayedScores,
   readVpxScript,
@@ -320,16 +321,26 @@ export function createTableScores(opts: TableScoresOptions): TableScores {
     async finish(table, snapshot, game) {
       const at = now().toISOString();
       let played: PlayedScore[] = [];
+      // Chaque source qui ne donne rien dit pourquoi : une partie sans score laisse toujours sa raison au journal
+      // (20/12/2026 : une partie VPMU hors du top 5 passait avec un seul « aucun score relevé »).
+      const silent: string[] = [];
       if (game.live) {
         if (game.live.score && game.live.score > 0) played = [{ at, score: game.live.score, how: 'live' }];
+        else silent.push('partie en ligne : aucun score reçu'); // i18n-ignore : journal
       } else {
         for (const r of snapshot.roms) {
           const memory = cachedRomMemory(cacheDir, r.rom) ?? (await loadRomMemory(cacheDir, r.rom, opts.fetch ? { fetch: opts.fetch } : {}));
           // Figée à la fermeture (settle) : les fichiers ont pu changer depuis (VPX d'essai, 18/12/2026).
           const after = snapshot.settled ? r.after : readBytes(r.file ?? nvFile(table, r.rom));
-          if (!memory || !after) continue;
+          if (!memory || !after) {
+            silent.push(`${r.rom} : ${!memory ? 'pas de carte mémoire' : 'mémoire (.nv) introuvable à la fermeture'}`); // i18n-ignore : journal
+            continue;
+          }
           const last = readRomLastGame(memory, after);
-          if (!last) continue;
+          if (!last) {
+            silent.push(`${r.rom} : pas de dernière partie lisible dans sa mémoire`); // i18n-ignore : journal
+            continue;
+          }
           const blank = romBlankScores(memory, after);
           if (blank) log(`Tableau des scores (${table.id}) : mémoire de ${r.rom} sans nombre à la place de ${blank} score(s) (jamais écrite ou effacée), rien de relevé là.`); // i18n-ignore : journal
           const before = r.bytes ? readRomLastGame(memory, r.bytes) : undefined;
@@ -338,21 +349,31 @@ export function createTableScores(opts: TableScoresOptions): TableScores {
             { file: '', storage: r.rom, scores: readRomRecords(memory, after) ?? [] },
           );
           played = romPlayedScores(before, last, entered, at);
+          if (!played.length) silent.push(`${r.rom} : dernière partie inchangée dans sa mémoire`); // i18n-ignore : journal
           break;
         }
-        // Table originale : les scores entrés à son tableau d'honneur, avec leurs initiales.
-        if (!played.length && !snapshot.roms.length) played = newGameRecords(game.recordsBefore, game.recordsAfter, log).map((s) => ({ at, score: s.score, ...(s.initials ? { initials: s.initials } : {}), how: 'record' as const }));
+        // Table originale (ou Stern, UnSpike et VPMU) : les scores entrés à son tableau d'honneur, avec leurs initiales.
+        if (!played.length && !snapshot.roms.length) {
+          played = newGameRecords(game.recordsBefore, game.recordsAfter, log).map((s) => ({ at, score: s.score, ...(s.initials ? { initials: s.initials } : {}), how: 'record' as const }));
+          const why = played.length ? undefined : recordsSilence(game.recordsBefore, game.recordsAfter);
+          if (why) silent.push(why);
+        }
       }
-      // Relevé en direct (solo-score-watch.ts) : chaque partie de la session, la partie quittée en cours
-      // comprise. Les initiales viennent de la mémoire de la ROM quand son score y est entré.
+      // Relevé en direct (solo-score-watch.ts, lecture de l'image du jeu Stern) : chaque partie de la session, la
+      // partie quittée en cours comprise. Les initiales viennent de la mémoire de la ROM quand son score y est entré.
       if (game.tracked?.length) played = mergeTracked(game.tracked, played, at);
-      return keep(table, played);
+      else if (!game.live) silent.push(game.tracked ? 'relevé en direct : aucune partie lue' : 'pas de relevé en direct'); // i18n-ignore : journal
+      const refused = played.some((p) => !isScore(p.score));
+      const kept = keep(table, played);
+      // Toute partie sans score dit pourquoi.
+      if (!kept.length) log(`Tableau des scores (${table.id}) : aucun score relevé${silent.length ? ` : ${silent.join(' ; ')}` : refused ? ' (valeurs écartées)' : ''}.`); // i18n-ignore : journal
+      return kept;
     },
 
     solo(table) {
       const list = roms(table);
       // Chaque raison de ne pas relever est dite (26/11/2026 : une table originale passait sans un mot).
-      if (opts.spikeRecords?.(table)) log(`Relevé en direct (${table.id}) : table UnSpike, records lus dans la mémoire de la machine Stern à la fermeture.`); // i18n-ignore : journal
+      if (opts.spikeRecords?.(table)) log(`Relevé en direct (${table.id}) : table Stern (UnSpike, VPMU), records lus dans la mémoire de la machine à la fermeture.`); // i18n-ignore : journal
       else if (!list.length) log(`Relevé en direct (${table.id}) : aucune ROM, score cherché dans les variables du script (script-score-watch.ts).`); // i18n-ignore : journal
       const missing: string[] = [];
       for (const rom of list) {

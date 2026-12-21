@@ -176,4 +176,10 @@ test('avant la partie : un message dit ce qui manque', () => {
   const refusal = spikeRefusal(entry, path.join(root, 'data'), 'absent.exe', path.join(root, 'parti', 'unspike-vpx.dll'));
   assert.equal(refusal.lines.length, 2);
   assert.match(refusal.lines[0], /unspike-vpx\.dll/);
+  // Dernier recours : un VPX qui ne crée pas UnSpike.Controller est refusé avant tout le reste, avec sa version.
+  const on109 = spikeRefusal(entry, path.join(root, 'data'), 'absent.exe', path.join(root, 'parti', 'unspike-vpx.dll'), '10.9.0-7328');
+  assert.match(on109.title, /UnSpike ne démarre pas avec VPX 10\.9\.0-7328/);
+  assert.match(on109.lines[0], /UnSpike\.Controller/);
+  const on108 = spikeRefusal(entry, path.join(root, 'data'), 'absent.exe', path.join(root, 'parti', 'unspike-vpx.dll'), '10.8.1-5436');
+  assert.deepEqual(on108.lines, refusal.lines, 'en 10.8.1 : seulement les vrais manques');
 });

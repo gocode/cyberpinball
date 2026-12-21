@@ -355,6 +355,22 @@ export const SPIKE2_SCORE_FRAMES: readonly { x0: number; x1: number; y0: number;
   { x0: 0.7844, x1: 0.9875, y0: 0.9037, y1: 0.987 },
 ];
 
+/**
+ * Les lignes de la fenêtre que les cadres occupent (fractions de sa hauteur, un peu de marge) : seule cette bande est
+ * copiée de l'écran. Toute la fenêtre de 1920x1080 coûtait 39 ms par copie (jusqu'à 84 ms), contre 16 ms pour la bande
+ * (banc du 20/12/2026), copie qui passe par l'écran composé par Windows pendant que le jeu tourne.
+ */
+export const SPIKE2_SCORE_ROWS: { y0: number; y1: number } = {
+  y0: Math.max(0, Math.min(...SPIKE2_SCORE_FRAMES.map((f) => f.y0)) - 0.005),
+  y1: Math.min(1, Math.max(...SPIKE2_SCORE_FRAMES.map((f) => f.y1)) + 0.005),
+};
+
+/** Une bande horizontale de la fenêtre : ses lignes commencent à `top`, la fenêtre entière fait `height` de haut. */
+export interface WindowSlice {
+  top: number;
+  height: number;
+}
+
 /** En dessous, la fenêtre n'a pas la forme d'un écran de jeu Stern : rien n'est lu. */
 const BAND_MIN_WIDTH = 640;
 
@@ -429,12 +445,17 @@ function cropBgra(src: BgraImage, x0: number, y0: number, x1: number, y1: number
 
 /**
  * Les cadres de score, découpés, préparés chacun pour sa propre polarité (chiffres blancs sur fond noir ou l'inverse)
- * et empilés dans une seule image : une seule reconnaissance par image du jeu.
+ * et empilés dans une seule image : une seule reconnaissance par image du jeu. `slice` : `src` n'est qu'une bande de la
+ * fenêtre (SPIKE2_SCORE_ROWS) ; sans lui, c'est la fenêtre entière.
  */
-export function scoreBand(src: BgraImage, variant: OcrVariant): ScoreBand | undefined {
-  if (src.width < BAND_MIN_WIDTH || src.height < src.width / 4 || src.data.length < src.width * src.height * 4) return undefined;
-  const parts = SPIKE2_SCORE_FRAMES.map((fr) => {
-    const p = prepareForOcr(cropBgra(src, Math.round(fr.x0 * src.width), Math.round(fr.y0 * src.height), Math.round(fr.x1 * src.width), Math.round(fr.y1 * src.height)), variant);
+export function scoreBand(src: BgraImage, variant: OcrVariant, slice?: WindowSlice): ScoreBand | undefined {
+  const fullHeight = slice?.height ?? src.height;
+  const offset = slice?.top ?? 0;
+  if (src.width < BAND_MIN_WIDTH || fullHeight < src.width / 4 || src.data.length < src.width * src.height * 4) return undefined;
+  const lines = SPIKE2_SCORE_FRAMES.map((fr) => ({ y0: Math.round(fr.y0 * fullHeight) - offset, y1: Math.round(fr.y1 * fullHeight) - offset }));
+  if (lines.some((r) => r.y0 < 0 || r.y1 > src.height || r.y1 <= r.y0)) return undefined;
+  const parts = SPIKE2_SCORE_FRAMES.map((fr, i) => {
+    const p = prepareForOcr(cropBgra(src, Math.round(fr.x0 * src.width), lines[i]!.y0, Math.round(fr.x1 * src.width), lines[i]!.y1), variant);
     return variant === 'binaire' ? keepDigitSizedShapes(p) : p;
   });
   const width = Math.max(...parts.map((p) => p.width));

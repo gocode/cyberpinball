@@ -31,7 +31,9 @@ import {
   SOUND_DIRECT_ENV,
   SOUND_DIRECT_FILE,
   SOUND_DIRECT_READY_SUFFIX,
+  GAIN_DEFAULT,
   GAIN_SOURCES,
+  gainSourcesOf,
   GAIN_VOLUME_MAX,
   directFactor,
   directReady,
@@ -234,6 +236,29 @@ test('PuP-Pack : gain borné à 0-2, effacé à 100 %, reste du .ini gardé', ()
   assert.equal(IniDocument.parse(withGainVolume('pup', '', 100, '[Player]\nAudioSource.PUP.Gain = 0.5\n')).get('Player', 'AudioSource.PUP.Gain'), '1', 'le gain général est couvert');
 });
 
+test('ROM d’une table VPMU : la source VPMU seule, à 200 % sans réglage (21/12/2026, borne)', () => {
+  assert.deepEqual([...gainSourcesOf('rom', true)], ['VPMU']);
+  assert.deepEqual([...gainSourcesOf('rom')], ['PinMAME', 'AltSound'], 'une table PinMAME ne touche jamais VPMU');
+  assert.deepEqual([...gainSourcesOf('pup', true)], ['PUP']);
+  assert.ok((GAIN_SOURCES.rom as readonly string[]).includes('VPMU'), 'VPMU fait partie du volume de la ROM');
+  assert.equal(GAIN_DEFAULT.VPMU, 2);
+  const vpmu = gainSourcesOf('rom', true);
+  assert.equal(readSourceGain('VPMU', undefined), 2, 'gain sans réglage : 2');
+  assert.equal(readSourceGain('PinMAME', undefined), 1, 'les autres restent à 1');
+  assert.equal(readGainVolume('rom', undefined, undefined, vpmu), 200);
+  assert.equal(readGainVolume('rom', undefined), 100, 'une table PinMAME reste à 100 %');
+  assert.equal(readGainVolume('rom', '[Player]\nAudioSource.VPMU.Gain = 1.5\n', undefined, vpmu), 150, 'le réglage de la table d’abord');
+  assert.equal(readGainVolume('rom', '[Player]\nAudioSource.PinMAME.Gain = 0.5\n', undefined, vpmu), 200, 'PinMAME ne compte pas pour VPMU');
+  // Choisir 200 % efface la clé (le défaut) ; 150 % l'écrit, sans toucher PinMAME ni AltSound.
+  assert.equal(withGainVolume('rom', '[Player]\n', 200, undefined, vpmu), '[Player]\n');
+  const less = IniDocument.parse(withGainVolume('rom', '[Player]\n', 150, undefined, vpmu));
+  assert.equal(less.get('Player', 'AudioSource.VPMU.Gain'), '1.5');
+  assert.equal(less.get('Player', 'AudioSource.PinMAME.Gain'), undefined);
+  assert.equal(IniDocument.parse(withGainVolume('rom', '[Player]\nAudioSource.VPMU.Gain = 1.5\n', 200, undefined, vpmu)).get('Player', 'AudioSource.VPMU.Gain'), undefined);
+  // Un gain général de VPX à 1 pour VPMU est couvert quand la table revient à 200 %.
+  assert.equal(IniDocument.parse(withGainVolume('rom', '', 200, '[Player]\nAudioSource.VPMU.Gain = 1\n', vpmu)).get('Player', 'AudioSource.VPMU.Gain'), '2');
+});
+
 test('PuP-Pack : la ligne seulement pour une table à PuP-Pack, effet annoncé à la partie suivante', () => {
   assert.equal(startGainVolume('pup', game(tmp()), () => undefined), undefined);
   const dir = tmp();
@@ -258,9 +283,12 @@ test('PuP-Pack en direct : quel que soit le gain du lancement, le facteur mène 
     }
   }
   assert.equal(directFactor(50, 0), undefined, 'gain nul écrit à la main : pas en direct');
-  assert.ok(directReady('pid 4242\nsources PUP PinMAME AltSound\n', 4242, GAIN_SOURCES.rom));
+  assert.ok(directReady('pid 4242\nsources PUP PinMAME AltSound\n', 4242, gainSourcesOf('rom')));
   assert.ok(!directReady('pid 4242\n', 4242, GAIN_SOURCES.pup), 'un plugin qui ne dit pas ses sources : rien de promis en direct');
-  assert.ok(!directReady('pid 4242\nsources PUP\n', 4242, GAIN_SOURCES.rom));
+  assert.ok(!directReady('pid 4242\nsources PUP\n', 4242, gainSourcesOf('rom')));
+  // Le plugin d'avant VPMU ne règle pas VPMU en direct : la ROM d'une table VPMU se règle alors à la partie suivante.
+  assert.ok(!directReady('pid 4242\nsources PUP PinMAME AltSound\n', 4242, gainSourcesOf('rom', true)));
+  assert.ok(directReady('pid 4242\nsources PUP PinMAME AltSound VPMU\n', 4242, gainSourcesOf('rom', true)));
   assert.ok(!directReady(undefined, 4242, GAIN_SOURCES.pup));
   assert.equal(directText('pid 1\nPUP 2\n', 1, { PinMAME: 0.5 }), 'pid 1\nPUP 2\nPinMAME 0.5\n', 'le facteur de l’autre réglage est gardé');
   assert.equal(directText('pid 9\nPUP 2\n', 1, { PinMAME: 0.5 }), 'pid 1\nPinMAME 0.5\n', 'pas celui d’une autre partie');

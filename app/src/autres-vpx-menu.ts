@@ -72,6 +72,8 @@ export interface LaunchedVpx {
   kind: 'own' | 'trial';
   version: string | undefined;
   bySetting: boolean;
+  /** Table UnSpike gardée sur le VPX de Cyber Pinball alors que le choix ou la borne demandait l'essai (decideTableVpx). */
+  unspikeKept?: boolean;
 }
 
 /** « VPX d'essai 10.9.0 (bêta) ». */
@@ -87,6 +89,7 @@ export function trialVpxLabel(version: string): string {
 export function playedWithText(chosen: OtherVpx | undefined, ownVersion: string | undefined, trial?: TrialVpxOffer, choice?: string, launched?: LaunchedVpx): string {
   if (launched && !chosen && trial) {
     const vpx = launched.kind === 'trial' ? trialVpxLabel(launched.version ?? trial.version) : ownVpxLabel(ownVersion);
+    if (launched.unspikeKept) return t('Jouée avec {vpx} (UnSpike ne démarre pas avec le VPX d’essai)', { vpx });
     return launched.bySetting ? t('Jouée avec {vpx} (réglage de la borne)', { vpx }) : t('Jouée avec {vpx}', { vpx });
   }
   if (chosen || !trial) return t('Jouée avec {vpx}', { vpx: chosen ? otherVpxLabel(chosen) : ownVpxLabel(ownVersion) });
@@ -107,7 +110,10 @@ export function buildVpxChoice(o: {
   ownVersion: string | undefined;
   /** Le VPX d'essai installé : la table peut le choisir, ou garder le VPX de Cyber Pinball même en mode d'essai. */
   trial?: TrialVpxOffer;
-  /** Table UnSpike : choisir le VPX d'essai passe d'abord par cet avertissement (la machine Stern ne démarre pas en 10.9 bêta). */
+  /**
+   * Table UnSpike que le VPX d'essai ne démarre pas (vpxStartsUnspike) : l'essai ne se choisit pas, il ouvre cette
+   * explication ; « Comme la borne » la joue avec le VPX de Cyber Pinball.
+   */
   confirmTrial?(): void;
   choose(id: string | undefined): void;
   back(): void;
@@ -130,15 +136,15 @@ export function buildVpxChoice(o: {
         {
           label: trialVpxLabel(trial.version),
           detail: warned
-            ? o.current === TRIAL_VPX_CHOICE ? t('Table UnSpike : la machine Stern ne démarre pas · choix actuel') : t('Table UnSpike : la machine Stern ne démarre pas')
+            ? t('Table UnSpike : la machine Stern ne démarre pas, jouée avec le VPX de Cyber Pinball')
             : o.current === TRIAL_VPX_CHOICE ? t('Préversion de VPX, scores non publiés · choix actuel') : t('Préversion de VPX, scores non publiés'),
           icon: warned ? 'alert' : 'layers',
           tone: warned ? 'warning' : o.current === TRIAL_VPX_CHOICE ? 'ok' : undefined,
-          run: () => (o.confirmTrial && o.current !== TRIAL_VPX_CHOICE ? o.confirmTrial() : o.choose(TRIAL_VPX_CHOICE)),
+          run: () => (o.confirmTrial ? o.confirmTrial() : o.choose(TRIAL_VPX_CHOICE)),
         },
         {
           label: t('Comme la borne'),
-          detail: [trial.global ? t('Le mode d’essai de la borne s’applique : {vpx}', { vpx: trialVpxLabel(trial.version) }) : t('Le VPX de Cyber Pinball (mode d’essai de la borne éteint)'), ...(o.current ? [] : [t('choix actuel')])].join(' · '),
+          detail: [warned && trial.global ? t('Le VPX de Cyber Pinball : UnSpike ne démarre pas avec le VPX d’essai') : trial.global ? t('Le mode d’essai de la borne s’applique : {vpx}', { vpx: trialVpxLabel(trial.version) }) : t('Le VPX de Cyber Pinball (mode d’essai de la borne éteint)'), ...(o.current ? [] : [t('choix actuel')])].join(' · '),
           icon: 'layers',
           tone: o.current ? undefined : 'ok',
           run: () => o.choose(undefined),
@@ -425,20 +431,19 @@ export function createOtherVpxMenu(host: OtherVpxMenuHost): { item: ProvidedSyst
 }
 
 /**
- * Choix du VPX d'essai pour une table UnSpike : la machine Stern ne démarre pas en 10.9 bêta (Guardians, borne,
- * 19 et 20/12/2026 : chargement sans fin, borne bloquée). Le VPX de Cyber Pinball est proposé en premier ; l'essai
- * reste possible, après cet avertissement.
+ * Le VPX d'essai demandé pour une table UnSpike qu'il ne démarre pas (vpxStartsUnspike) : la machine Stern ne démarre
+ * pas en 10.9 (Guardians, borne, 19 et 21/12/2026 : chargement sans fin, borne bloquée). Plus de « choisir quand
+ * même » : la partie jouerait de toute façon avec le VPX de Cyber Pinball (decideTableVpx). L'écran dit pourquoi.
  */
 export function buildTrialUnspikeWarning(o: { subheading: string; ownVersion: string | undefined; trialVersion: string; choose(id: string | undefined): void; back(): void }): Built {
   return {
     heading: t('VPX d’essai : table UnSpike'),
     icon: 'alert',
     subheading: o.subheading,
-    lead: t('Avec le VPX d’essai, la machine Stern de cette table ne démarre pas : l’écran de chargement ne s’en va pas et la borne peut rester bloquée jusqu’à ce que VPX soit fermé. Le VPX de Cyber Pinball la joue très bien.'),
+    lead: t('Avec le VPX d’essai {vpx}, la machine Stern de cette table ne démarre pas : la table ne finirait jamais de charger. Elle se joue donc toujours avec le VPX de Cyber Pinball, qui la joue très bien.', { vpx: otherVpxShortVersion(o.trialVersion.replace(/-/g, '.')) }),
     sections: [],
     actions: [
       { label: ownVpxLabel(o.ownVersion), detail: t('Recommandé pour cette table'), icon: 'layers', tone: 'ok', run: () => o.choose(OWN_VPX_CHOICE) },
-      { label: t('Choisir quand même {vpx}', { vpx: trialVpxLabel(o.trialVersion) }), detail: t('Pour essayer : Exit quitte la partie'), icon: 'alert', tone: 'warning', run: () => o.choose(TRIAL_VPX_CHOICE) },
       { label: t('Retour'), icon: 'back', run: () => o.back() },
     ],
     back: () => o.back(),

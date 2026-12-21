@@ -840,6 +840,7 @@ export const messages: Record<string, string> = {
   // packages/core/src/fulldmdframe.ts, fulldmdtable.ts, app/src/fulldmd-cli.ts (habillage FullDMD)
   'l’écran du DMD n’est pas un FullDMD': 'the DMD screen is not a FullDMD',
   'le script déclare l’écran FullDMD du PuP-Pack : son FullDMD de jeu prend tout l’écran': 'the script declares the PuP-Pack FullDMD screen: its in-game FullDMD takes the whole screen',
+  'écran LCD de la machine Stern : il prend tout l’écran du FullDMD': 'Stern machine LCD: it takes the whole FullDMD screen',
   'DMD incrusté dans le playfield': 'DMD embedded in the playfield',
   'pas de média FullDMD pour cette table': 'no FullDMD media for this table',
   'média FullDMD pas encore analysé': 'FullDMD media not analysed yet',
@@ -1062,6 +1063,23 @@ export const messages: Record<string, string> = {
   'Laissé de côté, rien n’est copié': 'Set aside, nothing is copied',
   'La place de chaque élément, à revoir ou à changer': 'Where each item goes, to review or change',
   'Revoir le contenu de l’archive': 'Review the archive content',
+  'VPMU demande le VPX d’essai 10.9': 'VPMU needs the VPX 10.9 trial version',
+  'Cette table fait tourner la machine Stern par VPMU, un plugin de VPX 10.9. Installe le VPX d’essai dans les réglages de VPX.': 'This table runs the Stern machine through VPMU, a VPX 10.9 plugin. Install the VPX trial version in the VPX settings.',
+  'Cette table fait tourner la machine Stern par VPMU, un plugin de VPX 10.9 : le VPX d’essai installé est en {version}. Installe une version 10.9 dans les réglages de VPX.':
+    'This table runs the Stern machine through VPMU, a VPX 10.9 plugin: the installed VPX trial version is {version}. Install a 10.9 version in the VPX settings.',
+  'Cette table est réglée pour jouer avec {vpx}, où Cyber Pinball ne peut pas activer VPMU. Dans Gérer la table, choisis le VPX de Cyber Pinball.':
+    'This table is set to play with {vpx}, where Cyber Pinball cannot turn VPMU on. In Manage the table, choose Cyber Pinball’s VPX.',
+  'Dossier PinMAME introuvable pour VPMU': 'No PinMAME folder for VPMU',
+  'VPMU cherche la ROM et la mémoire de la machine dans le dossier PinMAME, que ni VPinballX.ini ni Cyber Pinball ne donnent.':
+    'VPMU looks for the machine’s ROM and memory in the PinMAME folder, which neither VPinballX.ini nor Cyber Pinball gives.',
+  'Le plugin VPMU manque à VPX': 'VPX is missing the VPMU plugin',
+  'Cette table fait tourner la machine Stern par VPMU, absent de {folder}.': 'This table runs the Stern machine through VPMU, which is not in {folder}.',
+  'Scripts de VPMU absents': 'VPMU scripts missing',
+  'Il manque {files} dans {folder} : la table ne démarre pas sans eux.': '{files} missing from {folder}: the table does not start without them.',
+  'ROM de la machine absente : {rom}': 'Machine ROM missing: {rom}',
+  'VPMU cherche {file} dans {folder}. Elle se construit depuis la carte SD Stern de ce jeu.': 'VPMU looks for {file} in {folder}. It is built from this game’s Stern SD card.',
+  'Machine Stern pas encore mise en route : {rom}': 'Stern machine not set up yet: {rom}',
+  'Sans {file}, le jeu ouvrirait sa mise en route guidée au lieu de la partie.': 'Without {file}, the game would open its Guided Setup instead of the game.',
   'UnSpike demande un VPX 64 bits': 'UnSpike needs a 64-bit VPX',
   '{vpx} est en 32 bits et ne peut pas charger UnSpike. Joue cette table avec un VPX 64 bits.': '{vpx} is 32-bit and cannot load UnSpike. Play this table with a 64-bit VPX.',
   'UnSpike.vbs manque à côté de la table': 'UnSpike.vbs is missing next to the table',

@@ -4,7 +4,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import { readVpxScript, scriptCode, spikeProblems, spikeProblemText, spikeAction, spikeTable, spikeTableScript, t, UNSPIKE_REGISTRY_KEY, type CabinetButtons, type SpikeAction, type TableEntry } from '@cyberpinball/core';
+import { readVpxScript, scriptCode, spikeProblems, spikeProblemText, spikeAction, spikeTable, spikeTableScript, spikeVpxRefusalText, t, UNSPIKE_REGISTRY_KEY, vpxStartsUnspike, type CabinetButtons, type SpikeAction, type TableEntry } from '@cyberpinball/core';
 import { hkcuValue } from '@cyberpinball/win-displays';
 
 import { cachedScript } from './vbs';
@@ -39,12 +39,19 @@ export function spikeActionOf(table: TableEntry | undefined, buttons: CabinetBut
   return script === undefined ? undefined : spikeAction(script, buttons);
 }
 
-/** Message qui remplace la partie (même forme que tooNewRefusal) ; undefined : rien ne manque. */
-export function spikeRefusal(table: TableEntry, dataDir: string, vpxExe: string, dll = registeredUnspike()): { title: string; lines: string[] } | undefined {
+/**
+ * Message qui remplace la partie (même forme que tooNewRefusal) ; undefined : rien ne manque. `vpxVersion` : la version
+ * du VPX qui jouera la table ; un VPX qui ne démarre pas UnSpike (vpxStartsUnspike) est refusé ici en dernier recours,
+ * quel que soit le chemin qui l'a choisi (decideTableVpx l'écarte d'habitude avant, un autre VPX choisi aussi).
+ */
+export function spikeRefusal(table: TableEntry, dataDir: string, vpxExe: string, dll = registeredUnspike(), vpxVersion?: string): { title: string; lines: string[] } | undefined {
   if (table.emulator !== 'vpx') return undefined;
   const facts = spikeFactsOf(table, dataDir);
   if (!facts) return undefined;
-  const texts = spikeProblems(facts, { dll, tableDir: table.folder, vpxExe }).map(spikeProblemText);
+  const texts = [
+    ...(facts.engine === 'unspike' && vpxVersion && !vpxStartsUnspike(vpxVersion) ? [spikeVpxRefusalText(vpxVersion)] : []),
+    ...spikeProblems(facts, { dll, tableDir: table.folder, vpxExe }).map(spikeProblemText),
+  ];
   if (!texts.length) return undefined;
   return { title: texts[0]!.title, lines: [...texts.map((p) => p.detail), t('Valider ou Retour : revenir au front-end.')] };
 }

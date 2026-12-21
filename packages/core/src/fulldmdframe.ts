@@ -383,9 +383,14 @@ export interface FullDmdInput {
    * fond s'anime autour pendant la partie. undefined : jamais (Zen, FX3, relevés du médecin).
    */
   backdrop?: FullDmdBackdropMode;
+  /**
+   * La table montre l'écran LCD 16:9 d'une Stern SPIKE 2 (ScriptFacts.spike : UnSpike, VPMU, spike2vpx) : il prend
+   * tout l'écran du FullDMD, ni bande 4:1 ni cadre d'un média (Guardians VPMU dans la bande, borne, 20/12/2026).
+   */
+  lcd?: boolean;
 }
 
-export type FullDmdReason = 'notFullDmd' | 'embedded' | 'noMedia' | 'notAnalysed' | 'noFrame' | 'noDmd' | 'b2s' | 'pup' | 'pupScript';
+export type FullDmdReason = 'notFullDmd' | 'embedded' | 'noMedia' | 'notAnalysed' | 'noFrame' | 'noDmd' | 'b2s' | 'pup' | 'pupScript' | 'lcd';
 
 /** backdrop : la fenêtre du DMD est dans la bande du fond de Cyber Pinball, pas dans le cadre d'un média. */
 export type FullDmdPlan = { dressed: true; window: Rect; frame: FrameRect; backdrop?: true } | { dressed: false; reason: FullDmdReason };
@@ -403,6 +408,8 @@ export function fullDmdPlan(input: FullDmdInput): FullDmdPlan {
   const no = (reason: FullDmdReason): FullDmdPlan => ({ dressed: false, reason });
   if (input.dmdKind !== 'fulldmd' || !input.zone || !input.placement) return no('notFullDmd');
   if (input.placement === 'embedded') return no('embedded');
+  // Un écran LCD de machine moderne est fait pour tout l'écran : le réduire à une bande ou un cadre le rapetisse.
+  if (input.lcd) return no('lcd');
   // Fond de Cyber Pinball : seulement là où le joueur le veut (jamais à la place de son média sans son choix).
   const ownMedia = Boolean(input.media && isTableFullDmdMedia({ ...input.media, foundType: input.media.type }));
   if (input.backdrop && fullDmdBackdropShown(input.backdrop, { fullDmd: true, media: ownMedia })) {
@@ -462,6 +469,8 @@ export function fullDmdReasonLabel(reason: FullDmdReason): string {
       return t('le PuP-Pack occupe la fenêtre du DMD');
     case 'pupScript':
       return t('le script déclare l’écran FullDMD du PuP-Pack : son FullDMD de jeu prend tout l’écran');
+    case 'lcd':
+      return t('écran LCD de la machine Stern : il prend tout l’écran du FullDMD');
   }
 }
 

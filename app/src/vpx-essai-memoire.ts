@@ -21,6 +21,21 @@ export function trialMemoryStore(dataDir: string, version: string): string {
   return path.join(dataDir, 'vpx-essai-memoire', version.split(/[.-]/).slice(0, 2).join('.'));
 }
 
+const dirKey = (dir: string) => createHash('sha1').update(path.resolve(dir).toLowerCase()).digest('hex').slice(0, 12);
+
+/**
+ * Où la version d'essai garde, hors partie, ce fichier de mémoire d'un dossier pinmame (rel : « nvram\gotg_115.nv »).
+ * Un fichier que seule la version d'essai écrit (machine VPMU) n'est que là entre deux parties.
+ */
+export function trialMemoryFile(store: string, pinmameDir: string, rel: string): string {
+  return path.join(store, 'essai', dirKey(pinmameDir), rel);
+}
+
+/** Un prêt est ouvert (partie d'essai en cours, ou coupure pas encore rattrapée) : la mémoire de l'essai est dans les dossiers pinmame. */
+export function trialMemoryLent(store: string): boolean {
+  return fs.existsSync(path.join(store, LOAN_FILE));
+}
+
 /** Les fichiers de mémoire d'un dossier pinmame, en chemins relatifs (« nvram\afm_113b.nv »). */
 function memoryFiles(dir: string): string[] {
   return FOLDERS.flatMap((folder) => {
@@ -58,7 +73,7 @@ export function lendTrialMemory(store: string, pinmameDirs: string[]): void {
     const lower = dir.toLowerCase();
     if (seen.has(lower)) continue;
     seen.add(lower);
-    const key = createHash('sha1').update(lower).digest('hex').slice(0, 12);
+    const key = dirKey(dir);
     const files = memoryFiles(dir);
     for (const file of files) copy(path.join(dir, file), path.join(official, key, file));
     loan.dirs.push({ key, dir, files });

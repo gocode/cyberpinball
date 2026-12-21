@@ -32,7 +32,7 @@ interface CacheEntry {
   fixes?: string;
 }
 
-const FACTS_VERSION = 21;
+const FACTS_VERSION = 22; // 22 : tables VPMU, nom B2S des tables LoadVPMALT (B2ScGameName)
 /** Un correctif de script ajouté rend les lectures plus anciennes périmées, sans numéro à penser à changer. */
 const FACTS_FIXES = COMPAT_FIXES.join(',');
 

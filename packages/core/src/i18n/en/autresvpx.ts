@@ -132,13 +132,12 @@ export const messages: Record<string, string> = {
   'Le VPX qui jouera cette table : celui de Cyber Pinball, ou le VPX d’essai (préversion), qui a ses propres réglages et dont les scores ne sont pas publiés.': 'The VPX that will play this table: Cyber Pinball’s, or the trial VPX (prerelease), which has its own settings and whose scores are not published.',
   'Le VPX qui joue cette table : celui de Cyber Pinball, ou le VPX d’essai (préversion), qui a ses propres réglages et dont les scores ne sont pas publiés.': 'The VPX that plays this table: Cyber Pinball’s, or the trial VPX (prerelease), which has its own settings and whose scores are not published.',
   // Table UnSpike : le VPX d'essai ne démarre pas la machine Stern
-  'Table UnSpike : la machine Stern ne démarre pas · choix actuel': 'UnSpike table: the Stern machine does not start · current choice',
-  'Table UnSpike : la machine Stern ne démarre pas': 'UnSpike table: the Stern machine does not start',
+  'Table UnSpike : la machine Stern ne démarre pas, jouée avec le VPX de Cyber Pinball': 'UnSpike table: the Stern machine does not start, played with Cyber Pinball’s VPX',
+  'Le VPX de Cyber Pinball : UnSpike ne démarre pas avec le VPX d’essai': 'Cyber Pinball’s VPX: UnSpike does not start with the trial VPX',
+  'Jouée avec {vpx} (UnSpike ne démarre pas avec le VPX d’essai)': 'Played with {vpx} (UnSpike does not start with the trial VPX)',
   'VPX d’essai : table UnSpike': 'Trial VPX: UnSpike table',
-  'Avec le VPX d’essai, la machine Stern de cette table ne démarre pas : l’écran de chargement ne s’en va pas et la borne peut rester bloquée jusqu’à ce que VPX soit fermé. Le VPX de Cyber Pinball la joue très bien.': 'With the trial VPX, this table’s Stern machine does not start: the loading screen does not go away and the cabinet can stay stuck until VPX is closed. Cyber Pinball’s VPX plays it very well.',
+  'Avec le VPX d’essai {vpx}, la machine Stern de cette table ne démarre pas : la table ne finirait jamais de charger. Elle se joue donc toujours avec le VPX de Cyber Pinball, qui la joue très bien.': 'With the trial VPX {vpx}, this table’s Stern machine does not start: the table would never finish loading. So it always plays with Cyber Pinball’s VPX, which plays it very well.',
   'Recommandé pour cette table': 'Recommended for this table',
-  'Choisir quand même {vpx}': 'Choose {vpx} anyway',
-  'Pour essayer : Exit quitte la partie': 'To try it: Exit leaves the game',
   'La machine Stern ne démarre pas. Appuie sur Exit pour quitter la table.': 'The Stern machine does not start. Press Exit to leave the table.',
   'La fenêtre de jeu et « {title} » se disputent le premier plan : Cyber Pinball cesse de la reprendre pendant 10 s.': 'The game window and "{title}" are fighting over the foreground: Cyber Pinball stops retaking it for 10 s.',
 };

@@ -237,6 +237,7 @@ import {
 
   tableMediaVolume,
   newGameRecords,
+  vpmuScoreWindow,
   uiSoundCue,
   LaunchCinema,
   type CinemaView,
@@ -491,6 +492,9 @@ import { cachedScript } from './vbs';
 import { vpxEnvironment } from './vpx-env';
 import { registeredUnspike, spikeActionOf, spikeFactsOf, spikeRefusal } from './unspike';
 import { startSpikeReady } from './unspike-ready';
+import { prepareVpmuMachine, repairVpmuSwitches, vpmuCurrentNv, vpmuFactsOf, vpmuPinmamePath, vpmuRefusal } from './vpmu-partie';
+import { prepareGameIni, restoreGameIni } from './partie-ini';
+import { DOF_PLUGIN_OFF, dofPluginCut, vpmuIniSettings, vpmuScriptOutdated, type GameIniSetting } from '@cyberpinball/core';
 import { spikeMachineControl } from './unspike-machine';
 import { prepareSpikeBeforeGame, restoreSpikePreparationScreen, spikeGameKey, spikeMachineSignatureOf, spikeGameMachine, type SpikeBeforeGame, type SpikePrepareHooks } from './unspike-prepare';
 import { sternMachines, type SternMachineGame, type SternMachineOutcome, type SternMachines } from './unspike-machines';
@@ -648,7 +652,7 @@ import { prepareSegmentInspector, prepareSoloInspector, restoreSoloInspector, ty
 import { watchSegmentScores } from './segment-score-watch';
 import { watchSoloScores, type SoloScoreWatch, type SoloScoreWatchOptions } from './solo-score-watch';
 import { openScriptVars, watchScriptScores } from './script-score-watch';
-import { watchSpikeDmdScore } from './unspike-dmd-score';
+import { spikeWindowSource, watchSpikeDmdScore } from './unspike-dmd-score';
 import { autoJoinKeys, restoreAutoJoinKeys, simulatedAutoJoin, startAutoJoin, type AutoJoinSession } from './auto-join';
 import { localBoardSession, replayLocalGame, type LocalBoardSession } from './local-board';
 import { scriptDmdWatch, simulatedDmdWatch, watchVpxDmd, type DmdWatch } from './dmd-watch';
@@ -2633,7 +2637,7 @@ const library = createLibrary({
   tableUnspike: (table) => table.emulator === 'vpx' && spikeFactsOf(table, loc.dataDir)?.engine === 'unspike',
   tableVpx: (table) => {
     const plan = tableVpxPlan(table);
-    return { kind: plan.kind, version: plan.kind === 'trial' ? (plan.decision.game?.kind === 'trial' ? plan.decision.game.version : trialVpxInUse(loc.root ?? '', loc.dataDir)?.version) : undefined, bySetting: !plan.decision.game && plan.globalTrial };
+    return { kind: plan.kind, version: plan.kind === 'trial' ? (plan.decision.game?.kind === 'trial' ? plan.decision.game.version : trialVpxInUse(loc.root ?? '', loc.dataDir)?.version) : undefined, bySetting: !plan.decision.game && plan.globalTrial, ...(plan.decision.unspikeKept && { unspikeKept: true }) };
   },
   managedVpx: managedVpxPort,
   // Un téléchargement fini : au menu des tables, la notification du menu (selon son réglage) ; sur
@@ -4852,7 +4856,18 @@ function openArrivedInvite(id: string): boolean {
 // Billes par partie (ROM, script, menu de service) : une partie en direct ne classe pas 5 billes contre 3.
 const ballCounts = createBallCounts({ dataDir: loc.dataDir, romsOf, pinmameDirs: () => (loc.root ? [path.join(loc.root, 'pinmame')] : []) });
 // Tableau des scores de chaque table : les scores de chaque partie, datés (table-scores.ts).
-const spikeRecords = createSpikeRecords(loc.dataDir, (line) => console.log(line));
+// Table VPMU : sa mémoire .nv, gardée avec la mémoire du VPX d'essai entre deux parties (vpmu-partie.ts). Le VPX
+// d'essai et le dossier pinmame relus toutes les 5 s au plus : la fiche relit souvent.
+let vpmuNvPlace: { at: number; store?: string; pinmame?: string } | undefined;
+const vpmuMachineNv = (rom: string): string | undefined => {
+  if (!vpmuNvPlace || Date.now() - vpmuNvPlace.at > 5000) {
+    const trial = installedTrialVpx(loc.root, loc.dataDir);
+    const pinmame = vpmuPinmamePath(readTextIfExists(activeVpxIni(loc)), loc.root);
+    vpmuNvPlace = { at: Date.now(), ...(trial && { store: trialMemoryStore(loc.dataDir, trial.version) }), ...(pinmame && { pinmame }) };
+  }
+  return vpmuNvPlace.pinmame ? vpmuCurrentNv({ store: vpmuNvPlace.store, pinmamePath: vpmuNvPlace.pinmame, rom }) : undefined;
+};
+const spikeRecords = createSpikeRecords(loc.dataDir, (line) => console.log(line), undefined, vpmuMachineNv);
 const tableScores = player.service('table-scores', () => createTableScores({
   dataDir: loc.dataDir,
   playerDir: player.dir(),
@@ -4891,6 +4906,7 @@ const tableDoubles = createTableDoubles({
 tableDoubles.sweep();
 // Un arrêt brutal pendant une partie seul : le VPinballX.ini et memmaps remis comme avant (solo-inspector-setup.ts).
 restoreSoloInspector(loc.dataDir, (line) => console.log(line));
+restoreGameIni(loc.dataDir, (line) => console.log(line));
   restoreAutoJoinKeys(loc.dataDir, (line) => console.log(line));
 const liveGames = player.service('live-games', () => createLiveGames({
   net: socialNet,
@@ -8747,10 +8763,16 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     broadcast();
     return undefined;
   }
-  // Table préparée pour UnSpike à laquelle il manque quelque chose : dit ici plutôt que par une MsgBox de VPX.
-  const spike = install && simulated === undefined ? spikeRefusal(table, loc.dataDir, install.exe) : undefined;
+  // Table UnSpike ou VPMU à laquelle il manque quelque chose : dit ici plutôt que par une MsgBox de VPX. Une table VPMU
+  // ne part que si la partie activera le plugin (vpmuRefusal, mêmes conditions que vpmuIniSettings plus bas) : sans
+  // lui, elle démarre sans machine (« Variable is undefined: 'vpmInit' », 20/12/2026). UnSpike : son moteur, vu du VPX
+  // qui jouera vraiment la table.
+  const vpmuTable = install && simulated === undefined ? vpmuFactsOf(table, loc.dataDir) : undefined;
+  const spike = vpmuTable
+    ? vpmuRefusal({ facts: vpmuTable, vpxExe: install?.trial ? install.exe : undefined, trialVersion: install?.trial ? install.version : undefined, ...(otherVpx && { otherVpx: otherVpxLabel(otherVpx) }), pinmamePath: vpmuPinmamePath(readTextIfExists(activeVpxIni(loc)), loc.root), dataDir: loc.dataDir })
+    : install && simulated === undefined ? spikeRefusal(table, loc.dataDir, otherVpx?.exe ?? install.exe, undefined, install.version) : undefined;
   if (spike) {
-    console.log(`Partie (${table.id}) refusée : ${spike.title}.`); // i18n-ignore : journal
+    console.log(`Partie (${table.id}) refusée : ${spike.title}. ${spike.lines.slice(0, -1).join(' ')}`); // i18n-ignore : journal
     state = { ...state, phase: 'message', help: false, message: spike };
     broadcast();
     return undefined;
@@ -9217,6 +9239,9 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // Remplacement : le port a pu être rendu à DOF au chargement (broadcast) : le moteur le reprend.
   let dofTap = dofMode && ledTap ? startTap(dofTapDeps, install.exe, dofMode, played.file, ledAbout(), { tap: ledTap, ...(replaced || dofMode.kind === 'unspike' ? { takeBack: true } : {}) }) : undefined;
   gameLeds = simulated === undefined ? (dofTap ?? 'dof') : undefined;
+  // Cyber Pinball tient les contrôleurs d'une table sans ROM sur un VPX 10.9 : le plugin DOF de VPX est coupé pour la
+  // partie (posé plus bas dans l'ini de la partie, partie-ini.ts), jamais deux libdof sur les mêmes ports.
+  const dofCut = simulated === undefined && !otherVpx && dofPluginCut({ vpxVersion: install.version, hasRom, engineHoldsLeds: Boolean(dofTap) });
   // DMD de VPX dans la bande du fond de Cyber Pinball : le fond réagit aux évènements de la table (fond-fulldmd-partie.ts).
   const backdropGame =
     ledTap && dressing?.plan.dressed && dressing.plan.backdrop
@@ -9272,6 +9297,9 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
             if (mode?.kind === 'relais') dayDof(() => refreshRomFallback(table, mode.rom));
             dofTap = mode ? startTap(dofTapDeps, install.exe, mode, played.file, ledAbout(), { tap: ledTap, takeBack: true }) : undefined;
             gameLeds = dofTap ?? 'dof';
+          } else if (dofCut) {
+            // Le plugin DOF de VPX est coupé pour cette partie : rendre le port laisserait les LED éteintes.
+            console.log('LED de la partie : PinMAME a démarré (vpinball.log), table retenue à ROM pour la prochaine partie ; plugin DOF de VPX coupé pour celle-ci, le relais garde les LED.'); // i18n-ignore : journal
           } else {
             console.log('LED de la partie : PinMAME a démarré (vpinball.log), table retenue à ROM : port des LED rendu à DOF de VPX (ses effets à la prochaine partie).'); // i18n-ignore : journal
             dofTap?.stop();
@@ -9377,6 +9405,28 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
       console.warn(`VPX d'essai : mémoire des ROM ou réglages de table pas mis à part (${(error as Error).message}).`); // i18n-ignore : journal
     }
   }
+  // Réglages posés dans l'ini de la partie, remis à la fin (partie-ini.ts) :
+  // - table VPMU (vpmu-partie.ts) : la machine réglée d'avance dans la mémoire prêtée, puis le plugin VPMU ;
+  // - plugin DOF de VPX coupé quand Cyber Pinball tient les contrôleurs d'une table sans ROM en 10.9 (il démarre
+  //   aussi pour le contrôleur B2S et ouvrirait les mêmes ports : Guardians VPMU, borne, 20/12/2026).
+  const gameSettings: GameIniSetting[] = [];
+  const gameWhy: string[] = [];
+  const vpmuPath = vpmuTable && install.trial ? vpmuPinmamePath(readTextIfExists(activeVpxIni(loc)), loc.root) : undefined;
+  if (vpmuTable && vpmuPath) {
+    if (vpmuTable.rom) prepareVpmuMachine({ dataDir: loc.dataDir, pinmamePath: vpmuPath, rom: vpmuTable.rom, language: uiLanguage(), log: (line) => console.log(line) });
+    repairVpmuSwitches({ table, dataDir: loc.dataDir, pinmamePath: vpmuPath, rom: vpmuTable.rom, log: (line) => console.log(line) });
+    gameSettings.push(...vpmuIniSettings(vpmuPath));
+    gameWhy.push(`plugin VPMU activé (PinMAMEPath ${vpmuPath}), sa notice en partie coupée, PinMAME de VPX coupé`); // i18n-ignore : journal
+    if (vpmuScriptOutdated(vpmuTable)) console.log(`VPMU (${table.id}) : la table charge spike2.vbs elle-même, l'ancien départ d'un script VPMU : elle tourne, mais son script est à mettre à jour par son auteur (notice du plugin coupée en partie).`); // i18n-ignore : journal
+  }
+  if (dofCut) {
+    gameSettings.push(DOF_PLUGIN_OFF);
+    gameWhy.push(`plugin DOF de VPX coupé, Cyber Pinball tient les LED (${dofMode?.kind === 'relais' ? `relais ${dofMode.rom}` : (dofMode?.kind ?? 'effets')})`); // i18n-ignore : journal
+  }
+  const gameIni = simulated === undefined && !otherVpx ? prepareGameIni({ dataDir: loc.dataDir, ini: vrGame?.ini ?? double?.ini ?? recordIni?.ini ?? qualityIni?.ini ?? activeVpxIni(loc), settings: gameSettings, why: gameWhy.join(' ; '), log: (line) => console.log(line) }) : undefined;
+  // Seul cas que le refus d'avant la partie ne voit pas : l'ini n'a pas pu être écrit (fichier verrouillé ou en lecture
+  // seule). La préparation est trop avancée pour reculer proprement : dit au journal, la cause du démarrage cassé.
+  if (vpmuPath && simulated === undefined && !gameIni) console.warn(`VPMU (${table.id}) : réglages de la partie pas posés, VPX démarre sans le plugin VPMU (la table ne trouvera pas sa machine).`); // i18n-ignore : journal
   // PinUP Player lancé par le script de la table (un VPX sans le plugin) : ses fenêtres reportées sur l'écran de leur
   // rôle quand son PinUpPlayer.ini, hérité de PinUP Popper, les place sur un autre (PinCab, 09/12/2026, pup-vpx-placement.ts).
   const stopPupPlacement =
@@ -9434,8 +9484,12 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // DMD masqué pour cette table : sa fenêtre rangée hors des écrans avant même de paraître (in-game-menu.ts).
   // Table VPinSPA : un seul DMD, celui du contrôleur ; ScoreView et DMD virtuel de dmdext rangés.
   if (configuration && simulated === undefined) inGameMenu.watchHiddenDmd({ pid: game.pid, table, cabinet: configuration, displays: observedDisplays(), dataDir: loc.dataDir, ...(cachedScript(table.file, loc.dataDir)?.spa && { spa: true }), ...(dmdPark !== undefined && { park: dmdPark }), ...((dmdScoreSpot ? dmdScoreSpot.shown !== 'score' : pupInDmdWindow(table, pupFacts(cachedScript(table.file, loc.dataDir)))) && { pupInDmdWindow: true }) });
-  // Table UnSpike : la machine n'écrit aucun score de partie ; il est lu sur l'image du jeu Stern (unspike-dmd-score.ts).
-  if (!soloWatch && !process.env.CYBERPINBALL_SANS_LECTURE_DMD && sternGame && simulated === undefined && !playedVr && !displayMode && process.platform === 'win32') soloWatch = watchSpikeDmdScore({ dataDir: loc.dataDir, table: table.id, log: (line) => console.log(line) });
+  // Table UnSpike ou VPMU : la machine n'écrit aucun score de partie (ses records seulement, au top 5) ; il est lu
+  // sur l'image du jeu Stern (unspike-dmd-score.ts) : la fenêtre d'UnSpike, ou la fenêtre Score View de VPX pour VPMU
+  // (20/12/2026 : une partie VPMU hors du top 5 ne laissait aucun score).
+  if (!soloWatch && !process.env.CYBERPINBALL_SANS_LECTURE_DMD && (sternGame || (vpmuTable && game.pid !== undefined)) && simulated === undefined && !playedVr && !displayMode && process.platform === 'win32') {
+    soloWatch = watchSpikeDmdScore({ dataDir: loc.dataDir, table: table.id, log: (line) => console.log(line), ...(!sternGame && { engine: 'VPMU', source: spikeWindowSource(vpmuScoreWindow(game.pid!)) }) });
+  }
   // Table UnSpike : l'écran de chargement est tenu devant VPX avant même que sa fenêtre de jeu paraisse.
   if (simulated === undefined && sternGame && !playedVr && !displayMode) sternReady ??= watchSternReady(sternGame, sternLaunched, game.pid, played.file, () => game.coverActive?.() === true);
   if (joinWanted) {
@@ -9570,6 +9624,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   const trackedGames = (localSeatOrders.length ? trackedRaw?.map((g) => { const order = localBoard?.orderOf(g.startedAt); return order ? { ...g, scores: scoresByChoice(g.scores, order) } : g; }) : trackedRaw) ?? (SIMULATED_SCORES && [{ startedAt: 0, endedAt: 1, scores: SIMULATED_SCORES, ball: 3, players: SIMULATED_SCORES.length, finished: true }]);
   soloSetup?.restore();
   segmentSetup?.restore();
+  gameIni?.restore();
   // La mémoire des ROM à la fermeture, figée avant que rien n'y touche : les scores s'y relisent plus tard
   // (tableScores.finish). Relue après la remise en place, c'était celle du VPX de Cyber Pinball : aucune
   // partie au VPX d'essai n'était comptée (rapport de joueur du 18/12/2026).
@@ -9840,8 +9895,11 @@ function tableVpxPlan(table: TableEntry) {
   const globalTrial = Boolean(loc.root && trialVpxInUse(loc.root, loc.dataDir));
   const trial = installedTrialVpx(loc.root, loc.dataDir);
   const choice = engineChoiceOf(table.info, table.file);
-  const unspike = (choice === 'trial' || (!choice && globalTrial)) && spikeFactsOf(table, loc.dataDir)?.engine === 'unspike';
-  const decision = decideTableVpx({ choice, globalTrial, trialVersion: trial?.version, unspike });
+  const engine = table.emulator === 'vpx' ? spikeFactsOf(table, loc.dataDir)?.engine : undefined;
+  const unspike = (choice === 'trial' || (!choice && globalTrial)) && engine === 'unspike';
+  // Même reconnaissance que la partie (vpmuFactsOf : script, sinon layout .nix de VPMU).
+  const vpmu = engine === 'vpmu' || (engine === undefined && vpmuFactsOf(table, loc.dataDir) !== undefined);
+  const decision = decideTableVpx({ choice, globalTrial, trialVersion: trial?.version, unspike, vpmu });
   return { decision, globalTrial, trial, kind: launchedVpxKind(decision, globalTrial) };
 }
 

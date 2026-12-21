@@ -603,6 +603,12 @@ export function b2sGameName(code: string): string | undefined {
     const value = new RegExp(`\\b${set[2]}\\s*=\\s*"([^"\\r\\n]*)"`, 'i').exec(code)?.[1]?.trim();
     if (value) return value;
   }
+  // LoadVPMALT (controller.vbs) lance son propre B2S.Server sous B2ScGameName, pas sous cGameName : Guardians
+  // converti pour VPMU (20/12/2026), cGameName « gotg_115 » pour la machine, « gotg_2020 » pour le fronton et le DOF.
+  if (/\bLoadVPMALT\b/i.test(code)) {
+    const alt = /\bB2ScGameName\s*=\s*"([^"\r\n]+)"/i.exec(code)?.[1]?.trim();
+    if (alt) return alt;
+  }
   return /\bcGameName\s*=\s*"([^"\r\n]+)"/i.exec(code)?.[1]?.trim() || undefined;
 }
 
@@ -634,7 +640,7 @@ export function scriptFacts(vbs: string): ScriptFacts {
   // La préparation remplace FlexDMD et UltraDMD par des objets vides : leur dossier ne sert plus.
   const dmdFolder = spike && /\bNew\s+PadNo(Ultra|Flex)\b/i.test(code) ? undefined : dmdProjectFolder(code);
   if (dmdFolder) facts.dmdFolder = dmdFolder;
-  if (usesPinmame || dmdFolder || spike?.engine === 'unspike' || /CreateObject\s*\(\s*"(FlexDMD\.FlexDMD|UltraDMD\.DMDObject)"/i.test(code)) facts.drawsDmd = true;
+  if (usesPinmame || dmdFolder || spike?.engine === 'unspike' || spike?.engine === 'vpmu' || /CreateObject\s*\(\s*"(FlexDMD\.FlexDMD|UltraDMD\.DMDObject)"/i.test(code)) facts.drawsDmd = true;
   const pup = pupScriptFacts(code);
   if (pup) facts.pup = pup;
   if (!usesPinmame) {

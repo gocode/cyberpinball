@@ -6,7 +6,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import { compareCardVersions, formatList, formatSize, PINNED_CARDS, readInfo, spikeCatalogue, spikeMap, t, tableMediaDir, writeFileAtomic, type TableEntry, type TableInfoFile } from '@cyberpinball/core';
+import { compareCardVersions, formatList, formatSize, pageOf, PINNED_CARDS, readInfo, spikeCatalogue, spikeMap, t, tableMediaDir, writeFileAtomic, type TableEntry, type TableInfoFile } from '@cyberpinball/core';
 
 import { watchDownloads } from './downloads-watch';
 import { emulatorsFolder } from './emulateurs';
@@ -130,12 +130,13 @@ export async function copyMedia(original: TableEntry, copyFolder: string, copyFi
     [path.parse(original.file).name, path.parse(copyFile).name],
     [path.basename(original.folder), path.basename(copyFolder)],
   ];
+  // « (Type) nom.ext » et ses pages « (Type) nom 2.ext » (pageOf, comme resolveMedia les cherche) : au nom de la
+  // copie, sinon la page 2 d'un fronton ou d'un chargement resterait au nom de l'originale, que la copie ne cherche pas.
   const renamed = (name: string) => {
-    const { name: stem, ext } = path.parse(name);
-    for (const [old, next] of renames) {
-      const mark = `) ${old}`.toLowerCase();
-      if (stem.toLowerCase().endsWith(mark)) return `${stem.slice(0, stem.length - old.length)}${next}${ext}`;
-    }
+    const m = /^(\([^()]+\)\s*)(.*?)(\.[^.]+)$/.exec(name);
+    if (!m) return name;
+    const stem = m[2]!;
+    for (const [old, next] of renames) if (pageOf(stem, old) !== undefined) return `${m[1]}${next}${stem.slice(old.length)}${m[3]}`;
     return name;
   };
   const walk = async (dir: string, to: string): Promise<void> => {

@@ -207,6 +207,7 @@ export function tableDressing(entry: TableEntry, opts: DressOptions): TableDress
     pupInDmdWindow: pupInDmdWindow(entry, opts.facts),
     pupScriptDmd: pupScriptInDmdWindow(entry, opts.facts),
     backdrop: opts.backdrop,
+    lcd: Boolean(opts.facts?.spike),
   });
   const ini = findTableIni(entry.file);
   const current = tableDmdWindow(IniDocument.parse(ini.exists ? fs.readFileSync(ini.path, 'utf8') : ''));

@@ -67,24 +67,28 @@ test('hors partie, un processus principal occupé n’est pas signalé comme fig
   assert.equal(fs.existsSync(file) ? /figé/.test(fs.readFileSync(file, 'utf8')) : false, false);
 });
 
-test('choisir le VPX d’essai pour une table UnSpike : avertissement, VPX de Cyber Pinball en premier', () => {
+test('VPX d’essai pour une table UnSpike : jamais choisi, l’écran dit pourquoi et propose le VPX de Cyber Pinball', () => {
   const menu = require(path.join(REPO_ROOT, 'app', 'dist', 'autres-vpx-menu.js')) as {
     buildTrialUnspikeWarning(o: { subheading: string; ownVersion: string; trialVersion: string; choose(id: string | undefined): void; back(): void }): { lead: string; actions: { label: string; run(): void }[] };
-    buildVpxChoice(o: Record<string, unknown>): { actions: { label: string; run(): void }[] };
+    buildVpxChoice(o: Record<string, unknown>): { actions: { label: string; detail?: string; run(): void }[] };
   };
   const chosen: (string | undefined)[] = [];
   const warning = menu.buildTrialUnspikeWarning({ subheading: 'Guardians', ownVersion: '10.8.1-5436', trialVersion: '10.9.0-7328', choose: (id) => void chosen.push(id), back: () => undefined });
   assert.match(warning.lead, /machine Stern .* ne démarre pas/);
+  assert.match(warning.lead, /10\.9/, 'la version en cause est nommée');
   assert.match(warning.actions[0]!.label, /10\.8\.1/, 'le VPX de Cyber Pinball d’abord');
-  warning.actions[0]!.run();
-  warning.actions[1]!.run();
-  assert.equal(JSON.stringify(chosen), '["cyberpinball","essai"]');
-  // L'écran du choix : l'essai ne se choisit pas directement quand la table est UnSpike.
-  let confirmed = 0;
-  const built = menu.buildVpxChoice({ subheading: 'Guardians', planned: false, others: [], current: undefined, ownVersion: '10.8.1-5436', trial: { version: '10.9.0-7328', global: true }, confirmTrial: () => void confirmed++, choose: (id: string | undefined) => void chosen.push(id), back: () => undefined });
-  built.actions[1]!.run();
-  assert.equal(confirmed, 1);
-  assert.equal(chosen.length, 2, 'rien choisi avant la confirmation');
+  for (const a of warning.actions) a.run();
+  assert.equal(JSON.stringify(chosen), '["cyberpinball"]', 'plus de « choisir quand même » : rien n’écrit le choix de l’essai');
+  // L'écran du choix : l'essai ne se choisit jamais quand la table est UnSpike, même déjà choisi avant cette règle.
+  for (const current of [undefined, 'essai']) {
+    let confirmed = 0;
+    const built = menu.buildVpxChoice({ subheading: 'Guardians', planned: false, others: [], current, ownVersion: '10.8.1-5436', trial: { version: '10.9.0-7328', global: true }, confirmTrial: () => void confirmed++, choose: (id: string | undefined) => void chosen.push(id), back: () => undefined });
+    built.actions[1]!.run();
+    assert.equal(confirmed, 1, `choix actuel ${current ?? 'aucun'} : l’explication`);
+    assert.match(built.actions[1]!.detail ?? '', /Cyber Pinball/, 'la ligne dit avec quel VPX la table se joue');
+    assert.doesNotMatch(built.actions[2]!.detail ?? '', /mode d’essai de la borne s’applique/, '« Comme la borne » ne promet pas l’essai');
+  }
+  assert.equal(chosen.length, 1, 'rien choisi sur l’écran du choix');
   const plain = menu.buildVpxChoice({ subheading: 'x', planned: false, others: [], current: undefined, ownVersion: '10.8.1-5436', trial: { version: '10.9.0-7328', global: true }, choose: (id: string | undefined) => void chosen.push(id), back: () => undefined });
   plain.actions[1]!.run();
   assert.equal(chosen.at(-1), 'essai', 'une autre table : choix direct');

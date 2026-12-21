@@ -288,7 +288,7 @@ export interface LibraryHost {
   /** Le VPX que la partie de cette table lancera (choix de la table, règle UnSpike, mode de la borne) : ce que les textes annoncent. `bySetting` : il vient du mode de la borne. */
   /** La table est une table UnSpike (machine Stern SPIKE 2). */
   tableUnspike?(table: TableEntry): boolean;
-  tableVpx?(table: TableEntry): { kind: 'own' | 'trial'; version: string | undefined; bySetting: boolean };
+  tableVpx?(table: TableEntry): { kind: 'own' | 'trial'; version: string | undefined; bySetting: boolean; unspikeKept?: boolean };
   /** VPX classique géré par Cyber Pinball (vpx-gere.ts) : la copie d'un VPX d'une autre installation, et son installation. */
   managedVpx?: ManagedVpxPort;
   /** Espace d'un lecteur (essais : lecteurs simulés) ; sans lui, celui du vrai lecteur. */

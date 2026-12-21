@@ -152,11 +152,27 @@ export function withRelativeVolumes(file: RelativeVolumesFile, tableId: string, 
 export type GainKind = 'pup' | 'rom';
 
 /**
- * Les identifiants des plugins de VPX (plugins\<nom>\plugin.cfg), qui nomment leur source audio. La ROM en a
- * deux : PinMAME, et AltSound qui prend sa place quand la table en a un ; les deux reçoivent la même valeur.
+ * Les identifiants des plugins de VPX (plugins\<nom>\plugin.cfg), qui nomment leur source audio. La ROM d'une table
+ * PinMAME en a deux : PinMAME, et AltSound qui prend sa place quand la table en a un ; les deux reçoivent la même
+ * valeur. Celle d'une table VPMU (machine Stern SPIKE 2 dans VPX 10.9) n'en a qu'une : VPMU (gainSourcesOf).
  */
-export const GAIN_SOURCES = { pup: ['PUP'], rom: ['PinMAME', 'AltSound'] } as const;
+export const GAIN_SOURCES = { pup: ['PUP'], rom: ['PinMAME', 'AltSound', 'VPMU'] } as const;
 export type GainSource = (typeof GAIN_SOURCES)[GainKind][number];
+
+/** Les sources réglées pour une table : la ROM d'une table VPMU est VPMU seule, celle des autres PinMAME et AltSound. */
+export function gainSourcesOf(kind: GainKind, vpmu = false): readonly GainSource[] {
+  if (kind === 'pup') return GAIN_SOURCES.pup;
+  return vpmu ? ['VPMU'] : ['PinMAME', 'AltSound'];
+}
+
+/**
+ * Le gain d'une source sans réglage. VPMU : 2, le maximum de VPX. Guardians VPMU sur la borne (21/12/2026), volume
+ * Stern 63 : la musique et les voix bien trop faibles à 1 à côté d'UnSpike, « bien, là » à 2. VPX 10.9 applique ce
+ * gain sous une racine carrée (AudioStreamPlayer::ApplyVolume : sqrt(gain × volume du fronton)), 2 vaut donc +3 dB.
+ * Posé pour la partie dans VPinballX.ini (vpmuIniSettings) quand le joueur n'en a pas choisi un.
+ */
+export const GAIN_DEFAULT: Partial<Record<GainSource, number>> = { VPMU: 2 };
+const defaultGain = (source: GainSource): number => GAIN_DEFAULT[source] ?? 1;
 
 export const gainKey = (source: GainSource): string => `AudioSource.${source}.Gain`;
 
@@ -178,29 +194,33 @@ function gainIn(ini: string | undefined, source: GainSource): number | undefined
 }
 
 /** Le gain exact (0 à 2) que VPX lit au lancement de la table pour cette source. */
-export const readSourceGain = (source: GainSource, tableIni: string | undefined, globalIni?: string): number => rawGainIn(tableIni, source) ?? rawGainIn(globalIni, source) ?? 1;
+export const readSourceGain = (source: GainSource, tableIni: string | undefined, globalIni?: string): number => rawGainIn(tableIni, source) ?? rawGainIn(globalIni, source) ?? defaultGain(source);
 
-/** Volume du PuP-Pack ou de la ROM d'une table en pour cent : le .ini de la table, sinon celui de VPX, sinon 100. */
-export function readGainVolume(kind: GainKind, tableIni: string | undefined, globalIni?: string): number {
+/**
+ * Volume du PuP-Pack ou de la ROM d'une table en pour cent : le .ini de la table, sinon celui de VPX, sinon le gain
+ * sans réglage de sa source (100, 200 pour VPMU). `sources` : celles de la table (gainSourcesOf).
+ */
+export function readGainVolume(kind: GainKind, tableIni: string | undefined, globalIni?: string, sources: readonly GainSource[] = gainSourcesOf(kind)): number {
   for (const ini of [tableIni, globalIni]) {
-    for (const source of GAIN_SOURCES[kind]) {
+    for (const source of sources) {
       const found = gainIn(ini, source);
       if (found !== undefined) return found;
     }
   }
-  return PLAYFIELD_VOLUME_DEFAULT;
+  return clamp(defaultGain(sources[0]!) * 100, GAIN_VOLUME_MAX);
 }
 
 /**
- * Le .ini de la table avec ce volume (0 à 200 %) ; 100 % efface la clé, sauf si VPX a un autre gain général,
- * qu'il faut alors couvrir. Le reste du fichier est gardé tel quel.
+ * Le .ini de la table avec ce volume (0 à 200 %) ; le volume sans réglage de la source efface la clé, sauf si VPX a
+ * un autre gain général, qu'il faut alors couvrir. Le reste du fichier est gardé tel quel.
  */
-export function withGainVolume(kind: GainKind, tableIni: string, volume: number, globalIni?: string): string {
+export function withGainVolume(kind: GainKind, tableIni: string, volume: number, globalIni?: string, sources: readonly GainSource[] = gainSourcesOf(kind)): string {
   const v = clamp(volume, GAIN_VOLUME_MAX);
   const doc = IniDocument.parse(tableIni);
   let changed = false;
-  for (const source of GAIN_SOURCES[kind]) {
-    if (v === PLAYFIELD_VOLUME_DEFAULT && (gainIn(globalIni, source) ?? PLAYFIELD_VOLUME_DEFAULT) === PLAYFIELD_VOLUME_DEFAULT) changed = doc.remove('Player', gainKey(source)) || changed;
+  for (const source of sources) {
+    const plain = clamp(defaultGain(source) * 100, GAIN_VOLUME_MAX);
+    if (v === plain && (gainIn(globalIni, source) ?? plain) === plain) changed = doc.remove('Player', gainKey(source)) || changed;
     else {
       doc.set('Player', gainKey(source), String(v === 0 ? GAIN_SILENT : v / 100));
       changed = true;
@@ -247,7 +267,7 @@ const pidIn = (text: string | undefined): number | undefined => {
 export function directText(before: string | undefined, pid: number, factors: Partial<Record<GainSource, number>>): string {
   const lines = new Map<string, string>();
   if (pidIn(before) === pid) {
-    for (const found of (before ?? '').matchAll(/^(PUP|PinMAME|AltSound) (\S+)\s*$/gm)) lines.set(found[1]!, found[2]!);
+    for (const found of (before ?? '').matchAll(/^(PUP|PinMAME|AltSound|VPMU) (\S+)\s*$/gm)) lines.set(found[1]!, found[2]!);
   }
   for (const [source, factor] of Object.entries(factors)) lines.set(source, String(Number(factor.toFixed(6))));
   return `pid ${pid}\n${[...lines].map(([source, factor]) => `${source} ${factor}\n`).join('')}`;

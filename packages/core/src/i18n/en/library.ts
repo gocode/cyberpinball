@@ -55,6 +55,10 @@ export const messages: Record<string, string> = {
   oui: 'yes',
   non: 'no',
   'un .vbs remplace le script de la table': 'a .vbs replaces the table’s script',
+  'la machine Stern tourne par le plugin VPMU : se joue avec le VPX d’essai 10.9, ses ROM et le plugin installés':
+    'the Stern machine runs through the VPMU plugin: plays with the VPX 10.9 trial version, with its ROMs and the plugin installed',
+  'script de la table à mettre à jour par son auteur (ancien départ par spike2.vbs) : la table tourne normalement':
+    'table script to be updated by its author (older start through spike2.vbs): the table runs normally',
   Statistiques: 'Stats',
   Fichiers: 'Files',
   Jouer: 'Play',

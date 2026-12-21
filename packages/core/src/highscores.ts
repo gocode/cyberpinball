@@ -248,6 +248,22 @@ export function newRecords(before: TableRecords | undefined, after: TableRecords
   });
 }
 
+/**
+ * Pourquoi le tableau d'honneur ne donne aucun score de la partie, pour le journal (newRecords vide) : illisible
+ * avant ou après, ou inchangé, c'est-à-dire que la partie n'a pas battu le dernier rang. Undefined : il a donné un score.
+ */
+export function recordsSilence(before: TableRecords | undefined, after: TableRecords | undefined): string | undefined {
+  if (!before && !after) return 'tableau des records illisible avant et après la partie'; // i18n-ignore : journal
+  if (!before) return 'tableau des records illisible avant la partie, rien à comparer'; // i18n-ignore : journal
+  if (!after) return 'tableau des records illisible après la partie'; // i18n-ignore : journal
+  if (before.storage !== after.storage) return `tableau des records lu à deux endroits différents (${before.storage}, ${after.storage})`; // i18n-ignore : journal
+  if (newRecords(before, after).length) return undefined;
+  const last = after.scores[after.scores.length - 1];
+  return last
+    ? `tableau des records inchangé (${after.scores.length} rangs, le dernier à ${last.score}) : la partie n'y est pas entrée` // i18n-ignore : journal
+    : 'tableau des records vide avant et après la partie'; // i18n-ignore : journal
+}
+
 /** « 75,000,000 » : les chiffres groupés par trois, à la manière des DMD. */
 export function dmdScore(score: number): string {
   return String(score).replace(/\B(?=(\d{3})+(?!\d))/g, ',');

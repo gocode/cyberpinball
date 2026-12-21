@@ -12,17 +12,21 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import { t } from './i18n';
+import { vpxHasPluginApi } from './vpmu';
 import { cardsOfGame, PINNED_CARDS, spikeCatalogue, unknownVersion, type SpikeCard } from './unspike-catalogue';
 import { vpxArchitecture } from './vpx-gere';
 
-export type SpikeEngine = 'unspike' | 'spike2vpx';
+/** vpmu : VPMU, plugin de VPX 10.9 (vpmu.ts), table convertie par vpmu-patcher (spike2.vbs, Spike2UseVPMU = True). */
+export type SpikeEngine = 'unspike' | 'spike2vpx' | 'vpmu';
 
 export interface SpikeFacts {
   engine: SpikeEngine;
-  /** La table charge le script du moteur (UnSpike.vbs, PADSPIKE2.vbs), qu'il faut donc avoir. */
+  /** La table charge le script du moteur (UnSpike.vbs, PADSPIKE2.vbs, spike2.vbs), qu'il faut donc avoir. */
   vbs?: true;
   /** Jeu de la carte demandé (UnSpike seulement) ; absent si le script ne le dit pas clairement. */
   game?: string;
+  /** Jeu de ROM que VPMU charge (Controller.GameName : « gotg_115 ») ; VPMU seulement. */
+  rom?: string;
 }
 
 const ENGINES: { engine: SpikeEngine; com: string; vbs: string }[] = [
@@ -82,7 +86,31 @@ export function spikeTable(code: string): SpikeFacts | undefined {
     if (game) facts.game = game;
     return facts;
   }
-  return undefined;
+  return vpmuTable(code);
+}
+
+/**
+ * Table convertie pour VPMU (vpmu-patcher, 20/12/2026 : Guardians) : elle charge spike2.vbs (LoadVPMALT "", "spike2.vbs")
+ * et choisit VPMU (`Const Spike2UseVPMU = True`, ou sa propre fonction VPMUController, la forme plus ancienne), ou crée
+ * VPMU.Controller elle-même. spike2.vbs sans ce choix laisse le jeu au PinMAME de VPX quand il a le jeu : pas reconnue.
+ */
+function vpmuTable(code: string): SpikeFacts | undefined {
+  const creates = /CreateObject\s*\(\s*"VPMU\.Controller"/i.test(code);
+  const loads = /(GetTextFile\s*\(|\bLoadVPM(ALT)?\b[^\r\n:]*)\s*"spike2\.vbs"/i.test(code);
+  const chosen = /\bSpike2UseVPMU\s*=\s*True\b/i.test(code) || /\bFunction\s+VPMUController\b/i.test(code);
+  if (!creates && !(loads && chosen)) return undefined;
+  const facts: SpikeFacts = { engine: 'vpmu' };
+  if (loads) facts.vbs = true;
+  const rom = controllerGame(code);
+  if (rom) facts.rom = rom;
+  return facts;
+}
+
+/** Le premier `.GameName =` du script, une variable lue à sa valeur ; sinon cGameName. */
+function controllerGame(code: string): string | undefined {
+  const m = /\.GameName\s*=\s*(?:"([^"\r\n]*)"|([A-Za-z_]\w*))/i.exec(code);
+  const value = m?.[1] ?? (m?.[2] ? new RegExp(`\\b${m[2]}\\s*=\\s*"([^"\\r\\n]*)"`, 'i').exec(code)?.[1] : undefined);
+  return value?.trim() || /\bcGameName\s*=\s*"([^"\r\n]+)"/i.exec(code)?.[1]?.trim() || undefined;
 }
 
 // ---------------------------------------------------------------------------
@@ -233,6 +261,25 @@ export function spikeProblems(facts: SpikeFacts, setup: SpikeSetup): SpikeProble
   const card = facts.game ? findCard(root, facts.game, setup.cardFiles ?? filesIn) : undefined;
   if (card) problems.push(card);
   return problems;
+}
+
+/**
+ * Ce VPX peut-il créer `UnSpike.Controller`, donc démarrer la machine Stern d'une table UnSpike ? Pas un VPX à API de
+ * plugins (10.9 et plus) : sous la 10.9.0-7328, « could not create object UnSpike.Controller », puis le script retombe
+ * sur le PinMAME du plugin, qui ne connaît pas le jeu (« Game name not found: 'guardians' »), et la table ne finit
+ * jamais de charger (Guardians sur la borne, 19/12 et 21/12/2026). Version inconnue (le VPX de Cyber Pinball dont la
+ * version n'est pas lue) : oui, la 10.8 le fait. Une seule règle pour le choix du VPX, la fiche et le refus.
+ */
+export function vpxStartsUnspike(version: string | undefined): boolean {
+  return version === undefined || version.trim() === '' || !vpxHasPluginApi(version);
+}
+
+/** Le refus d'une partie UnSpike sur un VPX qui ne la démarre pas (dernier recours : le choix du VPX l'écarte avant). */
+export function spikeVpxRefusalText(version: string): { title: string; detail: string } {
+  return {
+    title: t('UnSpike ne démarre pas avec VPX {version}', { version }),
+    detail: t('Ce VPX ne crée pas UnSpike.Controller : la machine Stern ne démarre pas et la table ne finit jamais de charger. Joue-la avec le VPX de Cyber Pinball.'),
+  };
 }
 
 /** Titre et explication d'un manque : les mêmes mots pour le médecin et pour le refus d'une partie. */
