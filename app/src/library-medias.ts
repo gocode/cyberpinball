@@ -1,3 +1,4 @@
+import { mxAction } from './led-mx';
 // Écran « Médias » de la fiche d'une table :
 // chaque type de média avec sa fonction, l'écran et le moment où il s'affiche, ce
 // qui est montré aujourd'hui (fichier du jeu ou repli, et lequel), un aperçu, et
@@ -655,6 +656,7 @@ export function createMedias(ctx: MediasContext) {
     for (const [i, c] of cards.entries()) actions[i]!.detail = c.state?.label;
     const memory = nextMemory(mediaMemory(table.info), s.draft);
     const volume = memory.volume ?? 100;
+    actions.push(mxAction(table.file));
     actions.push({ label: t('Volume de ce jeu'), detail: volume === 100 ? t('100 % : comme les autres jeux') : t('{volume} % du réglage général', { volume }), opens: false as const, run: () => openVolume(s) });
     const n = changes(s, table);
     if (ctx.download) {

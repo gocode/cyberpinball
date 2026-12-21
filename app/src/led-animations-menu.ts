@@ -1,3 +1,4 @@
+import { mxAction } from './led-mx';
 // Écran « Animations des LED » (Menu système › Ma borne › DMD et LED › LED et retours (DOF)) : activer
 // les animations, choisir le style, la luminosité maximale, la vitesse, les couleurs (celles de la table
 // ou une couleur fixe) et l'extinction après inactivité. Chaque changement est enregistré et se voit
@@ -215,6 +216,7 @@ export function createLedAnimationsMenu(host: LedAnimationsMenuHost) {
             } as Action,
           ]
         : []),
+      mxAction(),
       { label: t('Retour'), icon: 'back', run: back },
     ];
     return {

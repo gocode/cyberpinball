@@ -72,6 +72,7 @@ export interface LedAnimationsOptions {
   /** Bandes décrites dans Cabinet.xml ; undefined : aucune. */
   leds: () => CabinetLeds | undefined;
   dataDir: string;
+  mx?: import('./led-mx').MxPlayer;
   /** Millisecondes sans que personne n'ait touché à rien (AttractMode.idleFor). */
   idleFor: () => number;
   /**
@@ -183,6 +184,7 @@ export function createLedAnimations(options: LedAnimationsOptions): LedAnimation
   const introOn = (): boolean => context.phase === LED_INTRO_PHASE && context.introStartedAt !== undefined && Number.isFinite(context.introStartedAt);
   const wanted = (): boolean => settings.enabled && Boolean(usable()) && (Boolean(options.takeover?.()) || ((LED_AMBIENT_PHASES.includes(context.phase) || introOn()) && !idle));
 
+  let mxIndex = -1;
   const hasMatrix = (): boolean => Boolean(usable()?.strips.some((x) => isLedMatrix(x)));
 
   /** Le logo reste tant qu'on navigue ; sans geste depuis la moitié du délai d'extinction (2 min sans réglage), l'ambiance revient. */
@@ -190,6 +192,18 @@ export function createLedAnimations(options: LedAnimationsOptions): LedAnimation
 
   /** Table choisie à la roue : son logo (ou son titre) s'affiche, après lecture de l'image. */
   function followLogo(next: LedAnimationContext, t: number): void {
+    if (options.mx) {
+      const strips = usable()?.strips ?? [];
+      mxIndex = strips.findIndex(x => isLedMatrix(x) && /backboard/i.test(x.name));
+      if (mxIndex < 0) {
+        let area = 0;
+        strips.forEach((s,i) => {
+          if (isLedMatrix(s) && s.width*s.height > area) { mxIndex = i; area = s.width*s.height; }
+        });
+      }
+      const matrix = strips[mxIndex];
+      options.mx.select(next.phase === 'menu' && settings.enabled && matrix && service.status().state !== 'paused-by-game' ? next.tableKey : undefined, matrix);
+    }
     const key = next.phase === 'menu' && settings.backboardLogo && options.backboard && service.status().state !== 'paused-by-game' && hasMatrix() ? next.tableKey : undefined;
     if (!key) {
       logoAsked = undefined;
@@ -257,7 +271,9 @@ export function createLedAnimations(options: LedAnimationsOptions): LedAnimation
     leds.strips.forEach((strip, i) => {
       const grid = { width: strip.width, height: strip.height, arrangement: strip.arrangement };
       let frame = taken ? taken(grid, t) : follow ? music.render(grid, settings.brightness) : engine.render(grid, t);
-      if (logoMix > 0 && !taken && !follow && isLedMatrix(grid)) {
+      const mx = i === mxIndex && !taken && !follow && context.phase === 'menu' && isLedMatrix(grid) ? options.mx?.frame(grid,t) : undefined;
+      if (mx) frame = screen.render(grid,t,settings.brightness,mx);
+      else if (mx === undefined && logoMix > 0 && !taken && !follow && isLedMatrix(grid)) {
         const image = screen.render(grid, t, settings.brightness);
         if (logoMix >= 1) frame = image;
         else frame = frame.map((v, j) => Math.round(v + (image[j]! - v) * logoMix));
@@ -387,6 +403,7 @@ export function createLedAnimations(options: LedAnimationsOptions): LedAnimation
     dispose() {
       disposed = true;
       stopTimer();
+      options.mx?.select();
       screen.show(undefined, 0);
       clearTimeout(regain);
       unsubscribe();

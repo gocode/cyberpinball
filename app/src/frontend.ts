@@ -729,6 +729,7 @@ import { discoverDudesCabMx, dudesCabPlugged, isDudesCabMx, type DudesCabMxDevic
 import { capDofLeds, loadEventSettings, openTap, scriptCallsNoDof, startTap, tapMode, unspikeTapMode, tapPlanned, type DofButton, type DofTapDeps, type DofTapGame, type DofTapMode } from './dof-evenements-jeu';
 import { ledsHaveRom, rememberPinmame, rememberedPinmame, watchPinmame } from './led-rom';
 import { installationHintsIfKnown } from './installation-hints';
+import { installMx } from './led-mx';
 import { createLedAnimations } from './led-animations';
 import { createBackboardSource } from './led-backboard';
 import { readDof } from './dof-files';
@@ -2361,6 +2362,7 @@ const dofReplace = createDofReplace({
 // Les bandes décrites se relisent au plus toutes les 5 s (la lecture touche le disque).
 let savedLedsMemo: { at: number; leds: CabinetLeds | undefined } | undefined;
 const ledAnimations = createLedAnimations({
+  mx: installMx(loc.dataDir, () => tables.map(table => table.file)),
   service: ledService,
   dataDir: loc.dataDir,
   idleFor: () => attract.idleFor(),
