@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.39 · 2026-12-21
+
+- Interne (outillage des services serveur) : tous les fichiers des dossiers vps-* et catalogue-vps restent en fins de ligne LF à l'extraction, y compris pour un futur service, et un test le vérifie (un script d'installation en CRLF échouait sur le serveur).
+
 ### 0.3.1-essai.37 · 2026-12-21
 
 - UnSpike : une carte SD plus récente que ce que connaît UnSpike (Godzilla 1.17.0 de Stern, par exemple) n'est plus refusée comme "mauvaise carte" ni proposée à l'effacement : elle est gardée, et Cyber Pinball propose de mettre UnSpike à jour. Les cartes connues viennent désormais de l'UnSpike installé, plusieurs versions par jeu.

@@ -4,13 +4,8 @@ packages/vpx-corrige/correctifs/*.patch -text
 packages/vpx-corrige/correctifs-libdof/*.patch -text
 packages/vpx-corrige/correctifs-bgfx/*.patch -text
 packages/vpx-corrige/correctifs-pinmame/*.patch -text
-# Fichiers copiés sur le VPS (Linux) : toujours des fins de ligne LF.
-packages/service-telephone/catalogue-vps/*.sh text eol=lf
-packages/service-telephone/catalogue-vps/*.service text eol=lf
-packages/service-telephone/catalogue-vps/*.timer text eol=lf
-packages/service-telephone/catalogue-vps/Caddyfile.bloc text eol=lf
-packages/service-telephone/catalogue-vps/catalogue.env.exemple text eol=lf
-
-# Service cp-stats du VPS (Linux) : copié tel quel sur le serveur, toujours en LF (un script shell en CRLF ne démarre pas).
-packages/service-telephone/vps-stats/* text eol=lf
-packages/service-telephone/vps-presence/* text eol=lf
+# Services du VPS (Linux) : tout ce qui est copié tel quel sur le serveur (scripts shell, unités systemd, Caddyfile, .mjs...)
+# reste en LF, y compris pour un futur dossier vps-* (un script shell en CRLF échoue : "set: Illegal option -").
+# Le test vps-fins-de-ligne.test.ts attrape un dossier non couvert.
+packages/service-telephone/vps-*/** text eol=lf
+packages/service-telephone/catalogue-vps/** text eol=lf

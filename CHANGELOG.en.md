@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.39 · 2026-12-21
+
+- Internal (server service tooling): every file in the vps-* and catalogue-vps folders stays LF on checkout, including for any future service, and a test checks it (an installer script in CRLF failed on the server).
+
 ### 0.3.1-essai.37 · 2026-12-21
 
 - UnSpike: an SD card newer than what UnSpike knows (Stern's Godzilla 1.17.0, for instance) is no longer refused as the "wrong card" nor offered for deletion: it is kept, and Cyber Pinball offers to update UnSpike. Known cards now come from the installed UnSpike, several versions per game.
