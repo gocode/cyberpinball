@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.34 · 2026-12-21
+
+- League: the version check now goes by recognised VPS file, not by exact fingerprint alone. A table installed from the VPS file the league picked (the most installed on cabinets) is the right version even if its .vpx or script differs by a byte; its scores count under the league's version. The card names the version to install, and Confirm installs that exact file instead of opening the game page.
+
 ### 0.3.1-essai.33 · 2026-12-21
 
 - Backbox speaker grille (a player's idea): on a two-screen cabinet, the black space on either side of the DMD at the bottom of the backbox becomes the speaker panel of a real pinball machine, in the front-end and during play. Shape (round two-way, oval, rectangles, slots or panel only), grille (perforated metal, cloth, honeycomb), panel material (vertical or horizontal brushed, carbon, smooth lacquer, plain) and its colour (natural, table colours or a dark shade), LEDs behind the grille (ring, matrix or none) and backglass placement (above in its original proportions, above and stretched, full screen behind the panel, or full screen with the speakers on top of it) are set in System menu › My cabinet › DMD and LED › Backbox speaker grille. Unless full screen is chosen, it never covers a media, and it only appears when there is room. During play, a B2S backglass keeps the position set in B2S.

@@ -8328,6 +8328,8 @@ export function createLibrary(host: LibraryHost) {
     tablesChanged: () => tableUpdates.tablesChanged(),
     /** Nouvelle version chez VPS pour cette table (menu en partie, fiche). */
     tableUpdate: (table: TableEntry) => tableUpdates.forTable(table),
+    /** Le fichier VPS reconnu d'une table installée (jeu et fichier) ; undefined : pas reconnue. */
+    vpsFileOf: (table: TableEntry) => tableUpdates.vpsFileOf(table),
     /** Cette mise à jour n'a pas encore été vue : sa pastille (menu en partie). */
     tableUpdateNew: (table: TableEntry) => tableUpdates.isNew(table),
     /** L'écran de mise à jour d'une table (après une partie, depuis le menu en partie) ; son « Retour » ramène à `back`. */

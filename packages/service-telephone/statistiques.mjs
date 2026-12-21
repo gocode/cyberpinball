@@ -761,6 +761,28 @@ async function presenceOfDay(db, meter, dayStartMinute) {
   };
 }
 
+/**
+ * GET /api/admin/statistiques/parc?from=…&to=… : les fichiers VPS installés sur les bornes, par jeu (7 derniers jours finis par défaut).
+ * Pour chaque fichier, le plus grand nombre de bornes qui l'avaient un même jour. Sert à choisir la version d'une table de la ligue
+ * (choix de la version d'une table de la ligue : « la plus installée »). Rien d'individuel : les comptes seuls, comme le reste du tableau de bord.
+ */
+export async function parcBoard(db, url, now) {
+  const today = dayOf(now);
+  const to = url.searchParams.get('to') ?? plusDays(today, -1);
+  const from = url.searchParams.get('from') ?? plusDays(to, -6);
+  if (!DAY.test(from) || !DAY.test(to) || Number.isNaN(dayMs(from)) || Number.isNaN(dayMs(to)) || from > to || (dayMs(to) - dayMs(from)) / DAY_MS >= DASHBOARD_MAX_DAYS) return null;
+  const fichiers = (await db.prepare("SELECT jeu, fichier, ver, MAX(n) AS n FROM stats_parc_versions WHERE d >= ?1 AND d <= ?2 AND fichier <> '' GROUP BY jeu, fichier, ver ORDER BY jeu, MAX(n) DESC, fichier").bind(from, to).all()).results;
+  const jeux = (await db.prepare('SELECT jeu, MAX(n) AS n FROM stats_parc_jeux WHERE d >= ?1 AND d <= ?2 GROUP BY jeu').bind(from, to).all()).results;
+  const bornes = await db.prepare('SELECT MAX(n) AS n FROM stats_parc_bornes WHERE d >= ?1 AND d <= ?2').bind(from, to).first('n');
+  const byGame = new Map(jeux.map((j) => [j.jeu, { jeu: j.jeu, bornes: j.n, fichiers: [] }]));
+  for (const f of fichiers) {
+    const g = byGame.get(f.jeu) ?? { jeu: f.jeu, bornes: 0, fichiers: [] };
+    byGame.set(f.jeu, g);
+    g.fichiers.push({ fichier: f.fichier, version: f.ver, bornes: f.n });
+  }
+  return { from, to, bornes: bornes ?? 0, jeux: [...byGame.values()].filter((g) => g.fichiers.length).sort((a, b) => b.bornes - a.bornes || (a.jeu < b.jeu ? -1 : 1)) };
+}
+
 /** GET /api/admin/statistiques/maintenant : en ligne, et ce qui s'est passé aujourd'hui (jour UTC, comme les courbes). */
 export async function liveBoard(db, url, now) {
   const meter = { reads: 0 };

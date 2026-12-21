@@ -33,7 +33,9 @@ export interface LeagueMenuHost {
   /** La table de la borne qui correspond à une table de la ligue (même jeu), si elle y est. */
   table(table: PresenceTable): TableEntry | undefined;
   play(table: TableEntry): void;
-  /** Sa fiche au catalogue : l'installer, ou en changer de version. */
+  /** Le fichier VPS reconnu de cette table de la borne (jeu et fichier) ; undefined : pas reconnue. */
+  file?(table: TableEntry): { gameId: string; fileId: string } | undefined;
+  /** Installer la version de la ligue (son fichier VPS, sinon la fiche du jeu au catalogue). */
   install(table: LeagueTable): void;
   /** La borne parle-t-elle au service (profil en ligne) ? Sinon, seul l'état gardé se montre. */
   online(): boolean;
@@ -94,7 +96,9 @@ export function createLeagueMenu(host: LeagueMenuHost): LeagueMenu {
   function tableCard(table: LeagueTable, mine: LeagueLine | undefined, here: () => void): HubCardSpec {
     const entry = host.table({ title: table.title, vpsId: table.vpsId });
     const local = entry ? host.rankings.version(entry) : undefined;
-    const same = local?.state === 'ok' && local.board === table.board;
+    const mineFile = entry && table.file ? host.file?.(entry) : undefined;
+    // Même version : l'empreinte exacte, ou le même fichier VPS (un .vpx ou un script retouché reste la version de la ligue).
+    const same = local?.state === 'ok' && (local.board === table.board || (mineFile?.gameId === table.vpsId && mineFile.fileId === table.file));
     const read = !same ? undefined : host.balls ? host.balls(entry!, here) : local.balls;
     const balls = typeof read === 'number' && read !== table.balls ? read : undefined;
     const played = mine?.tables?.find((x) => x.board === table.board);
@@ -103,7 +107,9 @@ export function createLeagueMenu(host: LeagueMenuHost): LeagueMenu {
       : local?.state === 'pending'
         ? t('Version en calcul…')
         : !same
-          ? t('Ta version diffère de celle de la ligue : Valider pour l’installer')
+          ? table.version
+            ? t('Version de la ligue : {v}. Valider pour l’installer', { v: table.version })
+            : t('Ta version diffère de celle de la ligue : Valider pour l’installer')
           : balls
             ? t('Règle-la sur {n} billes par partie (tu es à {mine})', { n: table.balls, mine: balls })
             : read === 'pending'

@@ -61,7 +61,7 @@ import { creatorCatalogue } from './catalogue.mjs';
 import { cleanRemark, closeRemark, listRemarks, recordRemark } from './fiches-remarques.mjs';
 import { effacerChezCatalogue, renvoiCatalogue } from './catalogue-renvoi.mjs';
 import { COMMENT_COLUMNS, commentThread } from './commentaires.mjs';
-import { aggregateStats, checkBatch, checkLive, checkReleve, countryOf, dashboard, liveBoard, purgeStats, readArchiveAck, recordArchiveAck, recordBatch, recordLive, releveStatements, RESEAU_BODY_MAX, STATS_BODY_MAX, STATS_LIVE_BODY_MAX, STATS_LIVE_LIST_BODY_MAX } from './statistiques.mjs';
+import { aggregateStats, checkBatch, checkLive, checkReleve, countryOf, dashboard, liveBoard, parcBoard, purgeStats, readArchiveAck, recordArchiveAck, recordBatch, recordLive, releveStatements, RESEAU_BODY_MAX, STATS_BODY_MAX, STATS_LIVE_BODY_MAX, STATS_LIVE_LIST_BODY_MAX } from './statistiques.mjs';
 
 import { createLigue } from './ligue.mjs';
 import { createSameNetwork } from './meme-reseau.mjs';
@@ -1183,6 +1183,11 @@ async function admin(request, env, url, now, ctx) {
   if (route === 'statistiques/maintenant') {
     if (request.method !== 'GET') return reply(405, { erreur: 'méthode' });
     return cachedAdmin(env, url, now, () => liveBoard(db, url, now));
+  }
+  if (route === 'statistiques/parc') {
+    if (request.method !== 'GET') return reply(405, { erreur: 'méthode' });
+    const board = await parcBoard(db, url, now);
+    return board ? reply(200, board) : reply(400, { erreur: 'période' });
   }
   if (route === 'reseau') {
     // Le relevé du réseau des bornes que la console d'administration, ouverte, envoie toutes les 5 minutes : des comptes par pays.

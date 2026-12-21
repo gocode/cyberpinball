@@ -15,6 +15,7 @@ export const messages: Record<string, string> = {
   'Absente : Valider pour l’installer': 'Not installed: Confirm to install it',
   'Version en calcul…': 'Checking the version…',
   'Ta version diffère de celle de la ligue : Valider pour l’installer': 'Your version differs from the league’s: Confirm to install it',
+  'Version de la ligue : {v}. Valider pour l’installer': 'League version: {v}. Confirm to install it',
   'Règle-la sur {n} billes par partie (tu es à {mine})': 'Set it to {n} balls per game (yours: {mine})',
   'Prête : Valider pour jouer': 'Ready: Confirm to play',
   'Choisie au vote': 'Voted in',

@@ -437,7 +437,7 @@ import {
   usageVpxVersion,
   spikeGated, spikeMap,
   fitIdentityOf,
-  createLeagueClient, leagueScore,
+  createLeagueClient, leagueScore, type LeagueTable,
 } from '@cyberpinball/core';
 import { bringToFront, foregroundWindow, keysDown, listWindows, moveWindow, probeDisplayLinks, processIdsByName, runningProcessNames, setTopmost, setWindowBounds, stripWindowFrame, visibleWindowsOf, type WindowInfo } from '@cyberpinball/win-displays';
 import { applyFuturePinballScreens, describeFuturePinballScreenChanges } from './futurepinball-screens';
@@ -5806,7 +5806,16 @@ const scoresMenu = createScoresMenu({
 });
 // La ligue (14/12/2026) : l'état du service et les scores à lui envoyer, par profil (ligue.ts) ; son
 // onglet de l'Arène (ligue-menu.ts). Rien ne part d'un profil hors ligne, ni d'un réseau simulé.
-const leagueClient = player.service('league', () => createLeagueClient({ dataDir: player.dir(), key: () => socialNet.state().key, log: (line) => console.log(line) }));
+/** Ma table pour ce score est sur le fichier VPS de la table de la ligue (même version, empreinte différente) : mon score compte. */
+function sameLeagueFile(score: { board: string; table: { title: string; vpsId?: string } }, table: LeagueTable): boolean {
+  if (!table.file || !score.table.vpsId || score.table.vpsId !== table.vpsId) return false;
+  const entry = shelfTableOf({ title: score.table.title, vpsId: score.table.vpsId });
+  if (!entry) return false;
+  const version = tableRankings.version(entry);
+  const file = library.vpsFileOf(entry);
+  return version.state === 'ok' && version.board === score.board && file?.gameId === table.vpsId && file.fileId === table.file;
+}
+const leagueClient = player.service('league', () => createLeagueClient({ dataDir: player.dir(), key: () => socialNet.state().key, log: (line) => console.log(line), sameFile: sameLeagueFile }));
 const leagueOnline = () => socialMode === 'public' && playerOnline();
 const leagueSync = () => {
   if (leagueOnline()) void leagueClient.refresh(true).then(() => leagueClient.flush());
@@ -5832,7 +5841,8 @@ const leagueMenu = createLeagueMenu({
   rankings: tableRankings,
   table: shelfTableOf,
   play: (table) => playFromNotice(table),
-  install: (table) => library.catalog.openGame(table.vpsId),
+  file: (table) => library.vpsFileOf(table),
+  install: (table) => (table.file ? library.catalog.quickInstall(table.vpsId, table.file) : library.catalog.openGame(table.vpsId)),
   online: leagueOnline,
 });
 const arenaMenu = createArenaMenu({

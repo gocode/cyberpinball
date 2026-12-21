@@ -245,6 +245,12 @@ export function createTableUpdates(opts: TableUpdatesOptions) {
 
   const keyOf = (table: TableEntry) => tableUpdateKey(table.file);
 
+  /** Le fichier VPS que la table installée est reconnue pour être (jamais un candidat à confirmer) ; undefined : pas reconnue. */
+  function vpsFileOf(table: TableEntry): { gameId: string; fileId: string } | undefined {
+    const record = load().tables[keyOf(table)];
+    return record?.match.kind === 'found' ? { gameId: record.gameId, fileId: record.match.fileId } : undefined;
+  }
+
   function forTable(table: TableEntry): TableUpdate | undefined {
     return pending.get(keyOf(table))?.update;
   }
@@ -552,6 +558,7 @@ export function createTableUpdates(opts: TableUpdatesOptions) {
     scan,
     tablesChanged,
     forTable,
+    vpsFileOf,
     isNew,
     choose,
     /** « J'ai cette version » pour une table : à jour jusqu'à une version VPS plus récente. */

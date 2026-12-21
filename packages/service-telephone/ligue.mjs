@@ -117,7 +117,7 @@ export async function drawBallot(season, n, reservoir, used) {
 /** Une entrée du réservoir, champ par champ ; undefined : refusée. */
 export function cleanEntry(raw) {
   if (!raw || typeof raw !== 'object') return undefined;
-  const { board, title, vpsId, balls, kind, plafond, manufacturer, year, version } = raw;
+  const { board, title, vpsId, balls, kind, plafond, manufacturer, year, version, file } = raw;
   const text = (v, max) => typeof v === 'string' && v.length > 0 && v.length <= max && !/\p{Cc}/u.test(v);
   if (!BOARD.test(board) || !text(title, 120) || typeof vpsId !== 'string' || !/^[A-Za-z0-9_-]{1,40}$/.test(vpsId)) return undefined;
   if (!Number.isInteger(balls) || balls < 1 || balls > 10 || (kind !== 'connue' && kind !== 'decouverte')) return undefined;
@@ -132,6 +132,7 @@ export function cleanEntry(raw) {
     ...(text(manufacturer, 60) ? { manufacturer } : {}),
     ...(Number.isInteger(year) && year >= 1900 && year <= 2200 ? { year } : {}),
     ...(text(version, 40) ? { version } : {}),
+    ...(typeof file === 'string' && /^[A-Za-z0-9_-]{6,14}$/.test(file) ? { file } : {}),
   };
 }
 

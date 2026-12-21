@@ -54,7 +54,16 @@ export interface LeagueTable {
   year?: number;
   /** Version de la table telle que VPS la nomme. */
   version?: string;
+  /**
+   * Fichier VPS de cette version (la plus installée sur les bornes) : une table reconnue par VPS sous ce fichier est
+   * « la même version » que celle de la ligue, même si l'empreinte de son .vpx ou de son script diffère (17/12/2026).
+   * C'est aussi ce que « Installer » récupère.
+   */
+  file?: string;
 }
+
+/** Ce score, de ma borne, est-il sur la même version que cette table de la ligue (même fichier VPS) quand sa version exacte diffère ? */
+export type LeagueSameFile = (score: Pick<RankedScore, 'board' | 'table'>, table: LeagueTable) => boolean;
 
 export interface LeagueTablePoints {
   board: string;
@@ -136,13 +145,13 @@ export const leagueWeekOf = (season: NonNullable<LeagueState['saison']>, time: n
  * tables avec le bon nombre de billes. Une semaine que la borne ne connaît pas encore (hors ligne
  * depuis son tirage) passe : le service tranchera.
  */
-export function leagueScoreFits(state: LeagueState, score: Pick<RankedScore, 'at' | 'board' | 'balls'>, now: number): boolean {
+export function leagueScoreFits(state: LeagueState, score: Pick<RankedScore, 'at' | 'board' | 'balls' | 'table'>, now: number, sameFile?: LeagueSameFile): boolean {
   const season = state.saison;
   if (!season) return false;
   const n = leagueWeekOf(season, Date.parse(score.at));
   if (n < 1 || n > season.semaines || now >= season.debut + n * LEAGUE_WEEK_MS + LEAGUE_GRACE_MS) return false;
   const week = state.ouvertes?.find((w) => w.n === n);
-  return !week || week.tables.some((t) => t.board === score.board && t.balls === score.balls);
+  return !week || week.tables.some((t) => t.balls === score.balls && (t.board === score.board || sameFile?.(score, t) === true));
 }
 
 interface Kept {
@@ -160,6 +169,8 @@ export interface LeagueClientOptions {
   origin?: string;
   now?(): Date;
   log?(text: string): void;
+  /** Mon fichier VPS pour la table de ce score est celui de la ligue : le score compte, sous la version de la ligue. */
+  sameFile?: LeagueSameFile;
 }
 
 export type LeagueAnswer = 'ok' | 'offline' | 'refused';
@@ -183,6 +194,17 @@ export function createLeagueClient(opts: LeagueClientOptions) {
     fs.mkdirSync(opts.dataDir, { recursive: true });
     writeFileAtomic(file, JSON.stringify(load()) + '\n');
   };
+
+  /** Un score sur le même fichier VPS que la table de la ligue, mais pas sur sa version exacte : signé de nouveau sous la version de la ligue. */
+  function underLeagueBoard(state: LeagueState, score: RankedScore): RankedScore {
+    const n = leagueWeekOf(state.saison!, Date.parse(score.at));
+    const tables = state.ouvertes?.find((w) => w.n === n)?.tables ?? [];
+    if (tables.some((t) => t.board === score.board)) return score;
+    const league = tables.find((t) => t.balls === score.balls && opts.sameFile?.(score, t) === true);
+    if (!league) return score;
+    const { key: _key, sig: _sig, ...fields } = score;
+    return signScore(opts.key(), { ...fields, board: league.board });
+  }
 
   const me = () => leagueId(opts.key().publicKey);
   const joined = (): boolean => {
@@ -228,7 +250,7 @@ export function createLeagueClient(opts: LeagueClientOptions) {
     const state = data.state;
     if (!state?.saison) return;
     // Trop tard pour eux : ils sortent de la file.
-    const fitting = data.pending.filter((s) => leagueScoreFits(state, s, now()));
+    const fitting = data.pending.filter((s) => leagueScoreFits(state, s, now(), opts.sameFile));
     if (fitting.length !== data.pending.length) {
       data.pending = fitting;
       save();
@@ -253,7 +275,10 @@ export function createLeagueClient(opts: LeagueClientOptions) {
     if (!state?.saison || !joined()) return 0;
     const own = opts.key().publicKey;
     const known = new Set(data.pending.map(rankedId));
-    const fresh = scores.filter((s) => s.key === own && leagueScoreFits(state, s, now()) && !known.has(rankedId(s)));
+    const fresh = scores
+      .filter((s) => s.key === own && leagueScoreFits(state, s, now(), opts.sameFile))
+      .map((s) => underLeagueBoard(state, s))
+      .filter((s) => !known.has(rankedId(s)));
     if (!fresh.length) return 0;
     data.pending = [...data.pending, ...fresh].slice(-PENDING_MAX);
     save();

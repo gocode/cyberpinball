@@ -16,7 +16,7 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { signFeedback, signFeedbackAdmin } from '../feedback';
-import { createLeagueClient, LEAGUE_PUBLIC_KEY, leagueScore, LEAGUE_GRACE_MS, LEAGUE_WEEK_MS, leagueId, leagueScoreFits, verifyLeagueResult, type LeagueState, type LeagueTable } from '../ligue';
+import { createLeagueClient, LEAGUE_PUBLIC_KEY, leagueScore, LEAGUE_GRACE_MS, LEAGUE_WEEK_MS, leagueId, leagueScoreFits, verifyLeagueResult, type LeagueSameFile, type LeagueState, type LeagueTable } from '../ligue';
 import { signScore, type RankedScore } from '../rankings';
 import { createPlayerKey, type PlayerKey } from '../sharing';
 import { memoryD1, SERVICE_DIR } from './fausse-d1';
@@ -37,6 +37,8 @@ const reservoir = Array.from({ length: 24 }, (_, i) => ({
   board: `${crypto.createHash('sha256').update(`table ${i}`).digest('hex')}:`,
   title: `Table d’essai ${i + 1}`,
   vpsId: `vps-${i + 1}`,
+  file: `fichier${i + 1}`,
+  version: `v${i + 1}.0 VPW`,
   balls: 3,
   kind: i < 12 ? 'connue' : 'decouverte',
   plafond: 1_000_000,
@@ -111,11 +113,11 @@ async function service() {
     const r = await w.default.fetch(new Request(`https://t.cyberpinball.com/api/admin/${route}`, { method, headers, ...(body === undefined ? {} : { body: text }) }), env, {}, clock.now);
     return { status: r.status, json: (await r.json()) as Record<string, any> };
   };
-  const borne = (name: string) => {
+  const borne = (name: string, sameFile?: LeagueSameFile) => {
     const key: PlayerKey = createPlayerKey();
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ligue-'));
     // L'heure du test avance à chaque lecture : deux requêtes signées n'ont jamais la même date.
-    const client = createLeagueClient({ dataDir, key: () => key, fetch: fetcher, now: () => new Date(clock.now + ++seq) });
+    const client = createLeagueClient({ dataDir, key: () => key, fetch: fetcher, now: () => new Date(clock.now + ++seq), ...(sameFile ? { sameFile } : {}) });
     const score = (table: LeagueTable, value: number, over: Partial<RankedScore> = {}) =>
       signScore(key, { name, board: table.board, balls: 3, table: { title: table.title, vpsId: table.vpsId }, score: value, at: new Date(clock.now).toISOString(), how: 'rom', ...over });
     return { key, client, score, name, dataDir, join: (mine: RankedScore[] = []) => client.join({ name, country: 'FR' }, mine) };
@@ -178,6 +180,39 @@ test('refusés : mauvaises billes, autre version, score retouché, date future',
     good,
   );
   assert.deepEqual(codes, ['billes', 'table', 'signature', 'date', 'hors-saison', 'non-inscrit', 'compte']);
+});
+
+test('même fichier VPS que la ligue, empreinte différente : le score compte sous la version de la ligue', async () => {
+  const s = await service();
+  await s.open();
+  const mine = `${'b'.repeat(64)}:`;
+  const sameFileAs = (file: string): LeagueSameFile => (score, table) => score.board === mine && table.file === file;
+  const alix = s.borne('Alix', sameFileAs('fichier-autre'));
+  await alix.join();
+  const table = alix.client.state().ouvertes![0]!;
+  const league = table.tables[0]!;
+  assert.match(league.file ?? '', /^fichier\d+$/);
+  assert.match(league.version ?? '', /VPW$/);
+  // Mon fichier VPS n'est pas celui de la ligue : la version diffère, le score n'est pas gardé.
+  alix.client.record(alix.score(league, 1000, { board: mine }));
+  assert.equal(alix.client.pending(), 0);
+  // Même fichier VPS : gardé, signé de nouveau sous la version de la ligue, accepté par le service.
+  const bao = s.borne('Bao', sameFileAs(league.file!));
+  await bao.join();
+  bao.client.record(bao.score(league, 2000, { board: mine }));
+  assert.equal(bao.client.pending(), 1);
+  await bao.client.flush();
+  assert.equal(bao.client.pending(), 0);
+  const week = (await s.state()).ouvertes![0]!;
+  assert.deepEqual(week.classement.filter((l) => l.points > 0).map((l) => [l.name, l.points, l.tables?.[0]?.board === league.board]), [['Bao', 1, true]]);
+  // Les billes restent strictes, même sur le même fichier.
+  bao.client.record(bao.score(league, 3000, { board: mine, balls: 5 }));
+  assert.equal(bao.client.pending(), 0);
+  // L'inscription renvoie aussi les scores déjà gardés, de la même façon.
+  const cleo = s.borne('Cléo', sameFileAs(league.file!));
+  assert.equal(await cleo.join([cleo.score(league, 500, { board: mine })]), 'ok');
+  assert.equal(cleo.client.pending(), 0);
+  assert.deepEqual((await s.state()).ouvertes![0]!.classement.filter((l) => l.points > 0).map((l) => l.name), ['Bao', 'Cléo']);
 });
 
 test('billes non relevées par la borne : refusées, jamais devinées', async () => {
@@ -271,4 +306,31 @@ test('vote : réservé aux inscrits, la table élue sort la semaine suivante ; �
 
 test('la clé publique de la ligue est renseignée : sans elle, aucun résultat clos ne se vérifie', () => {
   assert.match(LEAGUE_PUBLIC_KEY, /^[0-9a-f]{64}$/, 'LEAGUE_PUBLIC_KEY : 32 octets en hexadécimal (node interne/ligue-cles.mjs)');
+});
+
+test('le parc des bornes : la version la plus installée par jeu, lue par l’administrateur, choisie pour la ligue', async () => {
+  const s = await service();
+  const put = (d: string, jeu: string, fichier: string, ver: string, n: number) => s.d1.prepare('INSERT INTO stats_parc_versions (d, jeu, fichier, ver, n) VALUES (?1, ?2, ?3, ?4, ?5)').bind(d, jeu, fichier, ver, n).run();
+  await put('2026-12-19', 'acdc_game', 'fileV13aaa', '1.3', 40);
+  await put('2026-12-20', 'acdc_game', 'fileV13aaa', '1.3', 44);
+  await put('2026-12-20', 'acdc_game', 'fileV12bbb', '1.2', 9);
+  await put('2026-12-20', 'acdc_game', '', '', 6);
+  await put('2026-12-20', 'rare_game1', 'fileRareAA', '2', 1);
+  const r = await s.adminCall('GET', 'statistiques/parc?from=2026-12-14&to=2026-12-20');
+  assert.equal(r.status, 200, JSON.stringify(r.json));
+  const acdc = (r.json.jeux as { jeu: string; fichiers: { fichier: string; version: string; bornes: number }[] }[]).find((j) => j.jeu === 'acdc_game')!;
+  assert.deepEqual(acdc.fichiers, [{ fichier: 'fileV13aaa', version: '1.3', bornes: 44 }, { fichier: 'fileV12bbb', version: '1.2', bornes: 9 }]);
+  assert.equal((await s.adminCall('GET', 'statistiques/parc?from=2026-12-21&to=2026-12-14')).status, 400);
+  const { chooseFile } = (await import(pathToFileURL(path.join(SERVICE_DIR, '..', '..', 'interne', 'ligue.mjs')).href)) as { chooseFile(parc: unknown, vpsId: string): { file: string; version?: string } | undefined };
+  assert.deepEqual(chooseFile(r.json, 'acdc_game'), { file: 'fileV13aaa', version: 'v1.3', bornes: 44 });
+  assert.equal(chooseFile(r.json, 'rare_game1'), undefined, 'un fichier à une borne ne fait pas la version de la ligue');
+  assert.equal(chooseFile(undefined, 'acdc_game'), undefined);
+});
+
+test('un fichier mal formé dans le réservoir est ignoré, la table reste valide', async () => {
+  const s = await service();
+  const bad = reservoir.map((e, i) => (i === 0 ? { ...e, file: 'x y;<' } : e));
+  assert.equal((await s.adminCall('POST', 'ligue', { id: 'essai', debut: START, semaines: 4, reservoir: bad })).status, 200);
+  const all = (await s.state()).vote!;
+  assert.ok(all.every((t) => t.file === undefined || /^fichier\d+$/.test(t.file)));
 });

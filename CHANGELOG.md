@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.34 · 2026-12-21
+
+- Ligue : la comparaison de version se fait par fichier VPS reconnu, plus par empreinte exacte seule. Une table installée depuis le fichier VPS que la ligue a retenu (le plus installé sur les bornes) est la bonne version, même si son .vpx ou son script diffère d'un octet ; ses scores comptent sous la version de la ligue. La carte annonce le nom de la version à installer, et Valider installe ce fichier précis au lieu d'ouvrir la fiche du jeu.
+
 ### 0.3.1-essai.33 · 2026-12-21
 
 - Grille du fronton (idée d'un joueur) : sur une borne à deux écrans, le noir de part et d'autre du DMD, au bas du fronton, devient le panneau des haut-parleurs d'un vrai flipper, dans le front-end comme en partie. Forme (ronds deux voies, ovales, rectangles, ouïes ou panneau seul), grille (métal perforé, toile, nid d'abeille), matière du panneau (brossé vertical ou horizontal, carbone, laqué lisse, uni) et sa couleur (naturelle, couleurs de la table ou une teinte sombre), LED derrière la grille (anneau, matrice ou aucune) et placement du backglass (au-dessus aux proportions d'origine, au-dessus étiré, plein écran derrière le panneau, ou plein écran avec les haut-parleurs posés dessus) se règlent dans Menu système › Ma borne › DMD et LED › Grille du fronton. Hors du plein écran choisi, elle ne se pose jamais sur un média, et ne paraît que s'il y a la place. En partie, un fronton B2S garde la place réglée dans B2S.
