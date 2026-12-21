@@ -1,0 +1,17 @@
+[Unit]
+Description=Sauvegarde nocturne de la base de presence (instantane compresse, copie vers R2, sonde)
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=cppresence
+Group=cppresence
+EnvironmentFile=/etc/cp-presence/presence.env
+ExecStart=/usr/bin/node /opt/cp-presence/vps-presence/sauvegarde.mjs
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/cp-presence
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+MemoryMax=400M

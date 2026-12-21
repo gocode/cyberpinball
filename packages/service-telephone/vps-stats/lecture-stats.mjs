@@ -134,7 +134,7 @@ export function calculerPeriode(db, { from, to, pas = RESEAU_STEP_MIN, courbe = 
 const ENTETE_ED25519 = Buffer.from('302a300506032b6570032100', 'hex');
 const HEX64 = /^[0-9a-f]{64}$/;
 
-function verifierSignature(request, cleHex, maintenant) {
+export function verifierSignature(request, cleHex, maintenant) {
   const date = request.headers.get('x-retours-date') ?? '';
   const brut = request.headers.get('x-retours-signature') ?? '';
   if (!/^\d{1,16}$/.test(date) || !/^[A-Za-z0-9+/]{86}==$/.test(brut) || !HEX64.test(cleHex)) return 'signature';

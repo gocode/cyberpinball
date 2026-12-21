@@ -16,7 +16,10 @@ const ASFW_ANY = 0xffffffff;
 const SW_HIDE = 0;
 const SW_SHOWNA = 8;
 const SW_RESTORE = 9;
+const WM_NULL = 0x0000;
 const WM_CLOSE = 0x0010;
+/** Délai de la sonde de réponse d'une fenêtre d'un autre processus (probe). */
+const PROBE_MS = 100;
 const WM_GETTEXT = 0x000d;
 const WM_GETTEXTLENGTH = 0x000e;
 const SMTO_ABORTIFHUNG = 0x0002;
@@ -56,6 +59,7 @@ interface Api {
   SetForegroundWindow: NativeFn;
   BringWindowToTop: NativeFn;
   ShowWindow: NativeFn;
+  ShowWindowAsync: NativeFn;
   AttachThreadInput: NativeFn;
   GetCurrentThreadId: NativeFn;
   AllowSetForegroundWindow: NativeFn;
@@ -99,6 +103,7 @@ function loadApi(): Api {
     SetForegroundWindow: user32.func('bool __stdcall SetForegroundWindow(void *hwnd)'),
     BringWindowToTop: user32.func('bool __stdcall BringWindowToTop(void *hwnd)'),
     ShowWindow: user32.func('bool __stdcall ShowWindow(void *hwnd, int cmd)'),
+    ShowWindowAsync: user32.func('bool __stdcall ShowWindowAsync(void *hwnd, int cmd)'),
     AttachThreadInput: user32.func('bool __stdcall AttachThreadInput(uint32_t attach, uint32_t attachTo, bool on)'),
     GetCurrentThreadId: kernel32.func('uint32_t __stdcall GetCurrentThreadId()'),
     AllowSetForegroundWindow: user32.func('bool __stdcall AllowSetForegroundWindow(uint32_t pid)'),
@@ -215,10 +220,25 @@ export function allowAnyForeground(): void {
   loadApi().AllowSetForegroundWindow(ASFW_ANY);
 }
 
+/**
+ * La fenêtre d'un autre processus lit-elle ses messages ? WM_NULL avec délai court (SMTO_ABORTIFHUNG) :
+ * faux dès qu'elle ne répond pas dans PROBE_MS. SetForegroundWindow, AttachThreadInput, BringWindowToTop et
+ * ShowWindow envoient des messages à son fil et attendent : sur un VPX qui charge sans lire ses messages
+ * (UnSpike, borne, 20/12/2026), le processus principal restait figé jusqu'à la mort de VPX (254 s).
+ */
+export function respondsInTime(hwnd: unknown): boolean {
+  const result = [0];
+  return Boolean(loadApi().SendMessageTimeoutW(hwnd, WM_NULL, 0, null, SMTO_ABORTIFHUNG, PROBE_MS, result));
+}
+
 /** Met une fenêtre au premier plan ; renvoie true si elle l'a vraiment obtenu. */
 export function bringToFront(target: WindowInfo): boolean {
   const w = loadApi();
-  if (w.IsIconic(target.hwnd)) w.ShowWindow(target.hwnd, SW_RESTORE);
+  // Rien de synchrone vers une fenêtre qui ne lit pas ses messages, ni vers celle qui a le premier plan.
+  if (!respondsInTime(target.hwnd)) return false;
+  const front = w.GetForegroundWindow();
+  if (front && !respondsInTime(front)) return false;
+  if (w.IsIconic(target.hwnd)) w.ShowWindowAsync(target.hwnd, SW_RESTORE);
   const isFront = () => foregroundWindow()?.handle === target.handle;
 
   w.SetForegroundWindow(target.hwnd);
@@ -320,12 +340,12 @@ export function closeWindow(target: WindowInfo): void {
 
 /** Masque une fenêtre sans la fermer : son processus continue comme si elle était là. */
 export function hideWindow(target: WindowInfo): void {
-  loadApi().ShowWindow(target.hwnd, SW_HIDE);
+  loadApi().ShowWindowAsync(target.hwnd, SW_HIDE);
 }
 
 /** Réaffiche une fenêtre masquée, sans l'activer. */
 export function showWindowInactive(target: WindowInfo): void {
-  loadApi().ShowWindow(target.hwnd, SW_SHOWNA);
+  loadApi().ShowWindowAsync(target.hwnd, SW_SHOWNA);
 }
 
 /**

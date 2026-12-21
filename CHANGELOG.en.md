@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.30 · 2026-12-21
+
+- Future Pinball: a table that showed shrunk in the middle of the playfield (black on the side) fills the screen again. Cause: BAM had reset the camera in the table's setting to zero; Cyber Pinball now restores it at launch from BAM's own default (a backup is kept next to it, a view tuned by the player is never touched) and says so in the log.
+- Presence statistics ("online now") are now sent to Cyber Pinball's own server first, then to the usual service if the first does not answer: an outage on one side no longer cuts anything, and the service's free quota is no longer a wall for new cabinets. What is sent is unchanged.
+- Cause of the complete freeze seen on the cabinet while an UnSpike table loads: Cyber Pinball waited indefinitely for a VPX window to read its messages (taking the foreground back, showing it again). It now probes the window first (100 ms) and gives up if it does not answer; hiding or showing a window no longer waits for it.
+
 ### 0.3.1-essai.29 · 2026-12-21
 
 - VPX 10.9: when leaving a game drags on (frozen window, PuP-Pack music still playing), Cyber Pinball mutes VPX and brings the wheel back to the front after 1 s, then closes VPX after 4 s of silence in its log, instead of waiting 15 to 20 s.

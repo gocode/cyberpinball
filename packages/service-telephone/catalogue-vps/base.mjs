@@ -25,6 +25,11 @@ export function ouvrirBase(fichier = ':memory:', schema = readFileSync(new URL('
   db.exec('PRAGMA busy_timeout = 5000;');
   if (fichier !== ':memory:') db.exec('PRAGMA journal_mode = WAL;');
   db.exec(schemaDuRegistre(schema).join(';\n') + ';');
+  return adapterD1(db);
+}
+
+/** L'interface de D1 (prepare().bind().first()/all()/run(), batch()) sur une base node:sqlite ouverte : le service de présence (vps-presence) la réutilise. */
+export function adapterD1(db) {
   const entree = (v) => {
     if (v === undefined) throw new TypeError('D1_TYPE_ERROR: undefined');
     if (typeof v === 'boolean') return v ? 1 : 0;

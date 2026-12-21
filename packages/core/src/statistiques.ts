@@ -46,6 +46,14 @@ export const USAGE_LIVE_FIRST_MS = 15_000;
 export const USAGE_LIVE_EVERY_MS = 15 * 60_000;
 /** Cadence annoncée dans le battement (ev.p, en minutes) : le service compte alors la borne « en ligne » 15 minutes au lieu de 3. */
 export const USAGE_LIVE_PERIOD_MIN = USAGE_LIVE_EVERY_MS / 60_000;
+/**
+ * Le VPS reçoit le battement EN PREMIER (service cp-presence, hors du quota gratuit du Worker) ; le Worker (RELAY_ORIGIN) reste le SECOURS : une erreur
+ * réseau, un délai (USAGE_PRESENCE_TIMEOUT_MS) ou une réponse 5xx renvoie le MÊME battement au Worker dans le même envoi ; un 4xx ne se rejoue pas.
+ * Les bornes déjà installées gardent le Worker (adresse codée en dur) : seules les nouvelles versions visent le VPS. CYBERPINBALL_PRESENCE le remplace
+ * pendant un essai (`off` : Worker seul).
+ */
+export const PRESENCE_ORIGIN = 'https://presence.cyberpinball.com';
+export const USAGE_PRESENCE_TIMEOUT_MS = 5_000;
 export const USAGE_RETRY_MS = [10 * 60_000, 60 * 60_000, 6 * 3_600_000];
 
 /** Rubriques du front-end comptées (ouvertures d'écrans). */

@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.30 · 2026-12-21
+
+- Future Pinball : une table qui s'affichait réduite au centre du playfield (noir sur le côté) remplit de nouveau l'écran. Cause : BAM avait remis à zéro la caméra du réglage de la table ; Cyber Pinball la rétablit au lancement d'après celle que BAM donne par défaut (une sauvegarde est posée à côté, une vue réglée par le joueur n'est jamais touchée) et le dit au journal.
+- Les statistiques de présence (« en ligne maintenant ») partent d'abord vers le serveur de Cyber Pinball, puis vers le service habituel si le premier ne répond pas : une panne d'un côté ne coupe plus rien et le quota gratuit du service n'est plus un mur pour les nouvelles bornes. Rien ne change dans ce qui est envoyé.
+- Cause du blocage complet vu à la borne pendant le chargement d'une table UnSpike : Cyber Pinball attendait, sans limite, qu'une fenêtre de VPX lise ses messages (reprise du premier plan, réaffichage). Il sonde maintenant d'abord la fenêtre (100 ms) et renonce si elle ne répond pas ; masquer ou réafficher une fenêtre ne l'attend plus.
+
 ### 0.3.1-essai.29 · 2026-12-21
 
 - VPX 10.9 : quand la sortie d'une partie traîne (fenêtre figée, musique du PuP-Pack qui continue), Cyber Pinball coupe le son de VPX et ramène la roue au premier plan après 1 s, puis ferme VPX après 4 s de silence de son journal, au lieu d'attendre 15 à 20 s.

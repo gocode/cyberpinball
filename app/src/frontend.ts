@@ -447,7 +447,7 @@ import { createFuturePinballBackboxWatch } from './futurepinball-backbox';
 import { createBackboxCut } from './futurepinball-decoupe';
 import { createFuturePinballLoading } from './futurepinball-chargement';
 import { createFuturePinballPupWatch } from './futurepinball-pup';
-import { backboxModeShowsAll, decideBackboxCut, describeBackboxCutSkipped, readFpScript, describeFuturePinballBackboxMode, describeFuturePinballHiddenHud, describeFuturePinballHud, ensureFuturePinballBackboxMode, ensureFuturePinballHiddenHud } from '@cyberpinball/core';
+import { backboxModeShowsAll, decideBackboxCut, describeBackboxCutSkipped, readFpScript, describeFuturePinballBackboxMode, describeFuturePinballHiddenHud, describeFuturePinballHud, ensureFuturePinballBackboxMode, ensureFuturePinballHiddenHud, describeFuturePinballCamera, ensureFuturePinballCamera } from '@cyberpinball/core';
 import { ensureFuturePinballDmdext } from './futurepinball-dmdext';
 import { tuneGameProcess } from './fluidite-partie';
 import { dofLinxRunning, startDofLinx } from './doflinx-run';
@@ -2411,7 +2411,7 @@ const managedVpxPort = createManagedPort(managedVpxHost);
 
 // Statistiques d'usage anonymes (statistiques.ts) : actives par défaut, annoncées, coupables. Elles ne partent que d'une appli
 // installée (empaquetée) ou d'un essai qui donne son propre relais : jamais d'un essai, d'une démonstration ni des sources.
-const usageNetwork = app.isPackaged || Boolean(process.env.CYBERPINBALL_RELAIS);
+const usageNetwork = app.isPackaged || Boolean(process.env.CYBERPINBALL_RELAIS) || Boolean(process.env.CYBERPINBALL_PRESENCE);
 // Option « tables » : la liste des tables installées, empreintes calculées en arrière-plan hors partie (parc-empreintes.ts).
 const installedTables = createInstalledTables({ dataDir: loc.dataDir, tables: () => tables, busy: () => state.phase === 'loading' || state.phase === 'playing' });
 const usage = createUsageStats({
@@ -2430,6 +2430,8 @@ const usage = createUsageStats({
     } }),
   installed: () => installedTables.list(),
   ...(process.env.CYBERPINBALL_RELAIS ? { origin: process.env.CYBERPINBALL_RELAIS } : {}),
+  // Le battement de présence va au VPS d'abord (secours : le Worker) ; CYBERPINBALL_PRESENCE=<adresse> le remplace pendant un essai, `off` : Worker seul.
+  ...(process.env.CYBERPINBALL_PRESENCE ? { presenceOrigin: process.env.CYBERPINBALL_PRESENCE === 'off' ? null : process.env.CYBERPINBALL_PRESENCE } : {}),
   timers: !OFFSCREEN && process.env.CYBERPINBALL_RESEAU !== 'simule',
   network: usageNetwork,
   log: (line) => console.log(line),
@@ -8127,6 +8129,9 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
       // Backbox réparti : le mode « Backglass » est déjà réglé plus haut ; sa ligne de journal ici.
       const bamLine = describeFuturePinballBackboxMode(fpCutBam ?? ensureFuturePinballBackboxMode({ bamDir: path.dirname(fpInstall.loader), tableName: path.basename(table.file, path.extname(table.file)), backglass: Boolean(menuAssignments.backglass), packDrawsBackglass: Boolean(fpPackScreens?.backglass) }));
       if (bamLine) console.log(`${zenName} (${table.id}) : ${bamLine}`); // i18n-ignore : journal
+      // Table réduite au centre du playfield : caméra du cfg de BAM remise à zéro, rétablie d'après default.cfg (futurepinball-bam.ts).
+      const cameraLine = describeFuturePinballCamera(ensureFuturePinballCamera({ bamDir: path.dirname(fpInstall.loader), tableName: path.basename(table.file, path.extname(table.file)) }));
+      if (cameraLine) console.log(`${zenName} (${table.id}) : ${cameraLine}`); // i18n-ignore : journal
       // Logo du jeu et cadre du DMD de la table sur le playfield : « Hide FP logo » et « Hide overlays » de BAM, octets de Reality.dat (global), sur une borne à fronton ou à écran DMD seulement.
       const hudHideLine = menuAssignments.backglass || menuAssignments.dmd ? describeFuturePinballHiddenHud(ensureFuturePinballHiddenHud({ bamDir: path.dirname(fpInstall.loader) })) : undefined;
       if (hudHideLine) console.log(`${zenName} (${table.id}) : ${hudHideLine}`); // i18n-ignore : journal

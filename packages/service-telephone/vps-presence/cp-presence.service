@@ -1,0 +1,37 @@
+[Unit]
+Description=Presence des bornes Cyber Pinball (battements, direct, statistiques de presence) - HTTP local derriere Caddy
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+User=cppresence
+Group=cppresence
+EnvironmentFile=/etc/cp-presence/presence.env
+# Caddy est sur la meme machine et ECRASE X-Client-Ip / X-Client-Country : le service ne les croit que d'une connexion en boucle locale.
+Environment=PRESENCE_PROXY=1
+ExecStart=/usr/bin/node /opt/cp-presence/vps-presence/serveur.mjs
+Restart=always
+RestartSec=3
+TimeoutStopSec=20
+# Isolation : seule la base est inscriptible ; rclone.conf et les cles ne sont pas lisibles par le service.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/cp-presence
+InaccessiblePaths=/etc/cp-presence/rclone.conf
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+LockPersonality=yes
+MemoryMax=400M
+LogRateLimitIntervalSec=1min
+LogRateLimitBurst=20
+
+[Install]
+WantedBy=multi-user.target

@@ -125,5 +125,15 @@ test('le lancement d’une partie de Future Pinball constate ses bibliothèques,
   }
   const guard = source.indexOf('if (simulated === undefined && fp && !simulatedDisplays()');
   assert.ok(guard > 0 && guard < source.indexOf('logFuturePinballLaunch('), 'jamais sur des écrans simulés : le constat est dans le bloc gardé');
-  assert.ok(source.indexOf('await logFuturePinballLibraries(') - guard < 4000, 'le constat des bibliothèques est dans le même bloc gardé');
+  // Même bloc gardé : entre l'ouverture du bloc de la garde et le constat, aucune accolade ne referme ce bloc (une distance en
+  // caractères cassait à chaque ajout légitime dans le bloc, comme la caméra de BAM).
+  const blockStart = source.indexOf('\n', guard);
+  assert.ok(source.slice(guard, blockStart).trimEnd().endsWith('{'), 'la garde ouvre un bloc sur sa ligne');
+  let depth = 1;
+  let minDepth = 1;
+  for (const ch of source.slice(blockStart, source.indexOf('await logFuturePinballLibraries('))) {
+    if (ch === '{') depth++;
+    else if (ch === '}') minDepth = Math.min(minDepth, --depth);
+  }
+  assert.ok(minDepth >= 1, 'le constat des bibliothèques est dans le même bloc gardé');
 });

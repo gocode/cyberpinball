@@ -14,7 +14,14 @@ import {
   BAM_HIDE_OVERLAYS_OFFSET,
   BAM_REALITY_SIZE,
   bamRealityWithHiddenHud,
+  BAM_CAMERA_BACKUP_SUFFIX,
+  BAM_PROFILE_SIZE,
+  bamCfgWithCamera,
   describeFuturePinballBackboxMode,
+  describeFuturePinballCamera,
+  ensureFuturePinballCamera,
+  isDegenerateBamCamera,
+  readBamCamera,
   describeFuturePinballHiddenHud,
   ensureFuturePinballHiddenHud,
   ensureFuturePinballBackboxMode,
@@ -189,4 +196,65 @@ test('BAM : logo et cadre ne sont cachés que dans un Reality.dat de la bonne ta
 test('BAM : logo et cadre sont cachés avant la partie, avec BAM, sur une borne à fronton ou à écran DMD', () => {
   const frontend = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
   assert.match(frontend, /const hudHideLine = menuAssignments\.backglass \|\| menuAssignments\.dmd \? describeFuturePinballHiddenHud\(ensureFuturePinballHiddenHud\(\{ bamDir: path\.dirname\(fpInstall\.loader\) \}\)\) : undefined;/);
+});
+
+// Table réduite au centre du playfield (20/12/2026) : la caméra du cfg de BAM remise à zéro, rétablie d'après default.cfg.
+/** Un cfg de BAM dont les trois profils ont la caméra donnée (null : celle du profil de `defaults`). */
+function cfgWithCameras(cameras: Array<[number, number, number]>, mode = 1): Buffer {
+  let b = cfg(mode);
+  cameras.forEach(([x, y, z], profile) => { b = bamCfgWithCamera(b, profile, { x, y, z }); });
+  return b;
+}
+const STOCK: Array<[number, number, number]> = [[-550, 810, 25], [-550, 810, 25], [-100, 80, 0]];
+
+test('BAM : une caméra à zéro (table réduite au centre du playfield) est remise à celle de default.cfg, avec sauvegarde', () => {
+  const broken = cfgWithCameras([[0, 0, 25.01], [-550, 810, 25], [-549, 796, 25.01]], 2);
+  const dir = bamDir({ 'cfg/Ma table.cfg': broken, 'default.cfg': cfgWithCameras(STOCK) });
+  const file = path.join(dir, 'cfg', 'Ma table.cfg');
+  assert.equal(isDegenerateBamCamera(readBamCamera(broken, 0)!), true);
+  const result = ensureFuturePinballCamera({ bamDir: dir, tableName: 'Ma table' });
+  assert.equal(result.action, 'repaired');
+  assert.deepEqual(result.action === 'repaired' ? result.profiles : undefined, [0]);
+  const fixed = fs.readFileSync(file);
+  assert.deepEqual(readBamCamera(fixed, 0), { x: -550, y: 810, z: 25 });
+  // Les autres profils et tous les autres octets (dont le mode du fronton) ne bougent pas.
+  assert.deepEqual(fixed.subarray(BAM_PROFILE_SIZE), broken.subarray(BAM_PROFILE_SIZE));
+  assert.deepEqual(fixed.subarray(0, 120), broken.subarray(0, 120));
+  assert.deepEqual(fixed.subarray(144), broken.subarray(144));
+  assert.deepEqual(fs.readFileSync(`${file}${BAM_CAMERA_BACKUP_SUFFIX}`), broken);
+  assert.match(describeFuturePinballCamera(result)!, /caméra du profil 1 .* à zéro .* default\.cfg/);
+  // Idempotent : rien de plus, la sauvegarde d'origine reste la plus ancienne.
+  assert.deepEqual(ensureFuturePinballCamera({ bamDir: dir, tableName: 'Ma table' }), { action: 'skipped', reason: 'ok' });
+  assert.deepEqual(fs.readFileSync(`${file}${BAM_CAMERA_BACKUP_SUFFIX}`), broken);
+});
+
+test('BAM : une vue réglée par le joueur, un cfg absent ou étranger, une référence inutilisable ne sont jamais touchés', () => {
+  // Vue réglée à la main (aucune caméra à 0 / 0) : intacte, même éloignée du défaut.
+  const tuned = cfgWithCameras([[-300, 500, 25], [-550, 810, 25], [-120, 60, 0]]);
+  const dir = bamDir({ 'cfg/t.cfg': tuned, 'default.cfg': cfgWithCameras(STOCK) });
+  assert.deepEqual(ensureFuturePinballCamera({ bamDir: dir, tableName: 't' }), { action: 'skipped', reason: 'ok' });
+  assert.deepEqual(fs.readFileSync(path.join(dir, 'cfg', 't.cfg')), tuned);
+  assert.equal(fs.existsSync(path.join(dir, 'cfg', `t.cfg${BAM_CAMERA_BACKUP_SUFFIX}`)), false);
+  // Le 3e profil « non touché » de BAM (0 / 0 / 0, Z = 0) n'est pas une caméra cassée.
+  assert.equal(isDegenerateBamCamera({ x: 0, y: 0, z: 0 }), false);
+  const untouched = bamDir({ 'cfg/u.cfg': cfgWithCameras([[-550, 810, 25], [-550, 810, 25], [0, 0, 0]]), 'default.cfg': cfgWithCameras(STOCK) });
+  assert.deepEqual(ensureFuturePinballCamera({ bamDir: untouched, tableName: 'u' }), { action: 'skipped', reason: 'ok' });
+  // Pas de cfg de la table (elle lit default.cfg), pas de BAM, cfg d'une autre taille.
+  assert.deepEqual(ensureFuturePinballCamera({ bamDir: dir, tableName: 'absente' }), { action: 'skipped', reason: 'no-cfg' });
+  assert.deepEqual(ensureFuturePinballCamera({ bamDir: path.join(os.tmpdir(), 'cp-bam-absent-xyz'), tableName: 'x' }), { action: 'skipped', reason: 'no-bam' });
+  const odd = bamDir({ 'cfg/o.cfg': Buffer.alloc(1000) });
+  assert.deepEqual(ensureFuturePinballCamera({ bamDir: odd, tableName: 'o' }), { action: 'skipped', reason: 'bad-cfg', detail: '1000 octets' });
+  // Caméra cassée mais pas de default.cfg, ou un default.cfg à zéro aussi : rien d'inventé, le cfg reste tel quel.
+  const broken = cfgWithCameras([[0, 0, 25], [0, 0, 25], [0, 0, 0]]);
+  const noDefault = bamDir({ 'cfg/b.cfg': broken });
+  assert.deepEqual(ensureFuturePinballCamera({ bamDir: noDefault, tableName: 'b' }), { action: 'skipped', reason: 'no-default' });
+  const zeroDefault = bamDir({ 'cfg/b.cfg': broken, 'default.cfg': broken });
+  assert.equal(ensureFuturePinballCamera({ bamDir: zeroDefault, tableName: 'b' }).action, 'skipped');
+  assert.deepEqual(fs.readFileSync(path.join(zeroDefault, 'cfg', 'b.cfg')), broken);
+  assert.match(describeFuturePinballCamera({ action: 'skipped', reason: 'no-default' })!, /laissée telle quelle/);
+});
+
+test('BAM : la caméra du cfg est vérifiée avant la partie, avec BAM, juste après le mode du fronton', () => {
+  const frontend = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
+  assert.match(frontend, /const cameraLine = describeFuturePinballCamera\(ensureFuturePinballCamera\(\{ bamDir: path\.dirname\(fpInstall\.loader\), tableName: /);
 });

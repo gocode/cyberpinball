@@ -696,6 +696,27 @@ export function checkLive(raw) {
   return { ok: true, live: raw, ignored: namesIgnored(ignored) };
 }
 
+/**
+ * Le corps d'un POST /api/presence : tailles, JSON, forme. Rend { ok: true, live, ignored } ou { ok: false, status, body } (la réponse à renvoyer).
+ * Une seule définition pour le service du VPS (vps-presence) ; le Worker (worker.mjs, receiveLive) applique les mêmes règles en ligne, et un
+ * essai (statistiques-presence-vps.test.ts) fait répondre les deux de la même façon.
+ */
+export function readLiveBody(contentLength, text) {
+  const refuse = (status, body) => ({ ok: false, status, body });
+  // Seul un battement qui porte la liste des tables installées (ev.it) a droit à la grande taille.
+  if (contentLength > STATS_LIVE_LIST_BODY_MAX || text.length > STATS_LIVE_LIST_BODY_MAX) return refuse(413, { erreur: 'taille' });
+  let raw;
+  try {
+    raw = JSON.parse(text);
+  } catch {
+    return text.length > STATS_LIVE_BODY_MAX ? refuse(413, { erreur: 'taille' }) : refuse(400, { erreur: 'forme' });
+  }
+  if (text.length > STATS_LIVE_BODY_MAX && raw?.ev?.it === undefined) return refuse(413, { erreur: 'taille' });
+  const checked = checkLive(raw);
+  if (!checked.ok) return refuse(400, { erreur: 'forme', raison: checked.why });
+  return { ok: true, live: checked.live, ignored: checked.ignored };
+}
+
 /** Range un envoi du direct : un battement dans sa minute, les différences dans leur jour UTC (par pays et version) et leurs tables dans leur heure. */
 export async function recordLive(db, live, country, now) {
   const ev = live.ev;

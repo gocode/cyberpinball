@@ -29,6 +29,7 @@ import {
   pruneUsageLog,
   readUsageLog,
   refuseUsageInstalled,
+  PRESENCE_ORIGIN,
   RELAY_ORIGIN,
   usageDayOf,
   usagePlayerMark,
@@ -37,6 +38,7 @@ import {
   USAGE_LIVE_EVERY_MS,
   USAGE_LIVE_FIRST_MS,
   USAGE_LIVE_ROUTE,
+  USAGE_PRESENCE_TIMEOUT_MS,
   USAGE_RETRY_MS,
   USAGE_ROUTE,
   USAGE_SEND_EVERY_MS,
@@ -74,6 +76,11 @@ export interface UsageStatsOptions {
   installed?: () => UsageInstalledTable[] | undefined;
   /** Le service ; par défaut RELAY_ORIGIN (CYBERPINBALL_RELAIS pendant un essai). */
   origin?: string;
+  /**
+   * Le VPS qui reçoit le battement en premier (le Worker `origin` reste le secours). Absent : PRESENCE_ORIGIN, sauf si `origin` est donné (un essai
+   * qui change de relais envoie tout à ce relais) ; `null` : Worker seul.
+   */
+  presenceOrigin?: string | null;
   fetch?: typeof fetch;
   now?: () => number;
   /** Faux pendant les essais : aucun minuteur, aucun envoi tout seul. */
@@ -98,6 +105,7 @@ interface State {
 
 export function createUsageStats(opts: UsageStatsOptions) {
   const origin = (opts.origin ?? RELAY_ORIGIN).replace(/\/+$/, '');
+  const presenceOrigin = (opts.presenceOrigin === undefined ? (opts.origin === undefined ? PRESENCE_ORIGIN : null) : opts.presenceOrigin)?.replace(/\/+$/, '') || null;
   const network = opts.network ?? true;
   const doFetch: typeof fetch = network ? (opts.fetch ?? fetch) : () => Promise.reject(new TypeError('réseau coupé : essai ou appli non installée')); // i18n-ignore : erreur interne, jamais affichée
   const now = opts.now ?? Date.now;
@@ -203,18 +211,37 @@ export function createUsageStats(opts: UsageStatsOptions) {
     }
   }
 
-  async function postLive(live: ReturnType<typeof buildUsageLive>): Promise<SendResult> {
+  /** Un POST du battement à `base`. `secours` : réseau, délai ou 5xx (seulement pour le VPS, qui a le Worker derrière lui). */
+  async function postLiveTo(base: string, body: string, timeoutMs: number, hasFallback: boolean): Promise<{ result: SendResult | 'secours'; status: number }> {
     const ctl = new AbortController();
-    const timeout = setTimeout(() => ctl.abort(), USAGE_TIMEOUT_MS);
+    const timeout = setTimeout(() => ctl.abort(), timeoutMs);
     try {
-      const response = await doFetch(`${origin}${USAGE_LIVE_ROUTE}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(live), signal: ctl.signal });
-      lastLiveStatus = response.status;
-      return response.ok ? 'envoye' : 'refuse';
+      const response = await doFetch(`${base}${USAGE_LIVE_ROUTE}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: ctl.signal });
+      if (response.ok) return { result: 'envoye', status: response.status };
+      return { result: hasFallback && response.status >= 500 ? 'secours' : 'refuse', status: response.status };
     } catch {
-      return 'hors-ligne';
+      return { result: hasFallback ? 'secours' : 'hors-ligne', status: 0 };
     } finally {
       clearTimeout(timeout);
     }
+  }
+
+  /**
+   * Le VPS d'abord, le Worker en secours dans le MÊME battement (jamais perdu, jamais envoyé deux fois à qui l'a reçu). Un 4xx du VPS est
+   * un refus de forme : le Worker refuserait pareil, pas de repli. Le battement n'est marqué envoyé que si l'un des deux l'a accepté.
+   */
+  async function postLive(live: ReturnType<typeof buildUsageLive>): Promise<SendResult> {
+    const body = JSON.stringify(live);
+    if (presenceOrigin) {
+      const first = await postLiveTo(presenceOrigin, body, USAGE_PRESENCE_TIMEOUT_MS, true);
+      if (first.result !== 'secours') {
+        lastLiveStatus = first.status;
+        return first.result;
+      }
+    }
+    const last = await postLiveTo(origin, body, USAGE_TIMEOUT_MS, false);
+    lastLiveStatus = last.status;
+    return last.result as SendResult;
   }
 
   /** Envoie les jours en attente. Jamais d'exception ; le résultat sert aux essais et au Menu système. */
