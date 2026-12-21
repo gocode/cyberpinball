@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.37 · 2026-12-21
+
+- UnSpike : une carte SD plus récente que ce que connaît UnSpike (Godzilla 1.17.0 de Stern, par exemple) n'est plus refusée comme "mauvaise carte" ni proposée à l'effacement : elle est gardée, et Cyber Pinball propose de mettre UnSpike à jour. Les cartes connues viennent désormais de l'UnSpike installé, plusieurs versions par jeu.
+- UnSpike : un seul DOF par partie. Avant chaque partie, Cyber Pinball éteint l'option "Cabinet toys (DOF)" d'UnSpike 1.2 et plus (celle de Cyber Pinball reste le DOF de la partie), pour que les deux ne s'ouvrent pas sur le même contrôleur.
+- UnSpike : une pastille rouge signale une mise à jour d'UnSpike utile, sur les chemins qui y mènent : la case "Ajouter un émulateur" de la grille Jeux, ou la roue dentée, Tables, Ajouter une table, la ligne "UnSpike : mise à jour disponible", puis le bouton "Mettre à jour UnSpike". Tant que la version proposée est une bêta, elle n'apparaît que si tu as une carte SD plus récente que ton UnSpike ; avec une version finale, elle apparaît pour tout UnSpike installé par Cyber Pinball et plus ancien, et s'éteint une fois à jour. Ton propre UnSpike n'a jamais cette pastille.
+
 ### 0.3.1-essai.34 · 2026-12-21
 
 - Ligue : la comparaison de version se fait par fichier VPS reconnu, plus par empreinte exacte seule. Une table installée depuis le fichier VPS que la ligue a retenu (le plus installé sur les bornes) est la bonne version, même si son .vpx ou son script diffère d'un octet ; ses scores comptent sous la version de la ligue. La carte annonce le nom de la version à installer, et Valider installe ce fichier précis au lieu d'ouvrir la fiche du jeu.

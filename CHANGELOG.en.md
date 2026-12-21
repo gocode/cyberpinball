@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.37 · 2026-12-21
+
+- UnSpike: an SD card newer than what UnSpike knows (Stern's Godzilla 1.17.0, for instance) is no longer refused as the "wrong card" nor offered for deletion: it is kept, and Cyber Pinball offers to update UnSpike. Known cards now come from the installed UnSpike, several versions per game.
+- UnSpike: a single DOF per game. Before each game, Cyber Pinball turns UnSpike 1.2+'s "Cabinet toys (DOF)" option off (Cyber Pinball's DOF stays the game's DOF), so the two never open the same controller.
+- UnSpike: a red dot flags a useful UnSpike update along the ways to it: the "Add an emulator" tile of the Games grid, or the gear, Tables, Add a table, the "UnSpike: update available" line, then the "Update UnSpike" button. While the offered version is a beta, it only shows when you have an SD card newer than your UnSpike; with a final version it shows for any older UnSpike installed by Cyber Pinball, and goes off once updated. Your own UnSpike never gets this dot.
+
 ### 0.3.1-essai.34 · 2026-12-21
 
 - League: the version check now goes by recognised VPS file, not by exact fingerprint alone. A table installed from the VPS file the league picked (the most installed on cabinets) is the right version even if its .vpx or script differs by a byte; its scores count under the league's version. The card names the version to install, and Confirm installs that exact file instead of opening the game page.

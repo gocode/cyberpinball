@@ -5966,6 +5966,7 @@ const gamesMenu = createGamesMenu({
   downloads: library.downloads.manager,
   emulators: { browse: browseForEmulatorGames },
   extraEmulators: (back) => [library.spikeEmulator(back)],
+  emulatorsAttention: () => library.spikeUpdateBadge(),
   log: (line) => console.log(line),
 });
 library.downloads.opener('jeux', () => openGames());

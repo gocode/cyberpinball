@@ -101,6 +101,8 @@ interface Options {
   noScreen?: boolean;
   cabinet?: ButtonsSource;
   phone?: { pending(): boolean; accept(): void; refuse(): void };
+  /** Une mise à jour d'UnSpike est utile (pastille de la case « Ajouter un émulateur »). */
+  emulatorsAttention?: () => boolean;
 }
 
 function setup(opts: Options = {}) {
@@ -147,6 +149,7 @@ function setup(opts: Options = {}) {
     ...(opts.install ? { install: opts.install } : {}),
     ...(opts.downloads ? { downloads: opts.downloads } : {}),
     ...(opts.phone ? { phone: opts.phone } : {}),
+    ...(opts.emulatorsAttention ? { emulatorsAttention: opts.emulatorsAttention } : {}),
   });
   menu.open(() => count.wheel++);
   const top = () => screens.at(-1)!();
@@ -186,6 +189,19 @@ test('affiche du médaillon : un seul nom en titre, jamais une liste qui se rogn
 test('affiche du médaillon sans jeu ajouté : Diapason en titre, le catalogue annoncé', () => {
   const poster = setup().menu.poster();
   assert.deepEqual([poster.heading, poster.detail, poster.empty], ['Diapason', `et ${GAME_CATALOG.length} jeux gratuits au catalogue`, false]);
+});
+
+test('pastille de la case « Ajouter un émulateur » : allumée tant qu’une mise à jour d’UnSpike est utile, éteinte sinon', () => {
+  let useful = false;
+  const s = setup({ emulatorsAttention: () => useful });
+  const add2 = () => s.top().games.add2 as { label: string; attention?: boolean };
+  assert.equal(add2().label, 'Ajouter un émulateur');
+  assert.equal(add2().attention, undefined, 'pas de mise à jour : pas de pastille');
+  useful = true;
+  assert.equal(add2().attention, true, 'mise à jour utile : la pastille, comme sur le chemin de la roue dentée');
+  useful = false;
+  assert.equal(add2().attention, undefined, 'mise à jour faite : elle s’éteint');
+  assert.equal(setup().top().games.add2.attention, undefined, 'un hôte sans la fonction n’en a pas');
 });
 
 test('la grille et le catalogue ne lisent pas le disque en se construisant', () => {

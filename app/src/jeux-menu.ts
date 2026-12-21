@@ -147,7 +147,8 @@ export interface GamesView {
   tiles: GameTileView[];
   add?: { label: string; detail: string; action: number };
   /** La seconde case d'ajout (un émulateur), après la première. */
-  add2?: { label: string; detail: string; action: number };
+  /** `attention` : la pastille rouge (une mise à jour d'UnSpike est utile, unspike-update.ts). */
+  add2?: { label: string; detail: string; action: number; attention?: boolean };
   /** Rang choisi sur la page : une tuile, ou tiles.length pour la case d'ajout. */
   current: number;
   pager?: { count: number; at: number };
@@ -230,6 +231,8 @@ export interface GamesMenuHost {
   emulators?: EmulatorServices;
   /** Lignes de plus au catalogue des émulateurs (UnSpike). */
   extraEmulators?(back: () => void): Action[];
+  /** Un émulateur de la liste a une mise à jour utile : la pastille de la case « Ajouter un émulateur ». */
+  emulatorsAttention?(): boolean;
   log?(line: string): void;
   now?(): Date;
   /** Essais. */
@@ -532,7 +535,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
       list.map((g, i) => ({ ...face(g), ...tileLine(g), action: i })),
       { label: t('Ajouter un jeu'), detail: t('Catalogue ou jeu installé'), action: list.length },
       current,
-      { label: t('Ajouter un émulateur'), detail: t('MAME, pour les jeux d’arcade'), action: list.length + 1 },
+      { label: t('Ajouter un émulateur'), detail: t('MAME, pour les jeux d’arcade'), action: list.length + 1, ...(host.emulatorsAttention?.() ? { attention: true } : {}) },
     );
     v.count = list.length === 1 ? t('1 jeu sur la borne') : t('{n} jeux sur la borne', { n: list.length });
     if (list.every(isBuiltinGame)) v.note = t('Aucun autre jeu pour l’instant : prends-en un au catalogue ou ajoute un jeu installé.');

@@ -550,3 +550,19 @@
   width: 100%;
   height: 100%;
 }
+
+/* Pastille rouge d'une case d'ajout (une mise à jour d'UnSpike est utile) : en haut à droite de son icône, comme celle des entrées du menu. */
+.jx-add-row {
+  position: relative;
+}
+
+.jx-add-attention {
+  position: absolute;
+  top: calc(10 * var(--u));
+  left: calc(52 * var(--u));
+  width: calc(16 * var(--u));
+  height: calc(16 * var(--u));
+  border-radius: 50%;
+  background: var(--danger);
+  box-shadow: 0 0 0 calc(3 * var(--u)) var(--void);
+}

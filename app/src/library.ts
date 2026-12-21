@@ -586,9 +586,9 @@ export function createLibrary(host: LibraryHost) {
             ? tn(ready, 'Fichier, dossier, catalogue en ligne… · {n} jeu prêt à installer', 'Fichier, dossier, catalogue en ligne… · {n} jeux prêts à installer')
             : t('Fichier, dossier, clé USB, catalogue en ligne, récupérés, mises à jour');
         },
-        // Des fichiers reçus attendent leur installation : pastille rouge.
+        // Des fichiers reçus attendent leur installation, ou une mise à jour d'UnSpike est utile : pastille rouge.
         get attention() {
-          return catalogUi.ready().length > 0;
+          return catalogUi.ready().length > 0 || spikeUi.updateBadge();
         },
         run: () => openAdd(),
       },
@@ -4853,6 +4853,8 @@ export function createLibrary(host: LibraryHost) {
       ...(addFromFriend ? [{ label: t('Depuis un ami…'), detail: addFromFriend.detail(), icon: 'friend-list' as const, run: () => addFromFriend!.open(() => openAdd()) }] : []),
       { label: t('Récupérés et attendus'), detail: kept('attendus', () => catalogUi.summary()), icon: 'inbox', opens: false as const, run: () => catalogUi.openWaitList(() => openAdd()) },
       { label: SYSTEM_ITEMS['table-updates'].label, detail: tableUpdatesDetail(), icon: 'upgrade', attention: tableUpdates.attention(), run: () => runSystemItem('table-updates', () => openAdd()) },
+      // La pastille d'une mise à jour d'UnSpike (unspike-update.ts) : la ligne n'existe que tant qu'elle est utile, et mène à son bouton.
+      ...spikeUi.updateAction(() => openAdd()),
       { label: t('Comptes des sites'), detail: t('vpuniverse.com, vpforums.org… : connexions gardées'), icon: 'account', opens: false as const, run: () => catalogUi.openAccounts() },
       catalogUi.webAction('add.funnel', { query: partWebQuery('table', 'table'), received: (file) => startImport([file], 'copy', undefined, undefined, true) }, () => openAdd()),
       { label: t('Retour'), icon: 'back', run: () => openSystem() },
@@ -8243,6 +8245,8 @@ export function createLibrary(host: LibraryHost) {
     offerImportResume,
     /** La ligne « UnSpike » du catalogue des émulateurs ; `back` y ramène. */
     spikeEmulator: (back: () => void) => spikeUi.emulatorAction(back),
+    /** Une mise à jour d'UnSpike est utile : la pastille de la roue dentée, de la grille Jeux et des écrans qui y mènent. */
+    spikeUpdateBadge: () => spikeUi.updateBadge(),
     /** « Reprendre les listes de Popper » (Collections) : ses listes de lecture en collections ; `back` y ramène. */
     openPopperCollections: (back: () => void) => popperCollections.open(back),
     /** L'écran affiché est-il celui que construit `build` ? Une fonction tierce (Jeux) ne revient que sur le sien. */

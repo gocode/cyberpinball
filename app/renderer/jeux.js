@@ -105,6 +105,7 @@
       const copy = el('div', 'jx-add-copy');
       copy.append(el('b', '', add.label), el('span', '', add.detail));
       row.append(icon(glyph, 'jx-add-icon'), copy);
+      if (add.attention) row.append(el('i', 'jx-add-attention'));
       slot.append(row);
       box.append(slot);
     });

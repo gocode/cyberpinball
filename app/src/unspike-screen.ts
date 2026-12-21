@@ -4,9 +4,10 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import { planSpikeScreen, readKeptJson, spikeMachines, spikeMap, spikeScreenTarget, writeFileAtomic, type Cabinet, type ObservedDisplay, type SpikeMonitor, type SpikeScreenRecord } from '@cyberpinball/core';
+import { installedRomsIni, planSpikeScreen, readKeptJson, spikeMachines, spikeMap, spikeScreenTarget, writeFileAtomic, type Cabinet, type ObservedDisplay, type SpikeMonitor, type SpikeScreenRecord } from '@cyberpinball/core';
 import { unawareMonitor } from '@cyberpinball/win-displays';
 
+import { holdSpikeDofOff, spikeDofHoldLine } from './unspike-dof-host';
 import { loadSpikeState, spikeHome } from './unspike-install';
 
 /** Ce qui a été écrit dans chaque screen.ini, pour reconnaître la place que le joueur a choisie. */
@@ -51,6 +52,9 @@ export function placeSpikeScreen(o: SpikeScreenOptions): void {
     o.log(`UnSpike : fenêtre du jeu Stern non placée, ${root} est l'installation du joueur et il ne l'a pas demandé.`); // i18n-ignore : journal
     return;
   }
+  // Même accord que la place de la fenêtre : un seul DOF, celui de Cyber Pinball (unspike-dof-host.ts).
+  const dofLine = spikeDofHoldLine(root, holdSpikeDofOff(root));
+  if (dofLine) o.log(dofLine);
   const target = spikeScreenTarget(o.cabinet, o.matched);
   if (!target) return o.log('UnSpike : fenêtre du jeu Stern non placée, aucun écran reconnu.'); // i18n-ignore : journal
   const seen = (o.monitor ?? ((d: ObservedDisplay) => unawareMonitor(d.bounds)))(target.display);
@@ -61,7 +65,8 @@ export function placeSpikeScreen(o: SpikeScreenOptions): void {
   try {
     existing = fs.readdirSync(nvram, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name);
   } catch { /* première partie : pas encore de nvram */ }
-  const roms = readText(path.join(root, 'compat', 'roms.ini')) ?? '';
+  // Le catalogue de l'UnSpike installé (celui que le programme embarque ; `compat\roms.ini` chez les versions qui le livrent).
+  const roms = installedRomsIni(root) ?? '';
   // « godzilla_le » du script, « godzilla_le-1.16.0 » de la carte.
   const game = o.game && (spikeMap(o.game)?.game ?? o.game);
   let machines = spikeMachines(roms, game, existing);

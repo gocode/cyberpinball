@@ -12,6 +12,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 
 import { t } from './i18n';
+import { cardsOfGame, PINNED_CARDS, spikeCatalogue, unknownVersion, type SpikeCard } from './unspike-catalogue';
 import { vpxArchitecture } from './vpx-gere';
 
 export type SpikeEngine = 'unspike' | 'spike2vpx';
@@ -32,42 +33,11 @@ const ENGINES: { engine: SpikeEngine; com: string; vbs: string }[] = [
 const escaped = (s: string) => s.replace(/\./g, '\\.');
 
 /**
- * Cartes connues d'UnSpike : jeu, taille (Go), nom officiel de l'image, son MD5, et les liens qui la
- * donnent sur la page des cartes de Stern (libellés sans la version) : le joueur y voit ces noms, jamais
- * celui du fichier.
+ * Les cartes de la version d'UnSpike que Cyber Pinball installe (catalogue de son roms.ini) : jeu, version,
+ * taille, nom officiel de l'image, MD5 et liens de la page des cartes de Stern. Le repli d'avant l'installation :
+ * le catalogue qui fait foi est celui de l'UnSpike installé (spikeCatalogue, unspike-catalogue.ts).
  */
-export const SPIKE_CARDS: readonly { game: string; gb: 8 | 16 | 32; file: string; md5: string; stern: readonly string[] }[] = [
-  { game: 'godzilla_le', gb: 8, file: 'godzilla_le-1_16_0_spike2.Release.8G.sdcard.raw', md5: 'e5a13f9507237eeb774a59ab64199931', stern: ["Godzilla Premium", "Godzilla LE"] }, // i18n-ignore : noms des liens de la page de Stern
-  { game: 'venom_pro', gb: 8, file: 'venom_pro-1_07_0.Release.8G.sdcard.raw', md5: 'd8fc6a20b1a176ab4a3f435db6b65678', stern: ["Venom Pro"] }, // i18n-ignore : noms des liens de la page de Stern
-  { game: 'batman', gb: 8, file: 'batman-1_14_0.Release.8G.sdcard.raw', md5: '4b448cd37e796c187db6285dcfd062c8', stern: ["Batman '66 Premium", "Batman '66 LE", "Batman '66 SLE"] }, // i18n-ignore : noms des liens de la page de Stern
-  { game: 'jaws_le', gb: 16, file: 'jaws_le-1_02_0.Release.16G.sdcard.raw', md5: 'a1b1af33768975dc7a53d6e23e8af39b', stern: ["JAWS Premium", "JAWS Limited Edition"] }, // i18n-ignore : noms des liens de la page de Stern
-  { game: 'mando_le', gb: 8, file: 'mando_le-1_45_0.Release.8G.sdcard.raw', md5: 'c84b5b6c191c7531c4a612a031e4aac9', stern: ["The Mandalorian Premium", "The Mandalorian LE"] }, // i18n-ignore : noms des liens de la page de Stern
-  { game: 'foo_fighters_le', gb: 16, file: 'foo_fighters_le-1_05_0_spike2.Release.16G.sdcard.raw', md5: 'c54e35b04917c533970cb354ed36f80d', stern: ["Foo Fighters Premium", "Foo Fighters LE"] }, // i18n-ignore : noms des liens de la page de Stern
-  { game: 'aerosmith', gb: 8, file: 'aerosmith-1_16_0.Release.8G.sdcard.raw', md5: '3ddd330d45894b848f2c606a715e7e80', stern: ["Aerosmith Pro"] }, // i18n-ignore : noms des liens de la page de Stern
-  { game: 'deadpool_pro', gb: 8, file: 'deadpool_pro-1_16_0.Release.8G.sdcard.raw', md5: 'da6bad2e4d08330250667eb1cf94fae8', stern: ["Deadpool Pro"] }, // i18n-ignore : noms des liens de la page de Stern
-  { game: 'guardians', gb: 8, file: 'guardians-1_15_0.Release.8G.sdcard.raw', md5: 'f0e93edbd011bd500e646cdbfea5e29b', stern: ["Guardians of the Galaxy Pro"] }, // i18n-ignore : noms des liens de la page de Stern
-  { game: 'guardians_le', gb: 8, file: 'guardians_le-1_15_0.Release.8G.sdcard.raw', md5: 'e2c5a1439dfe370c660869ccd54931b6', stern: ["Guardians of the Galaxy Premium", "Guardians of the Galaxy LE"] }, // i18n-ignore : noms des liens de la page de Stern
-  { game: 'iron_maiden_le', gb: 8, file: 'iron_maiden_le-1_18_0.Release.8G.sdcard.raw', md5: '257fa083df8f7888fa0a11e1c12c43aa', stern: ["Iron Maiden Premium", "Iron Maiden LE"] }, // i18n-ignore : noms des liens de la page de Stern
-  { game: 'james_bond_pro', gb: 16, file: 'james_bond_pro-1_06_0.Release.16G.sdcard.raw', md5: '29479077e980afd8d9835f815ff60fd8', stern: ["James Bond Pro"] }, // i18n-ignore : noms des liens de la page de Stern
-  { game: 'rush_le', gb: 16, file: 'rush_le-1_19_0.Release.16G.sdcard.raw', md5: '82bdd6df8cc2fc2fd2eb6da0e4c3ac45', stern: ["Rush Premium", "Rush LE"] }, // i18n-ignore : noms des liens de la page de Stern
-  { game: 'star_wars_pro', gb: 8, file: 'star_wars_pro-1_31_0.Release.8G.sdcard.raw', md5: '1a69b9a395307a44e35af4c9ec7a279c', stern: ["Star Wars Pro"] }, // i18n-ignore : noms des liens de la page de Stern
-  { game: 'stranger_things_le', gb: 8, file: 'stranger_things_le-1_13_0.Release.8G.sdcard.raw', md5: '3329984fbdb04e58fa120024f7ca1873', stern: ["Stranger Things Premium", "Stranger Things LE"] }, // i18n-ignore : noms des liens de la page de Stern
-  { game: 'sword_of_rage_le', gb: 8, file: 'sword_of_rage_le-1_19_0.Release.8G.sdcard.raw', md5: '4ef63fee7791d9fb9dc5fb5a9917f98e', stern: ["Black Knight: Sword of Rage Premium", "Black Knight: Sword of Rage LE"] }, // i18n-ignore : noms des liens de la page de Stern
-  { game: 'beatles', gb: 8, file: 'beatles-1_29_0.Release.8G.sdcard.raw', md5: 'e162134cf2073a3987d4ea4e7ab23e65', stern: ["The Beatles Gold", "The Beatles Platinum", "The Beatles Diamond"] }, // i18n-ignore : noms des liens de la page de Stern
-  { game: 'foo_fighters_pro', gb: 16, file: 'foo_fighters_pro-1_05_0_spike2.Release.16G.sdcard.raw', md5: '6198223396cebc8ea19fefdd54fcd8b3', stern: ["Foo Fighters Pro"] }, // i18n-ignore : noms des liens de la page de Stern
-  { game: 'james_bond_le', gb: 16, file: 'james_bond_le-1_06_0.Release.16G.sdcard.raw', md5: '9c1f42176808e0ee50e07560adca6950', stern: ["James Bond Premium", "James Bond LE"] }, // i18n-ignore : noms des liens de la page de Stern
-  { game: 'jaws_pro', gb: 16, file: 'jaws_pro-1_02_0.Release.16G.sdcard.raw', md5: '4cd8a2f46d64421cabe201c351011622', stern: ["JAWS Pro"] }, // i18n-ignore : noms des liens de la page de Stern
-  { game: 'john_wick_le', gb: 16, file: 'john_wick_le-1_02_0.Release.16G.sdcard.raw', md5: '72a2aaab0b57df916a6b7175b5a1652b', stern: ["John Wick Premium", "John Wick LE"] }, // i18n-ignore : noms des liens de la page de Stern
-  { game: 'john_wick_pro', gb: 16, file: 'john_wick_pro-1_02_0.Release.16G.sdcard.raw', md5: 'e2b0288be15c912d2e97faa71fa29277', stern: ["John Wick Pro"] }, // i18n-ignore : noms des liens de la page de Stern
-  { game: 'jurassic_park_le', gb: 8, file: 'jurassic_park_le-1_16_0.Release.8G.sdcard.raw', md5: 'fa48aa2eb9cf7da40199857e7ecbf557', stern: ["Jurassic Park Premium", "Jurassic Park LE", "Jurassic Park 30th LE"] }, // i18n-ignore : noms des liens de la page de Stern
-  { game: 'jurassic_park_pro', gb: 8, file: 'jurassic_park_pro-1_16_0.Release.8G.sdcard.raw', md5: 'd84789f005804204e3065f29e9bf9992', stern: ["Jurassic Park Pro"] }, // i18n-ignore : noms des liens de la page de Stern
-  { game: 'metallica_spike', gb: 32, file: 'metallica_spike-1_05_0_spike2.Release.32G.sdcard.raw', md5: '2cc18a62f5bfa87a539846f461eb57c8', stern: ["Metallica Remastered Premium", "Metallica Remastered LE"] }, // i18n-ignore : noms des liens de la page de Stern
-  { game: 'munsters_pro', gb: 8, file: 'munsters_pro-1_28_0.Release.8G.sdcard.raw', md5: 'ade55d0c7fae714e845c34704c4ad396', stern: ["The Munsters Pro"] }, // i18n-ignore : noms des liens de la page de Stern
-  { game: 'turtles_le', gb: 8, file: 'turtles_le-1_59_0.Release.8G.sdcard.raw', md5: '846e8eefd3cdd5ca1cc1b6e68fa6cf8a', stern: ["Teenage Mutant Ninja Turtles Premium", "Teenage Mutant Ninja Turtles LE"] }, // i18n-ignore : noms des liens de la page de Stern
-  { game: 'turtles_pro', gb: 8, file: 'turtles_pro-1_59_0.Release.8G.sdcard.raw', md5: '2afb796c83325b373148010484e51d8c', stern: ["Teenage Mutant Ninja Turtles Pro"] }, // i18n-ignore : noms des liens de la page de Stern
-];
-
-export const CARD_BYTES = { 8: 7861174272n, 16: 15494807552n, 32: 30359420928n } as const;
+export const SPIKE_CARDS: readonly SpikeCard[] = PINNED_CARDS;
 
 /** Noms qu'un script donne à Controller.GameName quand ce n'est pas le nom du jeu de la carte. */
 const VARIANT_GAMES: Record<string, string> = {
@@ -129,7 +99,7 @@ export type SpikeProblem =
   | { code: 'spikeVbsMissing' }
   | { code: 'spikeNotRegistered' }
   | { code: 'spikeEngineMissing'; dll: string; missing?: string[] }
-  | { code: 'spikeCardMissing'; folder: string; file: string; gb: number; game: string; wrong?: true };
+  | { code: 'spikeCardMissing'; folder: string; file: string; gb: number; game: string; wrong?: true; newer?: { file: string; version: string; older?: true }; oldEngine?: true };
 
 export interface SpikeSetup {
   /** Valeur par défaut de UNSPIKE_REGISTRY_KEY ; absente si UnSpike n'est pas inscrit. */
@@ -166,27 +136,50 @@ function filesIn(folder: string): CardFile[] {
 }
 
 /**
- * La carte du jeu est-elle dans roms\ ? Par la taille, comme UnSpike ; son cache de MD5
- * (config\romcache.ini), lu seulement, écarte une image déjà calculée et différente.
+ * La carte du jeu est-elle dans roms\ ? Par la taille, comme UnSpike, parmi les versions de la carte que son
+ * catalogue connaît ; son cache de MD5 (config\romcache.ini), lu seulement, écarte une image déjà calculée et
+ * différente. Une image au nom de Stern pour ce jeu, d'une version que le catalogue n'a pas, est dite « plus
+ * récente » : le fichier est bon, c'est UnSpike qui est en retard.
  */
 function findCard(root: string, game: string, files: (folder: string) => CardFile[]): SpikeProblem | undefined {
-  const card = SPIKE_CARDS.find((c) => c.game === game)!;
+  const { cards: catalogue } = spikeCatalogue(root);
+  let cards = cardsOfGame(catalogue, game);
+  // Un UnSpike plus ancien que le jeu : la carte à prendre est celle de la version que Cyber Pinball installe.
+  const oldEngine = cards.length === 0;
+  if (oldEngine) cards = cardsOfGame(SPIKE_CARDS, game);
+  if (!cards.length) return undefined;
+  const wanted = cards[0]!;
   const folder = path.join(root, 'roms');
   const cache = readRomCache(path.join(root, 'config', 'romcache.ini'));
   let wrong = false;
+  let newer: { file: string; version: string; older?: true } | undefined;
   for (const file of files(folder)) {
-    if (file.size !== CARD_BYTES[card.gb]) continue;
+    if (!cards.some((c) => c.size === file.size)) continue;
     // L'image d'un autre jeu, sous son nom officiel, a la même taille que la bonne.
     const lower = file.name.toLowerCase();
-    if (SPIKE_CARDS.some((c) => c.game !== game && c.file.toLowerCase() === lower)) continue;
+    if (catalogue.some((c) => c.game !== game && c.file.toLowerCase() === lower)) continue;
+    const unknown = oldEngine ? undefined : unknownVersion(catalogue, file.name, [game]);
+    if (unknown) {
+      newer ??= { file: file.name, version: unknown.version, ...(unknown.newer ? {} : { older: true as const }) };
+      continue;
+    }
     const known = cache.get(lower);
-    if (known && known.stamp === cacheStamp(file) && known.md5 !== card.md5) {
+    if (known && known.stamp === cacheStamp(file) && !cards.some((c) => c.md5 === known.md5)) {
       wrong = true;
       continue;
     }
-    return undefined;
+    return oldEngine ? { code: 'spikeCardMissing', folder, file: wanted.file, gb: wanted.gb, game, oldEngine: true } : undefined;
   }
-  return { code: 'spikeCardMissing', folder, file: card.file, gb: card.gb, game, ...(wrong ? { wrong: true as const } : {}) };
+  return {
+    code: 'spikeCardMissing',
+    folder,
+    file: wanted.file,
+    gb: wanted.gb,
+    game,
+    ...(wrong ? { wrong: true as const } : {}),
+    ...(newer ? { newer } : {}),
+    ...(oldEngine ? { oldEngine: true as const } : {}),
+  };
 }
 
 /** « taille|date » tel qu'UnSpike l'écrit : FILETIME de dernière écriture en deux fois huit chiffres. */
@@ -269,8 +262,14 @@ export function spikeProblemText(p: SpikeProblem): { title: string; detail: stri
       };
     case 'spikeCardMissing':
       return {
-        title: t('Image de la carte SD absente : {game}', { game: p.game }),
-        detail: p.wrong
+        title: p.newer && !p.newer.older ? t('Carte SD plus récente que ce que connaît UnSpike : {game}', { game: p.game }) : p.oldEngine ? t('UnSpike est trop ancien pour ce jeu : {game}', { game: p.game }) : t('Image de la carte SD absente : {game}', { game: p.game }),
+        detail: p.newer
+          ? p.newer.older
+            ? t('{name} est une version plus ancienne que celles qu’UnSpike connaît. Il lui faut {file} (carte de {gb} Go) : reprends-la sur la page de Stern.', { name: p.newer.file, file: p.file, gb: String(p.gb) })
+            : t('{name} est plus récente que ce que connaît l’UnSpike installé. Ton fichier est bon : garde-le. Mets UnSpike à jour pour la jouer.', { name: p.newer.file })
+          : p.oldEngine
+            ? t('L’UnSpike installé ne connaît pas ce jeu. Mets-le à jour, puis place dans {folder} la carte {file} (carte de {gb} Go).', { folder: p.folder, file: p.file, gb: String(p.gb) })
+            : p.wrong
           ? t('Aucune image de {folder} n’est celle qu’attend UnSpike. Il lui faut {file} (carte de {gb} Go).', { folder: p.folder, file: p.file, gb: String(p.gb) })
           : t('Place dans {folder} l’image de la carte SD de ce jeu : {file} (carte de {gb} Go).', { folder: p.folder, file: p.file, gb: String(p.gb) }),
       };

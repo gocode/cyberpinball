@@ -13,10 +13,10 @@ import { cancelledError, requireSpace, SpikeError, unzipHashed } from './unspike
 /** La publication officielle, figée par sa taille et son empreinte. */
 export const UNSPIKE_SOURCE = {
   page: 'https://github.com/mGGk-fr/unspike-emulator',
-  url: 'https://github.com/mGGk-fr/unspike-emulator/releases/download/v1.1.0/UnSpike-1.1.0.zip',
-  version: '1.1.0',
-  size: 15157620,
-  sha256: 'dbffbca1235b453d8ebc7a908598e2fecc52c9c1af18496e55c1da24d5df5eb4',
+  url: 'https://github.com/mGGk-fr/unspike-emulator/releases/download/v1.3.0-beta.2/UnSpike-1.3.0-beta.2.zip',
+  version: '1.3.0-beta.2',
+  size: 30099785,
+  sha256: 'fdede06a5f74c9d62a9267c58eb9fd0e13ad472f49a7e3095ac0202908d24722',
 } as const;
 
 const DLL = 'unspike-vpx.dll';
