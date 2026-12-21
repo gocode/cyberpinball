@@ -3,7 +3,7 @@
 //
 // Décisions du 14/12/2026 :
 // - le choix se fait sur la fiche de la table, dans les réglages en partie (pour la partie suivante) et dans Menu système >
-//   Ma borne > VPX > Pré-réglages > Par table ;
+//   Ma borne > Émulateurs > VPX > Pré-réglages > Par table ;
 // - il s'applique par un INI à part, le temps de la partie : l'INI de la borne n'est jamais changé pour une table, et ce
 //   que le joueur change dans VPX pendant la partie y revient ensuite (comme pour l'enregistrement d'une partie) ;
 // - le mode Auto apprend par table : une table qui sature descend seule, pour elle seule (jusqu'à Léger), et peut

@@ -1,7 +1,7 @@
 // Pré-réglage de VPX par table (packages/core/src/vpxtablequality.ts, 14/12/2026) : le choix de chaque table, rangé dans
 // qualite-vpx-tables.json, appliqué au lancement par un INI à part (l'INI de la borne n'est jamais changé pour une table),
 // et le mode Auto appris par table. Choisi sur la fiche de la table, dans les réglages en partie (pour la partie suivante)
-// et dans Menu système > Ma borne > VPX > Pré-réglages > Par table.
+// et dans Menu système > Ma borne > Émulateurs > VPX > Pré-réglages > Par table.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -292,7 +292,7 @@ export function createTableQualityMenu(host: TableQualityMenuHost): {
   detail(table: TableEntry): string;
   /** Le mode qui sera joué (« Léger ») : le détail de « Jouer » sur la fiche ; undefined : inconnu. */
   mode(table: TableEntry): string | undefined;
-  /** Menu système > Ma borne > VPX > Pré-réglages > Par table ; « Retour » ramène à `back`. */
+  /** Menu système > Ma borne > Émulateurs > VPX > Pré-réglages > Par table ; « Retour » ramène à `back`. */
   openByTable(back: () => void, at?: number): void;
   /** Ce que dit la ligne « Par table ». */
   byTableDetail(): string;
@@ -317,7 +317,7 @@ export function createTableQualityMenu(host: TableQualityMenuHost): {
       const detailOf = (c: TableQualityChoice): string => {
         switch (c) {
           case 'general':
-            return t('Le choix de Ma borne > VPX > Pré-réglages, comme les autres tables : {mode}', { mode: general });
+            return t('Le choix de Ma borne > Émulateurs > VPX > Pré-réglages, comme les autres tables : {mode}', { mode: general });
           case 'auto':
             return [t('Ajusté d’après les parties de cette table seule : plus léger si la carte graphique sature, plus beau quand elle a de la marge.'), ...(machine ? [t('Actuellement : {mode}', { mode: qualityLabel(machine) })] : [])].join(' · ');
           case 'custom':

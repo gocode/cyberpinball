@@ -156,7 +156,7 @@ Keep the top of the table and Maximum width stretch are available in VPX setting
 
 ### Table framing and Point of view: styles, previews, history (beta)
 
-System menu > My cabinet > VPX > Cadrage des tables (Table framing) picks the cabinet's shared style: on a 16:9 screen, a table does not fit without a compromise.
+System menu > My cabinet > Emulators > VPX > Cadrage des tables (Table framing) picks the cabinet's shared style: on a 16:9 screen, a table does not fit without a compromise.
 The three formats are named for what they do: "Plein cadre, bas rogné" (Full frame, bottom cropped) (default), "Table entière, bandes" (Whole table, bands) and "Plein cadre, table élargie" (Full frame, table widened).
 Each is shown on your own table, rendered by VPX without showing anything on the cabinet: the thumbnail says "VPX génère le rendu…" (VPX is generating the render) with an animated loader meanwhile.
 Previews have a bluish striped background where VPX renders pure black (bands, margins), to see where the table's edges really begin, and a light edge around the image.

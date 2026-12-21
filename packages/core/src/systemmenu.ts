@@ -82,6 +82,8 @@ export const SYSTEM_ITEM_IDS = [
   'vpx-settings',
   'other-vpx',
   'vpx-trial',
+  'unspike',
+  'vpmu',
   'vision3d',
   'anaglyph',
   'vr',
@@ -129,6 +131,7 @@ export const SYSTEM_GROUP_IDS = [
   'medias-roms',
   'migration',
   'borne',
+  'emulateurs',
   'vpx',
   'dmd',
   'realite-virtuelle',
@@ -214,12 +217,21 @@ export const SYSTEM_GROUPS: Readonly<Record<SystemGroupId, SystemGroup>> = {
     id: 'borne',
     icon: 'cabinet',
     get label() { return t('Ma borne'); },
-    get detail() { return t('Configuration, VPX, DMD et LED, VR et vision 3D, télécommande, démarrage, santé et sauvegardes'); },
-    entries: ['cabinet', 'vpx', 'dmd', 'realite-virtuelle', 'phone-remote', 'demarrage', 'sante', 'parental'],
+    get detail() { return t('Configuration, émulateurs (VPX, UnSpike, VPMU), DMD et LED, VR et vision 3D, télécommande, démarrage, santé et sauvegardes'); },
+    entries: ['cabinet', 'emulateurs', 'dmd', 'realite-virtuelle', 'phone-remote', 'demarrage', 'sante', 'parental'],
+  },
+  // Les émulateurs de flippers (21/12/2026) : une page par émulateur, avec sa version, sa source, ses réglages et ses boutons
+  // d'installation, de mise à jour et de retrait. La pastille de mise à jour d'UnSpike remonte jusqu'à la roue dentée par ici.
+  emulateurs: {
+    id: 'emulateurs',
+    icon: 'monitor',
+    get label() { return t('Émulateurs'); },
+    get detail() { return t('VPX, UnSpike (machines Stern SPIKE 2), VPMU : version, source, réglages, installation et mise à jour'); },
+    entries: ['vpx', 'unspike', 'vpmu'],
   },
   vpx: {
     id: 'vpx',
-    icon: 'flipper',
+    icon: 'ball',
     label: 'VPX', // i18n-ignore : le nom du logiciel
     get detail() { return t('Réglages de VPX pour toutes les tables, autres versions installées'); },
     // Les pré-réglages (qualite-vpx.ts, 22/11/2026) en tête : un choix d'ensemble, puis les réglages un par un.
@@ -429,6 +441,9 @@ export const SYSTEM_ITEMS: Readonly<Record<SystemItemId, SystemEntry>> = {
   'other-vpx': { icon: 'layers', get label() { return t('Autres versions de VPX'); } },
   // Mode d'essai de VPX (app/src/vpx-essai.ts) : la préversion suivante de VPX sur la même installation, en bêta.
   'vpx-trial': { icon: 'flask', get label() { return t('VPX d’essai (bêta)'); } },
+  // UnSpike, l'émulateur des machines Stern SPIKE 2 (app/src/unspike-menu.ts) ; VPMU, le moteur d'un plugin de VPX 10.9 (app/src/vpmu-menu.ts).
+  unspike: { icon: 'chip', label: 'UnSpike' }, // i18n-ignore : le nom du logiciel
+  vpmu: { icon: 'link', label: 'VPMU' }, // i18n-ignore : le nom du logiciel
   // Jouer dans un casque (vr.ts) : désactivée, ou dans le casque quand il est prêt.
   // L'activation, en tête de la rubrique Réalité virtuelle et vision 3D (qui porte l'icône du casque) ; son état et
   // son badge BÊTA se lisent ici, pas sur la ligne de la rubrique.

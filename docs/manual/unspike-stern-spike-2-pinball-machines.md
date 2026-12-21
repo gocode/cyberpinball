@@ -9,7 +9,7 @@ Cyber Pinball supplies neither Stern's program nor the table's SD card: it takes
 ### Installing and playing
 
 On the page of a compatible Stern table, "Play with UnSpike (SPIKE 2)" (the name of the button, of the news item and of the path) installs UnSpike, takes you to the SD card on Stern's page, then adds a copy of the table to the wheel; your original table does not change.
-UnSpike is seen, installed and removed with the emulators (Games > "Add an emulator").
+UnSpike is seen, installed and removed in System menu > My cabinet > Emulators > UnSpike.
 Stern's page is explained with its own names ("JAWS Premium" or "JAWS Limited Edition", not "JAWS Pro"), instead of the file name it does not show.
 A card of another edition (JAWS Pro for the JAWS 50th Anniversary table) is named clearly, with the one to take instead, and "Search again" always answers on screen.
 When the SD card received is not the table's, the path names the file that has just arrived in Downloads, plus an old card of another table left there.

@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.40 · 2026-12-21
+
+- System menu > My cabinet: the "VPX" entry becomes "Emulators", with one page per emulator: VPX (settings, presets, framing, other versions, trial VPX), UnSpike (version, source, install, update, removal) and VPMU (VPX 10.9's plugin for Stern SPIKE 2 machines). The path to VPX's settings is now System menu > My cabinet > Emulators > VPX.
+- UnSpike is no longer filed under Games > "Add an emulator" next to MAME, nor under "Add a table": its page, with the "Update UnSpike" button and its red dot, is in System menu > My cabinet > Emulators > UnSpike. A table's journey stays the same (table sheet, "Play with UnSpike").
+- At startup, UnSpike's update dot no longer blocks the front-end: it is worked out after the screen is shown and kept in memory.
+
 ### 0.3.1-essai.39 · 2026-12-21
 
 - Internal (server service tooling): every file in the vps-* and catalogue-vps folders stays LF on checkout, including for any future service, and a test checks it (an installer script in CRLF failed on the server).

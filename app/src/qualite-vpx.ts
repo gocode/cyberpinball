@@ -1,4 +1,4 @@
-// Pré-réglages de qualité de VPX (packages/core/src/vpxquality.ts) : Menu système > Ma borne > VPX > Pré-réglages.
+// Pré-réglages de qualité de VPX (packages/core/src/vpxquality.ts) : Menu système > Ma borne > Émulateurs > VPX > Pré-réglages.
 // Auto (sur choix explicite) choisit un mode d'après la machine, puis l'ajuste d'après le temps de rendu de la carte graphique
 // relevé dans chaque partie ; Léger, Performance, Équilibré, Qualité et Ultra sont des modes fixes. Les réglages d'un mode
 // sont écrits dans le VPinballX.ini de la configuration active avant chaque partie ; un réglage d'un mode changé à la

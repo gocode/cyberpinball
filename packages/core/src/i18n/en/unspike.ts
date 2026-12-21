@@ -78,7 +78,7 @@ export const messages: Record<string, string> = {
   'Déjà sur ce PC · à reprendre': 'Already on this PC · can be used',
   'Repris': 'Reused',
   'Émulateur · essai': 'Emulator · trial',
-  'Fait tourner le programme d’une carte SD Stern SPIKE 2 à côté de Visual Pinball. Le parcours d’une table gérée se lance depuis sa fiche.': 'Runs the program of a Stern SPIKE 2 SD card next to Visual Pinball. For a supported table, start from its sheet.',
+  'Fait tourner le programme d’une carte SD Stern SPIKE 2 à côté de Visual Pinball. Une table UnSpike se lance depuis sa fiche, comme les autres.': 'Runs the program of a Stern SPIKE 2 SD card next to Visual Pinball. A UnSpike table starts from its sheet, like the others.',
   'mGGk (licence MIT)': 'mGGk (MIT license)',
   'Ne plus utiliser': 'Stop using',
   'Cartes, records et réglages restent': 'Cards, high scores and settings stay',
@@ -129,7 +129,13 @@ export const messages: Record<string, string> = {
   '{name} est une version plus ancienne que celles qu’UnSpike connaît. Il lui faut {file} (carte de {gb} Go) : reprends-la sur la page de Stern.': '{name} is an older version than the ones UnSpike knows. It needs {file} ({gb} GB card): get it from Stern’s page.',
   '{name} est plus récente que ce que connaît l’UnSpike installé. Ton fichier est bon : garde-le. Mets UnSpike à jour pour la jouer.': '{name} is newer than what the installed UnSpike knows. Your file is fine: keep it. Update UnSpike to play it.',
   'L’UnSpike installé ne connaît pas ce jeu. Mets-le à jour, puis place dans {folder} la carte {file} (carte de {gb} Go).': 'The installed UnSpike does not know this game. Update it, then put the card {file} ({gb} GB card) in {folder}.',
-  'UnSpike : mise à jour disponible': 'UnSpike: update available',
   'Une carte SD plus récente attend dans Téléchargements : la version {version} la lit. Tes cartes, records et réglages restent.': 'A newer SD card is waiting in Downloads: version {version} can read it. Your cards, records and settings stay.',
   'La version {version} remplace la tienne. Tes cartes, records et réglages restent.': 'Version {version} replaces yours. Your cards, records and settings stay.',
+  // app/src/vpmu-menu.ts
+  'La préversion 10.9 de VPX, qui charge le plugin': 'The 10.9 prerelease of VPX, which loads the plugin',
+  'Fait tourner le programme d’une machine Stern SPIKE 2 dans Visual Pinball lui-même, comme un plugin. Il demande VPX {version} ou plus récent : le VPX d’essai le fournit.': 'Runs a Stern SPIKE 2 machine’s program inside Visual Pinball itself, as a plugin. It needs VPX {version} or newer: the trial VPX provides it.',
+  'Celle du plugin livré avec VPX {version}': 'The one of the plugin that ships with VPX {version}',
+  'Rien à installer ici : le plugin est celui du VPX d’essai': 'Nothing to install here: the plugin is the trial VPX’s',
+  'Essai · plugin du VPX d’essai {version} · machines Stern SPIKE 2': 'Trial · trial VPX {version} plugin · Stern SPIKE 2 machines',
+  '{vpx} · réglages pour toutes les tables, autres versions installées': '{vpx} · settings for all tables, other installed versions',
 };

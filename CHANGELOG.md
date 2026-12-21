@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.40 · 2026-12-21
+
+- Menu système > Ma borne : l'entrée "VPX" devient "Émulateurs", avec une page par émulateur : VPX (réglages, pré-réglages, cadrage, autres versions, VPX d'essai), UnSpike (version, source, installation, mise à jour, retrait) et VPMU (le plugin de VPX 10.9 pour les machines Stern SPIKE 2). Le chemin des réglages de VPX est désormais Menu système > Ma borne > Émulateurs > VPX.
+- UnSpike n'est plus rangé dans Jeux > "Ajouter un émulateur" à côté de MAME, ni dans "Ajouter une table" : sa page, avec le bouton "Mettre à jour UnSpike" et sa pastille rouge, est dans Menu système > Ma borne > Émulateurs > UnSpike. Le parcours d'une table reste le même (fiche, "Jouer avec UnSpike").
+- Au démarrage, la pastille de mise à jour d'UnSpike ne bloque plus le front-end : elle se calcule après l'affichage et se garde en mémoire.
+
 ### 0.3.1-essai.39 · 2026-12-21
 
 - Interne (outillage des services serveur) : tous les fichiers des dossiers vps-* et catalogue-vps restent en fins de ligne LF à l'extraction, y compris pour un futur service, et un test le vérifie (un script d'installation en CRLF échouait sur le serveur).

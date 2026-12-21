@@ -135,7 +135,7 @@ export const messages: Record<string, string> = {
     'Auto starts from your graphics card and your playfield, then adjusts after each game from how long the graphics card takes to draw a frame: more beautiful when there is headroom, lighter when it struggles.',
   'Ou choisis toi-même : Performance, Équilibré, Qualité ou Ultra. Un réglage changé à la main dans Réglages de VPX passe en Personnalisé : Cyber Pinball n’y touche plus.':
     'Or choose yourself: Performance, Balanced, Quality or Ultra. A setting changed by hand in VPX settings switches to Custom: Cyber Pinball leaves it alone.',
-  'Menu système › Ma borne › VPX › Pré-réglages': 'System menu › My cabinet › VPX › Presets',
+  'Menu système › Ma borne › Émulateurs › VPX › Pré-réglages': 'System menu › My cabinet › Emulators › VPX › Presets',
   // Règles en pleine partie (06/12/2026)
   'Les règles en pleine partie': 'Table rules mid-game',
   'Un bouton met la partie en pause et affiche les règles de la table, sur le backglass ou le plateau.': 'One button pauses the game and shows the table rules, on the backglass or the playfield.',
@@ -168,7 +168,7 @@ export const messages: Record<string, string> = {
     'Full screen with the apron cropped, whole table with bands, or widened table: each framing is shown on one of your tables, rendered by VPX without anything appearing on the cabinet.',
   'Chaque table peut aussi avoir le sien : un autre style, le POV fourni ou celui de la communauté, et un retour arrière. Les tables reprises d’une autre installation gardent le cadrage qu’elles avaient.':
     'Each table can also have its own: another style, the supplied POV or a community one, and a way back. Tables taken over from another installation keep the framing they had.',
-  'Menu système › Ma borne › VPX › Cadrage des tables': 'System menu › My cabinet › VPX › Table framing',
+  'Menu système › Ma borne › Émulateurs › VPX › Cadrage des tables': 'System menu › My cabinet › Emulators › VPX › Table framing',
 
 
   'Les tables du jour': 'Tables of the day',

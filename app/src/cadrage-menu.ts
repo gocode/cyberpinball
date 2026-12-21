@@ -1,4 +1,4 @@
-// Menu système › Ma borne › VPX › Cadrage des tables (23/11/2026) : le cadrage de toutes les tables
+// Menu système › Ma borne › Émulateurs › VPX › Cadrage des tables (23/11/2026) : le cadrage de toutes les tables
 // en vue borne, choisi sur une vraie image. La table choisie sur la roue (sinon une table installée) est rendue par VPX
 // dans chaque style (framing-preview.ts, bureau caché), et le joueur garde celui qu'il préfère ; « Plein écran, apron
 // rogné » est le cadrage par défaut. Le style va dans le modèle de la borne (Cabinet.framing), que la synchronisation

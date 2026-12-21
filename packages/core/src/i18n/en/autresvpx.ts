@@ -30,7 +30,7 @@ export const messages: Record<string, string> = {
   'Partie entre amis impossible avec {vpx}': 'Game with friends not available with {vpx}',
   'Une partie entre amis se joue avec le VPX de Cyber Pinball : Gérer la table, puis « Jouée avec {vpx} », pour le choisir.':
     'Games with friends are played with Cyber Pinball’s VPX: Manage table, then “Played with {vpx}”, to choose it.',
-  // Menu système > Ma borne > VPX > Autres versions de VPX
+  // Menu système > Ma borne > Émulateurs > VPX > Autres versions de VPX
   'Autres versions de VPX': 'Other VPX versions',
   '{exe} · {tables} (Valider : retirer)': '{exe} · {tables} (Confirm: remove)',
   'aucune table': 'no table',
@@ -72,13 +72,13 @@ export const messages: Record<string, string> = {
   'Table enregistrée par VPX {table}': 'Table saved with VPX {table}',
   '{vpx} ne sait pas ouvrir une table enregistrée par VPX {table} : la partie échouerait.': '{vpx} cannot open a table saved with VPX {table}: the game would fail.',
   '{vpx} sait la jouer : Gérer la table, puis « Jouée avec », pour le choisir.': '{vpx} can play it: Manage table, then “Played with”, to choose it.',
-  'Ajoute un VPX {table} ou plus récent (Menu système > Ma borne > VPX > Autres versions de VPX), puis choisis-le dans Gérer la table, « Jouée avec ».':
-    'Add a VPX {table} or newer (System menu > My cabinet > VPX > Other VPX versions), then choose it in Manage table, “Played with”.',
+  'Ajoute un VPX {table} ou plus récent (Menu système > Ma borne > Émulateurs > VPX > Autres versions de VPX), puis choisis-le dans Gérer la table, « Jouée avec ».':
+    'Add a VPX {table} or newer (System menu > My cabinet > Emulators > VPX > Other VPX versions), then choose it in Manage table, “Played with”.',
   '{vpx} ne peut pas ouvrir cette table': '{vpx} cannot open this table',
   'Elle a été enregistrée par VPX {table}, plus récent.': 'It was saved with VPX {table}, a newer version.',
   'La jouer avec {vpx}': 'Play it with {vpx}',
   'Table enregistrée par VPX {table}, que ce VPX ne sait pas ouvrir : le script n’a pas pu être lu.': 'Table saved with VPX {table}, which this VPX cannot open: the script could not be read.',
-  // Menu système > Ma borne > VPX > « VPX d’essai (bêta) » (vpx-essai-menu.ts)
+  // Menu système > Ma borne > Émulateurs > VPX > « VPX d’essai (bêta) » (vpx-essai-menu.ts)
   'VPX d’essai (bêta)': 'Trial VPX (beta)',
   'VPX {number} (bêta {build})': 'VPX {number} (beta {build})',
   'VPX {number} (bêta)': 'VPX {number} (beta)',

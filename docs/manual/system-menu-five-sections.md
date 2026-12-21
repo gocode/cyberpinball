@@ -60,7 +60,7 @@ The Back button of a screen opened after typing on the on-screen keyboard leads 
 **Debug mode** (System menu > My cabinet > Health and backups > "Mode débogage" (Debug mode)).
 It shows live, in a corner of the screen of your choice (the backglass by default, otherwise the DMD, otherwise the playfield), the measurements of all your screens: frame rate of each front-end window, frame rate of VPX in a game over the last minute, stutters and their likely cause, media loading times and launch steps, processor, memory, graphics card.
 A compact line or a detailed panel; on the DMD, a strip readable from afar.
-The detailed panel, in its System section, also says the VPX quality preset in force (Auto with the current mode, Performance, Balanced, Quality, Ultra or Custom), as in System menu > My cabinet > VPX > Presets; the compact line and the strip do not change.
+The detailed panel, in its System section, also says the VPX quality preset in force (Auto with the current mode, Performance, Balanced, Quality, Ultra or Custom), as in System menu > My cabinet > Emulators > VPX > Presets; the compact line and the strip do not change.
 It does not get in the way of the game: the window is transparent, never takes focus or clicks, does not appear in recordings and never opens in the headset; on the playfield, the panel is reduced so it does not hide the table.
 When off, nothing runs.
 "Joindre aux rapports" (Attach to reports), on the same screen, adds the last 10 minutes of measurements to the technical report (`debogage.json` file, with no path or account name).

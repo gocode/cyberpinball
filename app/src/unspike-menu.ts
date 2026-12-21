@@ -16,7 +16,7 @@ import { cardBytes, cardsFor, newerCardLine, newerCardText, searchCard, STERN_CA
 import { SpikeError } from './unspike-files';
 import { existingSpike, installSpike, loadSpikeState, removeSpike, saveSpikeState, spikeComplete, UNSPIKE_SOURCE, spikeSystemRegistry, type SpikeInstallOptions, type SpikeRegistry } from './unspike-install';
 import type { SternMachineOutcome } from './unspike-machines';
-import { cardWaitingForUpdate, compareEngineVersions, isPrerelease, updateBadge } from './unspike-update';
+import { cardWaitingForUpdateAsync, compareEngineVersions, isPrerelease, updateBadgeAsync } from './unspike-update';
 import { prepareSpikeTable, spikeCopyPlace, toolFiles, type RunTool } from './unspike-table';
 import type { AcquireRequest } from './acquire-window';
 
@@ -67,6 +67,8 @@ export interface SpikeScreensHost {
   machinePending?(file: string): boolean;
   /** Combien de temps la pastille de mise à jour garde sa réponse (registre et dossiers relus au-delà) ; 0 : jamais (essais). */
   badgeEveryMs?: number;
+  /** Délai entre la demande de la pastille et son calcul : l'écran qui la demande est dessiné avant. Défaut 2 s ; 0 (essais). */
+  badgeDelayMs?: number;
 }
 
 /**
@@ -171,13 +173,18 @@ interface Job {
 export interface SpikeScreens {
   /** « Jouer avec UnSpike (SPIKE 2) », pour la fiche d'une originale gérée ; `back` y revient. */
   open(table: TableEntry, target: SpikeTarget, back: () => void): void;
-  /** La ligne « UnSpike » du catalogue des émulateurs. */
-  emulatorAction(back: () => void): Action;
+  /** La page d'UnSpike (Menu système > Ma borne > Émulateurs > UnSpike) ; `back` y ramène. */
   openEmulator(back: () => void): void;
-  /** Une mise à jour d'UnSpike utile existe (pastille de la roue dentée à son bouton) : voir unspike-update.ts. */
+  /** Ce que dit la ligne « UnSpike » de la liste des émulateurs : l'état de l'installation. */
+  emulatorDetail(): string;
+  /**
+   * Une mise à jour d'UnSpike utile existe (pastille de la roue dentée au bouton) : voir unspike-update.ts. Ne lit
+   * jamais le disque ni le registre : la dernière réponse gardée (faux avant la première), le calcul se fait ensuite,
+   * en arrière-plan.
+   */
   updateBadge(): boolean;
-  /** La ligne de « Ajouter une table » qui mène à la page d'UnSpike quand la pastille est allumée ; sinon aucune. */
-  updateAction(back: () => void): Action[];
+  /** Recalcule la pastille maintenant (sans bloquer la boucle plus d'un instant à la fois) ; essais et fin d'installation. */
+  refreshBadge(): Promise<boolean>;
   dispose(): void;
 }
 
@@ -251,7 +258,8 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
       })
       .finally(() => {
         job = undefined;
-        forgetBadge();
+        badge = badge && { ...badge, at: 0 };
+        void refreshBadge();
         host.library.changed();
       });
   }
@@ -409,38 +417,64 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
 
   let loggedNewer = '';
 
-  /** La réponse de la pastille, gardée un moment : la roue dentée la demande à chaque dessin, et elle lit le registre et des dossiers. */
+  /**
+   * La réponse de la pastille, gardée : la roue dentée la demande à chaque dessin, et la calculer lit le registre, des dossiers
+   * et le sommaire de zips (671 ms mesurés au démarrage de la borne, le 21/12/2026). Ce qui est demandé ici est donc la
+   * dernière réponse, jamais un calcul ; si elle est vieille, un calcul part en arrière-plan, après le dessin en cours.
+   */
   let badge: { at: number; on: boolean } | undefined;
-  const forgetBadge = () => {
-    badge = undefined;
-  };
+  let computing: Promise<boolean> | undefined;
+  let timer: NodeJS.Timeout | undefined;
+
+  /** Le calcul : cède la boucle entre chaque dossier et chaque zip lu (unspike-update.ts), jamais plus d'un à la fois. */
+  function refreshBadge(): Promise<boolean> {
+    computing ??= (async () => {
+      let on = false;
+      try {
+        const current = engine();
+        const dirs = current.state === 'pret' ? [host.downloadsDir(), path.join(path.dirname(current.dll), 'roms')] : [];
+        on = await updateBadgeAsync({
+          installed: current.state === 'pret' ? { origin: current.origin, version: current.version } : undefined,
+          source: UNSPIKE_SOURCE.version,
+          cardWaiting: async () => current.state === 'pret' && (await cardWaitingForUpdateAsync(dirs, known(current).cards, PINNED_CARDS)) !== undefined,
+        });
+      } catch (error) {
+        log(`UnSpike : pastille de mise à jour non calculée (${(error as Error).message}).`); // i18n-ignore : journal
+      }
+      const changed = badge?.on !== on;
+      badge = { at: Date.now(), on };
+      if (changed) host.library.changed();
+      return on;
+    })().finally(() => {
+      computing = undefined;
+    });
+    return computing;
+  }
+
+  /**
+   * Le détail du bouton « Mettre à jour UnSpike » : pastille allumée, il dit pourquoi et que les cartes restent (texte de la
+   * branche des cartes, 21/12/2026) ; sinon, la version proposée et sa source.
+   */
+  function updateButtonDetail(): string {
+    if (badgeOn()) {
+      return isPrerelease(UNSPIKE_SOURCE.version)
+        ? t('Une carte SD plus récente attend dans Téléchargements : la version {version} la lit. Tes cartes, records et réglages restent.', { version: UNSPIKE_SOURCE.version })
+        : t('La version {version} remplace la tienne. Tes cartes, records et réglages restent.', { version: UNSPIKE_SOURCE.version });
+    }
+    return t('Version {version}, depuis {host}', { version: UNSPIKE_SOURCE.version, host: new URL(UNSPIKE_SOURCE.url).hostname });
+  }
 
   function badgeOn(): boolean {
     const every = host.badgeEveryMs ?? 30_000;
-    if (badge && Date.now() - badge.at < every) return badge.on;
-    let on = false;
-    try {
-      const current = engine();
-      on = updateBadge({
-        installed: current.state === 'pret' ? { origin: current.origin, version: current.version } : undefined,
-        source: UNSPIKE_SOURCE.version,
-        cardWaiting: () => {
-          if (current.state !== 'pret') return false;
-          const dirs = [host.downloadsDir(), path.join(path.dirname(current.dll), 'roms')];
-          return cardWaitingForUpdate(dirs, known(current).cards, PINNED_CARDS) !== undefined;
-        },
-      });
-    } catch (error) {
-      log(`UnSpike : pastille de mise à jour non calculée (${(error as Error).message}).`); // i18n-ignore : journal
+    if (!computing && !timer && (!badge || Date.now() - badge.at >= every)) {
+      timer = setTimeout(() => {
+        timer = undefined;
+        void refreshBadge();
+      }, host.badgeDelayMs ?? 2_000);
+      timer.unref?.();
     }
-    badge = { at: Date.now(), on };
-    return on;
+    return badge?.on ?? false;
   }
-
-  const updateDetail = (): string =>
-    isPrerelease(UNSPIKE_SOURCE.version)
-      ? t('Une carte SD plus récente attend dans Téléchargements : la version {version} la lit. Tes cartes, records et réglages restent.', { version: UNSPIKE_SOURCE.version })
-      : t('La version {version} remplace la tienne. Tes cartes, records et réglages restent.', { version: UNSPIKE_SOURCE.version });
 
   function look(target: SpikeTarget): void {
     const current = engine();
@@ -551,7 +585,7 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
           const found = search.found;
           act(1, { label: t('Contrôler et ranger la carte'), detail: t('{file}, {size} à écrire', { file: path.basename(found.file), size: formatSize(cardBytes(found.card)) }), tone: 'ok', icon: 'check', key: 'spike:store', run: () => store(current.dll, playable) });
         }
-        if (search.newer && !search.found && updatable(current)) act(1, { label: t('Mettre à jour UnSpike'), detail: t('Version {version}, depuis {host}', { version: UNSPIKE_SOURCE.version, host: new URL(UNSPIKE_SOURCE.url).hostname }), tone: 'ok', icon: 'download', key: 'spike:update', ...(badgeOn() ? { attention: true } : {}), run: install });
+        if (search.newer && !search.found && updatable(current)) act(1, { label: t('Mettre à jour UnSpike'), detail: updateButtonDetail(), tone: 'ok', icon: 'download', key: 'spike:update', ...(badgeOn() ? { attention: true } : {}), run: install });
         act(1, { label: t('Ouvrir la page de Stern'), detail: t('Tu acceptes le contrat et tu télécharges la carte'), ...(search.found || search.newer ? {} : { tone: 'ok' as const }), icon: 'link', key: 'spike:stern', opens: false as const /* ouvre la page de Stern dans le navigateur intégré : pas un écran du menu */, run: () => openStern(target) });
         act(1, { label: t('Chercher à nouveau'), detail: t('Dans Téléchargements'), icon: 'refresh', key: 'spike:look', run: () => lookAndSay(target) });
       } else if (at === 2) {
@@ -655,7 +689,7 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
         heading: 'UnSpike', // i18n-ignore : nom du logiciel
         subheading: t('Émulateur · essai'),
         icon: 'chip',
-        lead: notice?.text ?? t('Fait tourner le programme d’une carte SD Stern SPIKE 2 à côté de Visual Pinball. Le parcours d’une table gérée se lance depuis sa fiche.'),
+        lead: notice?.text ?? t('Fait tourner le programme d’une carte SD Stern SPIKE 2 à côté de Visual Pinball. Une table UnSpike se lance depuis sa fiche, comme les autres.'),
         sections: [
           {
             kind: 'spec',
@@ -672,7 +706,7 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
           ...(job?.step === 'moteur' ? [{ label: t('Annuler'), detail: job.text, icon: 'close' as const, key: 'spike:cancel', run: cancel }] : []),
           ...(!job && current.state === 'absent' ? [{ label: t('Installer UnSpike'), detail: t('{size}, depuis {host}', { size: formatSize(UNSPIKE_SOURCE.size), host: new URL(UNSPIKE_SOURCE.url).hostname }), icon: 'download' as const, key: 'spike:install', run: install }] : []),
           ...(!job && current.state === 'accord' ? [{ label: t('Utiliser mon UnSpike'), detail: t('La carte et la place de sa fenêtre iront dans son dossier'), icon: 'check' as const, key: 'spike:adopt', run: install }] : []),
-          ...(!job && updatable(current) ? [{ label: t('Mettre à jour UnSpike'), detail: t('Version {version}, depuis {host}', { version: UNSPIKE_SOURCE.version, host: new URL(UNSPIKE_SOURCE.url).hostname }), icon: 'download' as const, key: 'spike:update', ...(badgeOn() ? { attention: true } : {}), run: install }] : []),
+          ...(!job && updatable(current) ? [{ label: t('Mettre à jour UnSpike'), detail: updateButtonDetail(), icon: 'download' as const, key: 'spike:update', ...(badgeOn() ? { attention: true } : {}), run: install }] : []),
           ...(!job && current.state === 'pret' ? [{ label: current.origin === 'repris' ? t('Ne plus utiliser') : t('Retirer'), detail: t('Cartes, records et réglages restent'), icon: 'trash' as const, key: 'spike:remove', run: () => confirmRemove(current.origin, show) }] : []),
           ...(!job && screenPending(current) ? [screenAction()] : []),
           { label: t('Retour'), icon: 'back' as const, key: 'back', run: back },
@@ -712,21 +746,12 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
   return {
     open,
     openEmulator,
-    emulatorAction: (back) => ({
-      label: 'UnSpike', // i18n-ignore : nom du logiciel
-      detail: `${t('Essai')} · ${engineLine()} · ${t('programme des machines Stern SPIKE 2')}`,
-      icon: 'flipper',
-      ...(badgeOn() ? { attention: true } : {}),
-      key: 'emulateur:unspike',
-      opens: false as const, // une ligne par émulateur de la liste (donnée) ; `back` change selon la liste qui l'ouvre
-      run: () => openEmulator(back),
-    }),
+    emulatorDetail: () => `${t('Essai')} · ${engineLine()} · ${t('programme des machines Stern SPIKE 2')}`,
     updateBadge: badgeOn,
-    updateAction: (back) =>
-      badgeOn()
-        ? [{ label: t('UnSpike : mise à jour disponible'), detail: updateDetail(), icon: 'upgrade', attention: true, key: 'spike:update-line', opens: false as const /* la page d'UnSpike (donnée) */, run: () => openEmulator(back) }]
-        : [],
+    refreshBadge,
     dispose() {
+      if (timer) clearTimeout(timer);
+      timer = undefined;
       stopWatch();
       cancel();
     },

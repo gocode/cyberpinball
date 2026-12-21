@@ -1,4 +1,4 @@
-// Catalogue anglais : pré-réglages de qualité de VPX (app/src/qualite-vpx.ts, Menu système > Ma borne > VPX).
+// Catalogue anglais : pré-réglages de qualité de VPX (app/src/qualite-vpx.ts, Menu système > Ma borne > Émulateurs > VPX).
 // Clé : le texte français tel qu'il est passé à t() ou tn().
 export const messages: Record<string, string> = {
   'Pré-réglages': 'Presets',
@@ -40,8 +40,8 @@ export const messages: Record<string, string> = {
     'Same as the cabinet (Auto) · {mode} for this table',
   'Auto pour cette table':
     'Auto for this table',
-  'Le choix de Ma borne > VPX > Pré-réglages, comme les autres tables : {mode}':
-    'The choice in My cabinet > VPX > Presets, like the other tables: {mode}',
+  'Le choix de Ma borne > Émulateurs > VPX > Pré-réglages, comme les autres tables : {mode}':
+    'The choice in My cabinet > Emulators > VPX > Presets, like the other tables: {mode}',
   'Ajusté d’après les parties de cette table seule : plus léger si la carte graphique sature, plus beau quand elle a de la marge.':
     'Adjusted from the games of this table alone: lighter if the graphics card is maxed out, more beautiful when it has headroom.',
   'Tes propres réglages (Réglages de VPX, et Réglages de cette table) : aucun pré-réglage pour cette table.':

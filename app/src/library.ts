@@ -373,6 +373,7 @@ import { vpxCorrigeInPlace } from './vpx-corrige';
 import { activeVpxIni, audioOutputs, usbDevices, vpxFrontRearSound } from './vpx-ini';
 import { cachedScript, holdScriptCache, readScript, rememberScript, type ScriptResult } from './vbs';
 import { registeredUnspike } from './unspike';
+import { createVpmuMenu } from './vpmu-menu';
 import { createSpikeScreens, spikeOriginal, spikeServices, spikeCopyOf, spikeTargetOf } from './unspike-menu';
 import { OFFSCREEN } from './offscreen';
 import { diagnoseQuickly, otherPackNamesOf, surveyInWorker, type QuickDoctorInput, type SurveyResult } from './table-survey';
@@ -1677,6 +1678,20 @@ export function createLibrary(host: LibraryHost) {
     ...(host.sternMachine ? { prepareMachine: host.sternMachine.prepare, machinePending: host.sternMachine.pending } : {}),
   });
 
+  // Émulateurs (Menu système > Ma borne > Émulateurs) : une page par émulateur de flipper, à côté de VPX. La pastille de mise à
+  // jour d'UnSpike (unspike-update.ts) monte de sa page à « Émulateurs », « Ma borne » et la roue dentée (systemAttention).
+  provideSystemItem('unspike', {
+    get detail() {
+      return spikeUi.emulatorDetail();
+    },
+    get attention() {
+      return spikeUi.updateBadge();
+    },
+    // opens: false : la page d'UnSpike est faite à l'ouverture (unspike-menu.ts), ses lignes ne sont pas dans l'index.
+    run: () => spikeUi.openEmulator(() => openSystem()),
+  });
+  provideSystemItem('vpmu', createVpmuMenu({ library: { openCustom: (build, at) => openCustom(build, at), openSystem: () => openSystem() }, openTrial: (back) => runSystemItem('vpx-trial', back) }).item);
+
   // Mises à jour des tables installées : comparées à la base VPS en cache, en arrière-plan (table-updates.ts).
   const tableUpdates = createTableUpdates({
     dataDir: () => host.dataDir,
@@ -2953,7 +2968,8 @@ export function createLibrary(host: LibraryHost) {
       // réglages) : lu à l'ouverture de la rubrique, gardé pour les touches qui suivent.
       const shown = kept(`entry:${id}`, () => ({
         label: item?.label ?? entry.label,
-        detail: isSystemGroup(id) ? SYSTEM_GROUPS[id].detail : item?.detail,
+        // Les émulateurs disent leur état sur leur ligne (21/12/2026) : VPX, sa version installée ; UnSpike et VPMU, leur ligne à eux.
+        detail: id === 'vpx' ? t('{vpx} · réglages pour toutes les tables, autres versions installées', { vpx: host.vpxVersion?.() ? `VPX ${host.vpxVersion()}` : 'VPX' }) : isSystemGroup(id) ? SYSTEM_GROUPS[id].detail : item?.detail,
         attention: systemAttention(id),
         tone: item?.tone,
         badge: item?.badge,
@@ -4853,8 +4869,6 @@ export function createLibrary(host: LibraryHost) {
       ...(addFromFriend ? [{ label: t('Depuis un ami…'), detail: addFromFriend.detail(), icon: 'friend-list' as const, run: () => addFromFriend!.open(() => openAdd()) }] : []),
       { label: t('Récupérés et attendus'), detail: kept('attendus', () => catalogUi.summary()), icon: 'inbox', opens: false as const, run: () => catalogUi.openWaitList(() => openAdd()) },
       { label: SYSTEM_ITEMS['table-updates'].label, detail: tableUpdatesDetail(), icon: 'upgrade', attention: tableUpdates.attention(), run: () => runSystemItem('table-updates', () => openAdd()) },
-      // La pastille d'une mise à jour d'UnSpike (unspike-update.ts) : la ligne n'existe que tant qu'elle est utile, et mène à son bouton.
-      ...spikeUi.updateAction(() => openAdd()),
       { label: t('Comptes des sites'), detail: t('vpuniverse.com, vpforums.org… : connexions gardées'), icon: 'account', opens: false as const, run: () => catalogUi.openAccounts() },
       catalogUi.webAction('add.funnel', { query: partWebQuery('table', 'table'), received: (file) => startImport([file], 'copy', undefined, undefined, true) }, () => openAdd()),
       { label: t('Retour'), icon: 'back', run: () => openSystem() },
@@ -6489,7 +6503,7 @@ export function createLibrary(host: LibraryHost) {
         rows.push({ ...versionPlanRow(tp), action: 2 + choiceActions.length });
         choiceActions.push({ label: t('Mettre à jour ou garder les deux'), detail: path.basename(tp.folder), run: () => go({ kind: 'addVersionChoice', plan: s, key }) });
       }
-      // Le VPX de la table, seulement quand un autre VPX est dans Menu système > Ma borne > VPX > Autres versions de VPX.
+      // Le VPX de la table, seulement quand un autre VPX est dans Menu système > Ma borne > Émulateurs > VPX > Autres versions de VPX.
       if ((others.length || trialOffer) && tp.steps.some((st) => st.kind === 'table')) {
         const choice = planVpx.choiceFor(s, tp, others, s.ownVpx);
         const chosen = others.find((v) => v.id === choice);
@@ -8243,10 +8257,6 @@ export function createLibrary(host: LibraryHost) {
     openCustom,
     /** Un import resté inachevé : l'écran « Reprendre » s'ouvre (au lancement suivant) ; faux sans import à reprendre. */
     offerImportResume,
-    /** La ligne « UnSpike » du catalogue des émulateurs ; `back` y ramène. */
-    spikeEmulator: (back: () => void) => spikeUi.emulatorAction(back),
-    /** Une mise à jour d'UnSpike est utile : la pastille de la roue dentée, de la grille Jeux et des écrans qui y mènent. */
-    spikeUpdateBadge: () => spikeUi.updateBadge(),
     /** « Reprendre les listes de Popper » (Collections) : ses listes de lecture en collections ; `back` y ramène. */
     openPopperCollections: (back: () => void) => popperCollections.open(back),
     /** L'écran affiché est-il celui que construit `build` ? Une fonction tierce (Jeux) ne revient que sur le sien. */

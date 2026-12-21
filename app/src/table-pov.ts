@@ -1,7 +1,7 @@
 // Fiche d'une table > Gérer la table… > Point de vue (bêta, 22/11/2026 ; images du cadrage, 23/11/2026) : ce qui cadre
 // la table, et le choix du joueur, chaque cadrage montré sur une image de la table rendue par VPX (framing-preview.ts)
 // en vue borne, jamais à l'aveugle :
-// - « Cadrage de la borne » : le style choisi pour toutes les tables (Menu système › Ma borne › VPX › Cadrage des tables) ;
+// - « Cadrage de la borne » : le style choisi pour toutes les tables (Menu système › Ma borne › Émulateurs › VPX › Cadrage des tables) ;
 // - les autres styles, pour cette table seule (framing-styles.ts) ;
 // - « POV … » : le point de vue préparé pour cette table et fourni avec elle (.pov, ou « <table> POV.ini »), appliqué à
 //   elle seule en cadrage manuel, si les flippers restent du côté du joueur sur cette borne (packages/core/src/povview.ts) ;

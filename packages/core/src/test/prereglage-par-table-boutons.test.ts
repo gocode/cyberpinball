@@ -3,7 +3,7 @@
 // borne, jamais une touche du clavier ni un appel direct :
 // - la fiche de la table : Gérer la table… > Pré-réglage de VPX > un mode, retenu ;
 // - le menu en partie (MagnaSave) : sa ligne, changée à Start, et « Tous les réglages de VPX » atteint de la même façon ;
-// - Menu système > Ma borne > VPX > Pré-réglages > Par table > la table > un mode ;
+// - Menu système > Ma borne > Émulateurs > VPX > Pré-réglages > Par table > la table > un mode ;
 // - « La table rame » : le bouton « Passer cette table en Léger », atteint aux flippers et validé par Start.
 // Les trois écrans de la bibliothèque tournent dans la vraie bibliothèque, sous Electron, hors écran.
 
@@ -204,9 +204,10 @@ export async function parcours(): Promise<void> {
     assert.match(play?.detail ?? '', new RegExp(t('Léger')), '« Jouer » dit le pré-réglage qui va se lancer');
     console.log('fiche : Léger choisi aux flippers et à Start');
 
-    // 2. Menu système > Ma borne > VPX > Pré-réglages > Par table > la table > Comme la borne.
+    // 2. Menu système > Ma borne > Émulateurs > VPX > Pré-réglages > Par table > la table > Comme la borne.
     library.openSystem();
     choose(library, t('Ma borne'));
+    choose(library, t('Émulateurs'));
     choose(library, 'VPX');
     choose(library, t('Pré-réglages'));
     choose(library, t('Par table'));

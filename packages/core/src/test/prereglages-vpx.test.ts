@@ -1,4 +1,4 @@
-// Pré-réglages de qualité de VPX (22/11/2026) : Menu système > Ma borne > VPX > Pré-réglages, avec
+// Pré-réglages de qualité de VPX (22/11/2026) : Menu système > Ma borne > Émulateurs > VPX > Pré-réglages, avec
 // Auto (choisi d'après la machine, puis ajusté d'après le temps de rendu de la carte graphique relevé à chaque partie)
 // et des modes prêts à l'emploi. Invariants : un réglage du joueur l'emporte toujours (Personnalisé, jamais écrasé) ;
 // les modes n'écrivent que leurs clés, dans les bornes de VPX ; la VR garde son propre profil ; le mode Auto descend
@@ -210,7 +210,7 @@ test('après une partie, le mode Auto s’ajuste ; une autre carte graphique ou 
   }
 });
 
-test('Menu système > Ma borne > VPX > Pré-réglages, en tête ; branché avant et après chaque partie', () => {
+test('Menu système > Ma borne > Émulateurs > VPX > Pré-réglages, en tête ; branché avant et après chaque partie', () => {
   assert.equal((SYSTEM_GROUPS.vpx.entries as readonly string[])[0], 'vpx-presets');
   assert.ok(systemPathOf('vpx-presets'));
   const frontend = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');

@@ -5965,8 +5965,6 @@ const gamesMenu = createGamesMenu({
   builtin: (module) => (module === 'rythme' ? { open: (closed, options) => rhythmGame.open(closed, options), close: () => rhythmGame.close() } : undefined),
   downloads: library.downloads.manager,
   emulators: { browse: browseForEmulatorGames },
-  extraEmulators: (back) => [library.spikeEmulator(back)],
-  emulatorsAttention: () => library.spikeUpdateBadge(),
   log: (line) => console.log(line),
 });
 library.downloads.opener('jeux', () => openGames());

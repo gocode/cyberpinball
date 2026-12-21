@@ -2,7 +2,7 @@
 
 ## Réglages de VPX
 
-Écran des tables, touche R (ou Menu système > Ma borne > VPX > « Réglages de VPX ») ; seul : `npx electron app --reglages [--table=<morceau du nom>]`, action « reglages » du lanceur.
+Écran des tables, touche R (ou Menu système > Ma borne > Émulateurs > VPX > « Réglages de VPX ») ; seul : `npx electron app --reglages [--table=<morceau du nom>]`, action « reglages » du lanceur.
 
 - La liste des réglages n'est pas codée à la main : `npm run vpx-schema` lit `src/core/Settings_properties.inl` du code source de VPX au commit de la version installée (`sourceCommit` du manifeste) et écrit `packages/installer/vpx-settings/<version>.json`.
   Il y ajoute les réglages que les plugins déclarent à leur chargement, lus dans le dossier `plugins/` du même commit (`packages/core/src/vpx-plugin-settings.ts`) : `[Plugin.<id>] Enable` de chaque plugin (`plugin.cfg`), les macros `MSGPI_*_SETTING` réellement enregistrées (`RegisterSetting`), et `[Backglass|ScoreView|Topper] Priority.<moteur>` pour chaque moteur de rendu des fenêtres annexes.
@@ -41,7 +41,7 @@ Dans « Réglages de cette table », l'onglet « Machine » règle la machine el
 
 ### Pré-réglages de qualité (bêta)
 
-Menu système > Ma borne > VPX > « Pré-réglages » propose Auto, Léger, Performance, Équilibré, Qualité, Ultra et Personnalisé ; le choix actif porte une coche et un badge contrasté.
+Menu système > Ma borne > Émulateurs > VPX > « Pré-réglages » propose Auto, Léger, Performance, Équilibré, Qualité, Ultra et Personnalisé ; le choix actif porte une coche et un badge contrasté.
 Après mise à jour, une borne existante reste en Personnalisé et garde ses réglages jusqu'à votre choix.
 Auto part prudemment de la carte graphique et du playfield, puis ajuste la qualité entre les parties selon le temps de rendu GPU mesuré par VPX corrigé, jamais en partie.
 Les profils VR, les réglages propres à une table et les configurations de borne restent indépendants.
@@ -49,7 +49,7 @@ Personnalisé retrouve les réglages conservés avant le premier pré-réglage ;
 **Léger** est plus fluide que Performance, pour une carte graphique qui sature (playfield 4K, tables lourdes) : l'image est calculée à 75 % puis agrandie, et les textures sont limitées à 2048 pixels, ce qui réduit beaucoup la mémoire vidéo, au prix d'une image un peu moins nette.
 En quittant Léger, ta propre limite de textures revient.
 Le mode Auto peut descendre jusqu'à Léger quand la carte graphique sature encore en Performance, et remonter dès que la marge revient ; il ne démarre jamais en Léger.
-Chaque table peut avoir son propre pré-réglage (Auto, Léger, Performance, Équilibré, Qualité, Ultra ou Personnalisé), sinon elle reste « Comme la borne » ; le choix se fait sur la fiche de la table, dans le menu en partie (pour la partie suivante) ou dans Menu système > Ma borne > VPX > Pré-réglages > Par table.
+Chaque table peut avoir son propre pré-réglage (Auto, Léger, Performance, Équilibré, Qualité, Ultra ou Personnalisé), sinon elle reste « Comme la borne » ; le choix se fait sur la fiche de la table, dans le menu en partie (pour la partie suivante) ou dans Menu système > Ma borne > Émulateurs > VPX > Pré-réglages > Par table.
 Le réglage de la borne n'est jamais modifié pour une table : la partie se joue avec une copie des réglages de VPX, et ce que tu changes dans VPX pendant la partie est ensuite repris par la borne.
 En mode Auto, chaque table apprend son propre niveau : une table lourde descend seule sans rendre les autres moins belles, et une table réglée sur un mode fixe n'est jamais mesurée.
 Quand une table rame parce que la carte graphique est saturée, le diagnostic le dit avec sa charge, et propose un bouton qui passe cette table seule en mode plus léger.

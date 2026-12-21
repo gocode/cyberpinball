@@ -101,6 +101,7 @@ function screensOn(e: ReturnType<typeof installedEngine>) {
     openPage: () => {},
     services: { registry: { registered: () => e.dll, register: async () => {}, unregister: async () => {} } },
     badgeEveryMs: 0,
+    badgeDelayMs: 0,
   });
   const page = () => {
     screens.openEmulator(() => {});
@@ -109,43 +110,60 @@ function screensOn(e: ReturnType<typeof installedEngine>) {
   return { screens, page };
 }
 
-test('de la pastille au bouton : la ligne de « Ajouter une table », la ligne d’UnSpike, le bouton ; éteinte une fois à jour, bouton gardé tant qu’il sert', () => {
+test('de la pastille au bouton : calculée après coup, jamais en bloquant ; éteinte une fois à jour, bouton gardé tant qu’il sert', async () => {
   assert.ok(U.isPrerelease(UNSPIKE_SOURCE.version), 'ce scénario suppose la source en bêta : avec une version finale, la pastille serait allumée sans carte (voir la règle ci-dessus)');
   const e = installedEngine('ancien', '1.1.0', OLD_INI);
   const { screens, page } = screensOn(e);
   const update = () => page().find((a) => a.key === 'spike:update');
 
+  // Avant tout calcul : la dernière réponse gardée (fausse), sans rien lire. Le calcul est demandé à part.
+  assert.equal(screens.updateBadge(), false, 'la demande ne calcule rien : réponse gardée, fausse avant le premier calcul');
   // Une bêta, aucune carte plus récente : le bouton est là (c'est ainsi que l'essai se fait), sans pastille.
-  assert.equal(screens.updateBadge(), false);
-  assert.deepEqual(screens.updateAction(() => {}), [], 'pas de ligne dans « Ajouter une table »');
-  assert.equal(screens.emulatorAction(() => {}).attention, undefined);
+  assert.equal(await screens.refreshBadge(), false);
   assert.ok(update(), 'le bouton « Mettre à jour UnSpike » reste visible');
   assert.equal(update()!.attention, undefined, 'sans pastille');
 
   // Le joueur a la carte de Godzilla LE 1.17.0 : la pastille, de bout en bout.
   write(path.join(e.downloads, NEWER_FILE));
-  assert.equal(screens.updateBadge(), true);
-  const [line] = screens.updateAction(() => {});
-  assert.equal(line?.attention, true, 'la ligne qui mène à UnSpike porte la pastille');
-  assert.match(line!.label, /UnSpike/);
-  assert.equal(screens.emulatorAction(() => {}).attention, true, 'la ligne UnSpike de « Ajouter un émulateur » aussi');
+  assert.equal(await screens.refreshBadge(), true);
+  assert.equal(screens.updateBadge(), true, 'la réponse gardée suit le calcul');
   assert.equal(update()!.attention, true, 'et le bouton');
+  assert.match((update() as { detail?: string }).detail ?? '', /carte SD plus récente attend dans Téléchargements.*Tes cartes, records et réglages restent/, 'le bouton dit pourquoi la pastille s’allume, et que les cartes restent');
 
   // La mise à jour faite (version posée par l'installation, catalogue de la nouvelle version) : tout s'éteint.
   write(path.join(e.dir, 'compat', 'roms.ini'), PINNED_ROMS_INI);
   write(path.join(e.data, 'unspike.json'), JSON.stringify({ dll: e.dll, version: UNSPIKE_SOURCE.version, origin: 'installe' }));
-  assert.equal(screens.updateBadge(), false);
-  assert.deepEqual(screens.updateAction(() => {}), []);
-  assert.equal(screens.emulatorAction(() => {}).attention, undefined);
+  assert.equal(await screens.refreshBadge(), false);
   assert.equal(update(), undefined, 'à jour : plus de bouton');
 });
 
-test('l’UnSpike du joueur n’a jamais la pastille, carte plus récente ou non', () => {
+test('la demande de la pastille ne lit jamais le disque : ni registre, ni dossier, ni zip', () => {
+  const e = installedEngine('rapide', '1.1.0', OLD_INI);
+  write(path.join(e.downloads, NEWER_FILE));
+  let registry = 0;
+  const screens = M.createSpikeScreens({
+    dataDir: e.data,
+    root: () => root,
+    appDir: root,
+    library: { openCustom: () => {}, openNotice: () => {}, openSheet: () => {}, changed: () => {}, showing: () => true, reloadTables: () => {} },
+    tables: () => [],
+    tablesDir: () => path.join(root, 'tables'),
+    downloadsDir: () => e.downloads,
+    openPage: () => {},
+    services: { registry: { registered: () => (registry++, e.dll), register: async () => {}, unregister: async () => {} } },
+    badgeEveryMs: 0,
+    badgeDelayMs: 60_000,
+  });
+  for (let i = 0; i < 20; i += 1) screens.updateBadge();
+  assert.equal(registry, 0, 'rien n’est lu pendant le dessin');
+  screens.dispose();
+});
+
+test('l’UnSpike du joueur n’a jamais la pastille, carte plus récente ou non', async () => {
   const e = installedEngine('repris', '1.1.0', OLD_INI, 'repris');
   write(path.join(e.downloads, NEWER_FILE));
   const { screens, page } = screensOn(e);
-  assert.equal(screens.updateBadge(), false);
-  assert.deepEqual(screens.updateAction(() => {}), []);
+  assert.equal(await screens.refreshBadge(), false);
   assert.equal(page().find((a) => a.key === 'spike:update'), undefined, 'Cyber Pinball ne met pas à jour l’installation du joueur');
 });
 

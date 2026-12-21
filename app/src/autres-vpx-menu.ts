@@ -1,4 +1,4 @@
-// Menu système > Ma borne > VPX > Autres versions de VPX (autres-vpx.ts) : les VPX déjà installés sur le PC (10.7,
+// Menu système > Ma borne > Émulateurs > VPX > Autres versions de VPX (autres-vpx.ts) : les VPX déjà installés sur le PC (10.7,
 // 10.6…) que des tables peuvent choisir ; jamais un de la même série que celui de Cyber Pinball (ownVpxReplaces). Ceux des autres installations (PinUP Popper, PinballX, dossier de VPX)
 // sont proposés d'un Start ; un autre se choisit par son exécutable. Tant que la liste est vide, ni la fiche ni
 // l'installation d'une table ne proposent de choix.

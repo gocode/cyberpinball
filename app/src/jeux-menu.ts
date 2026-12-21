@@ -229,10 +229,6 @@ export interface GamesMenuHost {
   downloads?: Pick<DownloadManager, 'track'>;
   /** Ce que les émulateurs prennent au front-end (le navigateur intégré, pour les jeux) et que les essais remplacent. */
   emulators?: EmulatorServices;
-  /** Lignes de plus au catalogue des émulateurs (UnSpike). */
-  extraEmulators?(back: () => void): Action[];
-  /** Un émulateur de la liste a une mise à jour utile : la pastille de la case « Ajouter un émulateur ». */
-  emulatorsAttention?(): boolean;
   log?(line: string): void;
   now?(): Date;
   /** Essais. */
@@ -321,7 +317,6 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
     apply: (next) => save(next),
     home: (id) => (id ? showEntry(id) : showGrid()),
     ...(host.emulators ? { services: host.emulators } : {}),
-    ...(host.extraEmulators ? { extra: host.extraEmulators } : {}),
     log,
     now,
   });
@@ -535,7 +530,7 @@ export function createGamesMenu(host: GamesMenuHost): GamesMenu {
       list.map((g, i) => ({ ...face(g), ...tileLine(g), action: i })),
       { label: t('Ajouter un jeu'), detail: t('Catalogue ou jeu installé'), action: list.length },
       current,
-      { label: t('Ajouter un émulateur'), detail: t('MAME, pour les jeux d’arcade'), action: list.length + 1, ...(host.emulatorsAttention?.() ? { attention: true } : {}) },
+      { label: t('Ajouter un émulateur'), detail: t('MAME, pour les jeux d’arcade'), action: list.length + 1 },
     );
     v.count = list.length === 1 ? t('1 jeu sur la borne') : t('{n} jeux sur la borne', { n: list.length });
     if (list.every(isBuiltinGame)) v.note = t('Aucun autre jeu pour l’instant : prends-en un au catalogue ou ajoute un jeu installé.');

@@ -2,7 +2,7 @@
 
 ## VPX settings
 
-From the tables screen, R key (or System menu > My cabinet > VPX > "Réglages de VPX" (VPX settings)); standalone: `npx electron app --reglages [--table=<morceau du nom>]`, launcher action "reglages".
+From the tables screen, R key (or System menu > My cabinet > Emulators > VPX > "Réglages de VPX" (VPX settings)); standalone: `npx electron app --reglages [--table=<morceau du nom>]`, launcher action "reglages".
 
 - The list of settings is not hand-coded: `npm run vpx-schema` reads `src/core/Settings_properties.inl` from the VPX source code at the commit of the installed version (`sourceCommit` in the manifest) and writes `packages/installer/vpx-settings/<version>.json`.
   It adds the settings that plugins declare when they load, read from the `plugins/` folder of the same commit (`packages/core/src/vpx-plugin-settings.ts`): each plugin's `[Plugin.<id>] Enable` (`plugin.cfg`), the `MSGPI_*_SETTING` macros actually registered (`RegisterSetting`), and `[Backglass|ScoreView|Topper] Priority.<moteur>` for each rendering engine of the secondary windows.
@@ -41,7 +41,7 @@ In "Settings for this table", the "Machine" tab sets up the machine itself, with
 
 ### Quality presets (beta)
 
-System menu > My cabinet > VPX > "Presets" offers Auto, Light, Performance, Balanced, Quality, Ultra and Custom; the active choice has a checkmark and contrasting badge.
+System menu > My cabinet > Emulators > VPX > "Presets" offers Auto, Light, Performance, Balanced, Quality, Ultra and Custom; the active choice has a checkmark and contrasting badge.
 After an update, an existing cabinet stays in Custom and keeps its settings until you choose.
 Auto starts conservatively from the graphics card and playfield, then adjusts quality between games using GPU render time measured by patched VPX, never during a game.
 VR profiles, per-table overrides and cabinet configurations remain independent.
@@ -49,7 +49,7 @@ Custom restores the settings kept before the first preset; manually changing a g
 **Light** is smoother than Performance, for a graphics card that saturates (4K playfield, heavy tables): the image is rendered at 75% then scaled up, and textures are capped at 2048 pixels, which greatly reduces video memory, at the cost of a slightly less sharp image.
 When you leave Light, your own texture limit comes back.
 Auto mode can drop to Light when the graphics card still saturates in Performance, and climb back as soon as headroom returns; it never starts in Light.
-Each table can have its own preset (Auto, Light, Performance, Balanced, Quality, Ultra or Custom), otherwise it stays "Like the cabinet"; the choice is made on the table sheet, in the in-game menu (for the next game) or in System menu > My cabinet > VPX > Presets > Per table.
+Each table can have its own preset (Auto, Light, Performance, Balanced, Quality, Ultra or Custom), otherwise it stays "Like the cabinet"; the choice is made on the table sheet, in the in-game menu (for the next game) or in System menu > My cabinet > Emulators > VPX > Presets > Per table.
 The cabinet setting is never modified for a table: the game is played with a copy of the VPX settings, and what you change in VPX during the game is then taken back by the cabinet.
 In Auto mode, each table learns its own level: a heavy table drops on its own without making the others less beautiful, and a table set to a fixed mode is never measured.
 When a table lags because the graphics card is saturated, the diagnosis says so with its load, and offers a button that moves that table alone to a lighter mode.

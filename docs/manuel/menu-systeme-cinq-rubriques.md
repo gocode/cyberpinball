@@ -60,7 +60,7 @@ Le bouton de retour d'un écran ouvert après une saisie au clavier à l'écran 
 **Mode débogage** (Menu système > Ma borne > Santé et sauvegardes > « Mode débogage »).
 Il affiche en direct, dans un coin de l'écran de ton choix (le backglass par défaut, sinon le DMD, sinon le playfield), les mesures de tous tes écrans : cadence de chaque fenêtre du front-end, cadence de VPX en partie sur la dernière minute, à-coups et leur cause probable, temps de chargement des médias et étapes du lancement, processeur, mémoire, carte graphique.
 Une ligne compacte ou un panneau détaillé ; sur le DMD, une bande lisible de loin.
-Le panneau détaillé, dans sa rubrique Système, dit aussi le pré-réglage de qualité de VPX en vigueur (Auto avec le mode du moment, Performance, Équilibré, Qualité, Ultra ou Personnalisé), comme dans Menu système > Ma borne > VPX > Pré-réglages ; la ligne compacte et la bande ne changent pas.
+Le panneau détaillé, dans sa rubrique Système, dit aussi le pré-réglage de qualité de VPX en vigueur (Auto avec le mode du moment, Performance, Équilibré, Qualité, Ultra ou Personnalisé), comme dans Menu système > Ma borne > Émulateurs > VPX > Pré-réglages ; la ligne compacte et la bande ne changent pas.
 Il ne gêne pas la partie : la fenêtre est transparente, ne prend jamais le focus ni les clics, n'apparaît pas dans les enregistrements et ne s'ouvre jamais dans le casque ; sur le playfield, le panneau est réduit pour ne pas cacher la table.
 Éteint, rien ne tourne.
 « Joindre aux rapports », dans le même écran, ajoute les mesures des 10 dernières minutes au rapport technique (fichier `debogage.json`, sans chemin ni nom de compte).

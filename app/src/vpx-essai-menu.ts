@@ -1,4 +1,4 @@
-// Menu système > Ma borne > VPX > « VPX d’essai (bêta) » (vpx-essai.ts) : basculer entre le VPX de Cyber Pinball et une préversion de
+// Menu système > Ma borne > Émulateurs > VPX > « VPX d’essai (bêta) » (vpx-essai.ts) : basculer entre le VPX de Cyber Pinball et une préversion de
 // VPX décrite dans le manifeste, sur la même installation. Ouvert à tout joueur, en bêta, avec son avertissement.
 //
 // La préversion est une release publique de VPX : téléchargée dans downloads\ (suivie dans les téléchargements,

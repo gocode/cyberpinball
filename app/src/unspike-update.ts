@@ -11,6 +11,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
+const yieldLoop = () => new Promise<void>((resolve) => setImmediate(resolve));
+
 import { compareCardVersions, readZipEntries, unknownVersion, type SpikeCard } from '@cyberpinball/core';
 
 /** « 1.3.0-beta.2 », « 1.4.0-rc.1 » : une version d'essai, pas une version finale. */
@@ -87,6 +89,49 @@ export interface UpdateBadgeInput {
 
 /** La pastille : une mise à jour utile existe. Fausse pour l'UnSpike du joueur, que Cyber Pinball ne touche pas. */
 export function updateBadge(input: UpdateBadgeInput): boolean {
+  const { installed, source } = input;
+  if (!installed || installed.origin !== 'installe') return false;
+  if (compareEngineVersions(installed.version || '0', source) >= 0) return false;
+  return isPrerelease(source) ? input.cardWaiting() : true;
+}
+
+/**
+ * La même recherche que cardWaitingForUpdate, sans bloquer la boucle : les dossiers se lisent par fs.promises et la
+ * boucle est rendue après chaque zip (le sommaire d'un zip de 8 Go, lu d'un trait, a pris 671 ms au démarrage de la
+ * borne, le 21/12/2026). C'est celle de la pastille ; la version synchrone ne sert plus qu'aux essais.
+ */
+export async function cardWaitingForUpdateAsync(dirs: readonly string[], installed: readonly SpikeCard[], planned: readonly SpikeCard[]): Promise<SpikeCard | undefined> {
+  const names = new Set<string>();
+  for (const dir of dirs) {
+    let list: string[] = [];
+    try {
+      list = await fs.promises.readdir(dir);
+    } catch {
+      continue;
+    }
+    for (const name of list) {
+      try {
+        if (/\.(raw|img)$/i.test(name)) names.add(name);
+        else if (/\.zip$/i.test(name)) {
+          await yieldLoop();
+          for (const entry of readZipEntries(path.join(dir, name)) ?? []) if (/\.(raw|img)$/i.test(entry.name)) names.add(entry.name);
+        }
+      } catch {
+        // fichier en cours d'écriture ou illisible : ignoré, revu au passage suivant
+      }
+    }
+  }
+  for (const name of names) {
+    const unknown = unknownVersion(installed, name);
+    if (!unknown?.newer) continue;
+    const card = planned.find((c) => c.file.toLowerCase() === path.basename(name).toLowerCase());
+    if (card) return card;
+  }
+  return undefined;
+}
+
+/** La pastille, avec une lecture des dossiers qui peut attendre (unspike-menu.ts). */
+export async function updateBadgeAsync(input: Omit<UpdateBadgeInput, 'cardWaiting'> & { cardWaiting(): Promise<boolean> }): Promise<boolean> {
   const { installed, source } = input;
   if (!installed || installed.origin !== 'installe') return false;
   if (compareEngineVersions(installed.version || '0', source) >= 0) return false;

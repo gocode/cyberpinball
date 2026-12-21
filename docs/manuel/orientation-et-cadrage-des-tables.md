@@ -156,7 +156,7 @@ Avec VPX corrigé, « Ajuster la table » garde le fond du plateau à l'écran :
 
 ### Cadrage des tables et Point de vue : styles, aperçus, historique (bêta)
 
-Menu système › Ma borne › VPX › Cadrage des tables choisit le style commun de la borne : sur un écran 16:9, une table ne tient pas sans compromis.
+Menu système › Ma borne › Émulateurs › VPX › Cadrage des tables choisit le style commun de la borne : sur un écran 16:9, une table ne tient pas sans compromis.
 Les trois formats se nomment pour dire ce qu'ils font : « Plein cadre, bas rogné » (par défaut), « Table entière, bandes » et « Plein cadre, table élargie ».
 Chacun est montré sur ta propre table, rendu par VPX sans rien afficher sur la borne : la vignette dit « VPX génère le rendu… » avec un loader animé pendant ce temps.
 Les aperçus ont un fond rayé bleuté là où VPX rend du noir pur (bandes, marges), pour voir où commencent les bords de la table, et un liseré clair autour de l'image.

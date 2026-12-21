@@ -1,4 +1,4 @@
-// Pré-réglages de qualité de VPX (Menu système > Ma borne > VPX > Pré-réglages, 22/11/2026) : des modes prêts à
+// Pré-réglages de qualité de VPX (Menu système > Ma borne > Émulateurs > VPX > Pré-réglages, 22/11/2026) : des modes prêts à
 // l'emploi pour les réglages graphiques de VPX, et un mode Auto qui en choisit un d'après la machine, puis l'ajuste
 // d'après ce que la carte graphique a vraiment fait pendant les parties.
 //

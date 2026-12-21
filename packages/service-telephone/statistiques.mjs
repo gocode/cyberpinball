@@ -33,7 +33,7 @@ export const STATS_FUNCTIONS = [
   'invite', 'controle-parental', 'sauvegardes', 'mises-a-jour-tables', 'medias', 'nouveautes', 'retours', 'recherche',
 ];
 export const STATS_MENUS = [
-  'tables', 'medias-roms', 'migration', 'borne', 'vpx', 'dmd', 'realite-virtuelle', 'demarrage', 'sante',
+  'tables', 'medias-roms', 'migration', 'borne', 'emulateurs', 'unspike', 'vpmu', 'vpx', 'dmd', 'realite-virtuelle', 'demarrage', 'sante',
   'amis', 'arene', 'progression', 'mon-profil', 'switch-profile', 'profils-borne', 'modifier-profil', 'confidentialite', 'compte',
   'groupes-salons', 'reglages-communaute', 'aide', 'quitter', 'all-tables', 'collections', 'wheel',
   'add-table', 'table-updates', 'downloads', 'roms', 'missing-media', 'menu-media', 'jukebox', 'account',

@@ -513,7 +513,7 @@ export const NEWS: readonly NewsItem[] = [
         t('Chaque table peut aussi avoir le sien : un autre style, le POV fourni ou celui de la communauté, et un retour arrière. Les tables reprises d’une autre installation gardent le cadrage qu’elles avaient.'),
       ];
     },
-    get where() { return t('Menu système › Ma borne › VPX › Cadrage des tables'); },
+    get where() { return t('Menu système › Ma borne › Émulateurs › VPX › Cadrage des tables'); },
     reach: { kind: 'system', id: 'vpx-framing' },
     beta: true,
   },
@@ -561,7 +561,7 @@ export const NEWS: readonly NewsItem[] = [
         t('Ou choisis toi-même : Performance, Équilibré, Qualité ou Ultra. Un réglage changé à la main dans Réglages de VPX passe en Personnalisé : Cyber Pinball n’y touche plus.'),
       ];
     },
-    get where() { return t('Menu système › Ma borne › VPX › Pré-réglages'); },
+    get where() { return t('Menu système › Ma borne › Émulateurs › VPX › Pré-réglages'); },
     reach: { kind: 'system', id: 'vpx-presets' },
     beta: true,
   },
