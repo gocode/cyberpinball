@@ -727,7 +727,7 @@ import { createPowerMenu } from './power';
 import { readWakeDevices } from './arcade-hours';
 import { createLedService } from './led-live';
 import { discoverDudesCabMx, dudesCabPlugged, isDudesCabMx, type DudesCabMxDevice } from './led-dudescab-mx';
-import { capDofLeds, loadEventSettings, openTap, scriptCallsNoDof, startTap, tapMode, unspikeTapMode, tapPlanned, type DofButton, type DofTapDeps, type DofTapGame, type DofTapMode } from './dof-evenements-jeu';
+import { capDofLeds, loadEventSettings, openTap, scriptCallsNoDof, startTap, tapMode, unspikeModeAfterSleep, unspikeMuteReason, unspikeTapMode, tapPlanned, type DofButton, type DofTapDeps, type DofTapGame, type DofTapMode } from './dof-evenements-jeu';
 import { ledsHaveRom, rememberPinmame, rememberedPinmame, watchPinmame } from './led-rom';
 import { installationHintsIfKnown } from './installation-hints';
 import { createLedAnimations } from './led-animations';
@@ -9189,14 +9189,22 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     // dans Cabinet.xml, le moteur sans DOF les prend pour la partie, ROM ou pas ; les autres toys restent à DOF.
     // Table UnSpike : bandes aux effets de Cyber Pinball ; pour relayer ses autres toys, les bandes dorment aussi.
     const choice = { hasRom, b2sName: ledGame ? b2sNameOf(table) : undefined, noDofCalls: ledGame && !hasRom && tableCallsNoDof(table) };
-    let stern = ledGame && ledTap ? unspikeTapMode(dofTapDeps, { ...choice, unspike: Boolean(sternGame) }) : undefined;
+    const stern = ledGame && ledTap ? unspikeTapMode(dofTapDeps, { ...choice, unspike: Boolean(sternGame) }) : undefined;
     const slept = ledGame ? dofReplace.beforeGame(table, Boolean(ledTap), Boolean(stern?.rom)) : false;
     if (slept) dofSetupMemo = undefined;
-    else if (stern?.rom) stern = undefined; // libdof garderait les bandes : la table suit sa config, comme avant
+    // Bandes non endormies (Cabinet.xml écrit à la main...) : libdof les garderait. Le DOF de VPX seul serait muet pour
+    // une table UnSpike (aucune bobine PinMAME) : repli sur le relais de son DOF d'origine (unspikeModeAfterSleep).
+    const afterSleep = unspikeModeAfterSleep(stern, slept);
     const replaced = slept && !stern;
-    const dofMode: DofTapMode | undefined = stern ?? (replaced ? { kind: 'generique' } : ledGame ? tapMode(dofTapDeps, choice) : undefined);
+    const dofMode: DofTapMode | undefined = stern ? afterSleep.mode : replaced ? { kind: 'generique' } : ledGame ? tapMode(dofTapDeps, choice) : undefined;
+    if (afterSleep.relayFallback) console.log("LED de la partie : table UnSpike, bandes de la borne non endormies (voir la ligne [dof] au-dessus) : DOF d'origine relayé à libdof, qui garde les bandes."); // i18n-ignore : journal
+    // Jamais de partie UnSpike muette sans une ligne qui dit pourquoi.
+    if (sternGame && ledGame && !dofMode) console.log(`[avertissement] LED de la partie : table UnSpike sans aucun DOF (${unspikeMuteReason(dofTapDeps, Boolean(ledTap)) ?? 'raison inconnue'}).`); // i18n-ignore : journal
     // Au journal, le mode LED de chaque partie (25/11/2026 : une table à ROM jouée en effets sans ROM, sans trace).
-    if (stern) console.log(`LED de la partie : table UnSpike, bandes aux effets de Cyber Pinball (bobines de la machine Stern, contacts, boutons)${stern.rom ? ', autres toys relayés à DOF' : ''}.`); // i18n-ignore : journal
+    if (stern && !afterSleep.relayFallback) console.log(`LED de la partie : table UnSpike, bandes aux effets de Cyber Pinball (bobines de la machine Stern, contacts, boutons)${stern.rom ? ', autres toys relayés à DOF' : ''}.`); // i18n-ignore : journal
+    else if (stern) {
+      // Relais de repli : sa ligne est au-dessus.
+    }
     else if (replaced) console.log(`LED de la partie : effets de Cyber Pinball à la place du DOF de la table (${hasRom ? `ROM ${romsOf(table).join(', ') || 'au nom inconnu'}` : 'sans ROM'}).`); // i18n-ignore : journal
     else if (ledGame && hasRom) console.log(`LED de la partie : DOF de VPX (ROM ${romsOf(table).join(', ') || 'au nom inconnu'}).`); // i18n-ignore : journal
     else if (ledGame && !dofMode) console.log('LED de la partie : aucun effet (table sans ROM ; effets sans ROM coupés, ou pas de bandes décrites).'); // i18n-ignore : journal
@@ -9252,6 +9260,9 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
         fromOffset: pinmameLogFrom,
         onVerdict: (pinmame) => {
           if (pinmame === hasRom || gameLeds === undefined) return;
+          // Table UnSpike : PinMAME n'y fait jamais les effets (le programme Stern les garde) ; son verdict ne retient
+          // rien (il rendrait la table muette aux parties suivantes) et ne coupe jamais l'écoute en cours de partie.
+          if (sternGame) return void console.log(`LED de la partie : table UnSpike, PinMAME ${pinmame ? 'a démarré' : "n'a pas démarré"} (vpinball.log), sans effet sur les LED.`); // i18n-ignore : journal
           rememberPinmame(loc.dataDir, table.file, pinmame);
           // Remplacement : le moteur de Cyber Pinball garde les bandes, que PinMAME tourne ou non.
           if (replaced || dofMode?.kind === 'unspike') return void console.log(`LED de la partie : PinMAME ${pinmame ? 'a démarré' : "n'a pas démarré"} (vpinball.log) ; le moteur Cyber Pinball garde les bandes.`); // i18n-ignore : journal
@@ -9577,7 +9588,11 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   if (vpxDmdWatch) clearInterval(vpxDmdWatch);
   vpxDmdSilent = false;
   if (dofTap) dofTap.stop();
-  else if (ledTap) fs.rmSync(ledTap.file, { force: true });
+  else {
+    if (ledTap) fs.rmSync(ledTap.file, { force: true });
+    // Partie UnSpike finie sans écoute DOF : ce que le joueur a vécu (aucune LED) a sa ligne, avec la raison.
+    if (sternGame && ledGame) console.log(`[avertissement] UnSpike : partie terminée sans aucun DOF ni effet LED (${unspikeMuteReason(dofTapDeps, Boolean(ledTap)) ?? 'écoute arrêtée ou mode LED non retenu, voir "LED de la partie" plus haut'}).`); // i18n-ignore : journal
+  }
   dayDof(() => dofReplace.afterGame());
   gameLeds = undefined;
   vrFront.vrGameStop = undefined;

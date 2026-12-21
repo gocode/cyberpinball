@@ -130,3 +130,74 @@ test('table UnSpike : bandes au moteur de Cyber Pinball, toys relayés à DOF en
   assert.ok(calls.includes('relais stop') && calls.includes('stop'), calls.join(', '));
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+// Rapport _NaaCn-Czq (19/12/2026) : Batman 66 et Jaws en UnSpike sans aucun DOF sur une borne au Cabinet.xml écrit à la
+// main. Les bandes ne pouvaient pas dormir (remplacement impossible) : l'ancien code lâchait alors le mode UnSpike pour
+// celui d'une table à ROM (le plugin DOF de VPX), muet puisque le programme Stern garde les bobines.
+interface SleepModule {
+  unspikeModeAfterSleep(stern: Mode, slept: boolean): { mode: Mode; relayFallback: boolean };
+  unspikeMuteReason(deps: unknown, listening: boolean): string | undefined;
+}
+const sleep = tap as unknown as SleepModule;
+
+test('Cabinet.xml écrit à la main : la table UnSpike relaie son DOF d’origine au lieu de se taire', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-dof-unspike-main-'));
+  const logs: string[] = [];
+  const deps = {
+    dataDir: dir,
+    leds: () => LEDS,
+    service: {},
+    log: (line: string) => logs.push(line),
+    dof: () => ({ base: dir + path.sep, has: (rom: string) => rom === 'Galaxy' }),
+  };
+  // Config de la borne : bandes décrites, mais Cabinet.xml n'est pas celui de Cyber Pinball (owned: false).
+  const cabinetFile = path.join(dir, 'Cabinet.xml');
+  fs.writeFileSync(cabinetFile, '<Cabinet/>');
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const { createDofReplace } = require(path.join(APP, 'dist', 'dof-remplacement.js')) as { createDofReplace(host: unknown): { beforeGame(table: unknown, listening: boolean, needed?: boolean): boolean } };
+  const replace = createDofReplace({
+    tablesDir: () => dir,
+    dof: () => ({ cabinet: { file: cabinetFile, owned: false, strips: [{ name: 'Strip' }] } }),
+    changed: () => undefined,
+    log: (line: string) => logs.push(line),
+  });
+  // Table jugée « à ROM » (mémoire de PinMAME, nom de ROM dans le script...) : le cas qui se taisait.
+  for (const hasRom of [true, false]) {
+    const choice = { hasRom, b2sName: 'Galaxy', noDofCalls: false };
+    const stern = tap.tapMode(deps, { ...choice, unspike: true });
+    assert.deepEqual(stern, { kind: 'unspike', rom: 'Galaxy' });
+    const slept = replace.beforeGame({ id: 't', infoFile: path.join(dir, 't.info') }, true, true);
+    assert.equal(slept, false, 'Cabinet.xml écrit à la main : bandes impossibles à endormir');
+    assert.ok(logs.some((l) => /remplacement : impossible .*écrit à la main/.test(l)), logs.join('\n'));
+    const plan = sleep.unspikeModeAfterSleep(stern, slept);
+    assert.deepEqual(plan, { mode: { kind: 'relais', rom: 'Galaxy' }, relayFallback: true }, `hasRom ${hasRom}`);
+    // L'ancien chemin : mode UnSpike lâché, puis tapMode sans UnSpike : rien pour une table à ROM.
+    if (hasRom) assert.equal(tap.tapMode(deps, choice), undefined, 'ce que le joueur subissait : aucun mode, DOF de VPX muet');
+  }
+  // Bandes endormies : le mode UnSpike tel quel ; sans config DOF connue : les effets de Cyber Pinball seuls.
+  assert.deepEqual(sleep.unspikeModeAfterSleep({ kind: 'unspike', rom: 'Galaxy' }, true), { mode: { kind: 'unspike', rom: 'Galaxy' }, relayFallback: false });
+  assert.deepEqual(sleep.unspikeModeAfterSleep({ kind: 'unspike' }, false), { mode: { kind: 'unspike' }, relayFallback: false });
+  assert.deepEqual(sleep.unspikeModeAfterSleep(undefined, false), { mode: undefined, relayFallback: false });
+  fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('partie UnSpike muette : une raison est toujours donnée', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-dof-unspike-mute-'));
+  let leds: CabinetLeds | undefined = LEDS;
+  const deps = { dataDir: dir, leds: () => leds, service: {}, log: () => undefined };
+  assert.equal(sleep.unspikeMuteReason(deps, true), undefined, 'rien de muet');
+  assert.match(sleep.unspikeMuteReason(deps, false) ?? '', /écoute DOF de VPX non posée/);
+  leds = undefined;
+  assert.match(sleep.unspikeMuteReason(deps, true) ?? '', /aucune bande/);
+  leds = LEDS;
+  tap.saveEventSettings(dir, { enabled: false, originals: false, intensity: 70 });
+  assert.match(sleep.unspikeMuteReason(deps, true) ?? '', /coupés dans les réglages/);
+  // Invariant : tout mode absent d'une table UnSpike a une raison (les trois causes de unspikeTapMode sans mode).
+  for (const [listening, strips, off] of [[false, true, false], [true, false, false], [true, true, true]] as const) {
+    leds = strips ? LEDS : undefined;
+    tap.saveEventSettings(dir, off ? { enabled: false, originals: false, intensity: 70 } : { enabled: true, intensity: 70 });
+    const mode = listening ? tap.tapMode({ ...deps, leds: () => leds }, { hasRom: true, unspike: true, b2sName: 'X' }) : undefined;
+    if (mode === undefined) assert.ok(sleep.unspikeMuteReason({ ...deps, leds: () => leds }, listening), `muet sans raison : écoute ${listening}, bandes ${strips}, coupé ${off}`);
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
+});

@@ -160,6 +160,33 @@ export function unspikeTapMode(deps: DofTapDeps, table: DofTapChoice): Extract<D
   return rom ? { kind: 'unspike', rom } : { kind: 'unspike' };
 }
 
+/**
+ * Le mode d'une table UnSpike une fois ses bandes (peut-être) mises en sommeil dans Cabinet.xml.
+ * Bandes en sommeil : le moteur de Cyber Pinball les prend, libdof relaie les autres toys (`stern` tel quel).
+ * Bandes NON endormies (Cabinet.xml écrit à la main, pas de bandes décrites, écriture refusée) : le plugin DOF de
+ * VPX ne verrait jamais rien d'une table UnSpike (aucune bobine PinMAME : le programme Stern les garde), et un
+ * mode « DOF de VPX » serait muet (rapport _NaaCn-Czq, 19/12/2026 : Batman 66 et Jaws sans aucun DOF sur une borne
+ * à Cabinet.xml écrit à la main). La table se replie alors sur le relais de son DOF d'origine, libdof gardant les
+ * bandes comme pour une table originale ; sans config DOF connue, les effets de Cyber Pinball tournent seuls.
+ */
+export function unspikeModeAfterSleep(stern: Extract<DofTapMode, { kind: 'unspike' }> | undefined, slept: boolean): { mode: DofTapMode | undefined; relayFallback: boolean } {
+  if (!stern) return { mode: undefined, relayFallback: false };
+  if (slept || !stern.rom) return { mode: stern, relayFallback: false };
+  return { mode: { kind: 'relais', rom: stern.rom }, relayFallback: true };
+}
+
+/**
+ * Pourquoi une partie UnSpike n'aurait aucun DOF, ni relayé ni effet de Cyber Pinball (undefined : elle en aura).
+ * Dit à voix haute ce que le joueur ne voit pas : jamais de partie UnSpike muette sans une ligne qui le dit.
+ */
+export function unspikeMuteReason(deps: DofTapDeps, listening: boolean): string | undefined {
+  if (!listening) return 'écoute DOF de VPX non posée (controller.vbs de VPX non modifiable)'; // i18n-ignore : journal
+  if (!deps.leds()?.strips.length) return 'aucune bande de LED décrite dans Cabinet.xml'; // i18n-ignore : journal
+  const settings = loadEventSettings(deps.dataDir);
+  if (!settings.enabled && settings.originals === false) return 'effets LED et DOF des tables originales coupés dans les réglages'; // i18n-ignore : journal
+  return undefined;
+}
+
 /** Nom sous lequel la table se relaie à libdof ; undefined : pas de relais. */
 function relayRom(deps: DofTapDeps, table: DofTapChoice, settings: DofEventSettings): string | undefined {
   // Un script qui n'appelle jamais DOF n'enverrait rien à libdof : la config DOF de la borne, même complétée par

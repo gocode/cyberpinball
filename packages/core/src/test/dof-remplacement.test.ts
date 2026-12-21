@@ -223,7 +223,8 @@ test('Remplacement DOF : la partie d’une table en remplacement va au moteur Cy
   const src = fs.readFileSync(path.join(APP, 'src', 'frontend.ts'), 'utf8');
   assert.match(src, /const slept = ledGame \? dofReplace\.beforeGame\(table, Boolean\(ledTap\), Boolean\(stern\?\.rom\)\) : false;/);
   assert.match(src, /const replaced = slept && !stern;/);
-  assert.match(src, /const dofMode: DofTapMode \| undefined = stern \?\? \(replaced \? \{ kind: 'generique' \}/);
+  assert.match(src, /const dofMode: DofTapMode \| undefined = stern \? afterSleep\.mode : replaced \? \{ kind: 'generique' \}/);
+  assert.match(src, /const afterSleep = unspikeModeAfterSleep\(stern, slept\);/, 'bandes non endormies : repli sur le relais, jamais le DOF de VPX seul');
   assert.match(src, /if \(replaced \|\| dofMode\?\.kind === 'unspike'\) return void console\.log\(/, 'PinMAME ne reprend pas les bandes en cours de partie');
   assert.match(src, /if \(!replaced && !stern && simulated === undefined && !displayMode && !otherVpx && romsOf\(table\)\.length\) refreshRomFallback\(table\);/, 'le repli ne réveille pas les bandes');
 });
