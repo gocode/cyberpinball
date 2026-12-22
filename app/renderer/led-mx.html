@@ -1,0 +1,16 @@
+<!doctype html><title>Cyber Pinball · MX</title><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+<style>
+*{box-sizing:border-box}body{color-scheme:dark;background:#09131d;color:#eef6ff;font:16px Segoe UI;margin:26px}
+h1{font-size:23px;margin:0 0 6px;overflow-wrap:anywhere}#meta,#info,small{color:#86c9ce}
+canvas{display:block;width:100%;height:130px;object-fit:contain;image-rendering:pixelated;background:black;margin:20px auto 8px}
+input,select,button{padding:9px 13px;color:inherit;background:#162939;border:1px solid #335064;border-radius:7px;font:inherit;accent-color:#5ce1c3}
+button{cursor:pointer}button:disabled{opacity:.5}#save{background:#71e1c4;color:#082521;font-weight:600}
+:focus-visible,button:hover{outline:2px solid #71e1c4}#search,#list{width:100%;margin-top:10px}
+section,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}footer{justify-content:flex-end}
+label{display:flex;gap:7px;align-items:center}#global{display:block;border-top:1px solid #345;margin-top:18px;padding-top:12px}
+</style><h1 id="title"></h1><div id="meta"></div><canvas id="preview"></canvas><div id="info"></div>
+<input type="search" id="search"><select id="list" size="5"></select>
+<section><button id="import"></button><input id="file" type="file" accept="image/gif,image/png" hidden><button id="remove"></button></section>
+<small id="global"></small><section><label><input id="enabled" type="checkbox"><span id="use"></span></label><label><input id="loop" type="checkbox"><span id="repeat"></span></label></section>
+<section><label><span id="speedCaption"></span><select id="speed"></select></label><label><span id="delayCaption"></span><select id="seconds"></select></label><label><span id="fadeCaption"></span><select id="fade"></select></label></section>
+<footer><button id="cancel"></button><button id="save"></button></footer>

@@ -438,12 +438,12 @@ export class BackboardScreen {
    * Octets de la bande (3 par LED) : l'image de la matrice, gamma 2 et luminosité réglée en plafond, comme
    * l'ambiance. Une bande qui n'est pas une matrice reçoit du noir.
    */
-  render(grid: LedGrid, now: number, brightness: number): Uint8Array {
+  render(grid: LedGrid, now: number, brightness: number, media?: MatrixPixels): Uint8Array {
     const n = Math.max(0, grid.width) * Math.max(0, grid.height);
     const out = new Uint8Array(n * 3);
     if (!n || !isLedMatrix(grid)) return out;
     const cap = ledLevelGain(brightness);
-    const raw = matrixToStrip(grid, this.pixels(grid.width, grid.height, now));
+    const raw = matrixToStrip(grid, media ?? this.pixels(grid.width, grid.height, now));
     for (let i = 0; i < raw.length; i++) out[i] = ledDitherByte(255 * cap * (raw[i]! / 255) ** 2, Math.floor(i / 3));
     return out;
   }
