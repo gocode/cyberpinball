@@ -1000,3 +1000,18 @@ test('fabrication : aucune compilation ne réutilise un nœud MSBuild resté d�
   assert.match(run, /MSBUILDDISABLENODEREUSE: '1'/);
   assert.match(run, /spawnSync\(cmd, args, \{ cwd, env,/);
 });
+
+test('série 32 : les fragments HID PWM et MX de la DudesCab tiennent dans 64 octets', () => {
+  const diff = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs-libdof', '05-dudescab-hid-64.patch'), 'utf8');
+  assert.doesNotMatch(diff, /\r/);
+  const header = Number(/^\s+uint8_t bufferOffset = (\d+);/m.exec(diff)?.[1]);
+  const payload = Number(/^\+\s+constexpr uint8_t partSize = (\d+);/m.exec(diff)?.[1]);
+  assert.equal(header, 5);
+  assert.equal(header + payload, 64);
+  assert.match(diff, /data\.size\(\) \/ partSize\) \+ 1/);
+  for (const [size, expected] of [[0, [5]], [58, [63]], [59, [64, 5]], [60, [64, 6]], [118, [64, 64, 5]]] as const) {
+    const parts = Math.floor(size / payload) + 1;
+    const reports = Array.from({ length: parts }, (_, i) => header + Math.min(payload, size - i * payload));
+    assert.deepEqual(reports, expected);
+  }
+});
