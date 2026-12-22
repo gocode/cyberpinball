@@ -18,6 +18,8 @@ export interface FuturePinballLoadingOptions {
   /** HWND de notre fenêtre du playfield (celle qui montre l'écran de chargement). */
   playfieldHandle(): bigint | undefined;
   log(line: string): void;
+  /** Ce que notre fenêtre du playfield dessine (page seule, sans ce qui la recouvre) : une phrase pour le journal, undefined si rien à dire. */
+  paint?(): Promise<string | undefined>;
   /** Appelé une fois, quand la table est chargée. */
   onLoaded?(): void;
   /** La fenêtre ne répond plus ? (IsHungAppWindow ; remplaçable pour les essais) */
@@ -42,6 +44,12 @@ export function createFuturePinballLoading(opts: FuturePinballLoadingOptions): F
   /** Notre fenêtre du playfield, quand c'est nous qui l'avons passée au premier plan permanent. */
   let raised: WindowInfo | undefined;
   let saidRaised = false;
+  /** Combien de fois la fenêtre du jeu a repassé devant la nôtre (le jeu reprend le premier plan) et que nous l'avons relevée. */
+  let raises = 0;
+  /** Sonde de l'écran de chargement : toutes les 8 s, au plus 6 fois (de quoi trancher « noir » entre fenêtre recouverte et page vide). */
+  let probes = 0;
+  let nextProbe = 0;
+  let probing = false;
 
   const release = () => {
     if (raised) setTopmost(raised, false);
@@ -62,6 +70,7 @@ export function createFuturePinballLoading(opts: FuturePinballLoadingOptions): F
       if (verdict.ready) {
         loaded = true;
         release();
+        if (raises) opts.log(`l'écran de chargement de Cyber Pinball a été relevé ${raises} fois devant la fenêtre du jeu pendant le chargement.`); // i18n-ignore : journal
         opts.log(verdict.reason === 'answers-again' ? 'table chargée (le jeu répond de nouveau) : le jeu prend les écrans, la découpe du backbox peut partir.' : 'table chargée (aucun blocage vu après l\'ouverture du jeu) : le jeu prend les écrans, la découpe du backbox peut partir.'); // i18n-ignore : journal
         opts.onLoaded?.();
         return;
@@ -73,9 +82,22 @@ export function createFuturePinballLoading(opts: FuturePinballLoadingOptions): F
       if (!ours || own.length === 0) return;
       const index = (w: WindowInfo) => all.findIndex((x) => x.handle === w.handle);
       const highestGame = Math.min(...own.map(index));
+      if (probes < 6 && !probing && now() >= nextProbe) {
+        probes++;
+        nextProbe = now() + 8000;
+        probing = true;
+        const rank = `notre fenêtre au rang ${index(ours) + 1} sur ${all.length} (${ours.topmost ? 'premier plan permanent' : 'ordinaire'}), celle du jeu au rang ${highestGame + 1}`; // i18n-ignore : journal
+        void (opts.paint?.() ?? Promise.resolve(undefined))
+          .catch(() => 'capture impossible') // i18n-ignore : journal
+          .then((drawn) => opts.log(`sonde de l'écran de chargement : ${rank}${drawn ? ` ; page dessinée : ${drawn}` : ''}.`)) // i18n-ignore : journal
+          .finally(() => {
+            probing = false;
+          });
+      }
       if (!ours.topmost || index(ours) > highestGame) {
         if (setTopmost(ours, true)) {
           raised = ours;
+          raises++;
           if (!saidRaised) {
             saidRaised = true;
             opts.log('l\'écran de chargement de Cyber Pinball est gardé devant la fenêtre du jeu sur le playfield, jusqu\'à la table chargée.'); // i18n-ignore : journal

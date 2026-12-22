@@ -33,6 +33,7 @@ export const PUBLISHED_NATIVE = [
   'natif/cyberpinball-sonde-ovr.exe',
   'natif/couche-repere/XR_APILAYER_CYBERPINBALL_repere.dll',
   'natif/unspike/unspike-vpxtool.exe',
+  'natif/fp-son/fmod.dll',
   'natif/vision3d/plugin-vision3d64.dll',
   'natif/cyberpinball/plugin-cyberpinball64.dll',
   'natif/cyberpinball-dmd/plugin-cyberpinballdmd64.dll',

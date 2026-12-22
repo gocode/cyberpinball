@@ -129,6 +129,18 @@ for (const name of fs.readdirSync(installerDir)) {
     console.log('Décor du casque : natif\\decor');
   }
 }
+// Son de Future Pinball (app/src/futurepinball-son.ts) : le mandataire de fmod (packages/fp-son, 32 bits comme le jeu),
+// qui sépare la musique (fronton) des bruits mécaniques (plateau) : natif\fp-son. Sans lui, le jeu garde sa sortie unique.
+{
+  const { buildFpSon } = await import('./fp-son.mjs');
+  const dll = buildFpSon({ quiet: true });
+  if (dll) {
+    const dir = path.join(stage, 'natif', 'fp-son');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.copyFileSync(dll, path.join(dir, path.basename(dll)));
+    console.log('Son de Future Pinball : natif\\fp-son');
+  }
+}
 // Préparation des tables UnSpike (app/src/unspike-table.ts) : natif\unspike.
 {
   const { buildVpxtool, VPXTOOL_FILES } = await import('./unspike-vpxtool.mjs');

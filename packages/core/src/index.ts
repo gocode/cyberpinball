@@ -464,6 +464,7 @@ export * from './futurepinball-dof';
 export * from './futurepinball-scores';
 export * from './scores-source';
 export * from './game-audio-route';
+export * from './fp-son';
 export * from './futurepinball-libraries';
 export * from './futurepinball-view';
 export * from './futurepinball-keys';

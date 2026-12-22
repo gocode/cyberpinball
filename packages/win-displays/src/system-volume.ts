@@ -14,6 +14,8 @@ export interface EndpointVolume {
   id: string;
   level: number;
   muted: boolean;
+  /** Gain en décibels (GetMasterVolumeLevel, 0 = plein) : lu en plus du niveau, seulement par readEndpointVolumes ; absent si le pilote ne le donne pas. */
+  db?: number;
 }
 
 /**
@@ -54,6 +56,7 @@ const ENUM_GET_DEVICE = 5;
 const DEVICE_ACTIVATE = 3;
 const DEVICE_GET_ID = 5;
 const VOLUME_SET_SCALAR = 7;
+const VOLUME_GET_LEVEL_DB = 8;
 const VOLUME_GET_SCALAR = 9;
 const VOLUME_SET_MUTE = 14;
 const VOLUME_GET_MUTE = 15;
@@ -77,6 +80,7 @@ interface Api {
     queryInterface: koffi.TypeObject;
     getProcessId: koffi.TypeObject;
     setMaster: koffi.TypeObject;
+    getLevelDb: koffi.TypeObject;
     getScalar: koffi.TypeObject;
     setScalar: koffi.TypeObject;
     getMute: koffi.TypeObject;
@@ -109,6 +113,7 @@ function loadApi(): Api {
       queryInterface: koffi.proto('int32_t __stdcall CP_QueryInterface(void *self, CP_GUID *iid, _Out_ void **out)'),
       getProcessId: koffi.proto('int32_t __stdcall CP_GetProcessId(void *self, _Out_ uint32_t *pid)'),
       setMaster: koffi.proto('int32_t __stdcall CP_SetMasterVolume(void *self, float level, void *context)'),
+      getLevelDb: koffi.proto('int32_t __stdcall CP_GetMasterVolumeLevel(void *self, _Out_ float *db)'),
       getScalar: koffi.proto('int32_t __stdcall CP_GetMasterVolumeLevelScalar(void *self, _Out_ float *level)'),
       setScalar: koffi.proto('int32_t __stdcall CP_SetMasterVolumeLevelScalar(void *self, float level, void *context)'),
       getMute: koffi.proto('int32_t __stdcall CP_GetMute(void *self, _Out_ int *muted)'),
@@ -249,7 +254,15 @@ export function readEndpointVolumes(ids: readonly string[] = [], scope: Endpoint
         const muted = [0];
         check(call(vol, VOLUME_GET_SCALAR, w.proto.getScalar, level), 'GetMasterVolumeLevelScalar');
         check(call(vol, VOLUME_GET_MUTE, w.proto.getMute, muted), 'GetMute');
-        return { id: endpoint, level: level[0]!, muted: muted[0] !== 0 };
+        const out: EndpointVolume = { id: endpoint, level: level[0]!, muted: muted[0] !== 0 };
+        // Le gain en dB sert à comparer deux sorties (la courbe niveau -> dB diffère d'un pilote à l'autre) ; un pilote qui ne le donne pas n'empêche pas la lecture.
+        const db = [0];
+        try {
+          if (call(vol, VOLUME_GET_LEVEL_DB, w.proto.getLevelDb, db) >= 0 && Number.isFinite(db[0])) out.db = db[0]!;
+        } catch {
+          /* niveau seul */
+        }
+        return out;
       });
     const found = ids.map(read).filter((v): v is EndpointVolume => Boolean(v));
     if (scope === 'configured') {

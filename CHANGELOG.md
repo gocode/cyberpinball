@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.46 · 2026-12-22
+
+- Future Pinball : sur une borne avec une sortie pour le plateau et une pour le fronton (cartes différentes, ou haut-parleur d'un écran), la musique et les voix du jeu sortent maintenant sur le fronton et les bruits mécaniques (flippers, bumpers, bille, solénoïdes) sur le plateau, comme sous Visual Pinball X. Cyber Pinball pose pour cela, à chaque partie, un petit intermédiaire devant le moteur de son du jeu et le retire à la fin ; au moindre souci, le jeu retrouve sa sortie unique d'avant, et le journal de la partie dit ce qui s'est passé ("Son : …"). Si tu as choisi toi-même la sortie des jeux, ou si ton plateau est en SSF, rien ne change. La musique d'un PuP-Pack et PinMAME suivent toujours la sortie par défaut de Windows.
+
 ### 0.3.1-essai.45 · 2026-12-22
 
 - Nouveautés : VPMU, les machines Stern SPIKE 2 dans Visual Pinball X 10.9, y est présenté (bêta), avec son illustration ; "Essayer" mène à Ma borne > Émulateurs > VPMU.

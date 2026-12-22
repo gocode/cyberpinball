@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.46 · 2026-12-22
+
+- Future Pinball: on a cabinet with one output for the playfield and one for the backglass (different sound cards, or a screen's speakers), the game's music and voices now play on the backglass output and the mechanical sounds (flippers, bumpers, ball, solenoids) on the playfield output, as in Visual Pinball X. For this, Cyber Pinball puts a small go-between in front of the game's sound engine at each game and removes it at the end; if anything goes wrong, the game goes back to its previous single output, and the game log says what happened ("Son : ..."). If you picked the games' output yourself, or your playfield is set up as SSF, nothing changes. PuP-Pack music and PinMAME still follow the Windows default output. By default the mechanical sounds are set to 70% of the volume the game asks for (table authors mix them much louder than the music) while music and voices keep their volume; if you have set the table's relative noises / music volumes, those apply instead. The Windows output volume is never touched, and Future Pinball's own sound settings still rule. As the two outputs do not always have the same volume in Windows, Cyber Pinball reads their setting (without changing it) and, by default, restores the table author's noise-to-music balance: if the playfield output is louder than the backglass one, the mechanical sounds go down by the same amount. Each sound also starts straight at its level, without a burst at full volume. On the test cabinet: playfield output at 35% Windows volume, backglass at 20%: the mechanical sounds go from 70% to 29% and the sound is balanced.
+
 ### 0.3.1-essai.45 · 2026-12-22
 
 - What's new: VPMU, Stern SPIKE 2 machines inside Visual Pinball X 10.9, is presented there (beta), with its illustration; "Try" leads to My cabinet > Emulators > VPMU.

@@ -444,6 +444,7 @@ import { bringToFront, foregroundWindow, keysDown, listWindows, moveWindow, prob
 import { applyFuturePinballScreens, describeFuturePinballScreenChanges } from './futurepinball-screens';
 import { futurePinballRefresh, futurePinballVerticalSync, watchFuturePinballLoad, type FuturePinballLoadWatch } from './futurepinball-charge';
 import { logFuturePinballLaunch, logFuturePinballLibraries, logFuturePinballView } from './futurepinball-diagnostics';
+import { prepareFuturePinballSound, readFuturePinballOutputLevels, type FuturePinballSound } from './futurepinball-son';
 import { createFuturePinballBackboxWatch } from './futurepinball-backbox';
 import { createBackboxCut } from './futurepinball-decoupe';
 import { createFuturePinballLoading } from './futurepinball-chargement';
@@ -8133,6 +8134,8 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   const giveBackGameAudio = routesGameAudio
     ? await routeGameAudio({ dataDir: loc.dataDir, label: gameAudioLabel, audio: loadCabinet(loc.dataDir)?.audio, outputs: audioOutputs() ?? [], displays: observedDisplays(), log: (line) => console.log(line), beforeDefault: (target) => menuAudioLeaves(target, gameAudioLabel) })
     : () => undefined;
+  // Future Pinball : musique au fronton, bruits mécaniques au plateau (mandataire de fmod, futurepinball-son.ts), mis en place avant le lancement.
+  let fpSound: FuturePinballSound | undefined;
   // Future Pinball : son playfield et son fronton visent le NOM GDI d'un écran que Windows renumérote ; sur un
   // PinCab, le playfield 4K s'ouvrait sur l'écran du DMD (futurepinball-screens.ts). Réglé d'après les rôles.
   if (simulated === undefined && fp && !simulatedDisplays() && process.platform === 'win32') {
@@ -8152,6 +8155,7 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
     // Son et vue : ce que la partie va trouver (sortie par défaut de Windows, vue de BAM de la table), dit avant qu'elle ne parte.
     const fpInstall = detectFuturePinball(loc.dataDir, loc.root);
     logFuturePinballLaunch({ tableId: table.id, tableFile: table.file, install: fpInstall, audio: loadCabinet(loc.dataDir)?.audio, outputs: audioOutputs() ?? [], displays: observedDisplays(), log: (line) => console.log(line) });
+    if (fpInstall) fpSound = prepareFuturePinballSound({ gameDir: fpInstall.gameDir, appDir: path.join(__dirname, '..'), audio: loadCabinet(loc.dataDir)?.audio, dataDir: loc.dataDir, tableId: table.id, readOutputLevels: readFuturePinballOutputLevels, outputs: audioOutputs() ?? [], prefix: `${zenName} (${table.id}) : `, log: (line) => console.log(line) });
     // Cadrage : résolution, mode, rotation de la table, mode arcade et caméra que le jeu va trouver, face à l'écran du playfield.
     const fpScreen = menuAssignments.playfield;
     const fpEdge = loadCabinet(loc.dataDir)?.playfield?.flipperEdge;
@@ -8300,7 +8304,26 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
             const win = windowOfRole('playfield');
             return win && !win.isDestroyed() ? win.getNativeWindowHandle().readBigUInt64LE(0) : undefined;
           },
+          // La page du playfield, vue de l'intérieur (capturePage ne dépend pas de ce qui la recouvre) : moyenne de clarté et part
+          // des points allumés, en miniature. Une page vide dit « 0 % » : l'écran noir vient de la page, pas d'une fenêtre devant.
           log: (line) => console.log(`${zenName} (${table.id}) : ${line}`),
+          paint: async () => {
+            const win = windowOfRole('playfield');
+            if (!win || win.isDestroyed()) return undefined;
+            const image = await win.webContents.capturePage();
+            if (image.isEmpty()) return 'capture vide'; // i18n-ignore : journal
+            const small = image.resize({ width: 48, height: 27 });
+            const bitmap = small.toBitmap();
+            let sum = 0;
+            let lit = 0;
+            const count = Math.floor(bitmap.length / 4);
+            for (let i = 0; i < count; i++) {
+              const lum = ((bitmap[i * 4] ?? 0) + (bitmap[i * 4 + 1] ?? 0) + (bitmap[i * 4 + 2] ?? 0)) / 3;
+              sum += lum;
+              if (lum > 12) lit++;
+            }
+            return count ? `clarté moyenne ${Math.round((sum / count / 255) * 100)} %, ${Math.round((lit / count) * 100)} % de points allumés` : 'capture vide'; // i18n-ignore : journal
+          },
           onLoaded: () => {
             if (gameOpened) startPlaying();
           },
@@ -8482,6 +8505,7 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   if (simulated === undefined) globalShortcut.register(accelerator(SHORTCUTS.forceStop), () => rights.peut('game.force-stop') && game.stop());
   const result = await game.done;
   fpDof?.finish();
+  fpSound?.finish();
   for (const line of fpLoad?.stop() ?? []) console.log(`${zenName} (${table.id}) : ${line}`); // i18n-ignore : journal
   // Les LED du menu ne reprennent leur port qu'une fois DOFLinx parti (broadcast) : il le tient jusque-là.
   if (dofLinx) {
