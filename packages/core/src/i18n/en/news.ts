@@ -2,6 +2,14 @@
 // app/src/news-menu.ts). Clé : le texte français. Les noms déjà traduits ailleurs (Nouveautés,
 // Parties en direct, Groupes privés, Retours et propositions…) ne sont pas répétés ici.
 export const messages: Record<string, string> = {
+  // VPMU, les tables converties qui se lancent (22/12/2026)
+  'VPMU : les Stern SPIKE 2 dans VPX (essai)': 'VPMU: Stern SPIKE 2 games inside VPX (trial)',
+  'Une table convertie pour VPMU se lance depuis la roue : la machine Stern tourne dans Visual Pinball lui-même.': 'A table converted for VPMU launches from the wheel: the Stern machine runs inside Visual Pinball itself.',
+  'Une table convertie pour VPMU se joue avec le VPX d’essai 10.9 et la ROM de la machine. Avant la partie, la machine est réglée d’avance : langue, Free Play, volume.':
+    'A table converted for VPMU plays with the trial VPX 10.9 and the machine’s ROM. Before the game, the machine is set up in advance: language, Free Play, volume.',
+  'L’écran LCD s’affiche sur le DMD, les LED (DOF) et le score suivent, et le son se règle avec les autres sources de la table. C’est un essai : tout ne marche pas forcément en partie.':
+    'The LCD screen shows on the DMD, the LEDs (DOF) and the score follow, and the sound is adjusted along with the table’s other sources. It’s a trial: not everything may work in a game.',
+  'Menu système › Ma borne › Émulateurs › VPMU': 'System menu › My cabinet › Emulators › VPMU',
   // Le Catalogue des créateurs, en pré-ouverture (10/12/2026)
   'PRÉ-OUVERTURE': 'OPENING SOON',
   'Le Catalogue des créateurs': 'The Creators’ Catalog',

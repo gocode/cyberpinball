@@ -72,6 +72,25 @@ export interface NewsItem {
 /** Les nouveautés, la plus récente d'abord. */
 export const NEWS: readonly NewsItem[] = [
   {
+    // VPMU, le second moteur des Stern SPIKE 2 : les tables converties se lancent (22/12/2026,
+    // app/src/vpmu-partie.ts). Date à poser au jour de la version finale.
+    id: 'vpmu',
+    beta: true,
+    date: '2026-12-22',
+    version: '0.3.1',
+    get title() { return t('VPMU : les Stern SPIKE 2 dans VPX (essai)'); },
+    get detail() { return t('Une table convertie pour VPMU se lance depuis la roue : la machine Stern tourne dans Visual Pinball lui-même.'); },
+    get more() {
+      return [
+        t('Une table convertie pour VPMU se joue avec le VPX d’essai 10.9 et la ROM de la machine. Avant la partie, la machine est réglée d’avance : langue, Free Play, volume.'),
+        t('L’écran LCD s’affiche sur le DMD, les LED (DOF) et le score suivent, et le son se règle avec les autres sources de la table. C’est un essai : tout ne marche pas forcément en partie.'),
+      ];
+    },
+    get where() { return t('Menu système › Ma borne › Émulateurs › VPMU'); },
+    reach: { kind: 'system', id: 'vpmu' },
+  },
+
+  {
     // Les réglages rapides de la roue, ouverts par les deux MagnaSave appuyés ensemble (19/12/2026,
     // app/src/wheel-quick.ts). Date à poser au jour de la version finale.
     id: 'roue-reglages-rapides',

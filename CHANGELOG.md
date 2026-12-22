@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.45 · 2026-12-22
+
+- Nouveautés : VPMU, les machines Stern SPIKE 2 dans Visual Pinball X 10.9, y est présenté (bêta), avec son illustration ; "Essayer" mène à Ma borne > Émulateurs > VPMU.
+
 ### 0.3.1-essai.42 · 2026-12-21
 
 - Tables Stern SPIKE 2 converties pour VPMU (Visual Pinball X 10.9) : elles se lancent depuis la roue, la machine est réglée d'avance (langue, Free Play, volume d'usine), le DOF, l'écran LCD en plein FullDMD et les scores fonctionnent.

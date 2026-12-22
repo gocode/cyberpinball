@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.45 · 2026-12-22
+
+- What's new: VPMU, Stern SPIKE 2 machines inside Visual Pinball X 10.9, is presented there (beta), with its illustration; "Try" leads to My cabinet > Emulators > VPMU.
+
 ### 0.3.1-essai.42 · 2026-12-21
 
 - Stern SPIKE 2 tables converted for VPMU (Visual Pinball X 10.9): they launch from the wheel, the machine is set up in advance (language, Free Play, factory volume), and DOF, the LCD screen in full FullDMD and scores work.
