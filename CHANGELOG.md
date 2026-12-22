@@ -15,6 +15,15 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.47 · 2026-12-22
+
+- Retours et propositions : les propositions réalisées ou pas retenues ne s'affichent plus par défaut, pour voter sur ce qui reste à faire. Une ligne au bas de la liste (« Voir les 3 propositions réalisées ou pas retenues ») les montre, et les cache de nouveau ; les comptes des onglets suivent.
+- Les statistiques anonymes ajoutent l'écran du plateau, avec l'option "Matériel" (activée par défaut, à couper dans les statistiques) : sa fréquence actuelle, la fréquence maximale que Windows propose et celle que l'écran annonce (chacune en tranche : 60 Hz ou moins, 75 à 118, 120 à 143, 144 à 239, 240 ou plus), sa définition en classe (1080, 1440, 2160 ou autre), sa connexion (HDMI, DisplayPort ou autre) et le code de trois lettres du fabricant de l'écran (comme GSM ou DEL). Jamais le nom du modèle, le numéro de série ni une valeur exacte : seulement des valeurs d'une liste fermée. Option coupée : rien de tout cela ne part.
+- Cet ajout ne part qu'une fois le service des statistiques prêt à le recevoir : tant qu'il ne l'a pas annoncé, ta borne envoie exactement ce qu'elle envoyait avant, et aucun envoi n'est refusé. L'annonce du premier lancement et le détail de l'option "Matériel" disent maintenant que l'écran du plateau fait partie de ce qui part.
+- Une partie faite avec le VPX d'essai 10.9 compte désormais partout comme avec le VPX de Cyber Pinball : classements national et mondial, ligue, défis et tables du jour. Les tables VPMU, qui ne tournent qu'en 10.9, comptent aussi.
+- Dans l'onglet Ligue, une table n'est plus dite "Prête" si ta partie ne comptera pas (mode invité, par exemple) : la carte te dit pourquoi.
+- Quand la ligue écarte un score (autre version de la table, mauvais nombre de billes, semaine close, pas inscrit), le journal dit pourquoi.
+
 ### 0.3.1-essai.46 · 2026-12-22
 
 - Future Pinball : sur une borne avec une sortie pour le plateau et une pour le fronton (cartes différentes, ou haut-parleur d'un écran), la musique et les voix du jeu sortent maintenant sur le fronton et les bruits mécaniques (flippers, bumpers, bille, solénoïdes) sur le plateau, comme sous Visual Pinball X. Cyber Pinball pose pour cela, à chaque partie, un petit intermédiaire devant le moteur de son du jeu et le retire à la fin ; au moindre souci, le jeu retrouve sa sortie unique d'avant, et le journal de la partie dit ce qui s'est passé ("Son : …"). Si tu as choisi toi-même la sortie des jeux, ou si ton plateau est en SSF, rien ne change. La musique d'un PuP-Pack et PinMAME suivent toujours la sortie par défaut de Windows.

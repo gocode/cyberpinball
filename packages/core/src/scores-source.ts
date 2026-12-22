@@ -24,8 +24,8 @@ export function scoreSource(emulator: TableEmulator | string | undefined): Score
 export const givesScores = (emulator: TableEmulator | string | undefined): boolean => scoreSource(emulator) !== 'none';
 
 /**
- * Les parties de cette table sont jouées avec le VPX de Cyber Pinball, donc avec son éventuelle version d'essai
- * (autre physique : ses scores restent sur la borne). Une table de Future Pinball ne passe jamais par VPX.
+ * Les parties de cette table sont jouées avec le VPX de Cyber Pinball, ou avec son éventuelle version d'essai (dont
+ * les scores comptent pareil depuis le 22/12/2026, app/src/partie-comptee.ts). Une table de Future Pinball ne passe jamais par VPX.
  */
 export const playedWithVpx = (emulator: TableEmulator | string | undefined): boolean => scoreSource(emulator) === 'vpx';
 

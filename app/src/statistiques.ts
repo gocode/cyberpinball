@@ -35,6 +35,9 @@ import {
   usagePlayerMark,
   usageScreenOfKind,
   USAGE_FIRST_SEND_MS,
+  USAGE_HW_FORMAT,
+  USAGE_HW_FORMAT_BASE,
+  USAGE_HW_HEADER,
   USAGE_LIVE_EVERY_MS,
   USAGE_LIVE_FIRST_MS,
   USAGE_LIVE_ROUTE,
@@ -101,6 +104,19 @@ interface State {
   log: UsageLog;
   /** Heure de la dernière relance interne de l'OS (langue, assistant…) : le lancement qui suit n'est pas une connexion de plus. */
   relaunchAt: number;
+  /**
+   * Dernier format du matériel que le service a dit accepter (en-tête de sa réponse). Tant qu'il n'a rien dit, le format que tout
+   * service déjà en ligne connaît : le matériel plus récent ne part pas, et aucun lot n'est refusé.
+   */
+  hwFormat: number;
+}
+
+/** Le format du matériel que le service annonce dans l'en-tête de sa réponse ; undefined : il n'en dit rien (ancien service, proxy, essai). */
+function announcedHwFormat(response: { headers?: { get?: (name: string) => string | null } }): number | undefined {
+  const raw = response.headers?.get?.(USAGE_HW_HEADER);
+  if (typeof raw !== 'string' || !/^\d{1,2}$/.test(raw.trim())) return undefined;
+  const n = Number(raw);
+  return n >= USAGE_HW_FORMAT_BASE ? Math.min(n, USAGE_HW_FORMAT) : undefined;
 }
 
 export function createUsageStats(opts: UsageStatsOptions) {
@@ -138,7 +154,8 @@ export function createUsageStats(opts: UsageStatsOptions) {
     const l = readUsageLog(raw.log, day);
     // Le fichier naît ici : l'installation est neuve si l'assistant n'a pas encore tourné.
     if (!existed) l.fresh = opts.fresh;
-    return { announced: raw.announced === true, version: typeof raw.version === 'string' ? raw.version : '', log: l, relaunchAt: typeof raw.relaunchAt === 'number' ? raw.relaunchAt : 0 };
+    const hwFormat = typeof raw.hwFormat === 'number' && Number.isInteger(raw.hwFormat) && raw.hwFormat >= USAGE_HW_FORMAT_BASE && raw.hwFormat <= USAGE_HW_FORMAT ? raw.hwFormat : USAGE_HW_FORMAT_BASE;
+    return { announced: raw.announced === true, version: typeof raw.version === 'string' ? raw.version : '', log: l, relaunchAt: typeof raw.relaunchAt === 'number' ? raw.relaunchAt : 0, hwFormat };
   }
 
   function save(): void {
@@ -250,7 +267,7 @@ export function createUsageStats(opts: UsageStatsOptions) {
     busy = true;
     try {
       pruneUsageLog(state.log, today());
-      const batch = buildUsageBatch(state.log, { today: today(), hardware: opts.hardware });
+      const batch = buildUsageBatch(state.log, { today: today(), hardware: opts.hardware, hwFormat: state.hwFormat });
       if (!batch) {
         schedule(USAGE_SEND_EVERY_MS);
         return 'rien';
@@ -268,6 +285,14 @@ export function createUsageStats(opts: UsageStatsOptions) {
         });
         reached = true;
         ok = response.ok;
+        // Le service dit ce qu'il accepte : le matériel plus récent ne part qu'après. Un refus de forme sans un mot de sa part (service
+        // plus ancien, retour en arrière) ramène au format que tout service connaît, pour que le lot suivant passe.
+        const announced = announcedHwFormat(response);
+        const next = announced ?? (response.status === 400 ? USAGE_HW_FORMAT_BASE : state.hwFormat);
+        if (next !== state.hwFormat) {
+          state.hwFormat = next;
+          touch();
+        }
       } catch {
         reached = false;
       } finally {
@@ -365,6 +390,8 @@ export function createUsageStats(opts: UsageStatsOptions) {
     },
     /** Pour les essais : le compte en cours. */
     snapshot: (): UsageLog => state.log,
+    /** Format du matériel que le service a dit accepter (USAGE_HW_FORMAT_BASE tant qu'il n'a rien dit). */
+    hwFormat: (): number => state.hwFormat,
   };
 }
 

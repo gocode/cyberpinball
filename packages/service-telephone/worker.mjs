@@ -61,7 +61,7 @@ import { creatorCatalogue } from './catalogue.mjs';
 import { cleanRemark, closeRemark, listRemarks, recordRemark } from './fiches-remarques.mjs';
 import { effacerChezCatalogue, renvoiCatalogue } from './catalogue-renvoi.mjs';
 import { COMMENT_COLUMNS, commentThread } from './commentaires.mjs';
-import { aggregateStats, checkBatch, checkLive, checkReleve, countryOf, dashboard, liveBoard, parcBoard, purgeStats, readArchiveAck, recordArchiveAck, recordBatch, recordLive, releveStatements, RESEAU_BODY_MAX, STATS_BODY_MAX, STATS_LIVE_BODY_MAX, STATS_LIVE_LIST_BODY_MAX } from './statistiques.mjs';
+import { aggregateStats, checkBatch, checkLive, checkReleve, countryOf, dashboard, liveBoard, parcBoard, purgeStats, readArchiveAck, recordArchiveAck, recordBatch, recordLive, releveStatements, RESEAU_BODY_MAX, STATS_BODY_MAX, STATS_HW_FORMAT, STATS_HW_HEADER, STATS_LIVE_BODY_MAX, STATS_LIVE_LIST_BODY_MAX } from './statistiques.mjs';
 
 import { createLigue } from './ligue.mjs';
 import { createSameNetwork } from './meme-reseau.mjs';
@@ -1413,6 +1413,16 @@ function logIgnored(kind, ignored) {
   if (ignored && ignored.length) console.warn(`statistiques : ${kind} accepté, noms inconnus ignorés : ${ignored.join(', ')}`);
 }
 
+/**
+ * Toute réponse de /api/statistiques dit le dernier format du matériel que ce Worker accepte (en-tête X-Stats-Hw). Le client n'envoie un format plus
+ * récent qu'après l'avoir lu : un Worker qui ne le connaîtrait pas encore refuserait tout le lot. Le corps n'est pas touché (204 sans corps).
+ */
+function withHardwareFormat(response) {
+  const headers = new Headers(response.headers);
+  headers.set(STATS_HW_HEADER, String(STATS_HW_FORMAT));
+  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+}
+
 /** POST /api/statistiques : le lot d'une borne (statistiques.mjs). Sans signature : aucune clé, aucun identifiant ; limité par adresse. */
 async function receiveStats(request, env, now) {
   if (request.method !== 'POST') return reply(405, { erreur: 'méthode' });
@@ -1473,7 +1483,7 @@ async function retours(request, env, url, now, ctx) {
     if (moved) return moved;
     if (path.startsWith('/api/admin/')) return await admin(request, env, url, now, ctx);
     if (path.startsWith('/api/catalogue/')) return await catalogue.routes(request, env, url, now);
-    if (path === '/api/statistiques') return await receiveStats(request, env, now);
+    if (path === '/api/statistiques') return withHardwareFormat(await receiveStats(request, env, now));
     if (path === '/api/presence') return await receiveLive(request, env, now);
     if (path === OBSERVATEUR_ROUTE) return await observateur.post(request, env, now);
     if (path === '/api/nouveautes') {

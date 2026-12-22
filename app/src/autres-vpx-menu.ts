@@ -118,7 +118,7 @@ export function buildVpxChoice(o: {
   choose(id: string | undefined): void;
   back(): void;
 }): Built {
-  const trialLead = o.trial && !o.others.length ? (o.planned ? t('Le VPX qui jouera cette table : celui de Cyber Pinball, ou le VPX d’essai (préversion), qui a ses propres réglages et dont les scores ne sont pas publiés.') : t('Le VPX qui joue cette table : celui de Cyber Pinball, ou le VPX d’essai (préversion), qui a ses propres réglages et dont les scores ne sont pas publiés.')) : undefined;
+  const trialLead = o.trial && !o.others.length ? (o.planned ? t('Le VPX qui jouera cette table : celui de Cyber Pinball, ou le VPX d’essai (préversion), qui a ses propres réglages. Les scores comptent avec l’un comme avec l’autre.') : t('Le VPX qui joue cette table : celui de Cyber Pinball, ou le VPX d’essai (préversion), qui a ses propres réglages. Les scores comptent avec l’un comme avec l’autre.')) : undefined;
   const lead = trialLead ? trialLead : o.planned
     ? t('Le VPX qui jouera cette table. Un autre VPX est lancé avec ses propres réglages (écrans, fronton, DMD). {limits}', { limits: otherVpxLimitsText() })
     : t('Le VPX qui joue cette table. Un autre VPX est lancé avec ses propres réglages (écrans, fronton, DMD). {limits}', { limits: otherVpxLimitsText() });
@@ -137,7 +137,7 @@ export function buildVpxChoice(o: {
           label: trialVpxLabel(trial.version),
           detail: warned
             ? t('Table UnSpike : la machine Stern ne démarre pas, jouée avec le VPX de Cyber Pinball')
-            : o.current === TRIAL_VPX_CHOICE ? t('Préversion de VPX, scores non publiés · choix actuel') : t('Préversion de VPX, scores non publiés'),
+            : o.current === TRIAL_VPX_CHOICE ? t('Préversion de VPX, ses propres réglages · choix actuel') : t('Préversion de VPX, ses propres réglages'),
           icon: warned ? 'alert' : 'layers',
           tone: warned ? 'warning' : o.current === TRIAL_VPX_CHOICE ? 'ok' : undefined,
           run: () => (o.confirmTrial ? o.confirmTrial() : o.choose(TRIAL_VPX_CHOICE)),

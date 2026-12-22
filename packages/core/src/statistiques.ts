@@ -24,6 +24,7 @@
 
 import * as crypto from 'node:crypto';
 import { SYSTEM_GROUP_IDS, SYSTEM_ITEM_IDS } from './systemmenu';
+import { cleanUsagePlayfield, validUsagePlayfield, type UsagePlayfield } from './statistiques-ecran';
 import { newUsageInstalledKey, readUsageInstalledSent, usageInstalledHash, usageInstalledOk, type UsageInstalled, type UsageInstalledSent, type UsageInstalledTable } from './statistiques-tables';
 
 /** Version du format du lot. */
@@ -262,10 +263,24 @@ export interface UsageHardware {
   nud?: boolean;
   /** Tilt : pendule, simulé ou aucun. Absent : inconnu. */
   tilt?: string;
+  /** Complément seulement : format du complété que cette borne avait déjà envoyé (le service ne recompte pas ses champs). */
+  prev?: number;
+  /** Écran du plateau (format 3) : tranches et classes de listes fermées (statistiques-ecran.ts). Absent : inconnu. */
+  pf?: UsagePlayfield;
 }
 
-/** Version du format complété du matériel : une borne qui ne l'a pas encore envoyé le renvoie une fois, sans se recompter. */
-export const USAGE_HW_FORMAT = 2;
+/**
+ * Version du format complété du matériel : une borne qui n'a pas encore envoyé la dernière le renvoie une fois, sans se recompter.
+ * 3 : l'écran du plateau (hw.pf). Le client ne l'envoie qu'une fois que le service a dit le connaître (USAGE_HW_HEADER) : un service
+ * qui ne connaît que USAGE_HW_FORMAT_BASE refuserait tout le lot.
+ */
+export const USAGE_HW_FORMAT = 3;
+/** Le format que tout service déjà en ligne accepte : celui d'un client qui ne sait pas encore ce que le service connaît. */
+export const USAGE_HW_FORMAT_BASE = 2;
+/** En-tête des réponses du service d'envoi : le dernier format du matériel qu'il accepte. */
+export const USAGE_HW_HEADER = 'x-stats-hw';
+/** Plus petit format qui porte l'écran du plateau. */
+export const USAGE_HW_FORMAT_PLAYFIELD = 3;
 /** Cartes reconnues (listes fermées : jamais un nom de périphérique libre). */
 export const USAGE_CARDS = ['pinscape', 'ledwiz', 'dudescab', 'umx', 'pac', 'pinone', 'teensy', 'wemos', 'pincontrol', 'ft245', 'autre'] as const;
 export const USAGE_LED_CONTROLLERS = ['TeensyStripController', 'WemosD1MPStripController', 'ArtNet', 'DudesCab', 'PinscapePico', 'none'] as const;
@@ -408,7 +423,7 @@ export function readUsageLog(raw: unknown, day: string): UsageLog {
     const fn = record(v).fn;
     log.weeks[w] = { fn: Array.isArray(fn) ? fn.filter((f): f is string => typeof f === 'string' && (USAGE_FUNCTIONS as readonly string[]).includes(f)) : [] };
   }
-  if (o.hwv === USAGE_HW_FORMAT) log.hwv = USAGE_HW_FORMAT;
+  if (typeof o.hwv === 'number' && Number.isInteger(o.hwv) && o.hwv >= USAGE_HW_FORMAT_BASE && o.hwv <= USAGE_HW_FORMAT) log.hwv = o.hwv;
   const it = readUsageInstalledSent(o.it);
   if (it) log.it = it;
   const lv = record(o.live);
@@ -564,7 +579,12 @@ export function pendingUsageDays(log: UsageLog, today: string): string[] {
     .filter((d) => d < today && !log.sent.includes(d) && (log.days[d]!.s > 0 || log.days[d]!.g > 0));
 }
 
-function cleanHardware(hw: UsageHardware): UsageHardware {
+/** Le format du matériel que le service accepte : entre celui que tout service connaît et le plus récent. */
+function hwFormatOf(format: number | undefined): number {
+  return typeof format === 'number' && Number.isInteger(format) ? Math.min(USAGE_HW_FORMAT, Math.max(USAGE_HW_FORMAT_BASE, format)) : USAGE_HW_FORMAT_BASE;
+}
+
+function cleanHardware(hw: UsageHardware, format: number): UsageHardware {
   return {
     scr: Math.min(8, Math.max(1, Math.trunc(hw.scr) || 1)),
     mode: hw.mode === 'borne' ? 'borne' : 'bureau',
@@ -572,16 +592,24 @@ function cleanHardware(hw: UsageHardware): UsageHardware {
     ...(hw.gpu && hw.gpu.trim() ? { gpu: hw.gpu.replace(/[^\p{L}\p{N} ._()+-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, USAGE_LIMITS.gpu) } : {}),
     ...(hw.win && WINDOWS_VERSION.test(hw.win) ? { win: hw.win } : {}),
     lang: hw.lang === 'en' ? 'en' : 'fr',
-    ...cleanHardwareExtra(hw),
+    ...cleanHardwareExtra(hw, format),
   };
 }
 
 const clampInt = (v: unknown, max: number, min = 0) => Math.min(max, Math.max(min, Math.trunc(Number(v)) || 0));
 
 /** Le complément du matériel : seulement des éléments de listes fermées et des nombres bornés ; ce qui n'est pas reconnu est omis (inconnu). */
-function cleanHardwareExtra(hw: UsageHardware): Partial<UsageHardware> {
-  const out: Partial<UsageHardware> = { ext: USAGE_HW_FORMAT };
+function cleanHardwareExtra(hw: UsageHardware, format: number): Partial<UsageHardware> {
+  const out: Partial<UsageHardware> = { ext: format };
   if (hw.plus) out.plus = true;
+  // Une borne qui avait déjà envoyé le format 2 ne le renvoie pas : seul ce que le format courant ajoute part (écran du plateau).
+  const prev = hw.plus && typeof hw.prev === 'number' && Number.isInteger(hw.prev) && hw.prev >= USAGE_HW_FORMAT_BASE && hw.prev < format ? hw.prev : undefined;
+  if (prev !== undefined) out.prev = prev;
+  if (format >= USAGE_HW_FORMAT_PLAYFIELD) {
+    const pf = cleanUsagePlayfield(hw.pf);
+    if (pf) out.pf = pf;
+  }
+  if (prev !== undefined) return out;
   if (Array.isArray(hw.brd)) out.brd = hw.brd.filter((c) => (USAGE_CARDS as readonly string[]).includes(c)).slice(0, USAGE_HW_LIMITS.cards).sort();
   if (hw.led && (USAGE_LED_CONTROLLERS as readonly string[]).includes(hw.led.c)) {
     out.led = hw.led.c === 'none' ? { c: 'none', st: 0, n: 0 } : { c: hw.led.c, st: clampInt(hw.led.st, USAGE_HW_LIMITS.strips), n: clampInt(hw.led.n, USAGE_HW_LIMITS.leds) };
@@ -595,7 +623,7 @@ function cleanHardwareExtra(hw: UsageHardware): Partial<UsageHardware> {
 }
 
 /** Le lot d'un jour (le dédoublonnage hebdomadaire se fait ici, d'après ce qui est déjà parti). */
-function lotOf(log: UsageLog, date: string, d: UsageDay, weeksSeen: Map<string, Set<string>>, hardware: () => UsageHardware, hwDone: { sent: boolean }): UsageLot {
+function lotOf(log: UsageLog, date: string, d: UsageDay, weeksSeen: Map<string, Set<string>>, hardware: () => UsageHardware, hwDone: { sent: boolean }, hwFormat: number): UsageLot {
   const week = usageWeekOf(date);
   const first = !log.weeks[week] && !weeksSeen.has(week);
   const sentFns = new Set([...(log.weeks[week]?.fn ?? []), ...(weeksSeen.get(week) ?? [])]);
@@ -624,11 +652,14 @@ function lotOf(log: UsageLog, date: string, d: UsageDay, weeksSeen: Map<string, 
   if (log.options.technique) op.tech = { u: d.u, c: d.c };
   // Le matériel part dans le premier lot de la semaine ; une borne qui n'a pas encore envoyé le format complété le renvoie une fois,
   // marqué « complément » pour que le service ne recompte pas la semaine (aucun lot de plus, aucune installation de plus).
+  // Le format du matériel est celui que le service a dit accepter (hwFormat) : tant qu'il ne connaît que le précédent, rien de neuf ne part.
+  // Une borne qui avait déjà envoyé le précédent n'en renvoie pas les champs (prev) : seul ce que le format courant ajoute part.
   if (log.options.materiel && first) {
-    op.hw = cleanHardware(hardware());
+    op.hw = cleanHardware(hardware(), hwFormat);
     hwDone.sent = true;
-  } else if (log.options.materiel && !hwDone.sent && (log.hwv ?? 0) < USAGE_HW_FORMAT) {
-    op.hw = cleanHardware({ ...hardware(), plus: true });
+  } else if (log.options.materiel && !hwDone.sent && (log.hwv ?? 0) < hwFormat) {
+    const prev = log.hwv ?? 0;
+    op.hw = cleanHardware({ ...hardware(), plus: true, ...(prev >= USAGE_HW_FORMAT_BASE ? { prev } : {}) }, hwFormat);
     hwDone.sent = true;
   }
   if (log.options.fonctions) op.fn = d.fn.filter((f) => !sentFns.has(f)).sort();
@@ -638,12 +669,14 @@ function lotOf(log: UsageLog, date: string, d: UsageDay, weeksSeen: Map<string, 
 }
 
 /** L'envoi : un lot par jour fini non encore parti, ou undefined s'il n'y a rien de neuf. */
-export function buildUsageBatch(log: UsageLog, ctx: { today: string; hardware: () => UsageHardware }): UsageBatch | undefined {
+export function buildUsageBatch(log: UsageLog, ctx: { today: string; hardware: () => UsageHardware; hwFormat?: number }): UsageBatch | undefined {
   const pending = pendingUsageDays(log, ctx.today).slice(0, USAGE_BATCH_DAYS);
   if (!pending.length) return undefined;
   const weeksSeen = new Map<string, Set<string>>();
   const hwDone = { sent: false };
-  return { v: USAGE_FORMAT, lots: pending.map((date) => lotOf(log, date, log.days[date]!, weeksSeen, ctx.hardware, hwDone)) };
+  // Sans format annoncé par le service : celui que tout service connaît (USAGE_HW_FORMAT_BASE), pour qu'aucun lot ne soit refusé.
+  const hwFormat = hwFormatOf(ctx.hwFormat);
+  return { v: USAGE_FORMAT, lots: pending.map((date) => lotOf(log, date, log.days[date]!, weeksSeen, ctx.hardware, hwDone, hwFormat)) };
 }
 
 /** Le service a rangé ces lots : leurs jours ne repartent plus, et la semaine garde ce qui a été déclaré. */
@@ -652,7 +685,7 @@ export function markUsageSent(log: UsageLog, batch: UsageBatch): void {
     if (!log.sent.includes(lot.d)) log.sent.push(lot.d);
     const week = (log.weeks[usageWeekOf(lot.d)] ??= { fn: [] });
     for (const f of lot.op?.fn ?? []) if (!week.fn.includes(f)) week.fn.push(f);
-    if (lot.op?.hw?.ext) log.hwv = lot.op.hw.ext;
+    if (lot.op?.hw?.ext) log.hwv = Math.max(log.hwv ?? 0, lot.op.hw.ext);
   }
   log.sent.sort();
 }
@@ -812,10 +845,13 @@ function validHardwareExtra(
   isObj: (v: unknown) => v is Record<string, unknown>,
   only: (o: Record<string, unknown>, keys: string[]) => boolean,
 ): boolean {
-  if (hw.ext !== undefined && hw.ext !== USAGE_HW_FORMAT) return false;
-  const extra = ['plus', 'brd', 'led', 'btn', 'plg', 'snd', 'nud', 'tilt'].some((k) => hw[k] !== undefined);
+  if (hw.ext !== undefined && (typeof hw.ext !== 'number' || !Number.isInteger(hw.ext) || hw.ext < USAGE_HW_FORMAT_BASE || hw.ext > USAGE_HW_FORMAT)) return false;
+  const extra = ['plus', 'prev', 'pf', 'brd', 'led', 'btn', 'plg', 'snd', 'nud', 'tilt'].some((k) => hw[k] !== undefined);
   if (extra && hw.ext === undefined) return false;
   if (hw.plus !== undefined && hw.plus !== true) return false;
+  // Un complément d'une borne qui avait déjà envoyé un format plus ancien : seul ce que le format courant ajoute part.
+  if (hw.prev !== undefined && (hw.plus !== true || typeof hw.prev !== 'number' || !Number.isInteger(hw.prev) || hw.prev < USAGE_HW_FORMAT_BASE || hw.prev >= (hw.ext as number))) return false;
+  if (hw.pf !== undefined && ((hw.ext as number) < USAGE_HW_FORMAT_PLAYFIELD || !validUsagePlayfield(hw.pf))) return false;
   if (hw.brd !== undefined && (!Array.isArray(hw.brd) || hw.brd.length > USAGE_HW_LIMITS.cards || hw.brd.some((c) => !(USAGE_CARDS as readonly string[]).includes(c as string)))) return false;
   if (hw.led !== undefined) {
     const led = hw.led;
@@ -880,7 +916,7 @@ export function checkUsageBatch(raw: unknown): { ok: true; batch: UsageBatch } |
     }
     if (op.hw !== undefined) {
       const hw = op.hw;
-      if (!isObj(hw) || !only(hw, ['scr', 'mode', 'vr', 'gpu', 'win', 'lang', 'ext', 'plus', 'brd', 'led', 'btn', 'plg', 'snd', 'nud', 'tilt'])) return bad('matériel'); // i18n-ignore : motif de refus interne
+      if (!isObj(hw) || !only(hw, ['scr', 'mode', 'vr', 'gpu', 'win', 'lang', 'ext', 'plus', 'prev', 'pf', 'brd', 'led', 'btn', 'plg', 'snd', 'nud', 'tilt'])) return bad('matériel'); // i18n-ignore : motif de refus interne
       if (!validHardwareExtra(hw, int, isObj, only)) return bad('matériel'); // i18n-ignore : motif de refus interne
       if (!int(hw.scr, 8) || (hw.mode !== 'borne' && hw.mode !== 'bureau') || typeof hw.vr !== 'boolean' || (hw.lang !== 'fr' && hw.lang !== 'en')) return bad('matériel'); // i18n-ignore : motif de refus interne
       if (hw.gpu !== undefined && (typeof hw.gpu !== 'string' || hw.gpu.length > USAGE_LIMITS.gpu || !/^[\p{L}\p{N} ._()+-]*$/u.test(hw.gpu))) return bad('matériel'); // i18n-ignore : motif de refus interne

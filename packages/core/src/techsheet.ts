@@ -39,6 +39,8 @@ export interface TechDisplay {
   /** Fréquence la plus haute que l'écran annonce (EDID, limites de balayage). */
   edidMaxHz?: number;
   connection?: Connection;
+  /** Code fabricant PNP de l'EDID (trois lettres) : jamais affiché, seulement rangé en liste dans les statistiques d'usage. */
+  mfr?: string;
   /** Échelle de Windows (1 = 100 %). */
   scale?: number;
   /** Haute dynamique (HDR) actif sur cet écran, d'après l'espace colorimétrique que Chromium lui voit. */

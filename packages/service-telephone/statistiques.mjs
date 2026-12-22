@@ -81,8 +81,21 @@ export function versionBefore(v, first) {
   for (let i = 0; i < 4; i += 1) if (a[i] !== b[i]) return a[i] < b[i];
   return false;
 }
-/** Matériel complété (format 2) : des listes fermées et des nombres bornés, les mêmes que dans packages/core/src/statistiques.ts. */
-export const STATS_HW_FORMAT = 2;
+/**
+ * Matériel complété : des listes fermées et des nombres bornés, les mêmes que dans packages/core/src/statistiques.ts et statistiques-ecran.ts.
+ * Format 2 : cartes, LED, boutons, lanceur, son, nudge, tilt. Format 3 : l'écran du plateau (hw.pf). STATS_HW_FORMAT est le dernier connu : il est
+ * dit au client dans l'en-tête de chaque réponse (STATS_HW_HEADER), qui n'envoie le format 3 qu'après l'avoir lu ; un lot au format 2 reste accepté.
+ */
+export const STATS_HW_FORMAT = 3;
+export const STATS_HW_FORMAT_BASE = 2;
+export const STATS_HW_FORMAT_PLAYFIELD = 3;
+export const STATS_HW_HEADER = 'x-stats-hw';
+/** L'écran du plateau : tranches de fréquence, classes de définition, connexions et code fabricant PNP (trois lettres), jamais un modèle ni un numéro de série. */
+export const STATS_HZ_BANDS = ['<=60', '75-118', '120-143', '144-239', '>=240'];
+export const STATS_RESOLUTIONS = ['1080', '1440', '2160', 'autre'];
+export const STATS_CONNECTIONS = ['hdmi', 'dp', 'autre'];
+export const STATS_PLAYFIELD_KEYS = ['hz', 'mw', 'me', 'res', 'con', 'mfr'];
+const MAKER = /^[A-Z]{3}$/;
 export const STATS_CARDS = ['pinscape', 'ledwiz', 'dudescab', 'umx', 'pac', 'pinone', 'teensy', 'wemos', 'pincontrol', 'ft245', 'autre'];
 export const STATS_LED_CONTROLLERS = ['TeensyStripController', 'WemosD1MPStripController', 'ArtNet', 'DudesCab', 'PinscapePico', 'none'];
 export const STATS_AUDIO_MODES = ['stereo', 'surround', 'ssf', 'frontrear'];
@@ -131,10 +144,12 @@ function dropUnknownNames(arr, list, ignored) {
     return false;
   });
 }
+const HARDWARE_KEYS = ['scr', 'mode', 'vr', 'gpu', 'win', 'lang', 'ext', 'plus', 'prev', 'pf', 'brd', 'led', 'btn', 'plg', 'snd', 'nud', 'tilt'];
+
 /** Le matériel : champs inconnus et valeurs de liste inconnues (carte, contrôleur de LED, mode du son, tilt) sont ignorés. */
 function pruneHardware(hw, ignored) {
   if (!isObj(hw)) return;
-  const known = ['scr', 'mode', 'vr', 'gpu', 'win', 'lang', 'ext', 'plus', 'brd', 'led', 'btn', 'plg', 'snd', 'nud', 'tilt'];
+  const known = HARDWARE_KEYS;
   for (const k of Object.keys(hw)) {
     if (known.includes(k) || !/^[a-z]{1,8}$/.test(k) || ignored.length >= UNKNOWN_MAX) continue;
     ignored.push(`hw.${k}`);
@@ -157,11 +172,26 @@ function pruneHardware(hw, ignored) {
   drop('snd', (v) => (isObj(v) && nameOf(v.m) && !STATS_AUDIO_MODES.includes(v.m) ? 'unknown' : 'known'));
 }
 
+/** L'écran du plateau : aucune clé hors liste, chaque valeur d'une liste fermée, le code fabricant exactement trois lettres majuscules. */
+function playfieldOk(pf) {
+  if (!isObj(pf)) return false;
+  const keys = Object.keys(pf);
+  if (!keys.length || !only(pf, STATS_PLAYFIELD_KEYS)) return false;
+  for (const k of ['hz', 'mw', 'me']) if (pf[k] !== undefined && !STATS_HZ_BANDS.includes(pf[k])) return false;
+  if (pf.res !== undefined && !STATS_RESOLUTIONS.includes(pf.res)) return false;
+  if (pf.con !== undefined && !STATS_CONNECTIONS.includes(pf.con)) return false;
+  if (pf.mfr !== undefined && (typeof pf.mfr !== 'string' || !MAKER.test(pf.mfr))) return false;
+  return true;
+}
+
 /** Le complément du matériel : sans lui (ancienne borne), les champs de base seuls restent acceptés. */
 function hardwareExtraOk(hw) {
-  if (hw.ext !== undefined && hw.ext !== STATS_HW_FORMAT) return false;
-  if (['plus', 'brd', 'led', 'btn', 'plg', 'snd', 'nud', 'tilt'].some((k) => hw[k] !== undefined) && hw.ext === undefined) return false;
+  if (hw.ext !== undefined && (!Number.isInteger(hw.ext) || hw.ext < STATS_HW_FORMAT_BASE || hw.ext > STATS_HW_FORMAT)) return false;
+  if (['plus', 'prev', 'pf', 'brd', 'led', 'btn', 'plg', 'snd', 'nud', 'tilt'].some((k) => hw[k] !== undefined) && hw.ext === undefined) return false;
   if (hw.plus !== undefined && hw.plus !== true) return false;
+  // Un complément d'une borne qui avait déjà envoyé un format plus ancien (prev) : seul ce que le format courant ajoute est compté.
+  if (hw.prev !== undefined && (hw.plus !== true || !Number.isInteger(hw.prev) || hw.prev < STATS_HW_FORMAT_BASE || hw.prev >= hw.ext)) return false;
+  if (hw.pf !== undefined && (hw.ext < STATS_HW_FORMAT_PLAYFIELD || !playfieldOk(hw.pf))) return false;
   if (hw.brd !== undefined && (!Array.isArray(hw.brd) || hw.brd.length > STATS_HW_LIMITS.cards || hw.brd.some((c) => !STATS_CARDS.includes(c)))) return false;
   if (hw.led !== undefined) {
     const led = hw.led;
@@ -175,6 +205,17 @@ function hardwareExtraOk(hw) {
   }
   if (hw.tilt !== undefined && !STATS_TILT_MODES.includes(hw.tilt)) return false;
   return true;
+}
+
+/**
+ * Le plateau peut-il monter à 120 Hz ou plus ? « oui » si Windows ou l'écran (EDID) annoncent une tranche de 120 Hz ou plus, « non » si l'un des deux
+ * est connu et n'y atteint pas, « inconnu » si aucun n'est connu. La fréquence en cours est un minimum : un écran déjà à 120 Hz peut monter à 120 Hz.
+ */
+function reaches120(pf) {
+  const rank = (band) => (band === undefined ? -1 : STATS_HZ_BANDS.indexOf(band));
+  const known = rank(pf.mw) >= 0 || rank(pf.me) >= 0;
+  if (Math.max(rank(pf.hz), rank(pf.mw), rank(pf.me)) >= STATS_HZ_BANDS.indexOf('120-143')) return 'oui';
+  return known ? 'non' : 'inconnu';
 }
 
 /** Tranche du nombre de LED : une valeur exacte n'a pas de sens, et la liste resterait trop longue. */
@@ -239,7 +280,7 @@ export function checkBatch(raw, now) {
     if (op.hw !== undefined) {
       pruneHardware(op.hw, ignored.hw);
       const hw = op.hw;
-      if (!isObj(hw) || !only(hw, ['scr', 'mode', 'vr', 'gpu', 'win', 'lang', 'ext', 'plus', 'brd', 'led', 'btn', 'plg', 'snd', 'nud', 'tilt'])) return bad('matériel');
+      if (!isObj(hw) || !only(hw, HARDWARE_KEYS)) return bad('matériel');
       if (!hardwareExtraOk(hw)) return bad('matériel');
       if (!int(hw.scr, 8) || (hw.mode !== 'borne' && hw.mode !== 'bureau') || typeof hw.vr !== 'boolean' || (hw.lang !== 'fr' && hw.lang !== 'en')) return bad('matériel');
       if (hw.gpu !== undefined && (typeof hw.gpu !== 'string' || hw.gpu.length > STATS_LIMITS.gpu || !GPU.test(hw.gpu))) return bad('matériel');
@@ -365,8 +406,8 @@ export function computeDashboard({ lots, cohorts, jours = [], live = { tables: [
   const versions = {};
   const dayVersions = {};
   const dayGames = {};
-  const hardware = { ecrans: {}, mode: {}, vr: {}, gpu: {}, windows: {}, langue: {}, cartes: {}, nbCartes: {}, led: {}, nbLed: {}, boutons: {}, tirebille: {}, sonMode: {}, sonSorties: {}, nudge: {}, tilt: {} };
-  const coverage = { lots: 0, tables: 0, types: 0, technique: 0, materiel: 0, materielPlus: 0, fonctions: 0 };
+  const hardware = { ecrans: {}, mode: {}, vr: {}, gpu: {}, windows: {}, langue: {}, cartes: {}, nbCartes: {}, led: {}, nbLed: {}, boutons: {}, tirebille: {}, sonMode: {}, sonSorties: {}, nudge: {}, tilt: {}, plateauHz: {}, plateauMaxWindows: {}, plateauMaxEdid: {}, plateau120: {}, plateauDefinition: {}, plateauConnexion: {}, plateauFabricant: {} };
+  const coverage = { lots: 0, tables: 0, types: 0, technique: 0, materiel: 0, materielPlus: 0, materielEcran: 0, fonctions: 0 };
   // Types de jeux et versions de VPX : par jour fini seulement (les lots), jamais par le direct. « installationsJours » : un lot est un jour d'une installation, jamais une borne distincte.
   const gameTypes = {};
   const vpxVersions = {};
@@ -453,8 +494,9 @@ export function computeDashboard({ lots, cohorts, jours = [], live = { tables: [
         addTo(hardware.windows, hw.win || 'inconnue');
         addTo(hardware.langue, hw.lang);
       }
-      // Le complété : « inconnu » (champ absent) reste distinct de « non » et de zéro.
-      if (hw.ext) {
+      // Le complété (format 2) : « inconnu » (champ absent) reste distinct de « non » et de zéro. Un complément qui dit déjà l'avoir envoyé
+      // (prev) ne le recompte pas : il n'apporte que l'écran du plateau.
+      if (hw.ext && !(hw.prev >= STATS_HW_FORMAT_BASE)) {
         coverage.materielPlus += 1;
         const yn = (v) => (v === undefined ? 'inconnu' : v ? 'oui' : 'non');
         if (hw.brd === undefined) addTo(hardware.cartes, 'inconnu');
@@ -468,6 +510,18 @@ export function computeDashboard({ lots, cohorts, jours = [], live = { tables: [
         addTo(hardware.sonSorties, hw.snd === undefined ? 'inconnu' : String(hw.snd.o));
         addTo(hardware.nudge, yn(hw.nud));
         addTo(hardware.tilt, hw.tilt === undefined ? 'inconnu' : hw.tilt);
+      }
+      // L'écran du plateau (format 3) : seulement les lots qui le portent ; « inconnu » : l'écran n'a pas pu être lu (fiche technique pas relevée).
+      if (hw.ext >= STATS_HW_FORMAT_PLAYFIELD) {
+        coverage.materielEcran += 1;
+        const pf = isObj(hw.pf) ? hw.pf : {};
+        addTo(hardware.plateauHz, pf.hz ?? 'inconnu');
+        addTo(hardware.plateauMaxWindows, pf.mw ?? 'inconnu');
+        addTo(hardware.plateauMaxEdid, pf.me ?? 'inconnu');
+        addTo(hardware.plateau120, reaches120(pf));
+        addTo(hardware.plateauDefinition, pf.res ?? 'inconnu');
+        addTo(hardware.plateauConnexion, pf.con ?? 'inconnu');
+        addTo(hardware.plateauFabricant, pf.mfr ?? 'inconnu');
       }
     }
     if (r.fn != null) {

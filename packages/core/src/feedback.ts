@@ -41,6 +41,13 @@ export const PROPOSAL_KINDS = ['bug', 'improvement', 'feature'] as const;
 export type ProposalKind = (typeof PROPOSAL_KINDS)[number];
 export const PROPOSAL_STATUSES = ['new', 'review', 'planned', 'progress', 'preview', 'done', 'declined'] as const;
 export type ProposalStatus = (typeof PROPOSAL_STATUSES)[number];
+/**
+ * États clos : la proposition est réalisée, ou l'équipe ne la fera pas. Le tableau les masque par
+ * défaut (22/12/2026), pour que les joueurs votent sur ce qui reste à faire ; une ligne au bas de la
+ * liste les montre.
+ */
+export const PROPOSAL_CLOSED_STATUSES: readonly ProposalStatus[] = ['done', 'declined'];
+export const isClosedProposal = (p: { status: ProposalStatus }): boolean => PROPOSAL_CLOSED_STATUSES.includes(p.status);
 export const PROPOSAL_TITLE_MIN = 4;
 export const PROPOSAL_TITLE_MAX = 90;
 export const PROPOSAL_TEXT_MAX = 2000;

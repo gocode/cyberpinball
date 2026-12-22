@@ -184,7 +184,7 @@ export function createVpxTrialMenu(host: VpxTrialMenuHost): { item: ProvidedSyst
       icon: 'flask',
       lead: [
         t('Attention, préversion de VPX : certaines tables ou fonctions de Cyber Pinball peuvent mal marcher avec elle.'),
-        t('Les scores faits avec elle ne sont pas publiés. Tu reviens quand tu veux au VPX de Cyber Pinball, ici même.'),
+        t('Les scores faits avec elle comptent comme les autres : classements, ligue et défis. Tu reviens quand tu veux au VPX de Cyber Pinball, ici même.'),
         t('Elle a ses propres réglages et scores locaux ; tables, médias et ROM restent partagés. Dis-nous ce que tu constates.'),
       ].join(' '),
       sections: [],

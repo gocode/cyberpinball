@@ -28,6 +28,7 @@ import {
   cleanProposalText,
   cleanProposalTitle,
   formatDate,
+  isClosedProposal,
   isLanguage,
   LANGUAGE_NAMES,
   loadFeedbackState,
@@ -193,6 +194,8 @@ interface AttachBox {
 export function createFeedbackMenu(ctx: FeedbackMenuContext) {
   let state: FeedbackState = loadFeedbackState(ctx.dataDir);
   let tab: Tab = 'all';
+  /** Les propositions faites ou pas retenues sont-elles montrées ? Non par défaut ; le choix tient jusqu'au redémarrage. */
+  let showClosed = false;
   let current: (() => Built) | undefined;
 
   const save = () => {
@@ -344,14 +347,30 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
     const build = (): Built => {
       const all = viewed();
       const net = ctx.service.net();
-      const shown = all.filter((p) => (tab === 'all' ? true : tab === 'mine' ? p.mine || p.voted : p.kind === tab));
+      const inTab = (id: Tab) => all.filter((p) => (id === 'all' ? true : id === 'mine' ? p.mine || p.voted : p.kind === id));
+      const listed = (id: Tab) => inTab(id).filter((p) => showClosed || !isClosedProposal(p));
+      const shown = listed(tab);
+      const closed = inTab(tab).filter(isClosedProposal).length;
       const actions: Action[] = [];
       const rows: Row[] = shown.slice(0, 60).map((p) => {
         actions.push({ label: p.title, key: `feedback:${p.id}`, run: () => openProposal(p.id, self) });
         return proposalRow(p, actions.length - 1);
       });
+      // Réalisées ou pas retenues : masquées par défaut, une ligne au bas de la liste les montre ou les cache.
+      if (closed) {
+        const label = showClosed ? t('Masquer les réalisées et pas retenues') : tn(closed, 'Voir {n} proposition réalisée ou pas retenue', 'Voir les {n} propositions réalisées ou pas retenues');
+        actions.push({ label, key: 'feedback:closed', run: () => ((showClosed = !showClosed), self()) });
+        rows.push({
+          action: actions.length - 1,
+          pick: true,
+          icon: showClosed ? 'eye-off' : 'eye',
+          text: label,
+          detail: showClosed ? tn(closed, '{n} montrée dans la liste', '{n} montrées dans la liste') : t('Masquées pour voter sur ce qui reste à faire'),
+          tone: 'quiet',
+        });
+      }
       const tabs: Built['tabs'] = (['all', ...PROPOSAL_KINDS, 'mine'] as Tab[]).map((id) => {
-        const n = all.filter((p) => (id === 'all' ? true : id === 'mine' ? p.mine || p.voted : p.kind === id)).length;
+        const n = listed(id).length;
         actions.push({ label: tabLabel(id), key: `feedback-tab:${id}`, run: () => ((tab = id), self()) });
         return { label: tabLabel(id), count: String(n), current: tab === id, action: actions.length - 1 };
       });
@@ -385,15 +404,17 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
             ? t('Service injoignable : la liste reviendra quand la borne sera en ligne')
             : net === 'loading' && !all.length
               ? t('Lecture des propositions…')
-              : tn(all.length, '{n} proposition · les plus demandées d’abord', '{n} propositions · les plus demandées d’abord'),
+              : tn(listed('all').length, '{n} proposition · les plus demandées d’abord', '{n} propositions · les plus demandées d’abord'),
         lead: queued
           ? tn(queued, 'Vote pour ce qui compte pour toi : l’équipe commence par le plus demandé. {n} rapport attend la connexion pour partir.', 'Vote pour ce qui compte pour toi : l’équipe commence par le plus demandé. {n} rapports attendent la connexion pour partir.')
           : t('Vote pour ce qui compte pour toi : l’équipe commence par le plus demandé.'),
         hint: t('Flippers : choisir · Valider : ouvrir, voter · Retour : revenir'),
         tabs,
-        sections: rows.length
+        sections: shown.length
           ? [{ title: tab === 'mine' ? t('Proposées ou votées depuis cette borne') : t('Les plus demandées'), rows }]
-          : [{ rows: [{ icon: 'info', text: net === 'offline' ? t('Pas de liste sans connexion') : tab === 'mine' ? t('Rien proposé ni voté d’ici pour l’instant') : t('Aucune proposition ici pour l’instant'), detail: t('« Proposer une idée » : la tienne sera la première.'), tone: 'quiet' }] }],
+          : rows.length
+            ? [{ rows: [{ icon: 'info', text: t('Plus rien à faire ici'), detail: t('Tout est fait ou pas retenu'), tone: 'quiet' }, ...rows] }]
+            : [{ rows: [{ icon: 'info', text: net === 'offline' ? t('Pas de liste sans connexion') : tab === 'mine' ? t('Rien proposé ni voté d’ici pour l’instant') : t('Aucune proposition ici pour l’instant'), detail: t('« Proposer une idée » : la tienne sera la première.'), tone: 'quiet' }] }],
         actions,
         back,
       };

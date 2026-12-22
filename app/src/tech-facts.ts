@@ -216,6 +216,7 @@ export function techDisplays(observed: ObservedDisplay[], links: DisplayLinkFact
       ...(link?.offeredMaxHz && { offeredMaxHz: link.offeredMaxHz }),
       ...(link?.edidMaxHz && { edidMaxHz: link.edidMaxHz }),
       ...(link?.connection && { connection: link.connection }),
+      ...(d.edid?.manufacturer && /^[A-Z]{3}$/.test(d.edid.manufacturer) && { mfr: d.edid.manufacturer }),
       ...(d.scale && { scale: d.scale }),
       ...(hdr?.(d.bounds) && { hdr: true }),
       rotation: d.rotation,

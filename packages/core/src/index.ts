@@ -486,4 +486,5 @@ export * from './root-access-dmd';
 export * from './root-access-led';
 export * from './statistiques';
 export * from './statistiques-tables';
+export * from './statistiques-ecran';
 export * from './empreintes-fichiers';

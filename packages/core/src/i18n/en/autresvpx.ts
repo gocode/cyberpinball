@@ -96,8 +96,8 @@ export const messages: Record<string, string> = {
   '{vpx} non installé': '{vpx} not installed',
   'Attention, préversion de VPX : certaines tables ou fonctions de Cyber Pinball peuvent mal marcher avec elle.':
     'Warning, VPX pre-release: some tables or Cyber Pinball features may not work well with it.',
-  'Les scores faits avec elle ne sont pas publiés. Tu reviens quand tu veux au VPX de Cyber Pinball, ici même.':
-    'Scores made with it are not published. You can go back to Cyber Pinball’s VPX at any time, right here.',
+  'Les scores faits avec elle comptent comme les autres : classements, ligue et défis. Tu reviens quand tu veux au VPX de Cyber Pinball, ici même.':
+    'Scores made with it count like any others: rankings, league and challenges. You can go back to Cyber Pinball’s VPX at any time, right here.',
   'Elle a ses propres réglages et scores locaux ; tables, médias et ROM restent partagés. Dis-nous ce que tu constates.':
     'It has its own settings and local scores; tables, media and ROMs are shared. Tell us what you notice.',
   'Elle part d’une copie de tes réglages de la {number}. Ce que tu régleras avec elle ne changera rien à la {number}.': 'It starts from a copy of your {number} settings. What you set with it changes nothing in {number}.',
@@ -123,14 +123,14 @@ export const messages: Record<string, string> = {
   // Choix du VPX de Cyber Pinball ou du VPX d'essai, table par table (vpx-par-table.ts)
   'VPX d’essai {version} (bêta)': 'Trial VPX {version} (beta)',
   'Jouée avec {vpx} (réglage de la borne)': 'Played with {vpx} (cabinet setting)',
-  'Préversion de VPX, scores non publiés · choix actuel': 'Prerelease VPX, scores not published · current choice',
-  'Préversion de VPX, scores non publiés': 'Prerelease VPX, scores not published',
-  'Préversion de VPX : ses propres réglages, scores non publiés (Valider : choisir)': 'Prerelease VPX: its own settings, scores not published (Confirm: choose)',
+  'Préversion de VPX, ses propres réglages · choix actuel': 'Prerelease VPX, its own settings · current choice',
+  'Préversion de VPX, ses propres réglages': 'Prerelease VPX, its own settings',
+  'Préversion de VPX : ses propres réglages (Valider : choisir)': 'Prerelease VPX: its own settings (Confirm: choose)',
   'Le mode d’essai de la borne s’applique : {vpx}': 'The cabinet’s trial mode applies: {vpx}',
   'Le VPX de Cyber Pinball (mode d’essai de la borne éteint)': 'Cyber Pinball’s VPX (the cabinet’s trial mode is off)',
   'choix actuel': 'current choice',
-  'Le VPX qui jouera cette table : celui de Cyber Pinball, ou le VPX d’essai (préversion), qui a ses propres réglages et dont les scores ne sont pas publiés.': 'The VPX that will play this table: Cyber Pinball’s, or the trial VPX (prerelease), which has its own settings and whose scores are not published.',
-  'Le VPX qui joue cette table : celui de Cyber Pinball, ou le VPX d’essai (préversion), qui a ses propres réglages et dont les scores ne sont pas publiés.': 'The VPX that plays this table: Cyber Pinball’s, or the trial VPX (prerelease), which has its own settings and whose scores are not published.',
+  'Le VPX qui jouera cette table : celui de Cyber Pinball, ou le VPX d’essai (préversion), qui a ses propres réglages. Les scores comptent avec l’un comme avec l’autre.': 'The VPX that will play this table: Cyber Pinball’s, or the trial VPX (prerelease), which has its own settings. Scores count with either one.',
+  'Le VPX qui joue cette table : celui de Cyber Pinball, ou le VPX d’essai (préversion), qui a ses propres réglages. Les scores comptent avec l’un comme avec l’autre.': 'The VPX that plays this table: Cyber Pinball’s, or the trial VPX (prerelease), which has its own settings. Scores count with either one.',
   // Table UnSpike : le VPX d'essai ne démarre pas la machine Stern
   'Table UnSpike : la machine Stern ne démarre pas, jouée avec le VPX de Cyber Pinball': 'UnSpike table: the Stern machine does not start, played with Cyber Pinball’s VPX',
   'Le VPX de Cyber Pinball : UnSpike ne démarre pas avec le VPX d’essai': 'Cyber Pinball’s VPX: UnSpike does not start with the trial VPX',

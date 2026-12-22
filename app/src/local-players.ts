@@ -55,7 +55,7 @@ export interface LocalGame {
   /** Les places à qui scores et XP sont donnés ; absentes : rien n'est encore donné. */
   seats?: Seat[];
   grants: Map<string, GameGrant>;
-  /** La version classée de la table ; undefined : cette partie ne va à aucun classement (VPX d'essai, version illisible). */
+  /** La version classée de la table ; undefined : cette partie ne va à aucun classement (mode invité, version illisible ; partie-comptee.ts). */
   online: Promise<RankedGame | undefined>;
   /** Ses scores sont partis : une correction ne les publie plus ailleurs. */
   sent?: boolean;

@@ -3581,7 +3581,7 @@ export function createLibrary(host: LibraryHost) {
     const detail = chosen
       ? t('{limits} (Valider : choisir)', { limits: otherVpxLimitsText() })
       : (trial && host.tableVpx?.(table).kind === 'trial') || choice === TRIAL_VPX_CHOICE
-        ? t('Préversion de VPX : ses propres réglages, scores non publiés (Valider : choisir)')
+        ? t('Préversion de VPX : ses propres réglages (Valider : choisir)')
         : t('Avec toutes les fonctions de Cyber Pinball (Valider : choisir)');
     return [{ label: playedWithText(chosen, trial?.own ?? host.vpxVersion?.(), trial, choice, trial ? host.tableVpx?.(table) : undefined), detail, icon: 'layers', door: 'sheet.vpx', opens: false as const, run: () => openTableVpx(table) }];
   }

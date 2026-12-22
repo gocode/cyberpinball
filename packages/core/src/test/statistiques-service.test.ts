@@ -229,7 +229,7 @@ test('le tableau de bord exige la signature d’administration', async () => {
   assert.equal(board.tables[0]!.parties, 2);
   assert.deepEqual(board.fonctions.map((f) => f.nom).sort(), ['jukebox', 'vr']);
   assert.equal(board.materiel.gpu[0]!.valeur, 'Carte Exemple 3000');
-  assert.deepEqual(board.couverture, { lots: 1, tables: 1, types: 1, technique: 1, materiel: 1, materielPlus: 1, fonctions: 1 });
+  assert.deepEqual(board.couverture, { lots: 1, tables: 1, types: 1, technique: 1, materiel: 1, materielPlus: 1, materielEcran: 0, fonctions: 1 });
   // Période mal formée ou trop longue : refusée.
   assert.equal((await s.adminGet('/api/admin/statistiques?from=hier&to=2026-12-10')).status, 400);
   assert.equal((await s.adminGet('/api/admin/statistiques?from=2020-01-01&to=2026-12-10')).status, 400);

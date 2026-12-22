@@ -153,7 +153,6 @@ import {
   pinballFx3LaunchCommand,
   pinballFx3ShortGameMessage,
   isZenEmulator,
-  playedWithVpx,
   futurePinballCommandLine,
   describeUnusablePacks,
   futurePinballPackScreens,
@@ -610,6 +609,7 @@ import { createCommunityMenu } from './community-menu';
 import { createCommunityHub, type CommunityRoomPeek, type CommunityThread } from './community-hub';
 import { createArenaMenu } from './arena-menu';
 import { createLeagueMenu } from './ligue-menu';
+import { gameNotCounted, gameNotCountedText } from './partie-comptee';
 import { createInstantMenu } from './instant-menu';
 import { createRoomsMenu } from './rooms-menu';
 import { createRankingsMenu, type RemoteAllTables } from './rankings-menu';
@@ -2427,6 +2427,7 @@ const usage = createUsageStats({
   version: app.getVersion(),
   fresh: false,
   hardware: () => usageHardware({ cabinet: () => loadCabinet(loc.dataDir), vr: () => vrFront.vrMode === 'auto', gpu: () => loadTechFacts(loc.dataDir)?.pc?.gpus?.[0]?.name,
+    displays: () => loadTechFacts(loc.dataDir)?.displays,
     cards: () => {
       const c = loadTechFacts(loc.dataDir)?.controllers;
       return c ? [...(c.pinscape && !c.dof.some((l) => /pinscape/i.test(l)) ? ['Pinscape'] : []), ...c.dof] : undefined;
@@ -4175,7 +4176,7 @@ library.provideSystemItem(
     },
   }).item,
 );
-// VPX d'essai (vpx-essai.ts) : ouvert à tout joueur, en bêta, sur son choix ; ses scores restent sur la borne.
+// VPX d'essai (vpx-essai.ts) : ouvert à tout joueur, en bêta, sur son choix ; ses parties comptent comme les autres (partie-comptee.ts).
 library.provideSystemItem('vpx-trial', createVpxTrialMenu({ library, root: () => loc.root, dataDir: () => loc.dataDir, relaunch: () => relaunchMenu(), downloads: () => library.downloads.manager, baseIni: ownVpxIni }).item);
 // Conditions d'utilisation : à accepter au démarrage tant que la version en cours ne l'est pas, à relire ici.
 const termsMenu = createTermsMenu({ library, dataDir: loc.dataDir, quit: () => void quit() });
@@ -5862,6 +5863,10 @@ const leagueMenu = createLeagueMenu({
   versionName: (table) => library.vpsFileName(table.vpsId, table.file),
   install: (table) => (table.file ? library.catalog.quickInstall(table.vpsId, table.file) : library.catalog.openGame(table.vpsId)),
   online: leagueOnline,
+  notCounted: () => {
+    const why = gameNotCounted({ guest: guest.active });
+    return why && gameNotCountedText(why);
+  },
 });
 const arenaMenu = createArenaMenu({
   league: leagueMenu,
@@ -9798,8 +9803,9 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   if (result.ok) {
     // Les parties du test automatique ne comptent pas dans les statistiques.
     if (!autoStopAfterMs) recordPlayerPlay(statsDir(), table, startedAt, result.seconds);
-    // Tables du jour : une partie d'au moins une minute, sur sa version exacte ; ni en invité, ni avec le VPX d'essai.
-    if (!autoStopAfterMs && !guest.active && result.seconds >= 60 && !vpxInstall(loc)?.trial) void notePlayedVersion(table);
+    // Tables du jour : une partie d'au moins une minute, sur sa version exacte, quel que soit le VPX (partie-comptee.ts) ;
+    // à plusieurs aussi : c'est la table jouée qui compte, pas un score.
+    if (!autoStopAfterMs && !gameNotCounted({ guest: guest.active }) && result.seconds >= 60) void notePlayedVersion(table);
     // Le niveau (level-tracker.ts) : la partie, ses scores s'ils sont relevés, ses records, son mode.
     const levelFacts = { table: presenceTable(table), seconds: result.seconds, entered: double ? [] : entered.map((e) => e.rank), newTable: (table.info.User?.StartCount ?? 0) === 0, at: new Date(), ...(vrGame !== undefined ? { mode: 'vr' as const } : vision3dMenu.setting().mode === 'on' ? { mode: 'vision3d' as const } : {}) };
     // Retour de partie (game-return.ts) : seul à la table, hors essai ; le moment des badges attend son bilan.
@@ -9830,7 +9836,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
           await publishScores(table, kept, shared);
           await noteChallengeScores(table, kept, shared);
           // Le bilan ou « Qui a joué ? » : l'XP de chacun s'y donne, à la place du retour de partie.
-          if (!double && state.phase === 'menu' && localPlayersMenu.gameOver(table, kept, counted || undefined, levelFacts, localSeats, shared && !guest.active ? rankedGame(table).catch(() => undefined) : Promise.resolve(undefined))) gameReturn.release();
+          if (!double && state.phase === 'menu' && localPlayersMenu.gameOver(table, kept, counted || undefined, levelFacts, localSeats, shared && !gameNotCounted({ guest: guest.active }) ? rankedGame(table).catch(() => undefined) : Promise.resolve(undefined))) gameReturn.release();
           else levelAfterGame(kept.filter((p) => !p.of).map((p) => p.score));
           challengeFromEndCard(table);
         })
@@ -9907,13 +9913,6 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   }
 }
 
-/**
- * Le VPX de la table qui va être jouée (vpx-par-table.ts) : son choix (« cyberpinball » ou « essai »), sinon le mode de
- * la borne, sauf pour une table UnSpike que la 10.9 bêta ne démarre pas. Posé pour la durée de la partie, avec les
- * emplacements des .ini (loc est relu sur le VPX de la partie) ; clearTableVpx le retire.
- */
-const trialPlayed = new Set<string>();
-
 /** Ce que la partie de la table lancera comme VPX (décision, mode de la borne, version d'essai) : applyTableVpx la pose, les textes l'annoncent. */
 function tableVpxPlan(table: TableEntry) {
   const globalTrial = Boolean(loc.root && trialVpxInUse(loc.root, loc.dataDir));
@@ -9927,12 +9926,15 @@ function tableVpxPlan(table: TableEntry) {
   return { decision, globalTrial, trial, kind: launchedVpxKind(decision, globalTrial) };
 }
 
+/**
+ * Le VPX de la table qui va être jouée (vpx-par-table.ts) : son choix (« cyberpinball » ou « essai »), sinon le mode de
+ * la borne, sauf pour une table UnSpike que la 10.9 bêta ne démarre pas. Posé pour la durée de la partie, avec les
+ * emplacements des .ini (loc est relu sur le VPX de la partie) ; clearTableVpx le retire. Ce qui compte d'une partie
+ * n'en dépend pas (partie-comptee.ts).
+ */
 function applyTableVpx(table: TableEntry): void {
-  const { decision, globalTrial } = tableVpxPlan(table);
+  const { decision } = tableVpxPlan(table);
   if (decision.note) console.log(`Partie (${table.id}) : ${decision.note}`);
-  // La dernière partie de la table s'est jouée avec le VPX d'essai : ses scores ne se publient jamais, même relevés après le retour.
-  if (decision.game ? decision.game.kind === 'trial' : globalTrial) trialPlayed.add(table.id);
-  else trialPlayed.delete(table.id);
   if (!decision.game) return;
   setGameVpx(decision.game);
   Object.assign(loc, locations());
@@ -9952,7 +9954,7 @@ function clearTableVpx(): void {
  */
 async function publishScores(table: TableEntry, kept: readonly PlayedScore[], multi: boolean): Promise<void> {
   const solo = kept.filter((p) => !p.of);
-  if (guest.active || multi || !solo.length) return;
+  if (gameNotCounted({ guest: guest.active, several: multi }) || !solo.length) return;
   const game = await rankedGame(table);
   if (!game) return;
   for (const p of solo) {
@@ -9962,13 +9964,11 @@ async function publishScores(table: TableEntry, kept: readonly PlayedScore[], mu
   }
 }
 
-/** La partie de cette table se joue avec le VPX d'essai (vpx-essai.ts) : jamais celle d'un autre jeu, Future Pinball par exemple (scores-source.ts). */
-const trialVpxGame = (table: TableEntry): boolean => playedWithVpx(table.emulator) && Boolean(vpxInstall(loc)?.trial);
-
-/** Sous quelle version et quel nombre de billes la partie qui vient de finir est classée ; undefined : elle ne l'est pas. */
+/**
+ * Sous quelle version et quel nombre de billes la partie qui vient de finir est classée ; undefined : elle ne l'est pas.
+ * Le VPX qui l'a jouée (10.8.1 ou VPX d'essai 10.9) n'y change rien (partie-comptee.ts) : la version vient des empreintes.
+ */
 async function rankedGame(table: TableEntry): Promise<RankedGame | undefined> {
-  // VPX d'essai (vpx-essai.ts) : autre physique (secousses, lanceur), les scores restent sur la borne.
-  if (trialVpxGame(table) || (playedWithVpx(table.emulator) && trialPlayed.has(table.id))) return void console.log(`Classements (${table.id}) : non publiés, partie jouée avec le VPX d'essai.`); // i18n-ignore : journal
   const board = boardKey(await liveGames.versionOf(table));
   if (!board) return undefined;
   const balls = (await ballCounts.ranked(table))?.balls;
@@ -10017,17 +10017,17 @@ function endCardAfterGame(table: TableEntry, scores: readonly number[], buttons:
 function endCardFor(table: TableEntry, score: number): EndCardView {
   const net = socialNet.state();
   const version = tableRankings.version(table);
-  const unavailable = guest.active
-    ? t('Mode invité : pas de classement')
-    : trialVpxGame(table)
-      ? t('VPX d’essai : les scores restent sur la borne')
-      : !net.enabled
-        ? t('Partage désactivé : Communauté > Partage et réseau')
-        : version.state === 'pending'
-          ? t('Empreinte de la table en calcul…')
-          : version.state === 'none'
-            ? t('Version de la table illisible : pas de classement')
-            : undefined;
+  // Carte d'une partie seul à la table (endCardAfterGame) : même règle que les classements (partie-comptee.ts).
+  const notCounted = gameNotCounted({ guest: guest.active });
+  const unavailable = notCounted
+    ? gameNotCountedText(notCounted)
+    : !net.enabled
+      ? t('Partage désactivé : Communauté > Partage et réseau')
+      : version.state === 'pending'
+        ? t('Empreinte de la table en calcul…')
+        : version.state === 'none'
+          ? t('Version de la table illisible : pas de classement')
+          : undefined;
   const country = socialNet.country();
   const challengeOff = challengesMenu.unavailableAfterGame(table);
   return endCardView({
@@ -10062,11 +10062,11 @@ function challengeFromEndCard(table: TableEntry): void {
 /**
  * Défis (challenge-service.ts) : les scores d'une partie seul à la table, relevés par Cyber Pinball, sur
  * sa version exacte et son nombre de billes ; mon meilleur part pour chaque défi ouvert sur cette version.
- * Mêmes règles que les classements : ni invité, ni partie à plusieurs, ni VPX d'essai.
+ * Mêmes règles que les classements (partie-comptee.ts) : ni invité, ni partie à plusieurs ; tout VPX compte.
  */
 async function noteChallengeScores(table: TableEntry, kept: readonly PlayedScore[], multi: boolean): Promise<void> {
   const solo = kept.filter((p) => !p.of);
-  if (guest.active || multi || !solo.length || trialVpxGame(table)) return;
+  if (gameNotCounted({ guest: guest.active, several: multi }) || !solo.length) return;
   try {
     const board = boardKey(await liveGames.versionOf(table));
     if (!board) return;

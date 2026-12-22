@@ -1,6 +1,6 @@
 // Mode d'essai de VPX (app/src/vpx-essai.ts, vpx-essai-menu.ts) : basculer sur la même installation entre le VPX de
 // Cyber Pinball et une préversion décrite dans le manifeste (« trial »), réglages de VPX à part, jonction « current »
-// intacte, ouvert à tous en option, mémoires des ROM et réglages de table à part, scores gardés sur la borne.
+// intacte, ouvert à tous en option, mémoires des ROM et réglages de table à part, scores comptés comme avec l'autre VPX.
 
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
@@ -112,18 +112,18 @@ test('menu système : « VPX d’essai (bêta) » dans Borne, proposé à tous a
   assert.match(frontend, /^library\.provideSystemItem\('vpx-trial'/m);
   const menu = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'vpx-essai-menu.ts'), 'utf8');
   assert.match(menu, /préversion de VPX/);
-  assert.match(menu, /ne sont pas publiés/);
+  assert.match(menu, /comptent comme les autres/);
   // La reprise des réglages se propose au choix de la bêta, jamais comme une entrée à part.
   assert.match(menu, /function choose\(entry: Component\)[\s\S]*importOwnSettings\(/);
   assert.doesNotMatch(menu, /entries\.filter\(installed\)/);
 });
 
-test('scores faits avec le VPX d’essai : jamais publiés dans les classements', () => {
+test('scores faits avec le VPX d’essai : publiés comme les autres (décision du 22/12/2026)', () => {
   const frontend = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
   const from = frontend.indexOf('async function rankedGame');
-  assert.match(frontend.slice(from, frontend.indexOf('\n}', from)), /if \(trialVpxGame\(table\) \|\| \(playedWithVpx\(table\.emulator\) && trialPlayed\.has\(table\.id\)\)\) return/);
-  // Le VPX d'essai ne concerne que les parties jouées avec VPX : jamais celles de Future Pinball (scores-source.ts).
-  assert.match(frontend, /const trialVpxGame = \(table: TableEntry\): boolean => playedWithVpx\(table\.emulator\) && Boolean\(vpxInstall\(loc\)\?\.trial\);/);
+  // Le VPX joué ne décide jamais si une partie compte : seul partie-comptee.ts le dit (partie-comptee.test.ts).
+  assert.doesNotMatch(frontend.slice(from, frontend.indexOf('\n}', from)), /trial/i);
+  assert.doesNotMatch(frontend, /trialVpxGame|trialPlayed/);
   // Seul à la table ou à plusieurs, la version classée vient toujours de là.
   assert.match(frontend.slice(frontend.indexOf('async function publishScores'), from), /const game = await rankedGame\(table\);\s*if \(!game\) return;/);
   assert.match(frontend, /localPlayersMenu\.gameOver\([^;]*rankedGame\(table\)/);

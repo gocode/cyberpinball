@@ -43,6 +43,8 @@ export interface LeagueMenuHost {
   online(): boolean;
   /** Billes lues pour la ligue sur cette table (le 3 d'une ROM à carte non détaillée compte ici) ; 'pending' tant que la lecture n'est pas faite. */
   balls?(table: TableEntry, ready: () => void): number | 'pending' | undefined;
+  /** Pourquoi une partie lancée d'ici ne compterait pas (partie-comptee.ts, la règle de l'envoi) ; undefined : elle compte. */
+  notCounted?(): string | undefined;
   /** Clé qui vérifie les résultats clos ; par défaut celle du service (essais : la leur). */
   resultKey?: string;
   now?(): Date;
@@ -105,6 +107,8 @@ export function createLeagueMenu(host: LeagueMenuHost): LeagueMenu {
     const read = !same ? undefined : host.balls ? host.balls(entry!, here) : local.balls;
     const balls = typeof read === 'number' && read !== table.balls ? read : undefined;
     const played = mine?.tables?.find((x) => x.board === table.board);
+    // « Prête » seulement si la partie comptera : la même règle que l'envoi du score (partie-comptee.ts).
+    const notCounted = same ? host.notCounted?.() : undefined;
     const status = !entry
       ? t('Absente : Valider pour l’installer')
       : local?.state === 'pending'
@@ -119,9 +123,11 @@ export function createLeagueMenu(host: LeagueMenuHost): LeagueMenu {
               ? t('Version en calcul…')
               : !read
                 ? t('Nombre de billes illisible sur ta borne : ton score ne comptera pas')
-                : played
-                  ? t('Ton meilleur : {score}', { score: fmt(played.score) })
-                  : t('Prête : Valider pour jouer');
+                : notCounted
+                  ? notCounted
+                  : played
+                    ? t('Ton meilleur : {score}', { score: fmt(played.score) })
+                    : t('Prête : Valider pour jouer');
     const kind = table.voted ? t('Choisie au vote') : table.kind === 'connue' ? t('Connue') : t('Découverte');
     const facts = [table.manufacturer, table.year ? String(table.year) : undefined, versionName ? t('version {v}', { v: versionName }) : undefined, tn(table.balls, '{n} bille', '{n} billes')];
     return {

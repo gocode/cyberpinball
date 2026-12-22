@@ -13,5 +13,6 @@ export const messages: Record<string, string> = {
   'Flipper droit': 'Right flipper',
   'Cyber Pinball — Fin de partie': 'Cyber Pinball — Game over',
   'Mode invité : pas de classement': 'Guest mode: no ranking',
-  'VPX d’essai : les scores restent sur la borne': 'Trial VPX: scores stay on this cabinet',
+  // Une partie qui ne compte pas (app/src/partie-comptee.ts), aussi sur la carte de la ligue
+  'Partie à plusieurs : chaque score compte pour son joueur': 'Multiplayer game: each score counts for its player',
 };

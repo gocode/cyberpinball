@@ -13,7 +13,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { REPO_ROOT } from './i18n-scan';
-import { PROPOSAL_STATUS_VIEW, PROPOSAL_STATUSES, type Proposal } from '../feedback';
+import { PROPOSAL_CLOSED_STATUSES, PROPOSAL_STATUS_VIEW, PROPOSAL_STATUSES, type Proposal } from '../feedback';
 import { setLanguage } from '../i18n';
 import { fakeFeedbackService } from './doublures';
 
@@ -91,7 +91,9 @@ for (const lang of ['fr', 'en'] as const) {
         log: () => undefined,
       });
       menu.open();
-      const rows = shown!().sections.flatMap((s) => s.rows);
+      // Faites et pas retenues masquées par défaut : la ligne du bas les montre.
+      shown!().actions.find((a) => a.key === 'feedback:closed')!.run();
+      const rows = shown!().sections.flatMap((s) => s.rows).filter((r) => r.status);
       assert.equal(rows.length, PROPOSAL_STATUSES.length);
       PROPOSAL_STATUSES.forEach((s, i) => {
         const view = PROPOSAL_STATUS_VIEW[s];
@@ -115,3 +117,53 @@ for (const lang of ['fr', 'en'] as const) {
     }
   });
 }
+
+// 22/12/2026 : on vote sur ce qui reste à faire. Réalisées et pas retenues sont masquées par défaut,
+// dans chaque onglet et dans les comptes ; une ligne au bas de la liste les montre et les cache.
+test('réalisées et pas retenues : masquées par défaut, une ligne les montre', () => {
+  setLanguage('fr');
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-closes-'));
+  let shown: Build | undefined;
+  try {
+    const list = proposals();
+    const menu = createFeedbackMenu({
+      dataDir,
+      service: fakeFeedbackService({ list: () => list, net: () => 'ok', supporters: () => ({ state: 'offline' }) }),
+      version: '9.9.9',
+      language: () => 'fr',
+      openCustom: (build: Build) => (shown = build),
+      openSystem: () => undefined,
+      prompt: () => undefined,
+      showing: (build: Build) => shown === build,
+      techReport: () => undefined,
+      log: () => undefined,
+    });
+    menu.open();
+    const closed = PROPOSAL_STATUSES.filter((s) => PROPOSAL_CLOSED_STATUSES.includes(s));
+    assert.deepEqual([...closed].sort(), ['declined', 'done']);
+    const states = () => shown!().sections.flatMap((s) => s.rows).filter((r) => r.status).map((r) => r.status!.text);
+    const byDefault = states();
+    assert.equal(byDefault.length, PROPOSAL_STATUSES.length - closed.length, 'les closes ne sont pas dans la liste');
+    for (const s of closed) assert.ok(!byDefault.includes(PROPOSAL_STATUS_VIEW[s].label), `${s} masquée par défaut`);
+    assert.ok(byDefault.includes(PROPOSAL_STATUS_VIEW.preview.label), 'En préversion reste montrée');
+    const built = shown!() as unknown as { subheading: string; tabs: { label: string; count: string }[] };
+    assert.match(built.subheading, new RegExp(`^${PROPOSAL_STATUSES.length - closed.length} propositions`), 'le compte ne compte pas les closes');
+    assert.equal(built.tabs[0]!.count, String(PROPOSAL_STATUSES.length - closed.length));
+    const toggle = () => shown!().sections.flatMap((s) => s.rows).find((r) => r.action !== undefined && shown!().actions[r.action]?.key === 'feedback:closed');
+    assert.equal(toggle()?.text, 'Voir les 2 propositions réalisées ou pas retenues', 'la ligne dit combien sont masquées');
+    shown!().actions.find((a) => a.key === 'feedback:closed')!.run();
+    assert.equal(states().length, PROPOSAL_STATUSES.length, 'la ligne les montre toutes');
+    assert.equal(toggle()?.text, 'Masquer les réalisées et pas retenues');
+    shown!().actions.find((a) => a.key === 'feedback:closed')!.run();
+    assert.equal(states().length, PROPOSAL_STATUSES.length - closed.length, 'et les cache de nouveau');
+
+    // Tout est clos : la liste le dit et garde la ligne pour les voir.
+    for (const p of list) p.status = 'done';
+    menu.open();
+    const rows = shown!().sections.flatMap((s) => s.rows);
+    assert.equal(rows[0]?.text, 'Plus rien à faire ici');
+    assert.ok(toggle(), 'la ligne reste pour les voir');
+  } finally {
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});

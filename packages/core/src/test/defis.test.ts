@@ -399,7 +399,7 @@ test('frontend : le service des défis lit le jeu local, et une partie seule sur
   const front = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
   assert.match(front, /const challengeService = player\.service\('challenges', \(\) => createChallengeService\(\{[\s\S]*?closed: \(\) => socialClosed\(\),/);
   assert.match(front, /const shared = several \|\| kept\.some\(\(p\) => \(p\.of \?\? 1\) > 1\) \|\| Boolean\(double && live\?\.multi\);\s*await publishScores\(table, kept, shared\);\s*await noteChallengeScores\(table, kept, shared\);/);
-  assert.match(front, /async function noteChallengeScores[\s\S]*?if \(guest\.active \|\| multi \|\| !solo\.length \|\| trialVpxGame\(table\)\) return;/);
+  assert.match(front, /async function noteChallengeScores[\s\S]*?if \(gameNotCounted\(\{ guest: guest\.active, several: multi \}\) \|\| !solo\.length\) return;/);
 });
 
 // ---------------------------------------------------------------------------

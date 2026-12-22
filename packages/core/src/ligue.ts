@@ -146,12 +146,26 @@ export const leagueWeekOf = (season: NonNullable<LeagueState['saison']>, time: n
  * depuis son tirage) passe : le service tranchera.
  */
 export function leagueScoreFits(state: LeagueState, score: Pick<RankedScore, 'at' | 'board' | 'balls' | 'table'>, now: number, sameFile?: LeagueSameFile): boolean {
+  return leagueScoreGap(state, score, now, sameFile) === undefined;
+}
+
+/**
+ * Pourquoi ce score ne peut pas compter en ligue, dit pour le journal (« hors saison », « 5 billes, la ligue en
+ * demande 3 ») ; undefined : il peut compter. Même règle que leagueScoreFits.
+ */
+export function leagueScoreGap(state: LeagueState, score: Pick<RankedScore, 'at' | 'board' | 'balls' | 'table'>, now: number, sameFile?: LeagueSameFile): string | undefined {
   const season = state.saison;
-  if (!season) return false;
+  if (!season) return 'aucune saison connue'; // i18n-ignore : journal
   const n = leagueWeekOf(season, Date.parse(score.at));
-  if (n < 1 || n > season.semaines || now >= season.debut + n * LEAGUE_WEEK_MS + LEAGUE_GRACE_MS) return false;
+  if (n < 1) return `joué avant le début de la saison ${season.id}`; // i18n-ignore : journal
+  if (n > season.semaines) return `joué après la fin de la saison ${season.id}`; // i18n-ignore : journal
+  if (now >= season.debut + n * LEAGUE_WEEK_MS + LEAGUE_GRACE_MS) return `semaine ${n} déjà close`; // i18n-ignore : journal
   const week = state.ouvertes?.find((w) => w.n === n);
-  return !week || week.tables.some((t) => t.balls === score.balls && (t.board === score.board || sameFile?.(score, t) === true));
+  if (!week) return undefined;
+  const same = week.tables.filter((t) => t.board === score.board || sameFile?.(score, t) === true);
+  if (!same.length) return `pas une table de la semaine ${n} (version ${score.board.slice(0, 12)} : version différente ou autre table)`; // i18n-ignore : journal
+  if (!same.some((t) => t.balls === score.balls)) return `${score.balls ? `${score.balls} billes` : 'billes inconnues'}, la ligue en demande ${same.map((t) => t.balls).join(' ou ')}`; // i18n-ignore : journal
+  return undefined;
 }
 
 interface Kept {
@@ -269,16 +283,26 @@ export function createLeagueClient(opts: LeagueClientOptions) {
 
   const flush = (): Promise<void> => (sending ??= sendPending().finally(() => (sending = undefined)));
 
-  function enqueue(scores: readonly RankedScore[]): number {
+  /** `say` : chaque score écarté laisse sa raison au journal (une partie qui vient de finir ; pas les scores repris à l'inscription). */
+  function enqueue(scores: readonly RankedScore[], say = false): number {
     const data = load();
     const state = data.state;
-    if (!state?.saison || !joined()) return 0;
+    const left = (s: RankedScore, why: string) => say && opts.log?.(`Ligue (${s.table.title}) : score ${s.score} écarté, ${why}.`); // i18n-ignore : journal
+    if (!state?.saison || !joined()) {
+      for (const s of scores) left(s, !state?.saison ? 'aucune saison connue' : `pas inscrit à la saison ${state.saison.id}`); // i18n-ignore : journal
+      return 0;
+    }
     const own = opts.key().publicKey;
     const known = new Set(data.pending.map(rankedId));
     const fresh = scores
-      .filter((s) => s.key === own && leagueScoreFits(state, s, now(), opts.sameFile))
+      .filter((s) => {
+        const why = s.key !== own ? "score d'un autre joueur" : leagueScoreGap(state, s, now(), opts.sameFile); // i18n-ignore : journal
+        if (why) left(s, why);
+        return !why;
+      })
       .map((s) => underLeagueBoard(state, s))
       .filter((s) => !known.has(rankedId(s)));
+    if (say) for (const s of fresh) opts.log?.(`Ligue (${s.table.title}) : score ${s.score} mis en file pour le serveur de la ligue.`); // i18n-ignore : journal
     if (!fresh.length) return 0;
     data.pending = [...data.pending, ...fresh].slice(-PENDING_MAX);
     save();
@@ -294,7 +318,7 @@ export function createLeagueClient(opts: LeagueClientOptions) {
     flush,
     /** Un score que la borne vient de signer : mis en file s'il compte, puis envoyé. */
     record(score: RankedScore): void {
-      if (enqueue([score])) void flush();
+      if (enqueue([score], true)) void flush();
     },
     /** Inscription ; `mine` : mes scores déjà gardés, ceux de la semaine en cours partent avec. */
     async join(who: { name: string; country?: string }, mine: readonly RankedScore[] = []): Promise<LeagueAnswer> {

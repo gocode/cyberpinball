@@ -113,11 +113,11 @@ async function service() {
     const r = await w.default.fetch(new Request(`https://t.cyberpinball.com/api/admin/${route}`, { method, headers, ...(body === undefined ? {} : { body: text }) }), env, {}, clock.now);
     return { status: r.status, json: (await r.json()) as Record<string, any> };
   };
-  const borne = (name: string, sameFile?: LeagueSameFile) => {
+  const borne = (name: string, sameFile?: LeagueSameFile, log?: (text: string) => void) => {
     const key: PlayerKey = createPlayerKey();
     const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ligue-'));
     // L'heure du test avance à chaque lecture : deux requêtes signées n'ont jamais la même date.
-    const client = createLeagueClient({ dataDir, key: () => key, fetch: fetcher, now: () => new Date(clock.now + ++seq), ...(sameFile ? { sameFile } : {}) });
+    const client = createLeagueClient({ dataDir, key: () => key, fetch: fetcher, now: () => new Date(clock.now + ++seq), ...(sameFile ? { sameFile } : {}), ...(log ? { log } : {}) });
     const score = (table: LeagueTable, value: number, over: Partial<RankedScore> = {}) =>
       signScore(key, { name, board: table.board, balls: 3, table: { title: table.title, vpsId: table.vpsId }, score: value, at: new Date(clock.now).toISOString(), how: 'rom', ...over });
     return { key, client, score, name, dataDir, join: (mine: RankedScore[] = []) => client.join({ name, country: 'FR' }, mine) };
@@ -224,6 +224,26 @@ test('billes non relevées par la borne : refusées, jamais devinées', async ()
   const post = async (...scores: object[]) => ((await (await s.fetcher('https://t.cyberpinball.com/api/ligue/scores', { method: 'POST', body: JSON.stringify({ scores }) })).json()) as { scores: string[] }).scores;
   assert.deepEqual(await post(alix.score(table, 1000, { balls: undefined })), ['billes']);
   assert.equal(leagueScoreFits(alix.client.state(), alix.score(table, 1000, { balls: undefined }), s.clock.now), false);
+});
+
+// Le 21/12/2026, un score de la ligue a disparu sans un mot au journal : chaque score écarté dit désormais pourquoi.
+test('journal : un score écarté par la ligue dit pourquoi, un score gardé dit qu’il part', async () => {
+  const s = await service();
+  await s.open();
+  const lines: string[] = [];
+  const alix = s.borne('Alix', undefined, (text) => lines.push(text));
+  await alix.client.refresh(true);
+  const table = alix.client.state().ouvertes![0]!.tables[0]!;
+  alix.client.record(alix.score(table, 1000));
+  assert.match(lines.at(-1)!, /^Ligue \(.+\) : score 1000 écarté, pas inscrit à la saison essai\.$/);
+  await alix.join();
+  alix.client.record(alix.score(table, 1100, { balls: 5 }));
+  assert.match(lines.at(-1)!, /score 1100 écarté, 5 billes, la ligue en demande 3/);
+  alix.client.record(alix.score(table, 1200, { board: `${'0'.repeat(64)}:` }));
+  assert.match(lines.at(-1)!, /score 1200 écarté, pas une table de la semaine 1 \(version 000000000000/);
+  alix.client.record(alix.score(table, 1300));
+  assert.match(lines.at(-1)!, /score 1300 mis en file pour le serveur de la ligue\.$/);
+  assert.equal(alix.client.pending(), 1);
 });
 
 test('le 3 lu sur une carte non détaillée part à la ligue seulement, re-signé', () => {
