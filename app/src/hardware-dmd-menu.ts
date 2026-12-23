@@ -55,6 +55,13 @@ export interface HardwareDmdMenuHost {
   save(cabinet: CabinetConfiguration): void;
   /** Après un changement : santé relevée de nouveau, dmdserver relancé ou arrêté selon les choix. */
   changed(): void;
+  /** VPinballX.ini face au serveur du DMD (dmd-reel-partie.ts) : ce qui empêche VPX de le joindre, et de quoi le remettre. */
+  dmdReel?: {
+    /** Les points à vérifier, avec leur conséquence ; vide si rien. */
+    problems(): string[];
+    /** Remet les valeurs de Cyber Pinball ; les clés remises. */
+    restore(): string[];
+  };
   /** Image du menu sur le DMD réel (bêta, dmd-server.ts). */
   menuServer: {
     /** Pourquoi le serveur du DMD ne peut pas tourner sur cette borne ; undefined s'il le peut. */
@@ -232,9 +239,26 @@ export function createHardwareDmdMenu(host: HardwareDmdMenuHost) {
         tone: 'info',
       });
     }
+    const dmdReelProblems = host.dmdReel?.problems() ?? [];
+    for (const text of dmdReelProblems) checks.push({ icon: 'alert', text, tone: 'warning' });
     if (checks.length) sections.push({ title: t('À vérifier'), rows: checks });
 
-    const actions: Action[] = HARDWARE_DMD_MODELS.map((model) => {
+    const actions: Action[] = [];
+    if (host.dmdReel && dmdReelProblems.length) {
+      actions.push({
+        label: t('Remettre les réglages de VPX pour le DMD'),
+        detail: t('Remet [Plugin.DMDUtil] aux valeurs de Cyber Pinball (serveur du DMD à 127.0.0.1, port 6789), pour que VPX envoie ses images au DMD réel'),
+        icon: 'dmd',
+        key: 'dmd-reel-restore',
+        run: () => {
+          const keys = host.dmdReel!.restore();
+          flash = { text: keys.length ? t('Réglages de VPX remis ({keys}). Appliqué au lancement de la prochaine partie.', { keys: keys.join(', ') }) : t('Rien à remettre : VPinballX.ini est déjà d’accord.'), tone: 'ok' };
+          host.changed();
+          open();
+        },
+      });
+    }
+    actions.push(...HARDWARE_DMD_MODELS.map((model) => {
       const choice = hardwareDmdChoice(s, model);
       return {
         label: t('{model} : {choice}', { model, choice: choiceWord(choice) }),
@@ -249,7 +273,7 @@ export function createHardwareDmdMenu(host: HardwareDmdMenuHost) {
           open();
         },
       };
-    });
+    }));
     const wifi = s?.zedmdWifi;
     actions.push({
       label: wifi?.enabled ? t('ZeDMD en wifi : {address}', { address: wifi.address }) : t('ZeDMD en wifi : non'),

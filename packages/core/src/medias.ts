@@ -669,6 +669,12 @@ export interface ResolveOptions {
    * libellé (bestDmdMedia). Posé par resolveRoleMedia pour le rôle dmd.
    */
   fitAspect?: number;
+  /**
+   * Le rôle dmd montre le DMD seul (Grille du fronton, réglage « DMD seul », grillefronton.ts) : l'afficheur
+   * en forme de DMD, quel que soit son libellé, jamais une image 16:9 ni le FullDMD par défaut ; à défaut,
+   * l'image DMD du .directb2s, puis les points.
+   */
+  dmdOnly?: boolean;
 }
 
 /**
@@ -694,6 +700,14 @@ export function bestDmdMedia<T>(candidates: readonly T[], aspect: number, dimens
     if (!best || gap < best.gap - 1e-9) best = { candidate, gap };
   }
   return best?.candidate;
+}
+
+/** Proportions d'un DMD (128 × 32) : la forme que cherche le réglage « DMD seul ». */
+const DMD_ONLY_ASPECT = 4;
+
+/** Un média en forme de DMD : au moins 8:3, comme l'écran d'un DMD (dmdTypeForRatio). */
+function dmdShaped(d: MediaDimensions | undefined): boolean {
+  return !!d && !!d.width && !!d.height && dmdTypeForRatio(Math.max(d.width, d.height) / Math.min(d.width, d.height)) === 'DMD';
 }
 
 /** Un fichier par type, ou toutes les pages ; les formats illisibles sont mis de côté. */
@@ -764,6 +778,7 @@ function dmdPartner(type: MediaType): MediaType | undefined {
 export function resolveMedia(table: TableEntry, root: string, type: MediaType, options: ResolveOptions = {}): ResolvedMedia {
   const info = mediaTypeInfo(type);
   const partner = dmdPartner(info.type);
+  const dmdOnly = options.dmdOnly === true && info.type === 'DMD';
   const files = listDir(tableMediaDir(table));
   const skipped: string[] = [];
   const done = (source: MediaSource, found: string[], foundType: MediaType) =>
@@ -773,20 +788,21 @@ export function resolveMedia(table: TableEntry, root: string, type: MediaType, o
   // Formats illisibles de l'autre afficheur : comptés seulement s'il est celui qu'on cherche à montrer.
   const otherSkipped: string[] = [];
   const other = partner ? findInTable(table, mediaTypeInfo(partner), files, otherSkipped) : undefined;
-  if (own && other && options.fitAspect) {
+  const measure = (file: string) => (options.dimensions ? options.dimensions.get(file) : readMediaDimensions(file));
+  if (own && other && (options.fitAspect || dmdOnly)) {
     // Les deux afficheurs : celui qui va le mieux à l'écran, quel que soit son libellé.
-    const measure = (file: string) => (options.dimensions ? options.dimensions.get(file) : readMediaDimensions(file));
     const both = [
       { found: own, type: info.type },
       { found: other, type: partner! },
     ];
-    const best = bestDmdMedia(both, options.fitAspect, (c) => measure(c.found.files[0]!))!;
+    const best = bestDmdMedia(both, dmdOnly ? DMD_ONLY_ASPECT : options.fitAspect!, (c) => measure(c.found.files[0]!))!;
     return done(best.found.source, best.found.files, best.type);
   }
   if (own) return done(own.source, own.files, info.type);
   skipped.push(...otherSkipped);
-  if (other) return done(other.source, other.files, partner!);
-  const b2sKind: B2sImageKind | undefined = info.type === 'Backglass' ? 'backglass' : partner ? 'dmd' : undefined;
+  // DMD seul : un « (FullDMD) » de la table seulement s'il a la forme d'un DMD (rangé sous le mauvais libellé).
+  if (other && (!dmdOnly || dmdShaped(measure(other.files[0]!)))) return done(other.source, other.files, partner!);
+  const b2sKind: B2sImageKind | undefined = info.type === 'Backglass' ? 'backglass' : dmdPartner(info.type) ? 'dmd' : undefined;
   if (b2sKind && options.b2sImage) {
     const image = options.b2sImage(table, b2sKind);
     if (image && fs.existsSync(image)) return done('b2s', [image], info.type);
@@ -801,7 +817,7 @@ export function resolveMedia(table: TableEntry, root: string, type: MediaType, o
   if (fs.existsSync(made)) return done('made', [made], info.type);
   const byDefault = findDefault(root, info, skipped);
   if (byDefault.length) return done('default', byDefault, info.type);
-  if (partner) {
+  if (partner && !dmdOnly) {
     const other = findDefault(root, mediaTypeInfo(partner), skipped);
     if (other.length) return done('default', other, partner);
   }
@@ -850,6 +866,7 @@ function finish(
  * PinUP Popper, 17/11/2026) remplit mieux un DMD 4:1 que le 16:9.
  */
 export function resolveRoleMedia(table: TableEntry, root: string, role: RoleId, options: ResolveOptions = {}): ResolvedMedia {
+  if (role === 'dmd' && options.dmdOnly) return resolveMedia(table, root, 'DMD', options);
   const type = roleMediaType(role, options.cabinet);
   if (role !== 'dmd') return resolveMedia(table, root, type, options);
   return resolveMedia(table, root, type, { ...options, fitAspect: dmdScreenAspect(options.cabinet, type) });

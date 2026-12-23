@@ -36,6 +36,11 @@ export interface ChildSettings {
   youtube: boolean;
   /** Applications : Edge, YouTube et les autres. */
   edge: boolean;
+  /**
+   * Éteindre la borne depuis « Éteindre ou quitter » (une confirmation reste demandée). Jamais quitter Cyber Pinball,
+   * ni le bureau, ni redémarrer : l'Enfant n'obtient que l'arrêt (guest-exits.ts). Fermé par défaut.
+   */
+  shutdown: boolean;
 }
 
 export const DEFAULT_CHILD_SETTINGS: Readonly<ChildSettings> = {
@@ -46,6 +51,7 @@ export const DEFAULT_CHILD_SETTINGS: Readonly<ChildSettings> = {
   jukebox: false,
   youtube: false,
   edge: false,
+  shutdown: false,
 };
 
 const lower = (id: string): string => id.replaceAll('\\', '/').toLowerCase();
@@ -64,6 +70,7 @@ export function normalizeChildSettings(raw: unknown): ChildSettings {
     jukebox: r.jukebox === true,
     youtube: r.jukebox === true && r.youtube === true,
     edge: r.edge === true,
+    shutdown: r.shutdown === true,
   };
 }
 
@@ -137,5 +144,6 @@ export function childStillOpen(settings: ChildSettings): string[] {
     ...(settings.jukebox ? [t('Le Juke-box')] : []),
     ...(settings.jukebox && settings.youtube ? [t('YouTube dans le Juke-box')] : []),
     ...(settings.edge ? [t('Les applications')] : []),
+    ...(settings.shutdown ? [t('Éteindre la borne')] : []),
   ];
 }

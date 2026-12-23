@@ -21,6 +21,7 @@ import * as net from 'node:net';
 import * as path from 'node:path';
 import { DMDSERVER_ADDR, DMDSERVER_PORT, DMDSERVER_VPX_VERSIONS, dmdServerFrame, dmdServerIni, dmdServerNotFoundProblem, dmdServerWanted, loadCabinet, t, type DmdColors, type DmdDots } from '@cyberpinball/core';
 import { locations, vpxInstall } from './paths';
+import { noteDmdServerLine } from './dmd-reel-partie';
 import { clearPin2dmdProbe, refreshPin2dmdProbe } from './pin2dmd-probe';
 import { usbDevices } from './vpx-ini';
 
@@ -256,7 +257,10 @@ export class DmdServerHost {
       this.giveUp = setTimeout(() => this.giveUpSearch(timeoutMs), timeoutMs);
     }
     const relay = (data: Buffer) => {
-      for (const line of data.toString('utf8').split(/\r?\n/)) if (line.trim()) this.options.log(`dmdserver : ${line.trim()}`);
+      for (const line of data.toString('utf8').split(/\r?\n/)) if (line.trim()) {
+        this.options.log(`dmdserver : ${line.trim()}`);
+        noteDmdServerLine(line);
+      }
     };
     child.stdout?.on('data', relay);
     child.stderr?.on('data', relay);
@@ -386,6 +390,11 @@ export function menuDmdServer(): DmdServerHost {
     },
   });
   return shared;
+}
+
+/** La dernière synchronisation a-t-elle fait passer VPX par le serveur ? (dmd-reel-partie.ts : un client VPX est alors attendu) */
+export function vpxUsesDmdServer(): boolean {
+  return vpxThroughServer;
 }
 
 /** VPX peut-il passer par dmdserver ? (écran « DMD réel ») */

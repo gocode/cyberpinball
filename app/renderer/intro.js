@@ -1034,24 +1034,64 @@ void main() {
     return lamps;
   }
 
-  function dotScene(container, kind, options, cols, rows, draw) {
+  /**
+   * Colonnes de la scène pour remplir sa zone, points ronds : la hauteur en points est fixe, la largeur suit
+   * les proportions de la zone (Grille du fronton, 21/12/2026 : la scène 16:9 au milieu d'une bande plus
+   * large laissait deux grandes barres sur les côtés). Zone pas encore mesurée : la largeur de base.
+   */
+  function fitCols(box, base, rows) {
+    const w = box.clientWidth;
+    const h = box.clientHeight;
+    if (!(w > 0 && h > 0)) return base;
+    return Math.max(Math.round(base * 0.75), Math.min(Math.round(base * 3), Math.round((rows * w) / h)));
+  }
+
+  /**
+   * Scène à points. Sa largeur en points se mesure sur la place qu'elle a vraiment, à chaque changement de
+   * taille : à sa création, la zone n'est souvent pas encore affichée (largeur nulle), et la scène gardait
+   * sa largeur de base, deux bandes vides à côté (essai du 22/12/2026 sur la borne).
+   */
+  function dotScene(container, kind, options, baseCols, rows, draw) {
     return scene(container, kind, options, (root, tl) => {
       const kit = window.CyberFallback;
-      const matrix = typeof kit?.dotMatrix === 'function' ? kit.dotMatrix(root, { cols, rows }) : undefined;
-      const paintDots = draw(tl);
+      if (typeof kit?.dotMatrix !== 'function') return { paint() {}, reset() {}, destroy() {} };
+      let cols = 0;
+      let matrix;
+      let paintDots;
       let shown = '';
+      let lastE;
+      const build = () => {
+        const next = fitCols(root, baseCols, rows);
+        if (matrix && next === cols) return false;
+        matrix?.destroy();
+        cols = next;
+        matrix = kit.dotMatrix(root, { cols, rows });
+        paintDots = draw(tl, cols);
+        shown = '';
+        return true;
+      };
+      const paint = (e) => {
+        lastE = e;
+        if (!matrix) build();
+        const dots = paintDots(e);
+        // Une image qui ne change pas n'est pas redessinée (tenue sur la dernière image).
+        const key = dots.join('');
+        if (key === shown) return;
+        shown = key;
+        matrix.show(dots);
+      };
+      // La zone prend sa taille (ou en change) : la grille se refait à ses proportions, la dernière image revient.
+      const observer = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+        if (root.clientWidth > 0 && build() && lastE !== undefined) paint(lastE);
+      }) : undefined;
+      observer?.observe(root);
       return {
-        paint(e) {
-          if (!matrix) return;
-          const dots = paintDots(e);
-          // Une image qui ne change pas n'est pas redessinée (tenue sur la dernière image).
-          const key = dots.join('');
-          if (key === shown) return;
-          shown = key;
-          matrix.show(dots);
-        },
+        paint,
         reset: () => (shown = ''),
-        destroy: () => matrix?.destroy(),
+        destroy: () => {
+          observer?.disconnect();
+          matrix?.destroy();
+        },
       };
     });
   }
@@ -1061,16 +1101,16 @@ void main() {
    * bas en haut, la marque se dessine derrière un trait de balayage, un reflet passe.
    */
   function dmd(container, game, options) {
-    return dotScene(container, 'dmd', options, 128, 32, (tl) => {
-      const brand = brandDots(128, 32, { x: 0, y: 0, w: 128, h: 32 });
+    return dotScene(container, 'dmd', options, 128, 32, (tl, cols) => {
+      const brand = brandDots(cols, 32, { x: 0, y: 0, w: cols, h: 32 });
       return (e) => {
-        const dots = new Uint8Array(128 * 32);
+        const dots = new Uint8Array(cols * 32);
         if (e < 0) return dots;
         drawPower(dots, e, tl.dmdPower, tl.dmdPass - tl.dmdPower);
         const pass = span(e, tl.dmdPass, tl.dmdPassLength);
-        if (pass > 0 && pass < 1) drawPass(dots, 128, 32, pass, 4.5);
-        drawWipe(dots, brand, 128, 32, span(e, tl.dmdBrand, tl.dmdBrandLength));
-        drawShine(dots, brand, 128, 32, span(e, tl.sheen, tl.sheenLength));
+        if (pass > 0 && pass < 1) drawPass(dots, cols, 32, pass, 4.5);
+        drawWipe(dots, brand, cols, 32, span(e, tl.dmdBrand, tl.dmdBrandLength));
+        drawShine(dots, brand, cols, 32, span(e, tl.sheen, tl.sheenLength));
         return dots;
       };
     });
@@ -1081,9 +1121,8 @@ void main() {
    * la marque se dessine, puis PRESS START clignote deux fois et reste allumé.
    */
   function fullDmd(container, game, options) {
-    const cols = 160;
     const rows = 90;
-    return dotScene(container, 'fulldmd', options, cols, rows, (tl) => {
+    return dotScene(container, 'fulldmd', options, 160, rows, (tl, cols) => {
       const points = window.CyberFallback?.points;
       // Un ton sous la marque, qui doit dominer ; les mots de l'afficheur restent ceux des flippers.
       const press = points ? points.text('PRESS START', 'petit', 10) : { w: 0, h: 0, px: new Uint8Array() };

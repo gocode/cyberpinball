@@ -6,6 +6,7 @@
 // Lignes de journal : en français seulement, comme celles du reste du journal.
 
 import type { CabinetAudio, ObservedAudioOutput } from './model';
+import { audioWithCurrentEndpoints } from './audio';
 import { gameOutputChoice } from './game-audio-route';
 import { realVolumes, type RelativeVolumes } from './table-mix';
 
@@ -38,7 +39,9 @@ export interface FuturePinballSoundSplit {
  * du fronton, game-audio-route.ts). Sinon : une seule sortie, comme avant.
  */
 export function futurePinballSoundSplit(input: { audio: CabinetAudio | undefined; outputs: readonly ObservedAudioOutput[] }): FuturePinballSoundSplit {
-  const { audio, outputs } = input;
+  const { outputs } = input;
+  // Sortie recréée par Windows sous un autre identifiant : retrouvée par son ContainerId, comme pour VPX.
+  const audio = audioWithCurrentEndpoints(input.audio, outputs);
   const no = (line: string): FuturePinballSoundSplit => ({ split: false, line });
   const playfield = audio?.roles.playfield;
   const backglass = audio?.roles.backglass;

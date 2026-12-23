@@ -80,7 +80,7 @@ interface GuestExits {
 /** Le module de l'application, avec un écran et une alimentation simulés. */
 function cabinet(t: TestContext, role: ProfileType, switchPlayer = true) {
   const dataDir = folder(t);
-  const state = { role };
+  const state = { role, childShutdown: false };
   const shown: Built[] = [];
   const powered: { action: string; may: () => boolean; back: () => void }[] = [];
   const log: string[] = [];
@@ -89,6 +89,7 @@ function cabinet(t: TestContext, role: ProfileType, switchPlayer = true) {
   const exits = load<{ createGuestExits(host: object): GuestExits }>('guest-exits.js').createGuestExits({
     dataDir,
     role: () => state.role,
+    childMayShutdown: () => state.childShutdown,
     library: { openCustom: (build: () => Built) => shown.push(build()), leave: () => left++ },
     ...(switchPlayer ? { switchPlayer: () => true } : {}),
     power: (action: string, from: { may: () => boolean; back: () => void }) => powered.push({ action, ...from }),
@@ -155,6 +156,66 @@ for (const role of ['maitre', 'adulte', 'enfant'] as ProfileType[])
     assert.equal(b.exits.open(), false);
     assert.equal(b.exits.mayQuit(), false, 'Ctrl+Q suit ses propres droits (rights.peut)');
   });
+
+// Rapport 33 (lechable472-cloud) : un Enfant n'éteignait jamais la borne, même quand l'invité le pouvait. Réglage par Enfant,
+// fermé par défaut ; l'Enfant n'obtient que l'arrêt.
+test('Enfant : la règle ne donne que l’arrêt, et seulement si ses restrictions le permettent', () => {
+  const all = { quit: true, shutdown: true, restart: true };
+  for (const action of ['quit', 'shutdown', 'restart'] as GuestExitAction[]) {
+    assert.equal(guestExitAllowed('enfant', action, all), false, `${action} : réglage éteint, même si l’invité le peut`);
+    assert.equal(guestExitAllowed('enfant', action, all, true), action === 'shutdown', `${action} : réglage allumé`);
+    for (const role of ['maitre', 'adulte'] as ProfileType[]) assert.equal(guestExitAllowed(role, action, all, true), false, `${role} ${action}`);
+  }
+  assert.equal(guestHasExit('enfant', all), false);
+  assert.equal(guestHasExit('enfant', { quit: false, shutdown: false, restart: false }, true), true, 'indépendant du réglage de l’invité');
+});
+
+test('Enfant, réglage éteint (défaut) : aucune sortie, Retour garde son comportement d’avant', (t) => {
+  const b = cabinet(t, 'enfant');
+  for (const action of ['quit', 'shutdown', 'restart'] as GuestExitAction[]) saveGuestExit(b.dataDir, 'maitre', action, true);
+  assert.equal(b.exits.available(), false);
+  assert.equal(b.exits.open(), false);
+  assert.equal(b.shown.length, 0);
+});
+
+test('Enfant, réglage allumé : seul « Éteindre la borne » est proposé, avec confirmation ; ni quitter ni redémarrer', (t) => {
+  const b = cabinet(t, 'enfant');
+  b.state.childShutdown = true;
+  for (const action of ['quit', 'shutdown', 'restart'] as GuestExitAction[]) saveGuestExit(b.dataDir, 'maitre', action, true);
+  assert.equal(b.exits.available(), true);
+  assert.equal(b.exits.open(), true);
+  assert.deepEqual(b.shown.at(-1)!.actions.map((a) => a.key), ['switch-player', 'shutdown', undefined]);
+  assert.equal(b.exits.mayQuit(), false, 'Ctrl+Q reste fermé');
+  b.run('shutdown');
+  assert.equal(b.powered.length, 1, 'passe par l’écran de confirmation');
+  assert.equal(b.powered[0]!.action, 'shutdown');
+  assert.equal(b.powered[0]!.may(), true);
+  assert.equal(b.quits(), 0);
+});
+
+test('Enfant : réglage retiré juste avant l’exécution, la confirmation encore ouverte ne passe plus', (t) => {
+  const b = cabinet(t, 'enfant');
+  b.state.childShutdown = true;
+  b.exits.open();
+  b.run('shutdown');
+  assert.equal(b.powered[0]!.may(), true);
+  b.state.childShutdown = false;
+  assert.equal(b.powered[0]!.may(), false, 'relu au moment d’agir');
+  b.run('shutdown');
+  assert.equal(b.powered.length, 1, 'l’écran resté ouvert est refusé');
+  assert.ok(b.log.some((line) => /refusée/.test(line)));
+});
+
+test('Enfant : le réglage vit dans ses restrictions, fermé par défaut, et un fichier abîmé le ferme', (t) => {
+  const { loadChildSettings, saveChildSettings, normalizeChildSettings, DEFAULT_CHILD_SETTINGS } = require('../profile-child') as typeof import('../profile-child'); // eslint-disable-line @typescript-eslint/no-require-imports
+  const dataDir = folder(t);
+  assert.equal(DEFAULT_CHILD_SETTINGS.shutdown, false);
+  assert.equal(loadChildSettings(dataDir, 'enfant-1').shutdown, false, 'aucun fichier');
+  assert.equal(normalizeChildSettings({ shutdown: 'oui' }).shutdown, false, 'valeur non booléenne');
+  saveChildSettings(dataDir, 'enfant-1', { ...DEFAULT_CHILD_SETTINGS, tables: [], collections: [], shutdown: true });
+  assert.equal(loadChildSettings(dataDir, 'enfant-1').shutdown, true);
+  assert.equal(loadChildSettings(dataDir, 'enfant-2').shutdown, false, 'propre à chaque Enfant');
+});
 
 test('les réglages : le principal bascule, un autre rôle les voit grisés et n’écrit rien', (t) => {
   const b = cabinet(t, 'maitre');

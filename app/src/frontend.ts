@@ -8,6 +8,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { networkInterfaces } from 'node:os';
 import { firewallStateText, pickLanAddress, tapAppliesTo } from '@cyberpinball/core';
+import { backdropWorld, type FullDmdWorld } from '@cyberpinball/core';
 import { app, BrowserWindow, clipboard, contentTracing, globalShortcut, ipcMain, net,powerMonitor, safeStorage, screen as electronScreen, session, shell, webContents, type Input, type Rectangle, type WebContents } from 'electron';
 import { completeFromOrigins, completeVp10Registry, createManagedPort, migrateToManagedVpx, type ManagedHost } from './vpx-gere';
 import {
@@ -73,6 +74,10 @@ import {
   WIZARD_STEPS,
   buttonProblems,
   formatManualEdit,
+  dmdBuggyPluginCause,
+  dmdUtilKeepSplit,
+  dmdUtilManualLines,
+  type DmdUtilFault,
   gameKeys,
   displayKeys,
   joystickButton,
@@ -126,6 +131,10 @@ import {
   ledsFromCabinet,
   dofScenePalette,
   classifyDofScript,
+  classifyRomSolenoids,
+  dofSetupKindColors,
+  type DofEventClass,
+  type DofEventKind,
   dofEmittableEvents,
   refreshDofFallback,
   scriptCode as vbsCode,
@@ -196,6 +205,7 @@ import {
   dmdScreen,
   ratioLabel,
   roleZone,
+  frontGrilleDmdZone,
   sameZone,
   withDmdKind,
   type Cabinet,
@@ -456,7 +466,8 @@ import { createDofLinxTool } from './doflinx-tool';
 import { createFuturePinballDof } from './futurepinball-dof';
 import { watchPupVpxPlacement } from './pup-vpx-placement';
 import { watchVirtualDmdPlacement } from './virtual-dmd-placement';
-import { pinupPupVideos, publishFpTablePack } from './fp-pack-launch';
+import { publishFpTablePack } from './fp-pack-launch';
+import { cyberPupPids, fpPackPinup, startCyberPup, stopCyberPup } from './cyberpup-launch';
 import { closePupStartedDuringGame, detectFuturePinball, futurePinballBamMenu, futurePinballButtonKeys, futurePinballNudgeKeys, futurePinballPlan, placeDmdMirror, placeFuturePinballWindow, placeVirtualDmd, startDmdMirror } from './futurepinball-play';
 import { bridgeNudgeKeys } from './nudge-keys';
 import { observedDisplays, simulatedDisplays } from './displays';
@@ -504,6 +515,7 @@ import { readVpxLogTail, vpxLogPath } from './dmd-hints';
 import { analyseDressing, mediaFrame, prepareDressing } from './fulldmd';
 import { LiveDmd, type LiveDmdAnimationHandle } from './live-dmd';
 import { applyMenuDmdServer, handDmdToVpx, menuDmdServer } from './dmd-server';
+import { dmdClientMark, dmdReelAfterGame } from './dmd-reel-partie';
 import { DmdWheels } from './dmd-wheel';
 import { createConverter } from './media-convert';
 import { createSheetRemarks, createSheetRequests } from './rules-sheets';
@@ -567,6 +579,7 @@ import { createMenuSettings } from './menu-settings';
 import { createFullDmdBackdrop, type FullDmdBackdropView } from './fond-fulldmd';
 import { startBackdropGame } from './fond-fulldmd-partie';
 import { createFrontGrille } from './grille-fronton';
+import { createGrilleLeds } from './grille-fronton-leds';
 import { createWheelSettings } from './wheel-settings';
 import { createWheelQuick } from './wheel-quick';
 import { createWheelScores } from './wheel-scores';
@@ -2322,6 +2335,23 @@ const dofTapDeps: DofTapDeps = {
 };
 const b2sNameOf = (table: TableEntry) => cachedScript(table.file, loc.dataDir)?.b2sName;
 /**
+ * Grille du fronton : la couleur que la config DOF de la table donne à chacun de ses évènements (bumper,
+ * sling…), lue par les déclencheurs E (appels DOF du script) et S (bobines de la ROM). Rien sans config DOF.
+ */
+function grilleDofColors(table: TableEntry, script: string | undefined, rom: string | undefined): Partial<Record<DofEventKind, string>> | undefined {
+  try {
+    const setup = dofSetupNow();
+    if (!setup || !script) return undefined;
+    const classes = new Map<string, DofEventClass>();
+    for (const [n, c] of classifyDofScript(script)) classes.set(`E${n}`, c);
+    for (const [n, c] of classifyRomSolenoids(script)) classes.set(`S${n}`, c);
+    const keys = [...new Set([rom, ...romsOf(table), b2sNameOf(table)].filter((k): k is string => Boolean(k)))];
+    return dofSetupKindColors(setup, keys, classes);
+  } catch {
+    return undefined;
+  }
+}
+/**
  * Qui a le port des LED pendant la partie en cours : undefined hors partie lancée (tapPlanned en décide),
  * 'dof' : DOF de VPX, sinon l'écoute de la partie, dont `ownsLeds()` change si son relais échoue.
  */
@@ -3106,6 +3136,8 @@ let levelMomentAt: number | undefined;
 const guestExits = createGuestExits({
   dataDir: loc.dataDir,
   role: () => rights.role(),
+  // Relu du fichier à chaque appel (pas du cache de childPolicy) : un réglage retiré juste avant l'arrêt le ferme.
+  childMayShutdown: () => player.enabled && childPolicy.child() && childPolicy.read(player.profile().id).shutdown,
   library,
   ...(player.enabled ? { switchPlayer: () => profileScreens.openFromGuest() } : {}),
   power: (action, from) => power.confirm(action, from),
@@ -4130,11 +4162,31 @@ library.provideSystemItem('fulldmd-backdrop', fullDmdBackdrop.item);
 const frontGrille = createFrontGrille({
   library,
   settings: () => mediaSettings,
-  save: (next) => saveMediaSettings(next),
+  save: (next) => {
+    saveMediaSettings(next);
+    refreshGrilleLeds();
+  },
+  preview: () => broadcast(),
   surfaces: () => frontSurfaces,
   tint: () => tints?.current(),
+  dmdMediaChanged: () => {
+    medias?.invalidate();
+    headsetMedias?.invalidate();
+  },
 });
 library.provideSystemItem('front-grille', frontGrille.item);
+// LED de la grille : bandes virtuelles animées comme les vraies (grille-fronton-leds.ts), une image par 1/30 s
+// vers la fenêtre qui dessine la grille.
+function refreshGrilleLeds(): void {
+  grilleLeds.refresh();
+}
+const grilleLeds = createGrilleLeds({
+  settings: () => ledAnimations.settings(),
+  wanted: () => frontGrille.leds(),
+  send: (frame) => {
+    for (const [role, win] of windows) if (!win.isDestroyed() && frontGrille.view(role)) win.webContents.send('grille-leds', frame);
+  },
+});
 // Roue des tables (Tables > Roue) : présentation, ordre, Valider, logos animés, couleur, Juke-box ; dans medias.json aussi.
 const wheelSettings = createWheelSettings({
   library,
@@ -6621,9 +6673,11 @@ export function startFrontend(): void {
     // Les fenêtres du casque ne reçoivent aucun geste ; leurs mesures ne valent pas pour les écrans.
     if (isHeadsetView(event.sender)) return;
     if (parentalMenu.active) return;
-    if (parentalMenu.ownerOpen && !['reading', 'key', 'activate', 'focus'].includes(action.type)) return;
+    if (parentalMenu.ownerOpen && !['reading', 'listSkip', 'key', 'activate', 'focus'].includes(action.type)) return;
     // Mesure du texte par le rendu (zone de lecture) : pas un geste, elle ne réveille rien.
     if (action.type === 'reading') return library.handleAction(action);
+    // De même pour la mesure autour du choix d'une liste (packages/core/src/listpaging.ts).
+    if (action.type === 'listSkip') return library.handleAction(action);
     // Un clic en mode attente y met fin, sans autre effet ; de même pour le préavis d'arrêt de l'horaire.
     const noticed = hours.activity();
     if (attract.activity() || noticed) return void leaveAttract();
@@ -6825,7 +6879,7 @@ export function startFrontend(): void {
     automatic: !OFFSCREEN,
     log: (line) => console.log(line),
   });
-  medias = new MenuMedias({ root: loc.root, dataDir: loc.dataDir, cabinet: choose ? undefined : cabinet, rotation, romAudio: (table) => romMusic?.file(table), onChange: () => broadcast(), allowed: mediaTableAllowed, served: rememberParentalMedia });
+  medias = new MenuMedias({ root: loc.root, dataDir: loc.dataDir, cabinet: choose ? undefined : cabinet, rotation, romAudio: (table) => romMusic?.file(table), dmdOnly: () => frontGrille.dmdOnly(), onChange: () => broadcast(), allowed: mediaTableAllowed, served: rememberParentalMedia });
   // Couleur de chaque table (table-tint.ts) : mesurée par le convertisseur hors écran, une fois par média.
   // La teinte passe aussi au halo des cadres de la borne dans le casque (casque.ts).
   tints = new TableTints({
@@ -7203,7 +7257,7 @@ function reloadTables(selectFile?: string): void {
  * Relit les écrans et remet VPinballX.ini d'accord avec eux : c'est ce qui rend
  * la borne insensible aux renumérotations de Windows.
  */
-function syncScreens(overwriteManual = false): {
+function syncScreens(overwriteManual: boolean | ((id: string) => boolean) = false): {
   assignments: Partial<Record<RoleId, ObservedDisplay>>;
   problem?: Message;
   manual?: Message;
@@ -7236,6 +7290,7 @@ function syncScreens(overwriteManual = false): {
     };
   }
   pendingManualEdits = plan.manualEdits;
+  pendingDmdReel = plan.dmdReel;
   if (plan.manualEdits.length === 0) return { assignments: plan.assignments, selection };
   return {
     assignments: plan.assignments,
@@ -7244,6 +7299,7 @@ function syncScreens(overwriteManual = false): {
       title: t('VPinballX.ini modifié à la main'),
       lines: [
         ...plan.manualEdits.map(formatManualEdit),
+        ...dmdUtilManualLines(plan.dmdReel),
         t('Cyber Pinball n’a rien écrasé.'),
         t('Valider : garder ces valeurs · Retour : remettre celles de Cyber Pinball'),
       ],
@@ -7314,13 +7370,18 @@ function recheckBlockedScreens(): void {
 
 /** Clés gérées changées à la main, en attente du choix de l'utilisateur. */
 let pendingManualEdits: ManualEdit[] = [];
+/** DMD réel : constats de [Plugin.DMDUtil] de la même synchronisation (dmd-reel-ini.ts). */
+let pendingDmdReel: DmdUtilFault[] = [];
 
 /** Valider : la taille revient dans le modèle, le reste est laissé à l'utilisateur. Retour : on réécrit. */
 function resolveManualEdits(keep: boolean): void {
   if (keep) {
     const cabinet = loadCabinet(loc.dataDir)!;
-    saveCabinet(loc.dataDir, keepManualEdits(cabinet, pendingManualEdits, readTextIfExists(activeVpxIni(loc))));
-    syncScreens();
+    // Une adresse du serveur du DMD impossible n'est jamais gardée : elle fait planter VPX.
+    const { keepable, forcedIds } = dmdUtilKeepSplit(pendingManualEdits, pendingDmdReel);
+    saveCabinet(loc.dataDir, keepManualEdits(cabinet, keepable, readTextIfExists(activeVpxIni(loc))));
+    if (forcedIds.length) syncScreens((id) => forcedIds.includes(id));
+    else syncScreens();
   } else syncScreens(true);
   pendingManualEdits = [];
 }
@@ -7973,7 +8034,7 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   // de dmdext resterait noir et cacherait celui du pack (PinCab, 19/12/2026) : pas de dmdext (futurepinball-pup.ts).
   // Un pack qui exige PinUP Player 2.0 (PinUPDisplayX2.exe) quand la borne n'a pas son pilote ne peut pas tourner : il ne compte
   // pas, la table se joue comme sans PuP-Pack (futurePinballPackScreens, fiche et journal le disent).
-  const fpPackScreens = fpInstalled ? futurePinballPackScreens(table.folder, { pupVideos: pinupPupVideos() }) : undefined;
+  const fpPackScreens = fpInstalled ? futurePinballPackScreens(table.folder, fpPackPinup(table.file, table.folder)) : undefined;
   for (const line of fpPackScreens ? describeUnusablePacks(fpPackScreens) : []) console.log(`${table.id} : ${line}`); // i18n-ignore : journal
   if (fpPackScreens?.fullDmd) console.log(`${table.id} : le PuP-Pack de la table (${fpPackScreens.packs.join(', ')}) dessine le DMD : pas de DMD recopié par dmdext.`); // i18n-ignore : journal
   // Backbox réparti sur deux écrans (19/12/2026) : une borne à fronton ET à écran DMD, une table d'une famille aux zones connues
@@ -8279,7 +8340,9 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
     if (down) buttonTally.press(code);
   });
   // PuP-Pack rangé avec la table (PinEvent V2…) : publié à PinUP Player avant que la table ne le demande (fp-pack-launch.ts).
-  if (fp && simulated === undefined) publishFpTablePack(table.file, table.folder, (line) => console.log(`${zenName} (${table.id}) : ${line}`));
+  // Sans PinUP Player qui convienne au pack, Cyber Pup le joue (cyberpup-launch.ts) : rien n'est alors publié à PinUP Player.
+  const fpPupLog = (line: string) => console.log(`${zenName} (${table.id}) : ${line}`); // i18n-ignore : journal
+  if (fp && simulated === undefined && !startCyberPup(table.file, table.folder, (role) => roleRects.find((r) => r.role === role)?.rect, fpPupLog)) publishFpTablePack(table.file, table.folder, fpPupLog);
   const command: { file: string; args: string[]; cwd?: string; bam?: true } | undefined = fp
     ? fp.command
     : fx && table.pinballFxTable !== undefined
@@ -8308,7 +8371,7 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   // Les fenêtres de PinUP Player (PuP-Pack joué par une table « PinEvent ») aussi, chacune sur l'écran de son
   // rôle : son PinUpPlayer.ini les place d'après une autre disposition des écrans (PinCab, 20/11/2026).
   // PinUP Player lancé par la table (PinEvent) : fermé à la fin s'il n'était pas là avant (closePupStartedDuringGame).
-  const pupPlayerPids = (): number[] => (fp && simulated === undefined ? PINUP_PLAYER_PROCESSES.flatMap((exe) => processIdsByName(exe)) : []);
+  const pupPlayerPids = (): number[] => (fp && simulated === undefined ? PINUP_PLAYER_PROCESSES.flatMap((exe) => processIdsByName(exe)).concat(cyberPupPids()) : []);
   const pupPids = pupPlayerPids;
   const pupBefore = pupPlayerPids();
   // Le fronton de Future Pinball : sa fenêtre secondaire reste petite au milieu de l'écran du DMD (PinCab, 18/12/2026) ;
@@ -8464,7 +8527,7 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   // Cadre du DMD dans le média FullDMD de la table (le même que pour VPX) : le DMD de FX3 y est posé, plutôt que centré sur tout l'écran.
   let fx3DmdFrame: { zone: Rect; window: Rect } | undefined;
   if (simulated === undefined && command && fx3 && loc.root) {
-    void analyseDressing(table, { root: loc.root, dataDir: loc.dataDir, cabinet: loadCabinet(loc.dataDir), facts: undefined, converter: (converter ??= createConverter()) })
+    void analyseDressing(table, { root: loc.root, dataDir: loc.dataDir, cabinet: loadCabinet(loc.dataDir), facts: undefined, converter: (converter ??= createConverter()), dmdOnly: frontGrille.dmdOnly() })
       .then((dressing) => {
         if (!dressing.plan.dressed || !dressing.zone) return;
         fx3DmdFrame = { zone: dressing.zone, window: dressing.plan.window };
@@ -8554,6 +8617,7 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   if (playfieldWatch) clearInterval(playfieldWatch);
   if (fx3PlacementWatch) clearInterval(fx3PlacementWatch);
   dmdMirror?.stop();
+  if (fp && simulated === undefined) stopCyberPup();
   const pupClosed = fp && simulated === undefined ? closePupStartedDuringGame(pupBefore, pupPlayerPids()) : [];
   if (pupClosed.length) console.log(`${zenName} (${table.id}) : PinUP Player lancé par la table, fermé avec la partie (processus ${pupClosed.join(', ')}).`); // i18n-ignore : journal
   if (windowsOrientation) orientationAfterGame(zenName);
@@ -8962,7 +9026,10 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
         cabinet: loadCabinet(loc.dataDir),
         facts: cachedScript(table.file, loc.dataDir),
         converter: (converter ??= createConverter()),
-        backdrop: mediaSettings.fullDmdBackdrop,
+        // Grille du fronton : son panneau habille la zone du DMD, pas de fond FullDMD autour du DMD du jeu.
+        backdrop: frontGrille.shown() ? undefined : mediaSettings.fullDmdBackdrop,
+        dmdOnly: frontGrille.dmdOnly(),
+        dmdMargin: frontGrille.dmdMargin(),
         trashDir: trashDirFor(layoutOf(loc.root).trash, `Avant la partie ${path.basename(table.folder)}`), // i18n-ignore : nom de dossier
       })
     : undefined;
@@ -8980,14 +9047,19 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
       // Médias en partie (medias-partie.ts) : une décision par table, que les écrivains d'avant ne recalculent plus. Les marques
       // d'avant (place masquée par nous, incrustation coupée) sont retirées une fois ; les clés de source de VPX sont posées en dernier.
       if (loc.root && !spa) for (const line of releaseLegacyMedias(table, { dataDir: loc.dataDir, configuration: configuration.id })) console.log(line);
-      const decision = loc.root && !spa ? await decideTableDisplays(table, { root: loc.root, dataDir: loc.dataDir, cabinet: configuration, facts: cachedScript(table.file, loc.dataDir), appDir: path.join(__dirname, '..'), vpxVersion: install.version, converter: (converter ??= createConverter()) }) : undefined;
+      const decision = loc.root && !spa ? await decideTableDisplays(table, { root: loc.root, dataDir: loc.dataDir, cabinet: configuration, facts: cachedScript(table.file, loc.dataDir), appDir: path.join(__dirname, '..'), vpxVersion: install.version, converter: (converter ??= createConverter()), dmdOnly: frontGrille.dmdOnly(), stern: Boolean(sternGame) }) : undefined;
       // Pack et score ensemble dans la fenêtre du DMD (dmd-score.ts) : ce que la décision donne, avant la place.
       const scorePlan = decision ? await planDmdScore(table, { cabinet: configuration, dataDir: loc.dataDir, facts: cachedScript(table.file, loc.dataDir), appDir: path.join(__dirname, '..'), vpxVersion: install.version, converter: () => (converter ??= createConverter()) }, decision) : undefined;
       if (scorePlan) console.log(scorePlan.log);
       dmdScoreEnv = scorePlan?.env ?? {};
       dmdScoreSpot = scorePlan?.spot;
       const context = { cabinet: configuration, displays: observedDisplays(), dataDir: loc.dataDir, format: profile.displayIdFormat };
-      const placed = prepareDmdPlace(table, context, scorePlan);
+      // Marge de la Grille du fronton : sans place réglée pour la table ni habillage FullDMD, le DMD se pose dans la zone réduite.
+      const margin = frontGrille.dmdMargin();
+      const marginPlace = margin && configuration.roles.dmd && !dressing?.plan.dressed
+        ? { screen: configuration.roles.dmd, zone: frontGrilleDmdZone(roleZone(configuration, 'dmd'), margin), at: '' }
+        : undefined;
+      const placed = prepareDmdPlace(table, context, scorePlan, marginPlace);
       if (placed) console.log(placed);
       // Tables Stern Spike : la fenêtre DMD de VPinSPA est à elle, placée par le registre de sa ROM.
       if (spa) console.log(prepareSpaDmdPlace(table, spa, context));
@@ -9052,6 +9124,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // Le DMD réel passe à VPX : le menu lâche dmdserver avant que VPX ne s'y connecte ; si VPX ouvre le DMD
   // lui-même (serveur muet à la synchronisation), le serveur s'arrête avant, pour ne pas tenir la carte.
   await handDmdToVpx();
+  // DMD réel : les clients du serveur du DMD comptés à partir d'ici (dmd-reel-partie.ts).
+  const dmdMark = dmdClientMark();
   realign = simulated === undefined ? realignPlan(assignments) : undefined;
   hideTaskbars();
   settleScreens('game');
@@ -9309,6 +9383,23 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
           },
           log: (line) => console.log(line),
         })
+      : undefined;
+  // Grille du fronton : ses LED suivent la partie comme les bandes du profil générique (grille-fronton-leds.ts).
+  const grilleGame =
+    ledTap && frontGrille.leds()
+      ? (() => {
+          const about = ledAbout();
+          const rom = dofMode && 'rom' in dofMode ? dofMode.rom : undefined;
+          return grilleLeds.startGame({
+            tap: ledTap,
+            ...about,
+            // La forme de chaque évènement suit la table : sa ROM, sinon son fichier.
+            table: rom ?? romsOf(table)[0] ?? path.basename(table.file),
+            eventColors: grilleDofColors(table, about.script, rom),
+            watchButtons: dofTapDeps.watchButtons,
+            plungerPull: dofTapDeps.plungerPull,
+          });
+        })()
       : undefined;
   // Table qui n'envoie aucun DMD (sans ROM ni FlexDMD : Dark Princess) : la fenêtre du DMD de VPX reste vide,
   // la bande du fond reprend le DMD de Cyber Pinball (liveDmdOn) plutôt qu'une grille de points éteints.
@@ -9695,6 +9786,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   stopSternExit?.();
   pinmameWatch?.stop();
   backdropGame?.stop();
+  grilleGame?.stop();
   if (vpxDmdWatch) clearInterval(vpxDmdWatch);
   vpxDmdSilent = false;
   if (dofTap) dofTap.stop();
@@ -9732,8 +9824,13 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   if (vision3dSource) noteVision3dGame(vision3dLog, vision3dLogFrom);
   // ROM que PinMAME n'a pas pu démarrer pendant cette partie (romstart.ts) : dite au retour.
   let romNotStarted: Message | undefined;
+  let dmdGameLines: readonly string[] = [];
   if (cadenceLogFrom !== undefined) {
     const gameLines = noteGameCadence({ logsDir: path.join(loc.dataDir, 'logs'), tableFile: played.file, tableId: table.id, vpxLog, from: cadenceLogFrom, vr: playedVr, others: openDuringGame, defender: { title: table.title, programs: () => defenderExclusion.programs() }, quality: qualityPrepared && !playedVr && !vrGame && !anaglyphGame ? playedQualityMode : undefined });
+    dmdGameLines = gameLines;
+    // DMD réel : une table à DMD sans client VPX au serveur du DMD, dite au journal et à la Santé.
+    const dmdReelLine = dmdReelAfterGame(loc.dataDir, table.id, gameLines, dmdMark);
+    if (dmdReelLine) console.log(dmdReelLine);
     if (musicGame) musicAfterGame(musicGame, gameLines);
     const romFailure = romStartFailure(gameLines);
     if (romFailure) romNotStarted = { ...romStartText(romFailure), table: table.file };
@@ -9901,6 +9998,12 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     // Série du VPX corrigé en place (vpx-corrige.ts) : un défaut qu'elle corrige ne se dit pas « à venir » (vpxfailure.ts).
     const vpxPatch = simulated === undefined && !otherVpx ? vpxCorrigeInPlace(path.dirname(install.exe), install.version, path.join(__dirname, '..')) : undefined;
     let message = explain(result, table, repaired, Boolean(double), changedFiles, vpxPatch);
+    // "A buggy plugin..." : la cause, quand vpinball.log montre une connexion au serveur du DMD vers une adresse impossible.
+    const dmdCause = dmdBuggyPluginCause(result.message, dmdGameLines);
+    if (dmdCause) {
+      console.log(`Partie (${table.id}) : ${dmdCause}`); // i18n-ignore : journal
+      message = { ...message, lines: [dmdCause, ...message.lines] };
+    }
     if (romNotStarted) message = { ...message, lines: [romNotStarted.title, ...romNotStarted.lines, ...message.lines] };
     // Plantage de VPX : le rapport automatique (avec l'accord), ou la question au premier plantage, en quittant l'écran.
     if (result.failure === 'crash' && message.report && library.feedback) noteCrashOutcome(message, library.feedback.crashed(message.report.signature, table.title, message.report.about));
@@ -9934,6 +10037,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     setFreezeWatchActive(false);
     clearTableVpx();
     ledAnimations.update(ledContext());
+    grilleLeds.update(ledContext());
   }
 }
 
@@ -10533,7 +10637,8 @@ function placeSternScreen(game: string | undefined): void {
   if (!dll || !cabinet) return;
   try {
     const matched = matchScreens(cabinet.screens, observedDisplays()).matched;
-    placeSpikeScreen({ dataDir: loc.dataDir, emulators: emulatorsFolder(loc.root, loc.dataDir), dll, ...(game && { game }), cabinet, matched, log: (line) => console.log(line) });
+    const dmdMargin = frontGrille.dmdMargin();
+    placeSpikeScreen({ dataDir: loc.dataDir, emulators: emulatorsFolder(loc.root, loc.dataDir), dll, ...(game && { game }), ...(dmdMargin && { dmdMargin }), cabinet, matched, log: (line) => console.log(line) });
   } catch (error) {
     console.log(`UnSpike : fenêtre du jeu Stern non placée (${(error as Error).message}).`); // i18n-ignore : journal
   }
@@ -11272,7 +11377,7 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
             file: playing.file,
             mode: mediaSettings.game,
             medias: mediasOf(playing),
-            play: Object.fromEntries(roles.map((r) => [r, momentScreen('game', r, { game: mediaSettings.game, occupied: occupied.has(r), dressed: r === 'dmd' && dressing?.plan.dressed, blank: backboxCutRoles.has(r) || blankGameDmd(r, { emulator: playing?.emulator ?? '', occupied: occupied.has(r), mediaUrl: ((playing ? mediasOf(playing) : {}) as Record<string, { url?: string } | undefined>)[r]?.url }) }).play])),
+            play: Object.fromEntries(roles.map((r) => [r, momentScreen('game', r, { game: mediaSettings.game, occupied: occupied.has(r), dressed: r === 'dmd' && dressing?.plan.dressed, blank: backboxCutRoles.has(r) || blankGameDmd(r, { emulator: playing?.emulator ?? '', occupied: occupied.has(r), mediaUrl: ((playing ? mediasOf(playing) : {}) as Record<string, { url?: string } | undefined>)[r]?.url, stern: Boolean(sternGame), grille: frontGrille.shown() }) }).play])),
             // Fond de Cyber Pinball autour du DMD de VPX, animé par la table (fond-fulldmd-partie.ts).
             liveDmd: gameLiveDmd(role, playing),
           }
@@ -11778,7 +11883,8 @@ function liveDmdView(role: RoleId): { area: ReturnType<typeof liveDmdArea>; fram
 
 /** Fond animé du FullDMD autour des points (fond-fulldmd.ts) : jamais sur le média FullDMD d'une table sans le choix du joueur. */
 function backdropFor(table: TableEntry | undefined, auto: NonNullable<ReturnType<typeof autoDmdPlace>>, editing: boolean) {
-  if (!table) return undefined;
+  // Grille du fronton affichée : son panneau habille la zone du DMD, aucun fond derrière.
+  if (!table || frontGrille.shown()) return undefined;
   const backdrop = fullDmdBackdrop.view({ fullDmd: menuDmdKind === 'fulldmd', media: auto.media, editing }, backdropTable(table));
   return backdrop && { backdrop };
 }
@@ -11908,11 +12014,19 @@ function warmTints(): void {
 }
 
 /** Ce que les animations des LED ont besoin de savoir de l'écran : la table choisie, la fiche ouverte, sa teinte. */
+/** Monde de chaque table pour les LED de la grille (fonds FullDMD par thème) : la base VPS se lit une fois par table. */
+const ledWorlds = new Map<string, FullDmdWorld>();
+function ledWorldOf(table: TableEntry): FullDmdWorld {
+  let world = ledWorlds.get(table.file);
+  if (!world) ledWorlds.set(table.file, (world = backdropWorld(library.vpsThemes(table), table.title)));
+  return world;
+}
+
 function ledContext() {
   const shown = attractTable() ?? (onMedallion() ? undefined : tables[state.index]);
   return {
     phase: state.phase,
-    ...(shown ? { tableKey: shown.file, index: state.index } : {}),
+    ...(shown ? { tableKey: shown.file, index: state.index, world: ledWorldOf(shown) } : {}),
     ...(state.phase === 'library' && library.table() ? { ficheKey: library.table()! } : {}),
     ...(tints?.current()?.color ? { tint: tints.current()!.color! } : {}),
     // Couleurs dominantes du visuel de la table (measureLedPalette) : les LED prennent celles du jeu.
@@ -11943,6 +12057,7 @@ function broadcast(): void {
   else if (!gameOn && !dofLinxClosing) ledService.gameEnded();
   if (!gameOn && !dudesCabMxMenuAllowed() && isDudesCabMx(ledService.leds) && ledService.status().state === 'running') void ledService.stop();
   ledAnimations.update(ledContext());
+  grilleLeds.update(ledContext());
   // Le Juke-box joue partout hors partie (04/12/2026) : quitter son écran (roue, gestion, Menu système,
   // fiches…) garde la musique en fond, clip retiré ; une partie lancée, de quelque chemin que ce soit
   // (roue, téléphone, Surprise…), ou l'ouverture rejouée, qui a sa musique, l'arrêtent.

@@ -13,6 +13,7 @@ function facts(over: Over = {}): DisplayFacts {
   return {
     cabinet: { dmd: 'fulldmd', topper: false, ...over.cabinet },
     drawsDmd: over.drawsDmd ?? true,
+    ...(over.stern && { stern: true }),
     ...(over.b2s && { b2s: { fullDmd: false, fullDmdScore: false, backglassScore: false, ...over.b2s } }),
     ...(over.pack && { pack: { backglass: true, dmd: false, topper: false, playfield: [], writesScore: false, ...over.pack } }),
     media: { backglass: true, fullDmd: true, fullDmdFrame: false, topper: false, ...over.media },
@@ -61,6 +62,41 @@ test('D2b : Aerosmith et Elvira (brentgl #22), le pack sans score garde la fenê
   assert.equal(s.plugin, 'both');
   assert.equal(s.keys.ScoreView!['Priority.PUP'], '-1');
   assert.equal(s.keys.ScoreView!['Priority.CyberPinballDmd.Pup'], '100');
+});
+
+test('Grille du fronton en mode DMD : Gardiens de la Galaxie (PinCab 22/12/2026), le FullDMD du pack laisse la bande au DMD', () => {
+  // La bande de la grille est un DMD : ni le fond FullDMD, ni l'écran FullDMD du pack (le fond doré en hexagones).
+  const f = facts({ cabinet: { dmd: 'dmd41', grille: true }, pack: { dmd: true, dmdFull: true, writesScore: true } });
+  const plan = decideDisplays(f);
+  assert.equal(plan.dmd.rule, 'D6');
+  assert.deepEqual(ids(plan, 'dmd'), ['pup(masqué)', 'points']);
+  const s = vpxDisplaySettings(plan, f);
+  assert.equal(s.plugin, 'score');
+  assert.equal(s.keys.ScoreView!['Priority.PUP'], '-1');
+  // Le fronton garde le pack.
+  assert.equal(firstShown(plan.backglass)?.id, 'pup');
+  // Le joueur peut le remettre (réglage du score : PuP-Pack seul).
+  const back = decideDisplays(f, { dmd: { order: ['pup'], shown: ['pup'] } });
+  assert.equal(firstShown(back.dmd)?.id, 'pup');
+  // Un pack qui dessine un vrai DMD (écran 1) garde la bande ; sans la grille, rien ne change.
+  assert.equal(firstShown(decideDisplays(facts({ cabinet: { dmd: 'dmd41', grille: true }, pack: { dmd: true, dmdFull: false } })).dmd)?.id, 'pup');
+  assert.equal(firstShown(decideDisplays(facts({ cabinet: { dmd: 'dmd41' }, pack: { dmd: true, dmdFull: true } })).dmd)?.id, 'pup');
+});
+
+test('S1 : table UnSpike, le jeu Stern a sa fenêtre ; la fenêtre vide du DMD de VPX est rangée (bandes noires, PinCab 22/12/2026)', () => {
+  // Les Gardiens de la Galaxie en UnSpike sur la bande de la Grille : l'image 16:9 du jeu Stern au centre, le panneau autour.
+  const f = facts({ cabinet: { dmd: 'dmd41', grille: true }, stern: true, pack: { dmd: true, dmdFull: true, writesScore: true } });
+  const plan = decideDisplays(f);
+  assert.equal(plan.dmd.rule, 'S1');
+  assert.deepEqual(ids(plan, 'dmd'), ['pup(masqué)', 'points(masqué)']);
+  assert.equal(vpxDisplaySettings(plan, f).parkDmd, true);
+  // Sur un écran FullDMD : le fond de Cyber Pinball reste derrière la fenêtre du jeu Stern, jamais de noir.
+  const full = facts({ stern: true });
+  const fullPlan = decideDisplays(full);
+  assert.equal(firstShown(fullPlan.dmd)?.id, 'fond');
+  assert.equal(firstShown(decideDisplays(facts({ stern: true, media: { fullDmd: false } })).dmd), undefined);
+  // Une table qui n'est pas UnSpike garde ses points.
+  assert.equal(firstShown(decideDisplays(facts({ cabinet: { dmd: 'dmd41', grille: true } })).dmd)?.id, 'points');
 });
 
 test('D2 sans le plugin : le pack garde la fenêtre (jamais Priority.PUP = 0 qui l éteindrait)', () => {
@@ -187,11 +223,13 @@ function* everyFacts(): Generator<DisplayFacts> {
   const bools = [false, true];
   for (const dmd of ['fulldmd', 'dmd41', 'none'] as const)
     for (const drawsDmd of bools)
+     for (const stern of bools)
       for (const b2s of [undefined, ...[0, 1, 2, 3, 4, 5, 6, 7].map((n) => ({ fullDmd: Boolean(n & 1), fullDmdScore: Boolean(n & 2) && Boolean(n & 1), backglassScore: Boolean(n & 4) }))])
-        for (const pack of [undefined, ...[0, 1, 2, 3].map((n) => ({ backglass: true, dmd: Boolean(n & 1), topper: false, playfield: [], writesScore: Boolean(n & 2) }))])
+        for (const pack of [undefined, ...[0, 1, 2, 3, 4, 5, 6, 7].map((n) => ({ backglass: true, dmd: Boolean(n & 1), dmdFull: Boolean(n & 4), topper: false, playfield: [], writesScore: Boolean(n & 2) }))])
           for (const frame of bools)
             for (const pluginCapable of bools)
-              yield { cabinet: { dmd, topper: false }, drawsDmd, ...(b2s && { b2s }), ...(pack && { pack }), media: { backglass: true, fullDmd: true, fullDmdFrame: frame, topper: false }, pluginCapable };
+              for (const grille of dmd === 'dmd41' ? bools : [false])
+                yield { cabinet: { dmd, topper: false, ...(grille && { grille }) }, drawsDmd, ...(stern && { stern }), ...(b2s && { b2s }), ...(pack && { pack }), media: { backglass: true, fullDmd: true, fullDmdFrame: frame, topper: false }, pluginCapable };
 }
 
 test('Principes sur toutes les combinaisons : jamais Priority.B2S = 0 (P5), score une seule fois (P3), écran rempli (P4), stable', () => {
@@ -207,9 +245,15 @@ test('Principes sur toutes les combinaisons : jamais Priority.B2S = 0 (P5), scor
     const first = firstShown(plan.dmd);
     if (first?.id === 'b2s' && f.b2s?.fullDmdScore) assert.equal(first.options.overlay, false, label);
     // P4 : sans choix du joueur, la fenêtre du DMD n'est rangée que si le fond du .directb2s porte le score.
-    if (s.parkDmd) assert.equal(plan.dmd.rule, 'D3', label);
-    // Seule D3 masque un élément d'office.
-    if (plan.dmd.rule !== 'D3') assert.ok(plan.dmd.elements.every((e) => e.visible), label);
+    // S1 : la fenêtre du jeu Stern couvre l'écran du DMD, celle de VPX est vide.
+    if (s.parkDmd) assert.ok(plan.dmd.rule === 'D3' || plan.dmd.rule === 'S1', label);
+    // Seule D3 masque un élément d'office, et la bande de la Grille l'écran FullDMD d'un pack.
+    const outOfBand = Boolean(f.cabinet.grille && f.pack?.dmd && f.pack.dmdFull);
+    if (plan.dmd.rule !== 'D3' && plan.dmd.rule !== 'S1') assert.ok(plan.dmd.elements.every((e) => e.visible || (outOfBand && e.id === 'pup')), label);
+    // Table UnSpike : ni les points ni le pack devant le jeu Stern.
+    if (f.stern) assert.ok(plan.dmd.elements.every((e) => !e.visible || (e.id !== 'points' && e.id !== 'pup')), label);
+    // La bande de la Grille ne montre jamais l'écran FullDMD d'un pack.
+    if (outOfBand) assert.notEqual(firstShown(plan.dmd)?.id, 'pup', label);
     // Appliquer deux fois ne change rien.
     const once = iniWithDisplayKeys('', s, globals) ?? '';
     assert.equal(iniWithDisplayKeys(once, s, globals), undefined, label);

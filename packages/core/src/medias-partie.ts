@@ -17,6 +17,8 @@
 //   D4  le .directb2s a un FullDMD sans afficheurs : ce FullDMD et les points incrustés ;
 //   D5  le média FullDMD a un cadre : les points posés dans ce cadre (habillage, Star Wars) ;
 //   D6  sinon : les points.
+//   S1  table UnSpike : l'image du jeu Stern a sa fenêtre sur l'écran du DMD ; ni points ni pack (la fenêtre vide de VPX
+//       faisait du noir autour de l'image 16:9, Grille du fronton, PinCab 22/12/2026).
 // Principes : le choix du joueur est enregistré, jamais deviné d'après un .ini (P1) ; les clés de source sont à Cyber
 // Pinball, recalculées à chaque partie (P2) ; le score ne s'affiche qu'une fois (P3) ; jamais d'écran noir quand la table a
 // de quoi le remplir (P4) ; la place ne change pas la source (P5) ; le choix du joueur l'emporte, le masquage automatique ne
@@ -40,9 +42,16 @@ export interface DisplayFacts {
   cabinet: {
     dmd: DmdScreenKind;
     topper: boolean;
+    /**
+     * La Grille du fronton montre le DMD dans sa zone (dmdMedia « DMD ») : la fenêtre du DMD est une bande de DMD, jamais
+     * l'écran FullDMD d'un PuP-Pack (le fond doré des Gardiens de la Galaxie en partie, PinCab 22/12/2026).
+     */
+    grille?: boolean;
   };
   /** Le script dessine un DMD (ROM, FlexDMD, UltraDMD : ScriptFacts.drawsDmd). */
   drawsDmd: boolean;
+  /** Table UnSpike : le jeu Stern montre son écran dans sa propre fenêtre, posée sur l'écran du DMD (unspike-screen.ts). */
+  stern?: boolean;
   /** Le .directb2s de la table ; absent : elle n'en a pas (ou il est illisible). */
   b2s?: {
     /** Il a une image FullDMD (DMDImage). */
@@ -57,6 +66,8 @@ export interface DisplayFacts {
     /** Il dessine sur le fronton, dans la fenêtre du DMD de cette borne, sur le topper. */
     backglass: boolean;
     dmd: boolean;
+    /** Ce qu'il dessine dans la fenêtre du DMD est son écran FullDMD (5, 16:9), pas un DMD (1). */
+    dmdFull?: boolean;
     topper: boolean;
     /** Écrans du pack copiés sur des flashers du plateau (PUPSCREEN<n>). */
     playfield: readonly number[];
@@ -95,7 +106,7 @@ export interface ScreenChoice {
 export type DisplayChoices = Partial<Record<DisplayScreen, ScreenChoice>>;
 
 /** Règle qui a fixé l'ordre d'un écran. */
-export type DisplayRule = 'D1' | 'D2a' | 'D2b' | 'D3' | 'D4' | 'D5' | 'D6' | 'F1' | 'F2' | 'F3' | 'T1' | 'T2' | 'P1' | 'sans-dmd' | 'sans-ecran';
+export type DisplayRule = 'D1' | 'D2a' | 'D2b' | 'D3' | 'D4' | 'D5' | 'D6' | 'S1' | 'F1' | 'F2' | 'F3' | 'T1' | 'T2' | 'P1' | 'sans-dmd' | 'sans-ecran';
 
 export interface PlannedElement {
   id: DisplayElementId;
@@ -121,7 +132,10 @@ function dmdDefault(f: DisplayFacts): ScreenPlan {
   const fullDmd = f.cabinet.dmd === 'fulldmd';
   // Sur une bande 4:1, jamais d'image FullDMD (B2S y est à 0, vpx.ts DMD_ONLY_PRIORITIES), ni d'habillage.
   const b2sFull = fullDmd && Boolean(f.b2s?.fullDmd);
-  const pack = Boolean(f.pack?.dmd);
+  // Bande de la Grille : un pack fait pour le FullDMD n'y entre pas ; il reste masqué (VPX ne le montre pas, le plugin le garde
+  // dessous) et le DMD de la table prend la fenêtre. Le joueur peut le remettre (réglage du score, éléments affichés).
+  const packOutOfBand = Boolean(f.pack?.dmd && f.cabinet.grille && f.pack.dmdFull);
+  const pack = Boolean(f.pack?.dmd) && !packOutOfBand;
   const fond = fullDmd && f.media.fullDmd;
   const tail = (rule: DisplayRule, opts: { b2s?: ElementOptions; points?: boolean } = {}): PlannedElement[] => [
     ...(b2sFull ? [el('b2s', rule, opts.b2s ?? { overlay: false })] : []),
@@ -129,6 +143,8 @@ function dmdDefault(f: DisplayFacts): ScreenPlan {
     ...(fond ? [el('fond', rule)] : []),
   ];
   const packEl = (rule: DisplayRule, scoreRect: boolean): PlannedElement => el('pup', rule, { scoreRect });
+  // S1 : le jeu Stern dessine dans sa fenêtre ; celle du DMD de VPX, vide, reste rangée. Le fond peut rester derrière.
+  if (f.stern) return { rule: 'S1', elements: [...(f.pack?.dmd ? [el('pup', 'S1', {}, false)] : []), ...tail('S1', { points: false })] };
   if (b2sFull && f.b2s!.fullDmdScore) {
     // D1 : le FullDMD prévu pour la table, ses afficheurs portent le score ; incruster les points le doublerait.
     return { rule: 'D1', elements: [el('b2s', 'D1', { overlay: false }), ...(pack ? [packEl('D1', false)] : []), el('points', 'D1'), ...(fond ? [el('fond', 'D1')] : [])] };
@@ -140,6 +156,7 @@ function dmdDefault(f: DisplayFacts): ScreenPlan {
     if (withRect && f.pluginCapable) return { rule: 'D2b', elements: [packEl('D2b', true), ...tail('D2b')] };
     return { rule: 'D2a', elements: [packEl('D2a', false), ...tail('D2a')] };
   }
+  if (packOutOfBand) return { rule: 'D6', elements: [el('pup', 'D6', {}, false), ...tail('D6')] };
   if (f.b2s?.backglassScore && !b2sFull) {
     // D3 : le fond du .directb2s montre déjà le score (P3) ; le média FullDMD remplit la fenêtre (P4).
     return { rule: 'D3', elements: [el('points', 'D3', {}, false), ...(fond ? [el('fond', 'D3')] : [])] };

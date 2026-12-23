@@ -417,6 +417,12 @@ function renderLibrary(v) {
       li.classList.add('active-choice');
       li.setAttribute('aria-current', 'true');
     }
+    // Case du nuancier : la couleur en grand, le libellé dessous (écran « swatches »).
+    if (a.swatch) {
+      const chip = libEl('span', 'lib-swatch');
+      chip.style.background = a.swatch;
+      li.append(chip);
+    }
     const label = libEl('span', 'label', a.label);
     // Pastille rouge : cette entrée attend l'utilisateur (une mise à jour disponible…). En haut
     // à droite de son icône, sinon après le libellé.
@@ -765,6 +771,72 @@ function settleReading(v) {
   };
   report();
   content.addEventListener('scroll', report, { passive: true });
+}
+
+// ---------- Contenu qu'un flipper passerait sans le montrer (packages/core/src/listpaging.ts) ----------
+
+/**
+ * Dernière mesure autour du choix : son écran (`key`), la dernière page faite, la dernière mesure
+ * envoyée, le choix et ses voisins dans l'ordre des flippers.
+ */
+let listSeen = { key: undefined, move: 0, sent: '', around: undefined };
+
+/** Élément de chaque action du rendu (data-act) ; s'il y en a deux, celui qu'une liste fait défiler. */
+function actionNodes(root) {
+  const out = new Map();
+  // actOn écrit le type en premier : la roue et les pastilles de l'accueil ne sont même pas lues.
+  for (const node of root.querySelectorAll('[data-act^=\'{"type":"activate"\']')) {
+    let act;
+    try {
+      act = JSON.parse(node.dataset.act);
+    } catch {
+      continue;
+    }
+    if (act?.type !== 'activate' || typeof act.index !== 'number') continue;
+    const had = out.get(act.index);
+    if (!had || (!CyberScroll.listOf(had) && CyberScroll.listOf(node))) out.set(act.index, node);
+  }
+  return out;
+}
+
+/**
+ * Après chaque rendu : la page demandée par un flipper (une seule fois chacune, pour le choix
+ * qu'elle visait), puis la mesure envoyée au processus principal quand elle change, et à chaque
+ * défilement de la liste (molette comprise).
+ */
+function settleListPage(root, v) {
+  const p = v?.listPage;
+  if (!p) {
+    listSeen.around = undefined;
+    return;
+  }
+  if (listSeen.key !== p.key) listSeen = { key: p.key, move: 0, sent: '', around: undefined };
+  const nodes = actionNodes(root);
+  const node = nodes.get(v.cursor);
+  const order = v.order ?? [];
+  const at = order.indexOf(v.cursor);
+  const near = (step) => (at < 0 || order.length < 2 ? undefined : nodes.get(order[(at + step + order.length) % order.length]));
+  listSeen.around = node ? { key: p.key, cursor: v.cursor, node, before: near(-1), after: near(1) } : undefined;
+  if (p.move.id > listSeen.move) {
+    listSeen.move = p.move.id;
+    if (node && p.move.cursor === v.cursor) CyberScroll.pageAround(node, p.move.dir);
+  }
+  reportListPage();
+  const list = node && CyberScroll.listOf(node);
+  if (list && list.dataset.skipWatch === undefined) {
+    list.dataset.skipWatch = '';
+    list.addEventListener('scroll', reportListPage, { passive: true });
+  }
+}
+
+function reportListPage() {
+  const a = listSeen.around;
+  if (!a || !a.node.isConnected) return;
+  const skip = CyberScroll.skipped(a.node, a.before, a.after) ?? { up: false, down: false };
+  const sent = `${a.key}|${a.cursor}|${skip.up}|${skip.down}`;
+  if (sent === listSeen.sent) return;
+  listSeen.sent = sent;
+  window.cyber.act({ type: 'listSkip', key: a.key, cursor: a.cursor, up: skip.up, down: skip.down });
 }
 
 // ---------- Ce qu'il manque pour jouer (journey.ts) ----------
@@ -2082,6 +2154,7 @@ function revealSelection(root, screen) {
   clearStickyHeads();
   menuScroll.settle(root, screen);
   settleReading(drawn);
+  settleListPage(root, drawn);
   // Une liste qui défile seule dans son écran (morceaux d'un import en borne) a aussi ses filets.
   for (const list of document.querySelectorAll('.lib-actions, .lib-content, .kind-jb-entries > .lib-rows, .hub-body')) {
     markOverflow(list);

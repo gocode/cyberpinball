@@ -54,9 +54,16 @@ export function momentScreen(moment: MenuMoment, role: RoleId, opts: { game: Gam
  * dmdext ou à un PuP-Pack ; s'ils ne le prennent pas (pack inutilisable, dmdext absent), ce repli se voyait en pleine
  * partie, par-dessus rien (PinCab, 19/12/2026 : « il n'a rien à faire là pendant le jeu »). Un vrai média du DMD de la
  * table (url) reste montré, comme pour les autres jeux.
+ *
+ * Table UnSpike : l'image du jeu Stern a sa propre fenêtre sur l'écran du DMD (règle S1 de medias-partie.ts), en
+ * 16:9, plus étroite qu'une zone de DMD 4:1. Le repli dessiné s'y voyait autour, en rectangle noir avec le titre
+ * qui dépassait (PinCab, 22/12/2026, Grille du fronton). Sans média de la table, rien ; sur la Grille du fronton,
+ * jamais rien : le panneau se voit autour de l'image.
  */
-export function blankGameDmd(role: RoleId, game: { emulator: string; occupied: boolean; mediaUrl: string | undefined }): boolean {
-  return role === 'dmd' && game.emulator === 'futurepinball' && !game.occupied && !game.mediaUrl;
+export function blankGameDmd(role: RoleId, game: { emulator: string; occupied: boolean; mediaUrl: string | undefined; stern?: boolean; grille?: boolean }): boolean {
+  if (role !== 'dmd' || game.occupied) return false;
+  if (game.stern) return Boolean(game.grille) || !game.mediaUrl;
+  return game.emulator === 'futurepinball' && !game.mediaUrl;
 }
 
 /**

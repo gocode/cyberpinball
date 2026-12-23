@@ -78,6 +78,16 @@ test('décision : une sortie par défaut autre que celle de l’étape « Son »
   assert.match(r.line, /Haut-parleurs \(High Definition Audio Device\)/);
 });
 
+test('décision : sortie recréée par Windows sous un autre identifiant, retrouvée par son ContainerId (borne, 22/12/2026)', () => {
+  const CONTAINER = '{bdb0742f-5179-5401-a77d-9e17ae00f08e}';
+  const OLD = '{0.0.0.00000000}.{ecran-ancien}';
+  const NEW = '{0.0.0.00000000}.{ecran-recree}';
+  const saved = { roles: { playfield: OLD }, outputs: [{ endpointId: OLD, containerId: CONTAINER, label: 'PL4380UH' }] } as unknown as CabinetAudio;
+  const now = [{ endpointId: NEW, friendlyName: 'PL4380UH (NVIDIA High Definition Audio)', containerId: CONTAINER }, outputs[0]!] as unknown as ObservedAudioOutput[];
+  const r = gameAudioRoute({ defaultId: HEADSET, outputs: now, audio: saved });
+  assert.equal(r.target?.id, NEW, r.line);
+});
+
 test('décision : déjà la bonne (casse de l’identifiant sans importance), sortie absente ou étape « Son » vide : rien à poser', () => {
   assert.equal(gameAudioRoute({ defaultId: SPEAKERS.toUpperCase(), outputs, audio }).target, undefined);
   assert.equal(gameAudioRoute({ defaultId: HEADSET, outputs: [outputs[0]!], audio }).target, undefined, 'carte débranchée : Windows garde la sienne');

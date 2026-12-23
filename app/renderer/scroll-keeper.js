@@ -140,8 +140,10 @@ const CyberScroll = (() => {
     for (let n = node; n; n = n.offsetParent) y += (n.offsetTop || 0) + (n !== node ? n.clientTop || 0 : 0);
     return y;
   };
+  /** Haut de `node` dans le contenu de sa liste, quel que soit son défilement. */
+  const contentTop = (node, list) => layoutTop(node) - layoutTop(list) - (list.clientTop || 0);
   /** Écart entre le haut de `node` et celui de la vue de sa liste. */
-  const offsetIn = (node, list) => layoutTop(node) - layoutTop(list) - (list.clientTop || 0) - list.scrollTop;
+  const offsetIn = (node, list) => contentTop(node, list) - list.scrollTop;
   /** `node` entier dans la vue de sa liste. */
   const wholeIn = (node, list) => {
     const offset = offsetIn(node, list);
@@ -156,11 +158,16 @@ const CyberScroll = (() => {
    * « Publier une création » : la carte choisie passait sous le bandeau de la liste).
    */
   function middle(node, list) {
+    list.scrollTop = middleTop(node, list);
+  }
+
+  /** Position où middle() mettrait `list` pour y montrer `node`, sans la déplacer. */
+  function middleTop(node, list) {
     const style = getComputedStyle(list);
     const before = parseFloat(style.scrollPaddingBlockStart) || 0;
     const view = list.clientHeight - before - (parseFloat(style.scrollPaddingBlockEnd) || 0);
-    const top = list.scrollTop + offsetIn(node, list) - before - Math.max(0, (view - node.offsetHeight) / 2);
-    list.scrollTop = Math.round(Math.max(0, Math.min(list.scrollHeight - list.clientHeight, top)));
+    const top = contentTop(node, list) - before - Math.max(0, (view - node.offsetHeight) / 2);
+    return Math.round(Math.max(0, Math.min(list.scrollHeight - list.clientHeight, top)));
   }
 
   /** Amène le choix `node` dans la vue : `block` de scrollIntoView, ou 'middle' (au milieu de sa liste). */
@@ -213,7 +220,7 @@ const CyberScroll = (() => {
     }
     return {
       capture(root) {
-        captured = scrolled(root).map(([node, at]) => [keyOf(node, root), at, byUser(node)]);
+        captured = scrolled(root).map(([node, at]) => [keyOf(node, root), at, byUser(node), pendingOf(node)]);
         fresh = true;
         // Élément choisi dans la vue de sa liste : il y restera à la même place.
         anchors = [];
@@ -230,13 +237,16 @@ const CyberScroll = (() => {
         const sameScreen = last !== undefined && last.screen === screen;
         // Listes déplacées ici, même revenues en haut : leurs événements scroll sont attendus.
         const moved = new Set();
+        /** Pages d'un flipper en cours d'animation : la liste neuve les finit (un rendu ne les arrête pas à mi-chemin). */
+        const resumes = [];
         if (sameScreen) {
-          for (const [key, [top, left], user] of captured) {
+          for (const [key, [top, left], user, pending] of captured) {
             const node = find(root, key);
             if (!node) continue;
             node.scrollTop = top;
             node.scrollLeft = left;
             if (user) node.dataset.userScroll = '';
+            if (pending) resumes.push([node, pending]);
             moved.add(node);
           }
         }
@@ -252,6 +262,8 @@ const CyberScroll = (() => {
           }
           // Poussé tout entier hors de la vue (rien d'ancré) : ramené tant qu'aucun geste n'a suivi.
           if (stillRevealed()) keepWhole(root);
+          // En dernier : poser scrollTop ensuite arrêterait l'animation. Un autre choix, lui, est amené dans la vue.
+          for (const [node, pending] of resumes) resume(node, pending);
         } else {
           revealed = { root, at: Date.now(), pointer: byPointer() };
           for (const [node, block] of chosen) {
@@ -283,6 +295,24 @@ const CyberScroll = (() => {
   /** Page en cours d'animation : sa cible, le temps qu'elle l'atteigne. */
   const paging = new WeakMap();
 
+  /** Page en cours d'animation dans `list` (pas encore arrivée), undefined sinon. */
+  function pendingOf(list) {
+    const pending = paging.get(list);
+    return pending && Date.now() < pending.until && Math.abs((list.scrollTop || 0) - pending.target) > 1 ? pending : undefined;
+  }
+
+  /** Position de `list`, ou la cible de sa page en cours d'animation : un second appui rapide part de là. */
+  function scrollAt(list) {
+    return pendingOf(list)?.target ?? (list.scrollTop || 0);
+  }
+
+  /** La liste neuve d'un rendu finit la page que l'ancienne animait. */
+  function resume(list, pending) {
+    paging.set(list, pending);
+    if (typeof list.scrollTo === 'function') list.scrollTo({ top: pending.target, behavior: 'smooth' });
+    else list.scrollTop = pending.target;
+  }
+
   /**
    * Une page plus bas (`dir` 1) ou plus haut (-1) dans `list`, en douceur. C'est un geste de
    * l'utilisateur (un flipper, que la page ne voit pas passer) : la liste ne ramène plus le choix.
@@ -290,7 +320,7 @@ const CyberScroll = (() => {
   function page(list, dir) {
     gesture();
     const max = list.scrollHeight - list.clientHeight;
-    const target = Math.max(0, Math.min(max, Math.round((list.scrollTop || 0) + dir * list.clientHeight * READING_PAGE)));
+    const target = Math.max(0, Math.min(max, Math.round(scrollAt(list) + dir * list.clientHeight * READING_PAGE)));
     list.dataset.userScroll = '';
     paging.set(list, { target, until: Date.now() + 800 });
     if (typeof list.scrollTo === 'function') list.scrollTo({ top: target, behavior: 'smooth' });
@@ -304,9 +334,7 @@ const CyberScroll = (() => {
   function readingAt(list) {
     const slack = 2;
     const max = list.scrollHeight - list.clientHeight;
-    const pending = paging.get(list);
-    const now = list.scrollTop || 0;
-    const at = pending && Date.now() < pending.until && Math.abs(now - pending.target) > 1 ? pending.target : now;
+    const at = scrollAt(list);
     const overflow = max > slack;
     return {
       overflow,
@@ -314,6 +342,61 @@ const CyberScroll = (() => {
       bottom: at >= max - slack,
       read: overflow ? Math.min(100, Math.round(((at + list.clientHeight) / list.scrollHeight) * 100)) : 100,
     };
+  }
+
+  // ---------- Contenu qu'un flipper passerait sans le montrer (packages/core/src/listpaging.ts) ----------
+
+  /**
+   * Autour du choix `node`, dans la liste qui le fait défiler : un flipper vers le haut (`up`) ou vers
+   * le bas (`down`) passerait-il du contenu sans le montrer ? `before` et `after` sont les éléments où
+   * il mènerait (l'ordre des flippers), undefined s'il n'y en a pas. Vrai d'un côté quand la liste
+   * peut encore défiler de ce côté et :
+   * - que le voisin n'est pas dans cette liste : il n'y reste rien à choisir de ce côté (les cartes
+   *   d'activité au-dessus du premier message d'une conversation, 23/12/2026) ;
+   * - ou que le voisin, amené au milieu de la vue (middle), laisserait caché ce qui le sépare de la
+   *   vue d'aujourd'hui (un long bloc entre deux éléments, ou le choix lui-même hors de la vue après
+   *   quelques pages).
+   * La partie visible s'entend sous les en-têtes accrochés (scroll-padding). undefined hors d'une
+   * liste qui défile.
+   */
+  function skipped(node, before, after) {
+    const list = listOf(node);
+    if (!list) return undefined;
+    const slack = 2;
+    const at = scrollAt(list);
+    const max = list.scrollHeight - list.clientHeight;
+    const style = getComputedStyle(list);
+    const padTop = parseFloat(style.scrollPaddingBlockStart) || 0;
+    const padBottom = parseFloat(style.scrollPaddingBlockEnd) || 0;
+    /** Partie visible de la liste posée à `top`, dans les coordonnées de son contenu. */
+    const seen = (top) => [top + padTop, top + list.clientHeight - padBottom];
+    const [from, to] = seen(at);
+    const here = contentTop(node, list);
+    /**
+     * Partie visible une fois le voisin choisi, s'il est dans la même liste et du bon côté : celui
+     * d'un tour (du premier au dernier) n'est pas un voisin, il n'y a plus rien de ce côté.
+     */
+    const next = (other, side) => {
+      if (!other || other === node || listOf(other) !== list || side * (contentTop(other, list) - here) < 0) return undefined;
+      return seen(middleTop(other, list));
+    };
+    const above = next(before, -1);
+    const below = next(after, 1);
+    // Sans voisin de ce côté : seulement ce qui est caché au-delà du choix lui-même. Des onglets
+    // accrochés en haut de la liste (posés en tête du contenu) ne cachent rien au-dessus d'eux :
+    // la liste défilée plus bas, le flipper fait le tour comme avant.
+    const hiddenAbove = Math.min(here, from);
+    const hiddenBelow = list.scrollHeight - Math.max(here + (node.offsetHeight || 0), to);
+    return {
+      up: at > slack && (above ? above[1] < from - slack : hiddenAbove > slack),
+      down: at < max - slack && (below ? below[0] > to + slack : hiddenBelow > slack),
+    };
+  }
+
+  /** Une page plus haut ou plus bas dans la liste qui fait défiler `node` (le choix reste où il est). */
+  function pageAround(node, dir) {
+    const list = listOf(node);
+    if (list) page(list, dir);
   }
 
   /**
@@ -334,6 +417,9 @@ const CyberScroll = (() => {
     page,
     unturn,
     readingAt,
+    skipped,
+    pageAround,
+    listOf,
     /** Geste simulé (autopilote des essais) : le défilement qui suit est voulu. */
     gesture,
     /** Défilements sans geste relevés depuis le dernier appel (garde-fou de mise en page). */

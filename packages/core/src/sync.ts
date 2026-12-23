@@ -6,6 +6,7 @@ import { isPupDmdPriority, pupDmdPlan, PUP_DMD_OWNED_KEYS } from './pupdmd';
 import { VPX_DMD_OWNED_KEYS, vpxDmdSettings, vpxDmdShutdownWait, vpxFolderDefaults, type DetectedDmd, type GlobalDmdFolders } from './dmd';
 import { detectDofControllers, dmdPortHints, VPX_DOF_OWNED_KEYS, vpxDofSettings, type DetectedDofController, type DofSetup, type HidName } from './dof';
 import { t } from './i18n';
+import { dmdUtilFaultLines, dmdUtilFaults, type DmdUtilFault } from './dmd-reel-ini';
 import { wizardStepInfo } from './wizardsteps';
 import { IniDocument } from './ini';
 import { framingStyles, framingStyleSettings } from './framing-styles';
@@ -125,6 +126,8 @@ export interface SyncPlan {
   nextIni: string | undefined;
   /** Clés gérées changées à la main : jamais écrasées en silence, l'utilisateur choisit. */
   manualEdits: ManualEdit[];
+  /** DMD réel : valeurs de [Plugin.DMDUtil] qui empêchent VPX de joindre le serveur du DMD (dmd-reel-ini.ts). */
+  dmdReel: DmdUtilFault[];
   /** Mémoire à enregistrer avec le fichier écrit. */
   memory: OwnedMemory;
 }
@@ -242,7 +245,7 @@ export function planVpxSync(
   }
 
   if (!assignments.playfield) {
-    return { assignments, audio: {}, dmd: [], dof: [], silenced: [], changes: [], findings, nextIni: undefined, manualEdits: [], memory: { ...options.memory } };
+    return { assignments, audio: {}, dmd: [], dof: [], silenced: [], changes: [], findings, nextIni: undefined, manualEdits: [], dmdReel: [], memory: { ...options.memory } };
   }
 
   const doc = IniDocument.parse(currentIni);
@@ -475,7 +478,11 @@ export function planVpxSync(
     });
   }
 
-  return { assignments, audio, dmd, dof, silenced, changes, findings, nextIni: changes.length > 0 ? doc.toString() : undefined, manualEdits, memory };
+  // DMD réel : ce que VPX lira, jamais seulement ce que la synchronisation a écrit (une clé gardée ou changée à la main compte).
+  const dmdReel = dmdUtilFaults(doc, options.dmdServer === true);
+  if (dmdReel.length) findings.push({ severity: 'warning', message: dmdUtilFaultLines(dmdReel).join(' ') });
+
+  return { assignments, audio, dmd, dof, silenced, changes, findings, nextIni: changes.length > 0 ? doc.toString() : undefined, manualEdits, dmdReel, memory };
 }
 
 export interface VpxSyncWrite {

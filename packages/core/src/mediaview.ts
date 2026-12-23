@@ -307,6 +307,8 @@ export interface MenuMediaOptions {
   b2s?: boolean;
   /** Musique tirée de la ROM (romaudio.ts) : repli de la musique du jeu. */
   romAudio?: RomAudioProvider;
+  /** Le rôle dmd montre le DMD seul (Grille du fronton) : lu à chaque résolution, invalidate() au changement. */
+  dmdOnly?: () => boolean;
   /** Une image du .directb2s vient d'être extraite : l'état est à renvoyer aux fenêtres. */
   onChange?: () => void;
   /** Durée de vie des résultats : filet quand le guet des dossiers (mediawatch.ts) est impossible (défaut : 10 s). */
@@ -424,6 +426,7 @@ export class MenuMedias {
       dimensions: this.dimensions,
       b2sImage: this.opts.b2s === false ? undefined : (t: TableEntry, kind: B2sImageKind) => this.b2sImage(t, kind),
       romAudio: this.opts.romAudio,
+      dmdOnly: this.opts.dmdOnly?.(),
     };
     // Sans racine (bac à sable vide) : pas de défauts de la borne, les médias des tables restent lus.
     const root = this.opts.root ?? path.join(this.opts.dataDir, 'sans-racine');

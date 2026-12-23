@@ -55,10 +55,16 @@ export function createChildMenu(host: ChildMenuHost) {
           : { label: t('YouTube dans le Juke-box'), detail: t('Non : le Juke-box est fermé'), icon: 'lock', tone: 'quiet', run: () => undefined },
         { label: t('Applications'), detail: s.edge ? t('Edge, YouTube et les autres') : t('Aucune'), icon: 'edit', run: () => change({ edge: !s.edge }, 4) },
         {
+          label: t('Éteindre la borne'),
+          detail: s.shutdown ? t('Oui : après une confirmation · jamais quitter ni redémarrer') : t('Non : fermé pour ce profil'),
+          icon: 'power',
+          run: () => change({ shutdown: !s.shutdown }, 5),
+        },
+        {
           label: t('Délai du PIN « pour cette fois »'),
           detail: t('{minutes} min sans rien toucher', { minutes: s.idleMinutes }),
           icon: 'refresh',
-          run: () => change({ idleMinutes: PARENTAL_TIMEOUTS[(PARENTAL_TIMEOUTS.indexOf(s.idleMinutes as 2) + 1) % PARENTAL_TIMEOUTS.length]! }, 5),
+          run: () => change({ idleMinutes: PARENTAL_TIMEOUTS[(PARENTAL_TIMEOUTS.indexOf(s.idleMinutes as 2) + 1) % PARENTAL_TIMEOUTS.length]! }, 6),
         },
         { label: t('Menu système'), detail: t('Toujours fermé pour un profil Enfant'), icon: 'lock', tone: 'quiet', run: () => undefined },
         { label: t('Retour'), icon: 'back', run: back },

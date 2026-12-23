@@ -61,6 +61,28 @@ test('séparation : pas de séparation quand elle n’a pas lieu d’être, et l
   for (const audio of [undefined, both({ gameOutput: 'backglass' }), both({ playfieldMode: 'ssf' })]) assert.equal(no(audio).split, false);
 });
 
+test('séparation : sortie du plateau recréée par Windows sous un autre identifiant, retrouvée par son ContainerId', () => {
+  // Borne, 22/12/2026 : l'écran PL4380UH rebranché a pris un nouvel identifiant ; l'étape « Son » gardait l'ancien et
+  // Future Pinball jouait tout sur le fronton (« la sortie du plateau est absente »), alors que VPX la retrouvait.
+  const SCREEN = '{bdb0742f-5179-5401-a77d-9e17ae00f08e}';
+  const NOUVEAU = '{0.0.0.00000000}.{plateau-recree}';
+  const saved = [
+    { endpointId: PLATEAU, containerId: SCREEN, label: 'PL4380UH (NVIDIA High Definition Audio)' },
+    { endpointId: FRONTON, containerId: '{00000000-0000-0000-ffff-ffffffffffff}', label: 'Haut-parleurs (High Definition Audio Device)' },
+  ];
+  const audio = both({ outputs: saved } as unknown as Partial<CabinetAudio>);
+  const now = [
+    { endpointId: NOUVEAU, friendlyName: 'PL4380UH (NVIDIA High Definition Audio)', containerId: SCREEN.toUpperCase() },
+    { ...outputs[1]!, containerId: '{00000000-0000-0000-FFFF-FFFFFFFFFFFF}' },
+  ] as unknown as ObservedAudioOutput[];
+  const s = futurePinballSoundSplit({ audio, outputs: now });
+  assert.equal(s.split, true, s.line);
+  assert.equal(s.playfield, 'PL4380UH (NVIDIA High Definition Audio)');
+  // Deux sorties du même écran : ambigu, jamais deviné.
+  const deux = [...now, { ...now[0]!, endpointId: '{0.0.0.00000000}.{autre}' }] as ObservedAudioOutput[];
+  assert.equal(futurePinballSoundSplit({ audio, outputs: deux }).split, false);
+});
+
 test('réglages : UTF-8, une ligne par rôle, jamais de saut de ligne dans un nom', () => {
   assert.equal(fmodSettingsText({ playfield: 'A (é)', backglass: 'B\r\nC' }), '[son]\r\nplateau=A (é)\r\nfronton=B C\r\n');
   assert.equal(fmodSettingsText({ playfield: 'A', backglass: 'B' }, { noise: 69.6, music: 100 }), '[son]\r\nplateau=A\r\nfronton=B\r\nbruits=70\r\nmusique=100\r\n');

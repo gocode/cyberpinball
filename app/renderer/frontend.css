@@ -2829,6 +2829,26 @@ html #zones[data-backglass='ratio'] > .zone-backglass {
 }
 
 /*
+ * Avec la grille, la zone du DMD laisse voir le panneau autour de l'image : un FullDMD 16:9, plus étroit
+ * que la bande, se pose au centre sur la grille, sans bande noire, et les haut-parleurs ne bougent pas
+ * (retour d'essai, 21/12/2026). Le calque du média n'y peint plus son noir.
+ */
+html #zones[data-backglass] > .zone-dmd,
+html #zones[data-backglass] > .zone-dmd .media-layer {
+  background: transparent;
+}
+
+/* Sans fond noir, l'ancien média se verrait autour du nouveau pendant le fondu : il s'efface en même temps. */
+html #zones[data-backglass] > .zone-dmd .media-slot:has(~ .media-slot.visible) {
+  opacity: 0;
+}
+
+html #zones[data-backglass] > .zone-dmd {
+  /* Marge du DMD (Grille du fronton) : le DMD réduit au centre de sa zone, le panneau se voit autour. */
+  transform: scale(var(--grille-dmd-echelle, 1));
+}
+
+/*
  * DMD du menu vivant (frontend.js, syncLiveDmd) : l'afficheur à points par-dessus le média de la
  * zone du DMD. Sur du noir (DMD seul, FullDMD sans cadre) ; dans le cadre du média FullDMD
  * (framed), le média se voit autour. Caché pendant la page du média.

@@ -15,6 +15,18 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.51 · 2026-12-23
+
+- Cyber Pup : les PuP-Packs des tables Future Pinball se jouent sans PinUP Player, ou quand celui de ta borne est trop ancien pour la table (fini la boîte "Pinup Player version is incorrect" de Masters of the Universe). Cyber Pinball le lance avec la table : vidéos et musique du pack sur tes écrans (fronton, DMD, topper), bruits mécaniques du pack (flippers, bille) au plateau quand ton son y est séparé, sans ralentir la bille. Si PinUP Player est installé et convient, c'est toujours lui qui joue le pack.
+- PuP-Packs : le bruit de la bille qui roule suit de nouveau la bille. Il ne part plus tout seul pendant plusieurs secondes quand la bille ralentit ou s'arrête.
+- Son de Future Pinball : quand Windows recrée la sortie du plateau sous un autre nom (écran HDMI rallumé, pilote mis à jour), les bruits mécaniques la retrouvent au lieu de partir au fronton.
+- Grille du fronton : les LED prennent les couleurs de la table et, à l'écran des tables, jouent l'effet du monde de la table (pluie au Circuit, scintillements dans l'Espace, éclairs dans la Tempête…). Sur une table Stern jouée avec UnSpike, l'image du jeu reste au centre, le panneau tout autour, sans rectangle noir.
+- Listes qui débordent : aux flippers, tu peux maintenant remonter tout en haut, et descendre tout en bas. Quand il n'y a plus rien à choisir au-dessus (les cartes d'activité au-dessus du premier message d'une conversation, par exemple), le flipper fait défiler la liste d'une page, le choix restant où il est ; une fois en haut, il reprend son parcours comme avant. De même entre deux éléments séparés par un long contenu : la liste défile d'abord, pour ne rien sauter. Un flipper tenu fait défiler jusqu'au bout.
+- Profils Enfant : le profil principal peut maintenant permettre à un Enfant d'éteindre la borne (Communauté > Profils de la borne > le profil Enfant > Restrictions > "Éteindre la borne"). Fermé par défaut, réglé enfant par enfant. L'Enfant n'a que l'arrêt, après une confirmation : jamais quitter Cyber Pinball, ni le bureau, ni redémarrer. Il y accède par Retour depuis la roue, puis Retour dans "Qui joue ?". Merci à lechable472-cloud pour la suggestion.
+- DMD réel : une valeur de [Plugin.DMDUtil] de VPinballX.ini qui empêche VPX de joindre le serveur du DMD (DMDServer à 0, adresse ou port changés, PIN2DMD à 1) est maintenant signalée avec sa conséquence (DMD noir, ou VPX qui plantera) au journal, dans la Santé de la borne, dans l'écran DMD réel et dans l'écran des modifications à la main, avec le bouton "Remettre les réglages de VPX pour le DMD". Une adresse du serveur du DMD impossible n'est jamais gardée : elle fait planter VPX.
+- DMD réel : quand une table à DMD se joue sans qu'aucun client VPX ne se connecte au serveur du DMD, le journal le dit après la partie, et la Santé montre un point "DMD réel" jusqu'à la prochaine partie qui y arrive.
+- Quand VPX s'arrête sur "A buggy plugin has put VPX in an invalid state" après une connexion au serveur du DMD vers une adresse impossible, le message d'échec en donne la cause.
+
 ### 0.3.1-essai.50 · 2026-12-23
 
 - Dude's Cab : les commandes envoyées par le chemin PWM et MX de DOF tiennent désormais dans les 64 octets d'un rapport HID, au lieu de 65 qui pouvaient tronquer la commande (VPX corrigé, série 32 ; correctif repris de libdof #116). Merci à lechable472-cloud, qui l'a trouvé sur sa carte.

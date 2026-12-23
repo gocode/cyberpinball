@@ -42,6 +42,10 @@ contextBridge.exposeInMainWorld('cyber', {
   onBackdropEvent: (callback: (event: unknown) => void) => {
     ipcRenderer.on('fond-event', (_event, ev) => callback(ev));
   },
+  // LED de la grille du fronton (grille-fronton-leds.ts) : une image par haut-parleur, 30 fois par seconde.
+  onGrilleLeds: (callback: (frame: unknown) => void) => {
+    ipcRenderer.on('grille-leds', (_event, frame) => callback(frame));
+  },
   // Souris : clics et fichiers glissés sur la fenêtre (gestion des tables).
   act: (action: unknown) => ipcRenderer.send('action', action),
   pathOf: (file: File) => webUtils.getPathForFile(file),

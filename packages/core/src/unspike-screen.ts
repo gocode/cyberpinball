@@ -2,7 +2,8 @@
 // l'ouverture dans <UnSpike>\nvram\<machine>\unspike\screen.ini. Sans ce fichier, elle s'ouvre sur
 // l'écran principal de Windows, c'est-à-dire couchée sur le playfield d'une borne. Calcul pur :
 // app/src/unspike-screen.ts lit les écrans et écrit les fichiers. UnSpike garde de lui-même le format
-// de l'image dans sa fenêtre (bandes noires) : la fenêtre prend donc la zone entière.
+// de l'image dans sa fenêtre (bandes noires) : la fenêtre se taille en 16:9 au centre de la zone, sans bandes
+// noires autour de l'image (retour d'essai, 21/12/2026 : la Grille du fronton se voyait derrière du noir).
 
 import { currentFlipperEdge } from './layout';
 import { VPX_SCORE_VIEW_TITLE } from './vpinspa-dmd';
@@ -24,6 +25,18 @@ export function vpmuScoreWindow(pid: number): (w: { pid?: number; title?: string
 /** En deçà, UnSpike ignore la place enregistrée (restore_placement). */
 const MIN_WIDTH = 160;
 const MIN_HEIGHT = 90;
+/** L'écran LCD des machines SPIKE 2 : 16:9 (1366 × 768). */
+const SPIKE_ASPECT = 16 / 9;
+
+/** Le plus grand rectangle aux proportions données, centré dans area. */
+function contain(area: Rect, aspect: number): Rect {
+  if (area.width / area.height > aspect) {
+    const width = Math.round(area.height * aspect);
+    return { x: area.x + Math.round((area.width - width) / 2), y: area.y, width, height: area.height };
+  }
+  const height = Math.round(area.width / aspect);
+  return { x: area.x, y: area.y + Math.round((area.height - height) / 2), width: area.width, height };
+}
 
 export interface SpikeScreenTarget {
   display: ObservedDisplay;
@@ -83,7 +96,7 @@ export interface SpikeMonitor {
  */
 export function spikeWindowRect(target: SpikeScreenTarget, seen: SpikeMonitor): Rect {
   const area = targetArea(target, seen.monitor);
-  const rect = target.kind === 'playfield' ? farCorner(area, target.flippers) : area;
+  const rect = target.kind === 'playfield' ? farCorner(area, target.flippers) : contain(area, SPIKE_ASPECT);
   return {
     x: rect.x - (seen.work.x - seen.monitor.x),
     y: rect.y - (seen.work.y - seen.monitor.y),

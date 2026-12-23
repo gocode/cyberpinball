@@ -30,6 +30,7 @@ import {
   type TableDressing,
   type TableEntry,
 } from '@cyberpinball/core';
+import type { FrontGrilleDmdMargin } from '@cyberpinball/core';
 import type { Converter } from './media-convert';
 
 /**
@@ -78,11 +79,15 @@ export interface DressContext {
   converter?: Pick<Converter, 'mediaFrames'>;
   /** Réglage « Fond du FullDMD » : seule la partie de VPX le passe (le DMD dans la bande du fond). */
   backdrop?: FullDmdBackdropMode;
+  /** Grille du fronton réglée sur « DMD seul » : le DMD de la partie occupe toute sa zone, sans habillage FullDMD. */
+  dmdOnly?: boolean;
+  /** Marge de la Grille du fronton : la zone du DMD réduite au centre, comme au menu. */
+  dmdMargin?: FrontGrilleDmdMargin;
 }
 
 /** Habillage de la table, médias analysés au besoin (pour la partie et le médecin). */
 export async function analyseDressing(entry: TableEntry, ctx: DressContext): Promise<TableDressing> {
-  const screen = dressScreen(ctx.cabinet);
+  const screen = dressScreen(ctx.cabinet, { dmdOnly: ctx.dmdOnly, dmdMargin: ctx.dmdMargin });
   const media = dressingMedia(entry, screen, ctx.root, ctx.cabinet);
   const frame = media ? await mediaFrame(media, ctx.dataDir, ctx.converter) : undefined;
   return tableDressing(entry, {

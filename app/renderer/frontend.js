@@ -1663,6 +1663,8 @@ const dmdZone = zones.find((z) => z.role === 'dmd');
  * sous les zones (jamais sur un média) ; masquée avec elles quand les médias de partie sont éteints.
  */
 const frontGrille = dmdZone && parts.some((p) => p.role === 'backglass') ? window.CyberFrontGrille?.create(zoneLayer) : undefined;
+// Ses LED : une image des bandes virtuelles par 1/30 s (grille-fronton-leds.ts).
+if (frontGrille) window.cyber.onGrilleLeds?.((frame) => frontGrille.leds(frame));
 let liveDmd;
 /** Dernière image reçue : elle peut arriver avant l'état qui crée l'afficheur. */
 let lastDmdShot;

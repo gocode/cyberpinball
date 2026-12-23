@@ -67,6 +67,8 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('positions-dmd.json', SETTINGS),
   machine('dmd-roue.json', SETTINGS),
   machine('dmdserver.ini'),
+  // Dernière partie à DMD sans client VPX au serveur du DMD (dmd-reel-partie.ts) : propre à la borne.
+  machine('dmd-reel-partie.json'),
   // Statistiques d'usage anonymes (statistiques.ts) : le journal des jours à envoyer, propre à la borne, jamais sauvegardé.
   machine('statistiques.json'),
   machine('reglages-windows.json', SETTINGS),
@@ -202,6 +204,8 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('amis/verdicts-medias.json'),
   machine('adblock/'),
   machine('logs/'),
+  // Cyber Pup (app/src/cyberpup-launch.ts) : son journal et les appels de la table, dernière partie seulement.
+  machine('cyberpup/'),
   machine('rapports/'),
   machine('staging/'),
   machine('tmp/'),

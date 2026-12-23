@@ -53,14 +53,17 @@ export function saveGuestExit(dataDir: string, role: ProfileType, action: GuestE
 }
 
 /**
- * Cette sortie est-elle ouverte par le réglage de l'invité ? Seulement pour le rôle « invité » (le mode invité activé) :
- * les autres rôles ne passent pas par là (Principal et Adulte ont le Menu système, l'Enfant garde ses limites).
+ * Cette sortie est-elle ouverte ? Pour le rôle « invité » (le mode invité activé), c'est le réglage de la borne. Pour un
+ * Enfant, seulement éteindre, et seulement si le profil principal l'a permis à cet Enfant (`childMayShutdown`, dans ses
+ * restrictions) : jamais quitter ni redémarrer, et le réglage de l'invité n'y change rien. Principal et Adulte ont le
+ * Menu système.
  */
-export function guestExitAllowed(role: ProfileType, action: GuestExitAction, exits: GuestExits): boolean {
+export function guestExitAllowed(role: ProfileType, action: GuestExitAction, exits: GuestExits, childMayShutdown = false): boolean {
+  if (role === 'enfant') return action === 'shutdown' && childMayShutdown;
   return role === 'invite' && exits[action];
 }
 
-/** L'invité a au moins une sortie : l'écran « Éteindre ou quitter » lui est proposé. */
-export function guestHasExit(role: ProfileType, exits: GuestExits): boolean {
-  return GUEST_EXIT_ACTIONS.some((action) => guestExitAllowed(role, action, exits));
+/** Cette personne a au moins une sortie : l'écran « Éteindre ou quitter » lui est proposé. */
+export function guestHasExit(role: ProfileType, exits: GuestExits, childMayShutdown = false): boolean {
+  return GUEST_EXIT_ACTIONS.some((action) => guestExitAllowed(role, action, exits, childMayShutdown));
 }

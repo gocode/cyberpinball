@@ -295,6 +295,7 @@ import { repairMojibake,
   visualOrder,
   entersReading,
   readingStep,
+  listPaging,
   recordPosition,
   type ReadingEdges,
   type ReadingMove,
@@ -366,6 +367,7 @@ import { planJob, type InstallPlanRequest, type InstallPlanResult } from './inst
 import { createGameVersionsMenu } from './game-versions-menu';
 import { buildTrialUnspikeWarning, buildVpxChoice, createOtherVpxMenu, createPlanVpx, otherVpxLimitsText, playedWithText, trialVpxLabel, vpxChoiceCursor } from './autres-vpx-menu';
 import { createHardwareDmdMenu } from './hardware-dmd-menu';
+import { dmdReelHealthProblems, restoreDmdUtilSettings } from './dmd-reel-partie';
 import { applyMenuDmdServer, dmdServerForVpx, dmdServerProblem, dmdServerReady, onDmdServerState } from './dmd-server';
 import { onPin2dmdProbe } from './pin2dmd-probe';
 import { dofDir, knownLegacyDof, dofSources, readDof, scanLegacyDof, vpxWorkDir } from './dof-files';
@@ -539,6 +541,8 @@ export function createLibrary(host: LibraryHost) {
    * défilement demandé, numéroté pour que le rendu ne l'applique qu'une fois.
    */
   let reading: { screen: unknown; key: number; edges?: ReadingEdges; active: boolean; move: { id: number; dir: -1 | 1 } } = { screen: undefined, key: 0, active: false, move: { id: 0, dir: 1 } };
+  /** Contenu d'une liste qu'un flipper passerait sans le montrer : il la fait défiler à la place (listpaging.ts). */
+  const listPages = listPaging();
   /** L'écran affiché fait écouter des sons (propositions, sons de la table) : relevé à chaque vue. */
   let soundPreview = false;
   /**
@@ -1939,7 +1943,10 @@ export function createLibrary(host: LibraryHost) {
     },
     hardwareDmd: () => {
       const devices = usbDevices();
-      return devices ? hardwareDmdFacts(devices, loadCabinet(host.dataDir)?.hardwareDmd, dmdServerProblem(), dmdHints(locations())) : undefined;
+      if (!devices) return undefined;
+      const facts = hardwareDmdFacts(devices, loadCabinet(host.dataDir)?.hardwareDmd, dmdServerProblem(), dmdHints(locations()));
+      // VPinballX.ini face au serveur du DMD, et la dernière partie sans client VPX (dmd-reel-partie.ts).
+      return { ...facts, problems: [...facts.problems, ...dmdReelHealthProblems()] };
     },
     vr: () => host.vrNetwork?.(),
     glasses3d: () => host.glasses3d?.(),
@@ -2262,6 +2269,7 @@ export function createLibrary(host: LibraryHost) {
       applyMenuDmdServer();
       void health.refresh();
     },
+    dmdReel: { problems: () => dmdReelHealthProblems(), restore: () => restoreDmdUtilSettings() },
     menuServer: {
       problem: () => dmdServerProblem(),
       ready: () => dmdServerReady(),
@@ -7001,6 +7009,7 @@ export function createLibrary(host: LibraryHost) {
     const ids = actionIds(built.actions);
     // Valider valide l'élément que la dernière vue montrait sous le curseur, même si la liste a bougé.
     cursor = followCursor(ids, cursor, screen, anchor);
+    const start = cursor;
     const zones = screenZones(built, n);
     // Ordre des flippers : celui de l'affichage, de haut en bas (la colonne des choix en haut à droite au bureau).
     const order = visualOrder(built, n, host.landscape?.() ?? false);
@@ -7025,12 +7034,14 @@ export function createLibrary(host: LibraryHost) {
     };
     if (input.code === CONFIG_KEY) {
       const dir = input.shift ? -1 : 1;
-      if (!read(dir, false)) cursor = zoneStep(zones, n, cursor, dir, order);
+      if (!read(dir, false) && !listPages.page(screen, cursor, dir)) cursor = zoneStep(zones, n, cursor, dir, order);
     } else if (moving) {
       const dir = is(KEYS.previous) ? -1 : 1;
       const held = Boolean(hold && input.isAutoRepeat);
       if (read(dir, held)) {
         // Dans le texte ou vers lui : read l'a fait défiler, ou est passé du texte aux actions.
+      } else if (listPages.page(screen, cursor, dir)) {
+        // Plus rien à choisir de ce côté de la liste, ou un long contenu avant le suivant : elle défile d'une page, le choix reste.
       } else if (zones && hold && input.isAutoRepeat) {
         // Flipper tenu sur un écran à zones : il reste dans la sienne, s'arrête à son bout, puis accélère (par lettre sur une liste triée par nom).
         const now = Date.now();
@@ -7041,6 +7052,8 @@ export function createLibrary(host: LibraryHost) {
         }
         cursor = moved.cursor;
       } else cursor = zoneStep(zones, n, cursor, dir, order);
+      // Aperçu en direct : l'action survolée montre déjà son effet (grille du fronton), sans rien enregistrer.
+      if (cursor !== start) built.actions[cursor]?.preview?.();
     } else if (is(KEYS.confirm)) {
       // Valider dans le texte : la page suivante, puis la première action ; jamais une action sans l'avoir choisie.
       if (edges && reading.active) applyReading(readingStep(edges, n, 1));
@@ -7432,6 +7445,11 @@ export function createLibrary(host: LibraryHost) {
       if (was !== action.overflow) host.broadcast();
       return;
     }
+    // Mesure autour du choix d'une liste : de même ; elle ne change rien à l'affichage.
+    if (action.type === 'listSkip') {
+      if (screen) listPages.measured(screen, action);
+      return;
+    }
     if (busy) return;
     if (action.type === 'drop') {
       if (!action.paths.length || !host.peut('files.drop')) return;
@@ -7572,7 +7590,7 @@ export function createLibrary(host: LibraryHost) {
       back: backLabel(built),
       // Dans la liste d'un écran à deux zones, Retour n'y ramène pas : il passe aux actions, le bouton le dit (et fait de même au clic).
       backTag: zone?.active === 'list' ? { key: t('Retour'), text: t('actions') } : undefined,
-      actions: built.actions.map(({ label, detail, tone, icon, flag, web, attention, activeChoice, badge, shortcut, field, group, run }, i) => ({ label: shownLabel({ label, run }, built.back), detail, group, tone, icon: web && !iconMenu ? undefined : icon, flag, activeChoice, attention: attention || undefined, badge: badge ? menuBadgeLabel(badge) : undefined, keys: shortcut?.keys.length ? shortcut.keys : undefined, field, id: ids[i] })),
+      actions: built.actions.map(({ label, detail, tone, icon, flag, web, attention, activeChoice, badge, shortcut, field, group, swatch, run }, i) => ({ label: shownLabel({ label, run }, built.back), detail, group, tone, icon: web && !iconMenu ? undefined : icon, flag, activeChoice, swatch, attention: attention || undefined, badge: badge ? menuBadgeLabel(badge) : undefined, keys: shortcut?.keys.length ? shortcut.keys : undefined, field, id: ids[i] })),
       // La page web de l'élément choisi (une ligne des crédits) : son QR code sous les actions.
       actionQr: actionQrView(built.actions[cursor]?.qr),
       media: markAnimated(built.media),
@@ -7606,6 +7624,8 @@ export function createLibrary(host: LibraryHost) {
             tag: read.active ? { key: t('Retour'), text: t('Revenir aux actions') } : { key: hasZoneMagna(host.zoneKeys?.()) ? 'MagnaSave' : t('Flippers'), text: t('Faire défiler le texte') },
           }
         : undefined,
+      // Contenu qu'un flipper passerait sans le montrer : le rendu le mesure autour du choix et fait défiler la page demandée.
+      listPage: listPages.view(screen),
       // Dans le texte, aucune action n'est choisie : le cadre du texte porte le choix.
       cursor: read?.active ? -1 : cursor,
       busy,

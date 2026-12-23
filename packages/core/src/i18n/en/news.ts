@@ -2,6 +2,14 @@
 // app/src/news-menu.ts). Clé : le texte français. Les noms déjà traduits ailleurs (Nouveautés,
 // Parties en direct, Groupes privés, Retours et propositions…) ne sont pas répétés ici.
 export const messages: Record<string, string> = {
+  // Cyber Pup, les PuP-Packs des tables Future Pinball (22/12/2026)
+  'Cyber Pup : les PuP-Packs de Future Pinball sans PinUP (essai)': 'Cyber Pup: Future Pinball PuP-Packs without PinUP (trial)',
+  'Les PuP-Packs des tables Future Pinball se jouent sans PinUP Player, ou quand le tien est trop ancien.': 'PuP-Packs for Future Pinball tables play without PinUP Player, or when yours is too old.',
+  'Cyber Pup se lance avec la table : les vidéos et la musique du pack passent au fronton, au DMD et au topper, comme le pack les a prévues. Si PinUP Player est installé et convient, c’est lui qui joue le pack.':
+    'Cyber Pup starts with the table: the pack’s videos and music play on the backglass, DMD and topper, as the pack intended. If PinUP Player is installed and suitable, it plays the pack.',
+  'Les bruits mécaniques du pack (flippers, bille) passent au plateau quand ton son y est séparé, et la bille reste aussi fluide qu’avant.':
+    'The pack’s mechanical sounds (flippers, ball) go to the playfield when your sound is split, and the ball stays as smooth as before.',
+  'Écran des tables › une table Future Pinball avec son PuP-Pack': 'Table screen › a Future Pinball table with its PuP-Pack',
   // VPMU, les tables converties qui se lancent (22/12/2026)
   'VPMU : les Stern SPIKE 2 dans VPX (essai)': 'VPMU: Stern SPIKE 2 games inside VPX (trial)',
   'Une table convertie pour VPMU se lance depuis la roue : la machine Stern tourne dans Visual Pinball lui-même.': 'A table converted for VPMU launches from the wheel: the Stern machine runs inside Visual Pinball itself.',

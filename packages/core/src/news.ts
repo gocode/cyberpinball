@@ -72,6 +72,25 @@ export interface NewsItem {
 /** Les nouveautés, la plus récente d'abord. */
 export const NEWS: readonly NewsItem[] = [
   {
+    // Cyber Pup, le lecteur de PuP-Packs des tables Future Pinball (22/12/2026, packages/cyberpup,
+    // app/src/cyberpup-launch.ts). Date à poser au jour de la version finale.
+    id: 'cyberpup',
+    beta: true,
+    date: '2026-12-22',
+    version: '0.3.1',
+    get title() { return t('Cyber Pup : les PuP-Packs de Future Pinball sans PinUP (essai)'); },
+    get detail() { return t('Les PuP-Packs des tables Future Pinball se jouent sans PinUP Player, ou quand le tien est trop ancien.'); },
+    get more() {
+      return [
+        t('Cyber Pup se lance avec la table : les vidéos et la musique du pack passent au fronton, au DMD et au topper, comme le pack les a prévues. Si PinUP Player est installé et convient, c’est lui qui joue le pack.'),
+        t('Les bruits mécaniques du pack (flippers, bille) passent au plateau quand ton son y est séparé, et la bille reste aussi fluide qu’avant.'),
+      ];
+    },
+    get where() { return t('Écran des tables › une table Future Pinball avec son PuP-Pack'); },
+    reach: { kind: 'system', id: 'wheel' },
+  },
+
+  {
     // Le Mixeur des sorties : le volume de chaque sortie audio de la borne, posé dans Windows (22/12/2026, app/src/mixeur-sorties-menu.ts).
     // Date à poser au jour de la version finale.
     id: 'mixeur-sorties',

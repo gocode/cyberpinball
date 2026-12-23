@@ -11,15 +11,26 @@
 // guide-calage.js) pour ne jamais figer le fronton, et chaque rendu est gardé pour revenir vite à une
 // table déjà vue. La table montrée change vite à la roue : on attend qu'elle se pose.
 //
-// API (page) : CyberFrontGrille.create(parent) → { update(view), destroy() } ; view : FrontGrilleView,
-// ou undefined (rien de dessiné). Le canevas se pose au début de parent (#zones) : les zones passent devant.
+// LED animées (21/12/2026) : le worker rend le panneau LED éteintes, et pour chaque haut-parleur la part
+// de lumière que la grille laisse passer en chaque pixel (un masque) et la place de chaque LED. La page
+// recompose la lumière à chaque image des bandes virtuelles (app/src/grille-fronton-leds.ts) : un halo
+// par LED, découpé par le masque, puis la diffusion. Sans image reçue : les couleurs de la table, fixes.
+// Le DMD n'a plus de cadre : il occupe sa place, les haut-parleurs se partagent le reste.
+//
+// API (page) : CyberFrontGrille.create(parent) → { update(view), leds(frame), destroy() } ; view :
+// FrontGrilleView, ou undefined (rien de dessiné) ; frame : GrilleLedFrame. Le canevas se pose au début
+// de parent (#zones) : les zones passent devant.
 'use strict';
 
 /* global OffscreenCanvas */
 
 const FRONT_GRILLE_FALLBACK = ['#1fb5ad', '#8be23a', '#0b3d4a'];
 
-/** Dessine la grille sur canvas (OffscreenCanvas), aux dimensions du canevas : il couvre view.band. */
+/**
+ * Dessine la grille LED éteintes sur canvas (OffscreenCanvas), aux dimensions du canevas : il couvre
+ * view.band. Rend la lumière à composer : { bloom, bandY, bandH, regions: [{ side, x, y, w, h,
+ * mask (ImageData : alpha = part de la lumière transmise), leds: [{ x, y, sc, sh, I, col, f | u, v }] }] }.
+ */
 function paintFrontGrille(canvas, view) {
   const SHAPES = { round: 'rond2', oval: 'ovale', rect: 'rect', slots: 'ouies', flat: 'plat' };
   const MATERIALS = { metal: 'metal', cloth: 'tissu', honeycomb: 'nid' };
@@ -48,11 +59,9 @@ function paintFrontGrille(canvas, view) {
   const bandY = Math.round(((view.band.y - area.y) / area.height) * H);
   const bandH = H - bandY;
   const dmdX = Math.round(((view.dmd.x - area.x) / area.width) * W);
-  const dmdY = Math.round(((view.dmd.y - area.y) / area.height) * H);
   const dmdW = Math.round((view.dmd.width / area.width) * W);
-  const dmdH = Math.round((view.dmd.height / area.height) * H);
-  const bezel = Math.max(6, Math.round(bandH * 0.035));
-  const leftW = dmdX - bezel, rightW = W - (dmdX + dmdW) - bezel;
+  // Plus de cadre autour du DMD (retour d'essai, 21/12/2026) : les haut-parleurs prennent tout le côté.
+  const leftW = dmdX, rightW = W - (dmdX + dmdW);
   const sideW = Math.min(leftW, rightW);
   // Les LED sont derrière la grille ; seule une légère diffusion (bloom) déborde. Un flou de b s'étend
   // jusqu'à 1,5 b : le haut-parleur est dimensionné pour que diffusion et ombre portée restent dans la bande.
@@ -61,16 +70,21 @@ function paintFrontGrille(canvas, view) {
   const shadowW = Math.max(4, Math.round(bandH * 0.03));
   const reach = Math.max(bloom * 1.5, shadowW) + 4;
   const R = Math.floor(Math.min(sideW * 0.4, bandH / 2 - reach - bezelW));
-  const pitch = Math.max(3.5, bandH * 0.018);
-  const ledCore = bandH * 0.017, ledHalo = bandH * 0.07;
-  const holeR = pitch * 0.34;
+  // Trous plus grands et mieux découpés : à 1080 lignes, des trous de 1,6 px se fondaient en gris (retour
+  // d'essai, 21/12/2026 : « la définition est assez mauvaise »). 9 échantillons par pixel au bord des trous.
+  const pitch = Math.max(5, bandH * 0.027);
+  const holeR = pitch * 0.36;
+  // Densité des LED : l'écart entre deux LED de l'anneau (en hauteur de bande), les LED d'un diamètre de matrice.
+  const DENSITY = { sparse: { ring: 0.085, matrix: 10 }, dense: { ring: 0.056, matrix: 15 }, max: { ring: 0.038, matrix: 22 } }[view.ledDensity] ?? { ring: 0.056, matrix: 15 };
+  const ringK = DENSITY.ring / 0.085;
+  const ledCore = bandH * 0.017 * ringK ** 0.4, ledHalo = bandH * 0.07 * ringK ** 0.5;
 
   function hexA(hex, a) {
     const n = parseInt(hex.slice(1), 16);
     return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
   }
 
-  // ---------------------------------------------------------------- panneau et cadre du DMD
+  // ---------------------------------------------------------------- panneau
   // Maquettes du tour 4 (2e rendu : brossé
   // horizontal, uni, référence de luminosité mesurée) : la matière en noir,
   // puis la couleur, qui remplace le noir en gardant le relief de la matière. Brossé et carbone naturels
@@ -118,17 +132,13 @@ function paintFrontGrille(canvas, view) {
       }
     }
 
-    // La couleur : en proportion de la luminosité de chaque pixel (relief gardé), toujours sombre.
+    // La couleur : en proportion de la luminosité de chaque pixel (relief gardé). Une case du nuancier
+    // est la couleur moyenne du panneau telle quelle (FRONT_GRILLE_TINTS, déjà sombre et sourde) ; le
+    // noir pur (#000000) efface tout, relief compris.
     if (backColor !== 'natural') {
-      const dark = (hex) => {
-        const c = hexToRgb(hex);
-        const y = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
-        const k = Math.min(0.3 / Math.max(...c), 0.14 / Math.max(y, 0.01));
-        return c.map((v) => v * k);
-      };
       // Couleurs de la table : table.c à gauche, noir au centre, table.a à droite ; une teinte fixe : uniforme.
       const base = [8 / 255, 7 / 255, 15 / 255];
-      const cl = backColor === 'table' ? null : dark(backColor);
+      const cl = backColor === 'table' ? null : hexToRgb(backColor);
       const left = hexToRgb(TABLE.c), right = hexToRgb(TABLE.a);
       const img = ctx.getImageData(0, 0, W, H);
       const d = img.data;
@@ -189,21 +199,6 @@ function paintFrontGrille(canvas, view) {
     return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255];
   }
 
-  function drawDmdBezel() {
-    const x = dmdX - bezel, y = dmdY - bezel, w = dmdW + bezel * 2, h = dmdH + bezel * 2;
-    const g = ctx.createLinearGradient(0, y, 0, y + h);
-    g.addColorStop(0, '#3a4248');
-    g.addColorStop(0.5, '#15191c');
-    g.addColorStop(1, '#2c3338');
-    ctx.fillStyle = g;
-    ctx.beginPath();
-    ctx.roundRect(x, y, w, h, bezel * 0.8);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-  }
-
   // ---------------------------------------------------------------- haut-parleurs (rendu au pixel)
   const rgb = (hex) => { const n = parseInt(hex.slice(1), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
   const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
@@ -215,6 +210,7 @@ function paintFrontGrille(canvas, view) {
   const COL = { a: rgb(TABLE.a), b: rgb(TABLE.b), c: rgb(TABLE.c) };
   const LIGHT = (() => { const v = [-0.42, -0.72, 0.55]; const n = Math.hypot(...v); return v.map((c) => c / n); })();
   const SUB = [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]];
+  const SUB9 = [1, 3, 5].flatMap((a) => [1, 3, 5].map((b) => [a / 6, b / 6]));
 
   function geom(cx, cy) {
     const f = P.forme;
@@ -315,41 +311,35 @@ function paintFrontGrille(canvas, view) {
     if (LED === 'anneau') {
       // Une couronne de LED derrière le bord de la grille, espacées régulièrement le long du contour.
       const path = ringPath(g);
-      const n = Math.round(path.per / (bandH * 0.085));
+      const n = Math.round(path.per / (bandH * DENSITY.ring));
       for (let i = 0; i < n; i++) {
         const [px, py] = path.at((i / n) * path.per);
         const col = mix(COL.a, COL.b, clamp(0.5 + py / (2 * path.hh)));
-        list.push({ x: g.cx + px, y: g.cy + py, col, I: 1, sc: ledCore, sh: ledHalo });
+        // f : la place de la LED sur l'anneau (0 en haut au centre, sens horaire), pour lire la bande virtuelle.
+        list.push({ x: g.cx + px, y: g.cy + py, col, I: ringK ** 0.6, sc: ledCore, sh: ledHalo, f: i / n });
       }
     } else if (LED === 'matrice') {
       // Matrice adressable posée derrière toute la grille : dégradé de la table.
-      const m = (R * 2) / 10;
+      const m = (R * 2) / DENSITY.matrix;
       const nx = Math.ceil(g.rx / m), ny = Math.ceil(g.ry / m);
+      // La grille régulière de la matrice : la lumière se compose d'un coup (lightFrontGrille, lightGrid).
+      list.grid = { nx: 2 * nx + 1, ny: 2 * ny + 1, ox: g.cx - nx * m, oy: g.cy - ny * m, m };
       for (let j = -ny; j <= ny; j++) {
         for (let i = -nx; i <= nx; i++) {
           const x = g.cx + i * m, y = g.cy + j * m;
           if (sdShape(g, x, y) > m * 0.2) continue;
           const u = (x - g.cx) / g.rx, v = (y - g.cy) / g.ry, r = Math.min(1, Math.hypot(u, v));
           const col = r < 0.4 ? mix(COL.b, COL.a, r / 0.4) : mix(COL.a, COL.c, (r - 0.4) / 0.6);
-          list.push({ x, y, col, I: 0.7 - 0.25 * r, sc: m * 0.15, sh: m * 0.42 });
+          // u, v : la place dans la matrice (-1 à 1), pour lire la LED de la bande virtuelle.
+          list.push({ x, y, col, I: 0.8 - 0.25 * r, sc: m * 0.15, sh: m * 0.42, u: clamp(u, -1, 1), v: clamp(v, -1, 1), gi: i + nx, gj: j + ny });
         }
       }
     }
     return list;
   }
 
-  function emission(list, x, y, spread) {
-    let r = 0, gg = 0, b = 0;
-    for (const s of list) {
-      const sc = s.sc * spread, sh = s.sh * spread, cut = sh * 3;
-      const dx = x - s.x, dy = y - s.y;
-      if (dx > cut || dx < -cut || dy > cut || dy < -cut) continue;
-      const d2 = dx * dx + dy * dy;
-      const k = s.I * (1.5 * Math.exp(-d2 / (sc * sc)) / spread + 0.45 * Math.exp(-d2 / (sh * sh)));
-      r += s.col[0] * k; gg += s.col[1] * k; b += s.col[2] * k;
-    }
-    return [r, gg, b];
-  }
+  /** La lumière d'une LED blanche partout : la grille en garde la part transmise (le masque). */
+  const ONE = [1, 1, 1];
 
   // Membrane vue derrière la grille : suspension en tore, cône nervuré, cache-noyau bombé, tweeter
   // coaxial pour les deux voies. Éclairée d'en haut à gauche, dans l'ombre de la grille.
@@ -443,12 +433,12 @@ function paintFrontGrille(canvas, view) {
       const tx = Math.sin(Math.PI * fu) ** 0.7, ty = Math.sin(Math.PI * fv) ** 0.7;
       const over = (Math.floor(u) + Math.floor(v)) & 1 ? tx : ty;
       const gap = (1 - tx) * (1 - ty);
-      add(0.035 + 0.05 * over, 1, Es, 0.05 + 0.06 * over + 0.45 * gap);
+      add(0.035 + 0.05 * over, 1, Es, 0.16 + 0.12 * over + 0.62 * gap);
       add(base * gap * 0.6, 1);
       return [out, em];
     }
     if (P.matiere === 'nid') {
-      const s = Math.max(5, bandH * 0.024), ww = Math.max(1.1, s * 0.17);
+      const s = Math.max(6, bandH * 0.032), ww = Math.max(1.3, s * 0.17);
       for (const [ox, oy] of SUB) {
         const c = hexCell(g, x + ox, y + oy, s);
         if (c.edge < ww / 2) { add(metal * 1.5, 0.25, E, 0.05 * 0.25); continue; } // tranche de face
@@ -465,16 +455,19 @@ function paintFrontGrille(canvas, view) {
     // Métal perforé : trous entiers, paroi visible en haut de chaque trou, arête éclairée en bas.
     const [hx, hy] = nearestHole(g, x + 0.5, y + 0.5);
     const valid = sdShape(g, hx, hy) < -(holeR + 1);
-    for (const [ox, oy] of SUB) {
+    const near = valid && Math.abs(Math.hypot(x + 0.5 - hx, y + 0.5 - hy) - holeR) < 1.2;
+    const subs = near ? SUB9 : SUB;
+    const ws = 1 / subs.length;
+    for (const [ox, oy] of subs) {
       const sx = x + ox, sy = y + oy;
       const d = valid ? Math.hypot(sx - hx, sy - hy) : 1e9;
       if (d < holeR) {
         const wall = Math.hypot(sx - hx, sy - hy - holeR * 0.38) > holeR;
-        if (wall) add(metal * 0.35, 0.25, E, 0.25 * 0.22);
-        else add(base, 0.25, E, 0.25);
+        if (wall) add(metal * 0.35, ws, E, ws * 0.22);
+        else add(base, ws, E, ws);
       } else {
-        const lip = d < holeR + 0.6 && sy > hy ? 0.05 : d < holeR + 0.6 ? -0.025 : 0;
-        add(metal + lip, 0.25, E, 0.25 * 0.03);
+        const lip = d < holeR + 0.8 && sy > hy ? 0.08 : d < holeR + 0.8 ? -0.04 : 0;
+        add(metal + lip, ws, E, ws * 0.03);
       }
     }
     return [out, em];
@@ -482,7 +475,7 @@ function paintFrontGrille(canvas, view) {
 
   // Cerclage chromé : un tore qui reflète le fronton au-dessus (ses couleurs), un horizon clair et le sol
   // sombre ; son bord intérieur prend la lumière des LED.
-  function chrome(t, gx, gy, E) {
+  function chrome(t, gx, gy) {
     const u = t * 2 - 1, nz = Math.sqrt(Math.max(0, 1 - u * u));
     const nx = u * gx, ny = u * gy;
     const rx = 2 * nz * nx, ry = 2 * nz * ny, rz = 2 * nz * nz - 1;
@@ -491,12 +484,14 @@ function paintFrontGrille(canvas, view) {
     const ground = 0.07 + 0.05 * (1 - Math.abs(ry));
     const spec = Math.max(0, rx * LIGHT[0] + ry * LIGHT[1] + rz * LIGHT[2]) ** 40;
     const c = [0, 1, 2].map((k) => (sky[k] * 0.55 + 0.18) * up + ground * (1 - up) + 0.4 * horizon + 0.9 * spec);
-    const inner = u < 0 ? -u * 0.35 : 0;
     const edge = t < 0.08 || t > 0.94 ? 0.45 : 1; // filets sombres aux deux bords
-    return c.map((v, k) => v * 0.9 * edge + E[k] * inner);
+    return c.map((v) => v * 0.9 * edge);
   }
 
-  function drawSpeaker(cx, cy) {
+  /** La part de la lumière des LED que prend le bord intérieur du cerclage. */
+  const chromeLight = (t) => (t < 0.5 ? (1 - t * 2) * 0.35 : 0);
+
+  function drawSpeaker(cx, cy, side) {
     const g = geom(cx, cy);
     const list = sources(g);
     const m = Math.ceil(bezelW + shadowW + 2);
@@ -506,9 +501,9 @@ function paintFrontGrille(canvas, view) {
     if (w <= 0 || h <= 0) return;
     const img = ctx.getImageData(x0, y0, w, h);
     const px = img.data;
-    const glowImg = new ImageData(w, h);
-    const gpx = glowImg.data;
-    const spread = P.matiere === 'tissu' ? 1.8 : 1;
+    // Masque : alpha = part de la lumière des LED transmise en ce pixel (trous, toile, cellules, cerclage).
+    const maskImg = list.length ? new ImageData(w, h) : undefined;
+    const mpx = maskImg?.data;
 
     for (let yy = 0; yy < h; yy++) {
       for (let xx = 0; xx < w; xx++) {
@@ -529,32 +524,29 @@ function paintFrontGrille(canvas, view) {
           const ss = sdSlots(g, pcx, pcy);
           if (ss > 1.5) continue;
           if (ss < 0.5) {
-            const E = list.length ? emission(list, pcx, pcy, 1) : [0, 0, 0];
             const wall = sdSlots(g, pcx, pcy - bandH * 0.013) > 0;
             const base = wall ? 0.02 : cone(g, pcx, pcy);
             const ke = wall ? 0.2 : 1;
-            const inner = [base + E[0] * ke, base + E[1] * ke, base + E[2] * ke];
             const cov = clamp(0.5 - ss);
             alpha = cov;
-            col = [0, 1, 2].map((k) => inner[k] * cov + panel[k] * (1 - cov));
-            glowC = E.map((e) => e * ke * cov);
+            col = [0, 1, 2].map((k) => base * cov + panel[k] * (1 - cov));
+            glowC = ke * cov;
           } else {
             const lip = sdSlots(g, pcx, pcy - 1.2) < 0 ? 0.06 : sdSlots(g, pcx, pcy + 1.2) < 0 ? -0.03 : 0;
             alpha = 0;
             col = panel.map((v) => v + lip);
           }
         } else {
-          const E = list.length && sd < bezelW ? emission(list, pcx, pcy, spread) : [0, 0, 0];
-          let inside = null;
+          let inside = null, through = 0;
           if (sd < 0.5) {
-            const [refl, em] = grilleFace(g, x, y, cone(g, pcx, pcy), E, E);
+            const [refl, em] = grilleFace(g, x, y, cone(g, pcx, pcy), ONE, ONE);
             // Ombre du cerclage sur la grille, plus marquée en haut (lumière d'en haut).
             const k = sd > -bezelW * 1.4 ? (1 + sd / (bezelW * 1.4)) ** 2 * 0.6 * (0.55 - 0.45 * gy) : 0;
-            inside = [0, 1, 2].map((c) => refl[c] * (1 - k) + em[c]);
-            glowC = em;
+            inside = [0, 1, 2].map((c) => refl[c] * (1 - k));
+            through = em[0];
           }
           let bez = null;
-          if (sd > -0.5 && sd < bezelW + 0.5) bez = chrome(clamp(sd / bezelW), gx, gy, E);
+          if (sd > -0.5 && sd < bezelW + 0.5) bez = chrome(clamp(sd / bezelW), gx, gy);
           let out = null;
           let shade = 0;
           if (sd > bezelW - 0.5) {
@@ -570,11 +562,10 @@ function paintFrontGrille(canvas, view) {
           const tot = aIn + aOut + aBez || 1;
           col = [0, 1, 2].map((c) => ((inside ? inside[c] * aIn : 0) + (bez ? bez[c] * aBez : 0) + (out ? out[c] * aOut : 0)) / tot);
           alpha = (aIn + aBez + aOut * shade) / tot;
-          if (glowC) glowC = glowC.map((v) => v * aIn / tot);
+          glowC = (through * aIn + (bez ? chromeLight(clamp(sd / bezelW)) * aBez : 0)) / tot;
         }
-        if (glowC) {
-          const o = finish(glowC);
-          gpx[i] = o[0]; gpx[i + 1] = o[1]; gpx[i + 2] = o[2]; gpx[i + 3] = 255;
+        if (mpx && glowC) {
+          mpx[i] = 255; mpx[i + 1] = 255; mpx[i + 2] = 255; mpx[i + 3] = Math.round(clamp(glowC) * 255);
         }
         if (col === panel) continue;
         if (under) {
@@ -590,25 +581,16 @@ function paintFrontGrille(canvas, view) {
       }
     }
     ctx.putImageData(img, x0, y0);
-
-    // Diffusion optique : la lumière qui sort des trous bave un peu (bloom), sans quitter la bande.
-    if (list.length) {
-      const gc = makeCanvas(w, h);
-      gc.getContext('2d').putImageData(glowImg, 0, 0);
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(0, bandY, W, bandH);
-      ctx.clip();
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.filter = `blur(${bloom}px)`;
-      ctx.globalAlpha = 0.55;
-      ctx.drawImage(gc, x0, y0);
-      ctx.filter = `blur(${Math.max(1, bloom / 4)}px)`;
-      ctx.globalAlpha = 0.35;
-      ctx.drawImage(gc, x0, y0);
-      ctx.restore();
-    }
     if (bezelW >= 8) drawScrews(g);
+    if (maskImg) {
+      // Les LED en coordonnées de la région ; la diffusion de la toile élargit chaque halo.
+      const spread = P.matiere === 'tissu' ? 1.8 : 1;
+      // La toile diffuse : halos plus larges, et plus de lumière pour qu'elle perce autant que le métal.
+      const gain = P.matiere === 'tissu' ? 1.6 : 1;
+      const leds = list.map((s) => ({ ...s, x: s.x - x0, y: s.y - y0, I: s.I * gain, sc: s.sc * spread, sh: s.sh * spread, core: 1.5 / spread }));
+      const grid = list.grid && { ...list.grid, ox: list.grid.ox - x0, oy: list.grid.oy - y0 };
+      regions.push({ side, x: x0, y: y0, w, h, mask: maskImg, leds, grid });
+    }
   }
 
   // Vis du cerclage (tête bombée, empreinte cruciforme), comme sur les anneaux de finition du commerce.
@@ -647,22 +629,237 @@ function paintFrontGrille(canvas, view) {
   }
 
   // ---------------------------------------------------------------- rendu (ordre de la maquette)
+  const regions = [];
   drawPanel();
   if (P.forme !== 'plat' && R >= 12) {
-    drawSpeaker(leftW / 2, bandY + bandH / 2);
-    drawSpeaker(W - rightW / 2, bandY + bandH / 2);
+    drawSpeaker(leftW / 2, bandY + bandH / 2, 'left');
+    drawSpeaker(W - rightW / 2, bandY + bandH / 2, 'right');
   }
-  drawDmdBezel();
+  return { bloom, bandY, bandH, regions };
+}
+
+/**
+ * Éclaire la grille : sur ctx (où le panneau LED éteintes est déjà peint), la lumière de chaque LED de
+ * light.regions, de la couleur que donne colorOf(led, side) (r, g, b de 0 à 1, ou plus pour un éclat),
+ * à travers le masque de la grille, puis la diffusion. scratch : deux canevas réutilisés d'une image à
+ * l'autre. Mêmes halos que le rendu fixe d'avant (deux gaussiennes, cœur et halo).
+ */
+/**
+ * Tampons lumineux : une gaussienne de rayon rad (2,6 σ) en rouge, vert ou bleu pur, calculée une fois.
+ * Additionnés (mode lighter) avec l'intensité de chaque canal, ils donnent la gaussienne de n'importe quelle
+ * couleur : trois drawImage au lieu d'un dégradé recréé par LED et par image (la matrice très serrée
+ * tombait à 14 images par seconde).
+ */
+const LED_STAMPS = new Map();
+function ledStamp(channel, rad) {
+  const size = Math.max(2, Math.ceil(rad * 2));
+  const id = channel + ':' + size;
+  let c = LED_STAMPS.get(id);
+  if (c) return c;
+  c = typeof document === 'undefined' ? new OffscreenCanvas(size, size) : Object.assign(document.createElement('canvas'), { width: size, height: size });
+  const g = c.getContext('2d');
+  const gr = g.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+  const rgb = ['255,0,0', '0,255,0', '0,0,255', '255,255,255'][channel];
+  for (let i = 0; i <= 12; i++) gr.addColorStop(i / 12, `rgba(${rgb},${Math.exp(-(((i / 12) * 2.6) ** 2)).toFixed(4)})`);
+  g.fillStyle = gr;
+  g.fillRect(0, 0, size, size);
+  if (LED_STAMPS.size > 96) LED_STAMPS.clear();
+  LED_STAMPS.set(id, c);
+  return c;
+}
+
+/**
+ * Matrice : la lumière de toutes les LED d'un coup, quel que soit leur nombre. Une fois par région, deux
+ * motifs en gris (la forme des LED : point blanc, puis cœur et halo) ; à chaque image, les couleurs dans
+ * une petite image d'un pixel par LED, agrandie sur la région et multipliée par le motif. Dessiner chaque
+ * LED à part coûtait trop en densité serrée (6 à 17 images par seconde au banc).
+ */
+const FIELD_PAD = 2;
+function gridSetup(r, scale) {
+  if (r.gridSetup) return r.gridSetup;
+  const { nx, ny } = r.grid;
+  const cols = nx + 2 * FIELD_PAD, rows = ny + 2 * FIELD_PAD;
+  // Chaque case (marge comprise) prend la couleur de la LED la plus proche : halos du bord sans noir.
+  const near = new Int32Array(cols * rows);
+  for (let cj = 0; cj < rows; cj++) {
+    for (let ci = 0; ci < cols; ci++) {
+      let best = 0, bd = Infinity;
+      r.leds.forEach((l, k) => {
+        const d = (l.gi + FIELD_PAD - ci) ** 2 + (l.gj + FIELD_PAD - cj) ** 2;
+        if (d < bd) { bd = d; best = k; }
+      });
+      near[cj * cols + ci] = best;
+    }
+  }
+  const pattern = (layers) => {
+    const c = Object.assign(document.createElement('canvas'), { width: r.w, height: r.h });
+    const p = c.getContext('2d');
+    p.fillStyle = '#000';
+    p.fillRect(0, 0, r.w, r.h);
+    p.globalCompositeOperation = 'lighter';
+    for (const led of r.leds) {
+      for (const [sigma, amp] of layers(led)) {
+        const rad = sigma * 2.6;
+        for (let left = amp * scale; left > 0.002; left -= 1) {
+          p.globalAlpha = Math.min(1, left);
+          p.drawImage(ledStamp(3, rad), led.x - rad, led.y - rad, rad * 2, rad * 2);
+        }
+      }
+    }
+    return c;
+  };
+  const field = () => Object.assign(document.createElement('canvas'), { width: cols, height: rows });
+  r.gridSetup = {
+    cols, rows, near,
+    color: pattern((led) => [[led.sc, led.I * led.core * 1.15], [led.sh, led.I * 0.6]]),
+    white: pattern((led) => [[led.sc * 0.45, led.I * led.core * 0.9]]),
+    colorField: field(), whiteField: field(),
+    colorData: new ImageData(cols, rows), whiteData: new ImageData(cols, rows),
+  };
+  return r.gridSetup;
+}
+
+/** Ajoute à a (mode lighter) la lumière de la matrice de la région r. */
+function lightGrid(a, r, colorOf, scale, layer) {
+  const G = gridSetup(r, scale);
+  const lit = r.leds.map((led) => colorOf(led, r.side));
+  const cd = G.colorData.data, wd = G.whiteData.data;
+  for (let k = 0; k < G.near.length; k++) {
+    const c = lit[G.near[k]];
+    const m = Math.max(c[0], c[1], c[2]);
+    // Valeurs divisées par deux (place pour l'éclat au-delà de 1), la couche est donc ajoutée deux fois.
+    const hot = 0.8 * Math.min(1, Math.max(0, (m - 0.2) / 0.6));
+    for (let ch = 0; ch < 3; ch++) {
+      cd[k * 4 + ch] = Math.min(255, c[ch] * 127.5);
+      const n = m > 0 ? c[ch] / m : 0;
+      wd[k * 4 + ch] = Math.min(255, hot * m * (n + (1 - n) * hot) * 127.5);
+    }
+    cd[k * 4 + 3] = 255;
+    wd[k * 4 + 3] = 255;
+  }
+  const { ox, oy, m } = r.grid;
+  const fx = ox - (FIELD_PAD + 0.5) * m, fy = oy - (FIELD_PAD + 0.5) * m;
+  const L = layer.getContext('2d');
+  for (const [pattern, fieldCanvas, data] of [[G.color, G.colorField, G.colorData], [G.white, G.whiteField, G.whiteData]]) {
+    fieldCanvas.getContext('2d').putImageData(data, 0, 0);
+    L.globalCompositeOperation = 'source-over';
+    L.drawImage(pattern, 0, 0);
+    L.globalCompositeOperation = 'multiply';
+    L.imageSmoothingEnabled = true;
+    L.drawImage(fieldCanvas, fx, fy, G.cols * m, G.rows * m);
+    a.drawImage(layer, 0, 0);
+    a.drawImage(layer, 0, 0);
+  }
+}
+
+function lightFrontGrille(ctx, light, colorOf, scratch) {
+  // La lumière s'accumule au tiers, puis est triplée après le masque : jamais d'écrêtage sous la grille.
+  const SCALE = 1 / 3;
+  for (const r of light.regions) {
+    const acc = scratch.canvas(r.side, 'acc', r.w, r.h);
+    const out = scratch.canvas(r.side, 'out', r.w, r.h);
+    const a = acc.getContext('2d');
+    a.globalCompositeOperation = 'source-over';
+    a.clearRect(0, 0, r.w, r.h);
+    a.globalCompositeOperation = 'lighter';
+    if (r.grid) lightGrid(a, r, colorOf, SCALE, scratch.canvas(r.side, 'layer', r.w, r.h));
+    else for (const led of r.leds) {
+      const c = colorOf(led, r.side);
+      const m = Math.max(c[0], c[1], c[2]);
+      if (m < 0.004) continue;
+      const n = [c[0] / m, c[1] / m, c[2] / m];
+      // Une vraie LED : son centre tire vers le blanc, d'autant plus qu'elle est allumée fort.
+      const hot = 0.8 * Math.min(1, Math.max(0, (m - 0.2) / 0.6));
+      const white = [n[0] + (1 - n[0]) * hot, n[1] + (1 - n[1]) * hot, n[2] + (1 - n[2]) * hot];
+      // Trois gaussiennes : le point blanc, le cœur (exp(-d²/sc²)), puis le halo (exp(-d²/sh²)), chacune jusqu'à 2,6 σ.
+      for (const [sigma, amp, tone] of [[led.sc * 0.45, led.I * led.core * 0.9 * hot, white], [led.sc, led.I * led.core * 1.15, n], [led.sh, led.I * 0.6, n]]) {
+        const k = amp * m * SCALE;
+        if (k < 0.002) continue;
+        const rad = sigma * 2.6;
+        for (let ch = 0; ch < 3; ch++) {
+          // Au-delà de 1, le tampon est posé plusieurs fois (globalAlpha plafonne à 1).
+          for (let left = k * tone[ch]; left > 0.002; left -= 1) {
+            a.globalAlpha = Math.min(1, left);
+            a.drawImage(ledStamp(ch, rad), led.x - rad, led.y - rad, rad * 2, rad * 2);
+          }
+        }
+      }
+    }
+    a.globalAlpha = 1;
+    // La grille ne laisse passer que sa part : le masque, puis la lumière remise à son niveau.
+    a.globalCompositeOperation = 'destination-in';
+    a.drawImage(r.mask, 0, 0);
+    const o = out.getContext('2d');
+    o.globalCompositeOperation = 'source-over';
+    o.clearRect(0, 0, r.w, r.h);
+    o.globalCompositeOperation = 'lighter';
+    for (let n = 0; n < 1 / SCALE; n++) o.drawImage(acc, 0, 0);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.drawImage(out, r.x, r.y);
+    // Diffusion optique : la lumière qui sort des trous bave un peu (bloom), sans quitter la bande.
+    ctx.beginPath();
+    ctx.rect(0, light.bandY, ctx.canvas.width, light.bandH);
+    ctx.clip();
+    ctx.filter = `blur(${light.bloom}px)`;
+    ctx.globalAlpha = 0.75;
+    ctx.drawImage(out, r.x, r.y);
+    ctx.filter = `blur(${Math.max(1, light.bloom / 4)}px)`;
+    ctx.globalAlpha = 0.45;
+    ctx.drawImage(out, r.x, r.y);
+    ctx.restore();
+  }
+}
+
+/**
+ * Rendu suréchantillonné : la grille est dessinée ss fois plus grande puis réduite avec un filtrage de
+ * qualité, la lumière (masque, LED, diffusion) ramenée à la même échelle. Sans cela, cerclage, reflets et
+ * bords des trous crénelaient (retour d'essai, 21/12/2026 : « beaucoup de pixelisation, d'aliasing »).
+ * ss : 3 pour une bande de moins de 200 px, 2 jusqu'à 400 px, 1 au-delà ; plafonné en surface totale.
+ */
+function renderFrontGrille(w, h, view) {
+  const area = view.area ?? view.band;
+  const bandPx = (view.band.height / area.height) * h;
+  const ss = Math.max(1, Math.min(bandPx < 200 ? 3 : bandPx < 400 ? 2 : 1, Math.floor(Math.sqrt(12e6 / (w * h)))));
+  if (ss === 1) {
+    const canvas = new OffscreenCanvas(w, h);
+    return { canvas, light: paintFrontGrille(canvas, view), ss };
+  }
+  const big = new OffscreenCanvas(w * ss, h * ss);
+  const raw = paintFrontGrille(big, view);
+  const canvas = new OffscreenCanvas(w, h);
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(big, 0, 0, w, h);
+  const regions = raw.regions.map((r) => {
+    const x = Math.floor(r.x / ss), y = Math.floor(r.y / ss);
+    const rw = Math.max(1, Math.ceil((r.x + r.w) / ss) - x), rh = Math.max(1, Math.ceil((r.y + r.h) / ss) - y);
+    const src = new OffscreenCanvas(r.w, r.h);
+    src.getContext('2d').putImageData(r.mask, 0, 0);
+    const dst = new OffscreenCanvas(rw, rh);
+    const d = dst.getContext('2d');
+    d.imageSmoothingEnabled = true;
+    d.imageSmoothingQuality = 'high';
+    d.drawImage(src, r.x / ss - x, r.y / ss - y, r.w / ss, r.h / ss);
+    const leds = r.leds.map((l) => ({ ...l, x: (l.x + r.x) / ss - x, y: (l.y + r.y) / ss - y, sc: l.sc / ss, sh: l.sh / ss }));
+    const grid = r.grid && { ...r.grid, ox: (r.grid.ox + r.x) / ss - x, oy: (r.grid.oy + r.y) / ss - y, m: r.grid.m / ss };
+    return { side: r.side, x, y, w: rw, h: rh, mask: d.getImageData(0, 0, rw, rh), leds, grid };
+  });
+  const light = { bloom: Math.max(2, raw.bloom / ss), bandY: Math.round(raw.bandY / ss), bandH: Math.round(raw.bandH / ss), regions };
+  return { canvas, light, ss };
 }
 
 if (typeof document === 'undefined') {
   // Worker : un rendu par demande, rendu en ImageBitmap (transféré, sans copie).
   self.onmessage = ({ data }) => {
     try {
-      const canvas = new OffscreenCanvas(data.w, data.h);
-      paintFrontGrille(canvas, data.view);
+      const t0 = performance.now();
+      const { canvas, light, ss } = renderFrontGrille(data.w, data.h, data.view);
       const bitmap = canvas.transferToImageBitmap();
-      self.postMessage({ key: data.key, bitmap }, [bitmap]);
+      light.ms = Math.round(performance.now() - t0);
+      light.ss = ss;
+      self.postMessage({ key: data.key, bitmap, light }, [bitmap, ...light.regions.map((r) => r.mask.data.buffer)]);
     } catch (error) {
       self.postMessage({ key: data.key, error: String(error && error.stack || error) });
     }
@@ -671,6 +868,23 @@ if (typeof document === 'undefined') {
   (function () {
     /** Rendus gardés (≈ 2 Mo chacun en 1920 × 280) : revenir à une table déjà vue est immédiat. */
     const KEEP = 6;
+    /** Les bandes virtuelles plafonnent l'ambiance à 70 % (LED_AMBIENT_CEILING) : la grille la remet à pleine lumière. */
+    const LED_GAIN = 1 / 0.7;
+    /** Plus d'image des bandes depuis ce délai : les couleurs fixes de la table reviennent. */
+    const FRAME_STALE_MS = 1500;
+
+    /** Le masque reçu (ImageData) en canevas, une fois : drawImage s'en sert à chaque image. */
+    function lightCanvases(light) {
+      for (const r of light.regions) {
+        if (!(r.mask instanceof ImageData)) continue;
+        const c = document.createElement('canvas');
+        c.width = r.w;
+        c.height = r.h;
+        c.getContext('2d').putImageData(r.mask, 0, 0);
+        r.mask = c;
+      }
+      return light;
+    }
     /** La roue défile : on attend que la table montrée reste posée avant de calculer. */
     const SETTLE_MS = 250;
 
@@ -681,6 +895,50 @@ if (typeof document === 'undefined') {
       parent.prepend(out);
       const cache = new Map();
       let view;
+      /** L'entrée montrée : { bitmap, light } ; la dernière image des bandes virtuelles et son heure. */
+      let shown;
+      let frame;
+      let frameAt = 0;
+      let raf = 0;
+      const scratchCanvases = new Map();
+      const scratch = {
+        canvas(side, kind, w, h) {
+          const id = side + kind;
+          let c = scratchCanvases.get(id);
+          if (!c) scratchCanvases.set(id, (c = document.createElement('canvas')));
+          if (c.width !== w || c.height !== h) {
+            c.width = w;
+            c.height = h;
+          }
+          return c;
+        },
+      };
+
+      /** La couleur d'une LED : celle de la bande virtuelle quand elle arrive, sinon la couleur fixe de la table. */
+      function colorOf(led, side) {
+        const f = frame && performance.now() - frameAt < FRAME_STALE_MS && frame.leds === view?.leds ? frame : undefined;
+        if (!f) return led.col;
+        const strip = side === 'right' ? f.right : f.left;
+        let index;
+        if (led.f !== undefined) index = Math.min(f.width - 1, Math.floor(led.f * f.width));
+        else {
+          const col = Math.min(f.width - 1, Math.max(0, Math.floor(((led.u + 1) / 2) * f.width)));
+          const row = Math.min(f.height - 1, Math.max(0, Math.floor(((led.v + 1) / 2) * f.height)));
+          index = row * f.width + col;
+        }
+        const k = LED_GAIN / 255;
+        return [strip[index * 3] * k, strip[index * 3 + 1] * k, strip[index * 3 + 2] * k];
+      }
+
+      /** Peint l'entrée montrée : le panneau LED éteintes, puis la lumière de ses LED. */
+      function paint() {
+        raf = 0;
+        if (!shown) return;
+        const ctx = out.getContext('2d');
+        ctx.clearRect(0, 0, out.width, out.height);
+        ctx.drawImage(shown.bitmap, 0, 0);
+        if (shown.light?.regions.length) lightFrontGrille(ctx, shown.light, colorOf, scratch);
+      }
       let wanted = '';
       let pending = '';
       let timer = 0;
@@ -692,27 +950,27 @@ if (typeof document === 'undefined') {
       }
 
       function show(key) {
-        const bitmap = cache.get(key);
-        if (!bitmap) return false;
+        const entry = cache.get(key);
+        if (!entry) return false;
         cache.delete(key);
-        cache.set(key, bitmap);
-        if (out.width !== bitmap.width || out.height !== bitmap.height) {
-          out.width = bitmap.width;
-          out.height = bitmap.height;
+        cache.set(key, entry);
+        if (out.width !== entry.bitmap.width || out.height !== entry.bitmap.height) {
+          out.width = entry.bitmap.width;
+          out.height = entry.bitmap.height;
         }
-        const ctx = out.getContext('2d');
-        ctx.clearRect(0, 0, out.width, out.height);
-        ctx.drawImage(bitmap, 0, 0);
+        shown = entry;
+        paint();
         out.hidden = !view;
         return true;
       }
 
-      function keep(key, bitmap) {
-        cache.set(key, bitmap);
+      function keep(key, bitmap, light) {
+        cache.set(key, { bitmap, light: lightCanvases(light) });
         while (cache.size > KEEP) {
-          const [old, b] = cache.entries().next().value;
+          const [old, e] = cache.entries().next().value;
           cache.delete(old);
-          b.close?.();
+          if (e === shown) shown = undefined;
+          e.bitmap.close?.();
         }
       }
 
@@ -729,9 +987,8 @@ if (typeof document === 'undefined') {
           return;
         }
         try {
-          const canvas = new OffscreenCanvas(w, h);
-          paintFrontGrille(canvas, view);
-          keep(wanted, canvas.transferToImageBitmap());
+          const { canvas, light } = renderFrontGrille(w, h, view);
+          keep(wanted, canvas.transferToImageBitmap(), light);
           show(wanted);
         } catch (error) {
           console.error('[grille du fronton]', error);
@@ -746,7 +1003,10 @@ if (typeof document === 'undefined') {
             console.error('[grille du fronton]', data.error);
             return;
           }
-          keep(data.key, data.bitmap);
+          // Diagnostic : échelle du suréchantillonnage et durée du rendu, lisibles dans l'inspecteur.
+          out.dataset.rendu = `${data.light.ss}x ${data.light.ms} ms`;
+          if (data.light.ms > 1500) console.warn('[grille du fronton] rendu lent', out.dataset.rendu);
+          keep(data.key, data.bitmap, data.light);
           if (data.key === wanted) show(wanted);
           else if (!timer) timer = setTimeout(request, 0);
         };
@@ -756,7 +1016,7 @@ if (typeof document === 'undefined') {
         const dpr = window.devicePixelRatio || 1;
         // Les couleurs de la table ne comptent que si le dessin s'en sert (LED, fond aux couleurs de la table).
         const colors = next.leds !== 'none' || next.backColor === 'table' ? next.colors : [];
-        return JSON.stringify([window.innerWidth, window.innerHeight, dpr, next.band, next.dmd, next.area, next.shape, next.material, next.backMaterial, next.backColor, next.backglass, next.leds, colors]);
+        return JSON.stringify([window.innerWidth, window.innerHeight, dpr, next.band, next.dmd, next.area, next.shape, next.material, next.backMaterial, next.backColor, next.backglass, next.leds, next.ledDensity, colors]);
       }
 
       /**
@@ -768,11 +1028,19 @@ if (typeof document === 'undefined') {
         if (!next) {
           delete parent.dataset.backglass;
           parent.style.removeProperty('--grille-haut');
+          parent.style.removeProperty('--grille-dmd-echelle');
           return;
         }
         parent.dataset.backglass = next.backglass ?? 'ratio';
         parent.style.setProperty('--grille-haut', `${next.band.y * 100}%`);
+        // Marge du DMD : la zone garde sa place réglée, son contenu se réduit au centre (comme la fenêtre de VPX en partie).
+        parent.style.setProperty('--grille-dmd-echelle', String(next.dmdScale ?? 1));
       }
+
+      // Les haut-parleurs gardent leur place quel que soit le média du DMD : un FullDMD 16:9, plus étroit que la
+      // bande, se pose au centre de sa zone sur le panneau de la grille (frontend.css), sans bande noire. Les
+      // coller à l'image les faisait bouger d'une table à l'autre (retour d'essai, 21/12/2026, Gardiens de la
+      // Galaxie puis AC/DC).
 
       /** Le canevas : la bande ; aux proportions d'origine, aussi le haut de l'écran (le panneau autour de l'image). */
       function withArea(next) {
@@ -789,7 +1057,7 @@ if (typeof document === 'undefined') {
       };
       window.addEventListener('resize', onResize);
 
-      return {
+      const api = {
         update(raw) {
           const next = raw && withArea(raw);
           view = next;
@@ -811,16 +1079,24 @@ if (typeof document === 'undefined') {
           clearTimeout(timer);
           timer = setTimeout(request, cache.size ? SETTLE_MS : 0);
         },
+        /** Une image des bandes virtuelles (grille-fronton-leds.ts) : la lumière suit, une fois par image affichée. */
+        leds(next) {
+          frame = next;
+          frameAt = performance.now();
+          if (!raf && shown?.light?.regions.length && !out.hidden) raf = requestAnimationFrame(paint);
+        },
         destroy() {
           clearTimeout(timer);
+          if (raf) cancelAnimationFrame(raf);
           window.removeEventListener('resize', onResize);
           worker?.terminate();
-          for (const b of cache.values()) b.close?.();
+          for (const e of cache.values()) e.bitmap.close?.();
           cache.clear();
           out.remove();
           place(undefined);
         },
       };
+      return api;
     }
 
     window.CyberFrontGrille = { create };

@@ -32,6 +32,7 @@ import {
   type FullDmdPlan,
   type TableDmdWindow,
 } from './fulldmdframe';
+import { frontGrilleDmdZone, type FrontGrilleDmdMargin } from './grillefronton';
 
 /** L'écran du DMD de la borne, tel que VPX y ouvre sa fenêtre. */
 export interface DressScreen {
@@ -44,17 +45,20 @@ export interface DressScreen {
 /**
  * Écran du DMD d'après le modèle de la borne : son type (FullDMD ou DMD seul), la façon dont
  * VPX y ouvre sa fenêtre (zonePlacement : incrustée dans le playfield, plein écran, fenêtre sur
- * une zone) et la zone en pixels de l'écran (zoneRect, comme vpxRect).
+ * une zone) et la zone en pixels de l'écran (zoneRect, comme vpxRect). dmdOnly : la Grille du fronton
+ * montre le DMD seul dans la zone, la partie aussi (jamais le DMD de la ROM réduit dans un cadre FullDMD).
  */
-export function dressScreen(cabinet: Cabinet | undefined): DressScreen {
+export function dressScreen(cabinet: Cabinet | undefined, options: { dmdOnly?: boolean; dmdMargin?: FrontGrilleDmdMargin } = {}): DressScreen {
   const screen = cabinet && dmdScreen(cabinet);
   if (!cabinet || !screen) return { dmdKind: undefined, placement: undefined, zone: undefined };
-  const zone = roleZone(cabinet, 'dmd');
+  const whole = roleZone(cabinet, 'dmd');
+  // Marge de la Grille du fronton : le DMD (ou son cadre FullDMD) se pose dans la zone réduite, comme au menu.
+  const zone = options.dmdMargin ? frontGrilleDmdZone(whole, options.dmdMargin) : whole;
   const sameAsPlayfield = cabinet.roles.dmd === cabinet.roles.playfield;
   const pf = roleZone(cabinet, 'playfield');
   const inside = zone.x >= pf.x - 1e-6 && zone.y >= pf.y - 1e-6 && zone.x + zone.width <= pf.x + pf.width + 1e-6 && zone.y + zone.height <= pf.y + pf.height + 1e-6;
   const placement: ZonePlacement = sameAsPlayfield && inside ? 'embedded' : isFullZone(zone) ? 'screen' : 'window';
-  return { dmdKind: dmdKindOf(cabinet), placement, zone: zoneRect(zone, { width: screen.widthPx, height: screen.heightPx }) };
+  return { dmdKind: options.dmdOnly ? 'dmd' : dmdKindOf(cabinet), placement, zone: zoneRect(zone, { width: screen.widthPx, height: screen.heightPx }) };
 }
 
 /**

@@ -436,6 +436,8 @@ export type UiAction =
   | { type: 'zone' }
   /** Mesure du texte de l'écran par le rendu (zone de lecture, reading.ts) : `key` désigne l'écran mesuré. */
   | { type: 'reading'; key: number; overflow: boolean; top: boolean; bottom: boolean }
+  /** Mesure autour de l'élément choisi d'une liste (listpaging.ts) : un flipper y passerait-il du contenu sans le montrer ? */
+  | { type: 'listSkip'; key: number; cursor: number; up: boolean; down: boolean }
   /** Recadrage d'un avatar à la souris (Built.crop) : le cadre glissé (`dx`, `dy` en parts de la largeur et de la hauteur de l'image), molette (`zoom` en crans). */
   | { type: 'crop'; dx?: number; dy?: number; zoom?: number }
   /** Glisser, clic ou molette sur la barre d'un mixeur (Built.mixer) : la barre `index` règle `percent`. */
@@ -579,6 +581,10 @@ export interface Section {
   side?: boolean;
 }
 export interface Action {
+  /** Case d'un nuancier (écran « swatches ») : une couleur ou un dégradé CSS, montré en grand au-dessus du libellé. */
+  swatch?: string;
+  /** Le curseur arrive sur l'action : son effet se montre déjà, sans être enregistré (aperçu en direct). */
+  preview?: () => void;
   /** Libellé du choix appliqué, distinct du curseur de navigation. */
   activeChoice?: string;
   label: string;

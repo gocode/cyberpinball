@@ -280,6 +280,25 @@ export function matchAudioOutputs(saved: AudioOutput[], observed: ObservedAudioO
   return { matched, missing, approximate };
 }
 
+/**
+ * L'étape « Son » sur les sorties d'aujourd'hui : une sortie enregistrée que Windows a recréée sous un autre
+ * identifiant (HDMI rebranché, pilote réinstallé) et retrouvée sans ambiguïté par son ContainerId prend son
+ * identifiant actuel dans les rôles. Toute décision de partie passe par là (VPX le faisait déjà par
+ * matchAudioOutputs) : sur la borne, le 22/12/2026, l'écran PL4380UH recréé laissait Future Pinball sans sortie du
+ * plateau (« absente ») alors qu'il était branché.
+ */
+export function audioWithCurrentEndpoints<T extends CabinetAudio | undefined>(audio: T, observed: readonly ObservedAudioOutput[]): T {
+  if (!audio?.outputs?.length) return audio;
+  const match = matchAudioOutputs(audio.outputs, [...observed]);
+  if (!match.approximate.length) return audio;
+  const now = (id: string | undefined) => {
+    const old = id ? match.approximate.find((a) => a.toLowerCase() === id.toLowerCase()) : undefined;
+    return old ? match.matched.get(old)!.endpointId : id;
+  };
+  const roles = Object.fromEntries(Object.entries(audio.roles).map(([role, id]) => [role, now(id)])) as CabinetAudio['roles'];
+  return { ...audio, roles };
+}
+
 // ---------------------------------------------------------------------------
 // Mixage du plateau
 

@@ -138,3 +138,23 @@ test('garanties : sans pack, autre écran, pack désactivé, PuP retiré par le 
   assert.equal(run({ script: script(2) }, { backdrop: 'always' }).reason, 'habillé');
   assert.equal(run({ script: script(5) }, { backdrop: 'always' }).reason, 'pupScript');
 });
+
+test('Grille du fronton en « DMD seul » : pas d’habillage FullDMD en partie, la place posée dans le cadre est rendue', () => {
+  const t = tableWith({ script: script(2) });
+  const apply = (ops: ReturnType<typeof dressingOps>['ops']) => {
+    for (const op of ops) if (op.op === 'write') fs.writeFileSync(op.path, op.content);
+  };
+  // Borne FullDMD : le DMD de la table est posé dans le cadre de son média FullDMD.
+  const dressed = tableDressing(t.entry(), t.options());
+  assert.equal(reasonOf(dressed), 'habillé');
+  const placed = dressingOps(t.entry(), dressed);
+  assert.equal(placed.state, 'placed');
+  apply(placed.ops);
+  // La grille montre le DMD seul : la partie aussi, sur toute la zone (Medieval Madness, PinCab d'essai, 21/12/2026).
+  const cab = cabinet();
+  const only = tableDressing(t.entry(), t.options({ screen: dressScreen(cab, { dmdOnly: true }) }));
+  assert.equal(reasonOf(only), 'notFullDmd');
+  assert.equal(only.media, undefined);
+  assert.equal(dressingOps(t.entry(), only).state, 'restored');
+  fs.rmSync(t.root, { recursive: true });
+});

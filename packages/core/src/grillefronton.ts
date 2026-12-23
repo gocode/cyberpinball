@@ -16,7 +16,12 @@ export type FrontGrilleMaterial = 'metal' | 'cloth' | 'honeycomb';
 /** Matière du panneau (tour 4 : séparée de sa couleur). */
 export type FrontGrilleBackMaterial = 'brushed' | 'brushed-h' | 'carbon' | 'lacquer' | 'plain';
 /** Couleur du panneau : la matière seule, les couleurs de la table, ou une teinte fixe (toujours sombre au rendu). */
-export type FrontGrilleBackColor = 'natural' | 'table' | 'teal' | 'green' | 'red' | 'blue' | 'violet' | 'orange';
+/** Teintes du nuancier : chacune en trois profondeurs, de la plus sombre (1) à la plus soutenue (3). */
+export const FRONT_GRILLE_HUES = ['graphite', 'slate', 'night', 'teal', 'pine', 'olive', 'copper', 'brick', 'plum'] as const;
+export type FrontGrilleHue = (typeof FRONT_GRILLE_HUES)[number];
+export type FrontGrilleTint = `${FrontGrilleHue}-${1 | 2 | 3}`;
+/** natural : la matière seule ; black : noir pur ; table : les couleurs de la table ; sinon une case du nuancier. */
+export type FrontGrilleBackColor = 'natural' | 'black' | 'table' | FrontGrilleTint;
 /**
  * Placement du backglass sur le fronton, au-dessus de la bande des haut-parleurs :
  * ratio : proportions d'origine, agrandi jusqu'à toucher un bord, le panneau autour ;
@@ -25,23 +30,60 @@ export type FrontGrilleBackColor = 'natural' | 'table' | 'teal' | 'green' | 'red
  */
 export type FrontGrilleBackglass = 'ratio' | 'stretch' | 'behind' | 'under';
 export type FrontGrilleLeds = 'none' | 'ring' | 'matrix';
+/** Ce que montre la zone du DMD avec la grille : le DMD seul (le plus lisible en bande), ou le Full DMD de la table. */
+export type FrontGrilleDmdMedia = 'dmd' | 'fulldmd';
+/** Marge entre le DMD et la grille : le DMD réduit au centre de sa zone, au menu comme en partie. */
+export type FrontGrilleDmdMargin = 'none' | 'small' | 'medium' | 'large';
+/** Densité des LED derrière la grille (anneau et matrice). */
+export type FrontGrilleLedDensity = 'sparse' | 'dense' | 'max';
 
 export const FRONT_GRILLE_SHAPES: readonly FrontGrilleShape[] = ['round', 'oval', 'rect', 'slots', 'flat'];
 export const FRONT_GRILLE_MATERIALS: readonly FrontGrilleMaterial[] = ['metal', 'cloth', 'honeycomb'];
 export const FRONT_GRILLE_BACK_MATERIALS: readonly FrontGrilleBackMaterial[] = ['brushed', 'brushed-h', 'carbon', 'lacquer', 'plain'];
-export const FRONT_GRILLE_BACK_COLORS: readonly FrontGrilleBackColor[] = ['natural', 'table', 'teal', 'green', 'red', 'blue', 'violet', 'orange'];
+const TINT_IDS = FRONT_GRILLE_HUES.flatMap((hue) => ([1, 2, 3] as const).map((depth): FrontGrilleTint => `${hue}-${depth}`));
+/** L'ordre du nuancier : trois cases par ligne (naturelle, noir, table ; puis chaque teinte en trois profondeurs). */
+export const FRONT_GRILLE_BACK_COLORS: readonly FrontGrilleBackColor[] = ['natural', 'black', 'table', ...TINT_IDS];
 export const FRONT_GRILLE_BACKGLASS: readonly FrontGrilleBackglass[] = ['ratio', 'stretch', 'behind', 'under'];
 export const FRONT_GRILLE_LEDS: readonly FrontGrilleLeds[] = ['none', 'ring', 'matrix'];
+export const FRONT_GRILLE_DMD_MEDIA: readonly FrontGrilleDmdMedia[] = ['dmd', 'fulldmd'];
+export const FRONT_GRILLE_DMD_MARGINS: readonly FrontGrilleDmdMargin[] = ['none', 'small', 'medium', 'large'];
+export const FRONT_GRILLE_LED_DENSITIES: readonly FrontGrilleLedDensity[] = ['sparse', 'dense', 'max'];
 
-/** Teintes fixes du panneau (maquettes du tour 4) ; le rendu les assombrit, jamais de panneau clair. */
+/** Part de la hauteur de la zone du DMD laissée libre au-dessus et au-dessous (autant de chaque côté). */
+export const FRONT_GRILLE_DMD_MARGIN_RATIO: Record<FrontGrilleDmdMargin, number> = { none: 0, small: 0.06, medium: 0.12, large: 0.2 };
+
+/** Échelle du DMD dans sa zone : 1 sans marge. Les proportions restent celles de la zone (un DMD 4:1 la remplit encore). */
+export const frontGrilleDmdScale = (margin: FrontGrilleDmdMargin): number => 1 - 2 * FRONT_GRILLE_DMD_MARGIN_RATIO[margin];
+
+/** La zone du DMD réduite par la marge, centrée sur la zone d'origine (fractions de l'écran). */
+export function frontGrilleDmdZone<Z extends { x: number; y: number; width: number; height: number }>(zone: Z, margin: FrontGrilleDmdMargin): Z {
+  const k = frontGrilleDmdScale(margin);
+  if (k === 1) return zone;
+  const width = zone.width * k;
+  const height = zone.height * k;
+  return { ...zone, x: zone.x + (zone.width - width) / 2, y: zone.y + (zone.height - height) / 2, width, height };
+}
+
+/**
+ * La couleur moyenne du panneau, telle qu'elle se voit : le rendu la garde (le relief de la matière
+ * varie autour d'elle) au lieu de pousser une teinte vive. Tons sourds, jamais de panneau clair ;
+ * black est le noir pur. Retour d'essai du 21/12/2026 : les six teintes vives étaient « violentes ».
+ */
 export const FRONT_GRILLE_TINTS: Record<Exclude<FrontGrilleBackColor, 'natural' | 'table'>, string> = {
-  teal: '#1fb5ad',
-  green: '#2fae4e',
-  red: '#d8263a',
-  blue: '#2a6cf0',
-  violet: '#8a3cf0',
-  orange: '#ff7a1a',
+  black: '#000000',
+  'graphite-1': '#0b0c0e', 'graphite-2': '#16181b', 'graphite-3': '#23262a',
+  'slate-1': '#0a0d12', 'slate-2': '#131a23', 'slate-3': '#1f2936',
+  'night-1': '#070a17', 'night-2': '#0d142d', 'night-3': '#16214a',
+  'teal-1': '#041110', 'teal-2': '#081f1d', 'teal-3': '#0f322f',
+  'pine-1': '#06100a', 'pine-2': '#0c1d12', 'pine-3': '#152f1e',
+  'olive-1': '#0f0e06', 'olive-2': '#1d1a0c', 'olive-3': '#2f2a14',
+  'copper-1': '#130b05', 'copper-2': '#24150a', 'copper-3': '#3a2210',
+  'brick-1': '#13070a', 'brick-2': '#230c11', 'brick-3': '#38141b',
+  'plum-1': '#0e0813', 'plum-2': '#1b0f24', 'plum-3': '#2b1839',
 };
+
+/** Couleurs vives d'avant le nuancier : chacune retrouve sa teinte, en profondeur moyenne. */
+const OLD_COLORS: Record<string, FrontGrilleBackColor> = { green: 'pine-2', red: 'brick-2', blue: 'night-2', violet: 'plum-2', orange: 'copper-2', teal: 'teal-2' };
 
 export interface FrontGrilleSettings {
   /** La grille se dessine (oui par défaut : sans place autour du DMD, rien ne change). */
@@ -54,6 +96,12 @@ export interface FrontGrilleSettings {
   backglass: FrontGrilleBackglass;
   /** LED derrière la grille, vues à travers les trous : aucune, un anneau qui suit le bord, une matrice. */
   leds: FrontGrilleLeds;
+  /** Zone du DMD : DMD seul par défaut (retour d'essai, 21/12/2026 : le plus visible à cette taille), ou le Full DMD. */
+  dmdMedia: FrontGrilleDmdMedia;
+  /** Marge entre le DMD et la grille (aucune par défaut : le DMD collé à la grille, validé sur la borne le 21/12/2026). */
+  dmdMargin: FrontGrilleDmdMargin;
+  /** Densité des LED : serrées par défaut (retour d'essai, 21/12/2026 : plus de LED, en anneau comme en matrice). */
+  ledDensity: FrontGrilleLedDensity;
 }
 
 /** Réglage par défaut : la maquette retenue (deux voies rondes, métal perforé, noir brossé, anneau de LED). */
@@ -65,6 +113,9 @@ export const DEFAULT_FRONT_GRILLE: FrontGrilleSettings = {
   backColor: 'natural',
   backglass: 'ratio',
   leds: 'ring',
+  dmdMedia: 'dmd',
+  dmdMargin: 'none',
+  ledDensity: 'dense',
 };
 
 const pick = <T extends string>(list: readonly T[], value: unknown, fallback: T): T => (list.includes(value as T) ? (value as T) : fallback);
@@ -85,9 +136,12 @@ export function normalizeFrontGrille(raw: unknown): FrontGrilleSettings {
     shape: pick(FRONT_GRILLE_SHAPES, r.shape, d.shape),
     material: pick(FRONT_GRILLE_MATERIALS, r.material, d.material),
     backMaterial: pick(FRONT_GRILLE_BACK_MATERIALS, r.backMaterial, old?.backMaterial ?? d.backMaterial),
-    backColor: pick(FRONT_GRILLE_BACK_COLORS, r.backColor, old?.backColor ?? d.backColor),
+    backColor: pick(FRONT_GRILLE_BACK_COLORS, OLD_COLORS[r.backColor as string] ?? r.backColor, old?.backColor ?? d.backColor),
     backglass: pick(FRONT_GRILLE_BACKGLASS, r.backglass, d.backglass),
     leds: pick(FRONT_GRILLE_LEDS, r.leds, d.leds),
+    dmdMedia: pick(FRONT_GRILLE_DMD_MEDIA, r.dmdMedia, d.dmdMedia),
+    dmdMargin: pick(FRONT_GRILLE_DMD_MARGINS, r.dmdMargin, d.dmdMargin),
+    ledDensity: pick(FRONT_GRILLE_LED_DENSITIES, r.ledDensity, d.ledDensity),
   };
 }
 
@@ -113,16 +167,33 @@ export const FRONT_GRILLE_BACK_MATERIAL_LABELS: Record<FrontGrilleBackMaterial, 
   get plain() { return t('uni'); },
 };
 
-export const FRONT_GRILLE_BACK_COLOR_LABELS: Record<FrontGrilleBackColor, string> = {
-  get natural() { return t('naturelle'); },
-  get table() { return t('couleurs de la table'); },
+export const FRONT_GRILLE_HUE_LABELS: Record<FrontGrilleHue, string> = {
+  get graphite() { return t('graphite'); },
+  get slate() { return t('ardoise'); },
+  get night() { return t('bleu nuit'); },
   get teal() { return t('sarcelle'); },
-  get green() { return t('vert'); },
-  get red() { return t('rouge'); },
-  get blue() { return t('bleu'); },
-  get violet() { return t('violet'); },
-  get orange() { return t('orange'); },
+  get pine() { return t('vert sapin'); },
+  get olive() { return t('olive'); },
+  get copper() { return t('cuivre'); },
+  get brick() { return t('brique'); },
+  get plum() { return t('prune'); },
 };
+
+const DEPTH_LABELS = { get 1() { return t('profond'); }, get 2() { return t('sombre'); }, get 3() { return t('soutenu'); } } as Record<1 | 2 | 3, string>;
+
+/** Le nom d'une couleur du panneau : « sarcelle sombre » pour une case du nuancier. */
+export function frontGrilleBackColorLabel(color: FrontGrilleBackColor): string {
+  if (color === 'natural') return t('naturelle');
+  if (color === 'black') return t('noir pur');
+  if (color === 'table') return t('couleurs de la table');
+  const [hue, depth] = color.split('-') as [FrontGrilleHue, string];
+  return t('{hue} {depth}', { hue: FRONT_GRILLE_HUE_LABELS[hue], depth: DEPTH_LABELS[Number(depth) as 1 | 2 | 3] });
+}
+
+export const FRONT_GRILLE_BACK_COLOR_LABELS = Object.defineProperties(
+  {} as Record<FrontGrilleBackColor, string>,
+  Object.fromEntries(FRONT_GRILLE_BACK_COLORS.map((color) => [color, { enumerable: true, get: () => frontGrilleBackColorLabel(color) }])),
+);
 
 export const FRONT_GRILLE_BACKGLASS_LABELS: Record<FrontGrilleBackglass, string> = {
   get ratio() { return t('au-dessus, proportions d’origine'); },
@@ -141,6 +212,24 @@ export const FRONT_GRILLE_LED_LABELS: Record<FrontGrilleLeds, string> = {
   get none() { return t('aucune'); },
   get ring() { return t('anneau'); },
   get matrix() { return t('matrice'); },
+};
+
+export const FRONT_GRILLE_DMD_MEDIA_LABELS: Record<FrontGrilleDmdMedia, string> = {
+  get dmd() { return t('DMD seul'); },
+  get fulldmd() { return t('Full DMD'); },
+};
+
+export const FRONT_GRILLE_DMD_MARGIN_LABELS: Record<FrontGrilleDmdMargin, string> = {
+  get none() { return t('aucune, collé à la grille'); },
+  get small() { return t('fine'); },
+  get medium() { return t('moyenne'); },
+  get large() { return t('large'); },
+};
+
+export const FRONT_GRILLE_LED_DENSITY_LABELS: Record<FrontGrilleLedDensity, string> = {
+  get sparse() { return t('espacées'); },
+  get dense() { return t('serrées'); },
+  get max() { return t('très serrées'); },
 };
 
 /** Résumé du réglage pour la ligne du Menu système. */
@@ -224,6 +313,9 @@ export interface FrontGrilleView extends FrontGrilleLayout {
   backColor: 'natural' | 'table' | string;
   backglass: FrontGrilleBackglass;
   leds: FrontGrilleLeds;
+  ledDensity: FrontGrilleLedDensity;
+  /** Échelle du DMD dans sa zone (marge) : la fenêtre la pose sur la zone du DMD en CSS. view.dmd est déjà réduit. */
+  dmdScale: number;
   /** Couleurs de la table (au plus trois) : LED, reflets du cerclage, fond aux couleurs de la table. */
   colors: string[];
 }
@@ -231,7 +323,7 @@ export interface FrontGrilleView extends FrontGrilleLayout {
 /** La grille à dessiner sur cet écran ; undefined : masquée, ou pas de place. */
 export function frontGrilleView(settings: FrontGrilleSettings, layout: FrontGrilleLayout | undefined, colors: readonly string[]): FrontGrilleView | undefined {
   if (!settings.on || !layout) return undefined;
-  const { on: _on, backColor, ...look } = settings;
+  const { on: _on, backColor, dmdMargin, dmdMedia: _media, ...look } = settings;
   const tint = backColor === 'natural' || backColor === 'table' ? backColor : FRONT_GRILLE_TINTS[backColor];
-  return { ...layout, ...look, backColor: tint, colors: [...colors].slice(0, 3) };
+  return { ...layout, dmd: frontGrilleDmdZone(layout.dmd, dmdMargin), ...look, dmdScale: frontGrilleDmdScale(dmdMargin), backColor: tint, colors: [...colors].slice(0, 3) };
 }

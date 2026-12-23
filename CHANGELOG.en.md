@@ -13,6 +13,18 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.51 · 2026-12-23
+
+- Cyber Pup: Future Pinball tables' PuP-Packs play without PinUP Player, or when the one on your cabinet is too old for the table (no more "Pinup Player version is incorrect" box in Masters of the Universe). Cyber Pinball starts it with the table: the pack's videos and music on your screens (backglass, DMD, topper), the pack's mechanical sounds (flippers, ball) on the playfield when your sound is split, without slowing the ball down. If PinUP Player is installed and suitable, it still plays the pack.
+- PuP-Packs: the rolling ball sound follows the ball again. It no longer plays on its own for several seconds when the ball slows down or stops.
+- Future Pinball sound: when Windows recreates the playfield output under another name (HDMI screen turned back on, driver update), mechanical sounds find it again instead of going to the backglass.
+- Backbox speaker grille: the LEDs take the table's colours and, on the table screen, play the effect of the table's world (rain for Circuit, twinkles for Space, lightning for Storm…). On a Stern table played with UnSpike, the game's image stays in the centre with the panel all around it, without a black rectangle.
+- Overflowing lists: with the flippers, you can now scroll all the way up, and all the way down. When there is nothing left to pick above (the activity cards above the first message of a conversation, for example), the flipper scrolls the list by one page and the selection stays where it is; once at the top, it moves on as before. The same goes between two items separated by long content: the list scrolls first, so nothing is skipped. Holding a flipper scrolls to the end.
+- Child profiles: the main profile can now let a Child shut the cabinet down (Community > Cabinet profiles > the Child profile > Restrictions > "Shut down the cabinet"). Off by default, set Child by Child. The Child only gets shutdown, after a confirmation: never quitting Cyber Pinball, the desktop, or restarting. It is reached with Back from the wheel, then Back in "Who's playing?". Thanks to lechable472-cloud for the suggestion.
+- Real DMD: a [Plugin.DMDUtil] value in VPinballX.ini that stops VPX from reaching the DMD server (DMDServer set to 0, address or port changed, PIN2DMD set to 1) is now reported with its consequence (black DMD, or VPX will crash) in the log, in the cabinet health check, on the Real DMD screen and on the hand-edited settings screen, with a "Put back VPX's DMD settings" button. An impossible DMD server address is never kept: it makes VPX crash.
+- Real DMD: when a DMD table is played without any VPX client connecting to the DMD server, the log says so after the game, and the health check shows a "Real DMD" point until the next game that gets through.
+- When VPX stops on "A buggy plugin has put VPX in an invalid state" after connecting to the DMD server at an impossible address, the failure message gives the cause.
+
 ### 0.3.1-essai.50 · 2026-12-23
 
 - Dude's Cab: commands sent through the DOF PWM and MX path now fit in the 64 bytes of an HID report, instead of 65 which could truncate the command (patched VPX, series 32; fix ported from libdof #116). Thanks to lechable472-cloud, who found it on their board.

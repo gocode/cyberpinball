@@ -427,8 +427,11 @@
       const ctx = this.canvas.getContext('2d');
       ctx.globalCompositeOperation = 'source-over';
       ctx.globalAlpha = 1;
+      // Noir sous la grille seulement : autour, ce qu'il y a derrière l'afficheur (noir de sa zone, ou le
+      // panneau de la Grille du fronton, 21/12/2026 : deux barres noires autour du DMD de repli).
+      ctx.clearRect(0, 0, this.canvas.width, this.canvas.height);
       ctx.fillStyle = '#000';
-      ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
+      ctx.fillRect(this.x, this.y, this.w, this.h);
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(this.small, this.x, this.y, this.w, this.h);
       ctx.drawImage(this.mask, this.x, this.y);

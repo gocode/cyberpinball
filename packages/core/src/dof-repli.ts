@@ -26,6 +26,8 @@ export const DOF_FALLBACK_MARK = '# Written by Cyber Pinball';
 export interface DofIniConfig {
   number: number;
   colors: Set<string>;
+  /** Valeur de chaque couleur nommée de [Colors DOF] (nom en minuscules → #rrggbb). */
+  palette?: Map<string, string>;
   lines: { key: string; columns: string[] }[];
 }
 
@@ -72,9 +74,12 @@ export function parseDofIni(text: string, number: number): DofIniConfig {
     sections.get(current)!.push(line);
   }
   const colors = new Set<string>();
+  const palette = new Map<string, string>();
   for (const l of [...(sections.get('colors dof') ?? []), ...(sections.get('colors ledwiz') ?? [])]) {
     const name = l.split('=')[0]!.trim().toLowerCase();
     if (name) colors.add(name);
+    const hex = dofColorHex(l.slice(l.indexOf('=') + 1));
+    if (name && hex && !palette.has(name)) palette.set(name, hex);
   }
   const vars = new Map<string, string>();
   for (const l of sections.get('variables dof') ?? []) {
@@ -95,7 +100,17 @@ export function parseDofIni(text: string, number: number): DofIniConfig {
     while (columns.length && !columns.at(-1)) columns.pop();
     lines.push({ key, columns });
   }
-  return { number, colors, lines };
+  return { number, colors, palette, lines };
+}
+
+/** Couleur d'un ini de DOF (#rrggbb, #rrggbbaa, ou r,g,b) en #rrggbb ; undefined sinon. */
+function dofColorHex(value: string): string | undefined {
+  const v = value.trim();
+  const hex = /^#([0-9a-f]{6})([0-9a-f]{2})?$/i.exec(v);
+  if (hex) return `#${hex[1]!.toLowerCase()}`;
+  const rgb = /^(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})/.exec(v);
+  if (!rgb) return undefined;
+  return `#${[rgb[1], rgb[2], rgb[3]].map((n) => Math.min(255, Number(n)).toString(16).padStart(2, '0')).join('')}`;
 }
 
 const isOff = (s: string) => /^(0|off)$/i.test(s.trim());
@@ -222,6 +237,61 @@ export function dofSetupEvents(setup: DofSetup, rom: string, without: string[] =
     return text === undefined ? [] : [parseDofIni(text, f.number)];
   });
   return dofRomEvents(configs, setup.cabinet?.equivalents ?? [], rom, without);
+}
+
+/**
+ * Couleur que la config DOF de la table donne à chaque sorte d'évènement : pour chaque réglage coloré
+ * (« E101 Red », « S9 #ff8000 »), son déclencheur est rapporté à sa sorte (`classes` : E101 → bumper, S9 →
+ * sling) ; la couleur la plus employée pour une sorte l'emporte. La Grille du fronton garde ainsi les
+ * couleurs que la table a déjà pour ses évènements (retour d'essai, 21/12/2026 : « suivre principalement le DOF
+ * quand on peut »). Seule la première clé qui a une ligne compte, comme pour libdof.
+ */
+export function dofKindColors(configs: DofIniConfig[], keys: readonly string[], classes: ReadonlyMap<string, DofEventClass>): Partial<Record<DofEventKind, string>> {
+  const votes = new Map<DofEventKind, Map<string, number>>();
+  for (const key of keys) {
+    const { lines } = dofRomLines(configs, key);
+    if (!lines.length) continue;
+    for (const line of lines) {
+      const config = configs.find((c) => c.number === line.number)!;
+      for (const column of line.columns)
+        for (const setting of settingsOf(column)) {
+          const color = settingColor(setting, config.palette);
+          if (!color) continue;
+          for (const t of settingTriggers(setting)) {
+            const kind = classes.get(t)?.kind;
+            if (!kind || kind === 'other') continue;
+            const v = votes.get(kind) ?? new Map<string, number>();
+            v.set(color, (v.get(color) ?? 0) + 1);
+            votes.set(kind, v);
+          }
+        }
+    }
+    break;
+  }
+  const out: Partial<Record<DofEventKind, string>> = {};
+  for (const [kind, v] of votes) out[kind] = [...v].sort((a, b) => b[1] - a[1])[0]![0];
+  return out;
+}
+
+/** Couleur d'un réglage : un nom de [Colors DOF] ou un #rrggbb après le déclencheur. */
+function settingColor(setting: string, palette: Map<string, string> | undefined): string | undefined {
+  for (const tok of setting.trim().split(/\s+/).slice(1)) {
+    const hex = /^#[0-9a-f]{6}([0-9a-f]{2})?$/i.test(tok) ? dofColorHex(tok) : palette?.get(tok.toLowerCase());
+    if (hex) return hex;
+  }
+  return undefined;
+}
+
+/**
+ * Couleurs DOF par sorte d'évènement pour une table, d'après la config de la borne (lit les ini). Sans le
+ * repli de Cyber Pinball (directoutputconfig99.ini) : ses effets génériques ne disent rien des couleurs de la table.
+ */
+export function dofSetupKindColors(setup: DofSetup, keys: readonly string[], classes: ReadonlyMap<string, DofEventClass>): Partial<Record<DofEventKind, string>> {
+  const configs = setup.ini.flatMap((f) => {
+    const text = readText(f.file);
+    return text === undefined ? [] : [parseDofIni(text, f.number)];
+  });
+  return dofKindColors(configs, keys, classes);
 }
 
 /** Appels DOF du script d'une table originale : numéro d'événement → nombre d'appels. */

@@ -43,7 +43,8 @@ test('échelle de Windows : la place suit le moniteur tel qu’UnSpike le voit, 
 test('deux écrans : la zone DMD du fronton partagé, sinon le fronton, sinon une zone du playfield', () => {
   const zone = { x: 0, y: 0.625, width: 1, height: 0.375 };
   const shared = spikeScreenTarget(cabinet({ playfield: 'P', backglass: 'B', dmd: 'B' }, { zones: { dmd: zone } }), MATCHED)!;
-  assert.deepEqual(spikeWindowRect(shared, seen(FRONT.bounds)), { x: 3840, y: 675, width: 1920, height: 405 });
+  // Bande 4,7:1 : la fenêtre en 16:9 au centre, sans bandes noires de part et d'autre de l'image.
+  assert.deepEqual(spikeWindowRect(shared, seen(FRONT.bounds)), { x: 4440, y: 675, width: 720, height: 405 });
   assert.equal(spikeScreenTarget(cabinet({ playfield: 'P', backglass: 'B' }), MATCHED)!.kind, 'backglass');
   const side = spikeScreenTarget(cabinet({ playfield: 'P', dmd: 'P' }, { zones: { dmd: { x: 0.75, y: 0, width: 0.25, height: 0.25 } } }), MATCHED)!;
   assert.equal(side.kind, 'dmd');

@@ -4,7 +4,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import { installedRomsIni, planSpikeScreen, readKeptJson, spikeMachines, spikeMap, spikeScreenTarget, writeFileAtomic, type Cabinet, type ObservedDisplay, type SpikeMonitor, type SpikeScreenRecord } from '@cyberpinball/core';
+import { frontGrilleDmdZone, installedRomsIni, planSpikeScreen, readKeptJson, spikeMachines, spikeMap, spikeScreenTarget, writeFileAtomic, type Cabinet, type FrontGrilleDmdMargin, type ObservedDisplay, type SpikeMonitor, type SpikeScreenRecord } from '@cyberpinball/core';
 import { unawareMonitor } from '@cyberpinball/win-displays';
 
 import { holdSpikeDofOff, spikeDofHoldLine } from './unspike-dof-host';
@@ -22,6 +22,8 @@ export interface SpikeScreenOptions {
   game?: string;
   cabinet: Cabinet;
   matched: ReadonlyMap<string, ObservedDisplay>;
+  /** Marge du DMD de la Grille du fronton : la fenêtre se pose dans la zone réduite, comme le DMD de VPX. */
+  dmdMargin?: FrontGrilleDmdMargin;
   /** Remplacé par les essais. */
   monitor?: (display: ObservedDisplay) => SpikeMonitor | undefined;
   log(line: string): void;
@@ -55,7 +57,8 @@ export function placeSpikeScreen(o: SpikeScreenOptions): void {
   // Même accord que la place de la fenêtre : un seul DOF, celui de Cyber Pinball (unspike-dof-host.ts).
   const dofLine = spikeDofHoldLine(root, holdSpikeDofOff(root));
   if (dofLine) o.log(dofLine);
-  const target = spikeScreenTarget(o.cabinet, o.matched);
+  const found = spikeScreenTarget(o.cabinet, o.matched);
+  const target = found && o.dmdMargin && found.kind === 'dmd' ? { ...found, zone: frontGrilleDmdZone(found.zone, o.dmdMargin) } : found;
   if (!target) return o.log('UnSpike : fenêtre du jeu Stern non placée, aucun écran reconnu.'); // i18n-ignore : journal
   const seen = (o.monitor ?? ((d: ObservedDisplay) => unawareMonitor(d.bounds)))(target.display);
   if (!seen) return o.log('UnSpike : fenêtre du jeu Stern non placée, écran illisible.'); // i18n-ignore : journal

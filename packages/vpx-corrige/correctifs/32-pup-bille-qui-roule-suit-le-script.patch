@@ -1,0 +1,122 @@
+diff --git a/plugins/pup/PUPSound.cpp b/plugins/pup/PUPSound.cpp
+index 33189de..190e306 100644
+--- a/plugins/pup/PUPSound.cpp
++++ b/plugins/pup/PUPSound.cpp
+@@ -87,12 +87,20 @@ void PUPSoundBank::Unload()
+    m_lastStream.clear();
+ }
+ 
+-bool PUPSoundBank::Queue(uint32_t streamId, const Sample& sample, int volume, int x, float rate)
++bool PUPSoundBank::Queue(uint32_t streamId, const Sample& sample, int volume, int x, float rate, int start, int count)
+ {
+    const LibAV::LibAV& libAv = LibAV::LibAV::GetInstance();
+    const float gain = std::clamp(static_cast<float>(volume) / 100.f, 0.f, 2.f);
+    if (!libAv.isLoaded || sample.frames == 0 || gain <= 0.f)
+       return false;
++   // Added by Cyber Pinball, 2026-12-22 (patched Cyber Pinball 33): a part of the sample (count frames from start,
++   // wrapping around its end), for the ball roll loop
++   if (count < 0)
++   {
++      start = 0;
++      count = sample.frames;
++   }
++   start = std::clamp(start, 0, sample.frames - 1);
+ 
+    // Listener at the origin, x runs -10 (left) .. 10 (right): constant power pan
+    const float pan = std::clamp(static_cast<float>(x) / 10.f, -1.f, 1.f);
+@@ -100,14 +108,15 @@ bool PUPSoundBank::Queue(uint32_t streamId, const Sample& sample, int volume, in
+    const float gainL = cosf(angle);
+    const float gainR = sinf(angle);
+ 
+-   const size_t bufferSize = sample.samples.size() * sizeof(float);
++   const size_t bufferSize = static_cast<size_t>(count) * 2 * sizeof(float);
+    float* const buffer = static_cast<float*>(libAv._av_malloc(bufferSize));
+    if (!buffer)
+       return false;
+-   for (int i = 0; i < sample.frames; i++)
++   for (int i = 0; i < count; i++)
+    {
+-      buffer[2 * i] = sample.samples[2 * i] * gainL;
+-      buffer[2 * i + 1] = sample.samples[2 * i + 1] * gainR;
++      const int k = (start + i) % sample.frames;
++      buffer[2 * i] = sample.samples[2 * k] * gainL;
++      buffer[2 * i + 1] = sample.samples[2 * k + 1] * gainR;
+    }
+ 
+    AudioUpdateMsg* msg = new AudioUpdateMsg();
+@@ -122,14 +131,37 @@ bool PUPSoundBank::Queue(uint32_t streamId, const Sample& sample, int volume, in
+    return true;
+ }
+ 
++// Modified by Cyber Pinball, 2026-12-22 (patched Cyber Pinball 33): the loop is queued 50 ms at a time, about 100 ms
++// ahead, with the latest volume, position and speed. The whole sample (several seconds) used to be queued at the
++// volume of the first call: a table that sends the ball roll every 100 ms (Masters of the Universe, PinEvent V2, with
++// a volume of 5 then 0 as the ball slows down) heard the ball roll for seconds after it was silent, in time with
++// nothing on the playfield.
+ void PUPSoundBank::LoopBallRoll(int slot, uint64_t generation)
+ {
+    BallRoll& roll = m_ballRoll[slot];
+    if (!roll.playing || roll.generation != generation || !roll.sample)
+       return;
+-   Queue(roll.streamId, *roll.sample, roll.volume, roll.x, roll.rate);
+-   const double duration = static_cast<double>(roll.sample->frames) / (static_cast<double>(roll.sample->sampleRate) * roll.rate);
+-   m_pManager->RunLater(duration, [this, slot, generation]() { LoopBallRoll(slot, generation); });
++   constexpr double kChunk = 0.05, kAhead = 0.1;
++   using Clock = std::chrono::steady_clock;
++   const Sample& sample = *roll.sample;
++   const Clock::time_point now = Clock::now();
++   if (roll.queuedUntil < now) // first chunk, or the stream ran dry (late timer, silent chunks): start again from now
++      roll.queuedUntil = now;
++   const double rate = std::max(static_cast<double>(roll.rate), 0.01);
++   const int count = std::max(1, static_cast<int>(std::lround(kChunk * sample.sampleRate * rate)));
++   while (roll.queuedUntil < now + std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(kAhead)))
++   {
++      // A silent chunk queues nothing: the next audible one plays at once
++      if (!Queue(roll.streamId, sample, roll.volume, roll.x, roll.rate, roll.pos, count))
++      {
++         roll.queuedUntil = now;
++         roll.pos = (roll.pos + count) % sample.frames;
++         break;
++      }
++      roll.pos = (roll.pos + count) % sample.frames;
++      roll.queuedUntil += std::chrono::duration_cast<Clock::duration>(std::chrono::duration<double>(count / (sample.sampleRate * rate)));
++   }
++   m_pManager->RunLater(kChunk, [this, slot, generation]() { LoopBallRoll(slot, generation); });
+ }
+ 
+ void PUPSoundBank::PlayBallRoll(int slot, int x, int vol, double speed, bool pinup20)
+@@ -156,6 +188,8 @@ void PUPSoundBank::PlayBallRoll(int slot, int x, int vol, double speed, bool pin
+       roll.playing = true;
+       roll.generation++;
+       roll.streamId = m_nextStreamId++;
++      roll.pos = 0;
++      roll.queuedUntil = {};
+       LoopBallRoll(slot, roll.generation);
+    }
+ }
+diff --git a/plugins/pup/PUPSound.h b/plugins/pup/PUPSound.h
+index b71c837..bae8114 100644
+--- a/plugins/pup/PUPSound.h
++++ b/plugins/pup/PUPSound.h
+@@ -6,6 +6,8 @@
+ 
+ #include <unordered_dense.h>
+ 
++#include <chrono>
++
+ namespace PUP {
+ 
+ class PUPManager;
+@@ -40,9 +42,11 @@ private:
+       int x = 0;
+       float rate = 1.f;
+       uint64_t generation = 0;
++      int pos = 0; // Added by Cyber Pinball, 2026-12-22 (patched Cyber Pinball 33): next frame of the loop to queue
++      std::chrono::steady_clock::time_point queuedUntil {}; // end of the audio already queued, in wall time
+    };
+ 
+-   bool Queue(uint32_t streamId, const Sample& sample, int volume, int x, float rate = 1.f);
++   bool Queue(uint32_t streamId, const Sample& sample, int volume, int x, float rate = 1.f, int start = 0, int count = -1);
+    void PlayBallRoll(int slot, int x, int vol, double speed, bool pinup20);
+    void LoopBallRoll(int slot, uint64_t generation);
+ 

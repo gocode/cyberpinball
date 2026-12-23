@@ -8,7 +8,6 @@
 import {
   GUEST_EXIT_ACTIONS,
   guestExitAllowed,
-  guestHasExit,
   loadGuestExits,
   mayChooseGuestExits,
   saveGuestExit,
@@ -23,6 +22,11 @@ export interface GuestExitsHost {
   dataDir: string;
   /** Le rôle qui joue (profile-rights.ts) : « invite » en mode invité. */
   role(): ProfileType;
+  /**
+   * Le profil Enfant qui joue a reçu « Éteindre la borne » dans ses restrictions (profile-child.ts) : relu depuis le fichier
+   * à chaque appel, pour qu'un réglage retiré juste avant d'agir ferme la porte. Absent : jamais.
+   */
+  childMayShutdown?(): boolean;
   library: { openCustom(build: () => Built, at?: number): void; leave(): void };
   /** Profils allumés : « Qui joue ? » s'ouvre ; undefined, profils éteints. */
   switchPlayer?(): boolean;
@@ -42,8 +46,12 @@ function exitLabel(action: GuestExitAction): string {
 
 export function createGuestExits(host: GuestExitsHost) {
   const exits = () => loadGuestExits(host.dataDir);
-  /** Revérifié à chaque geste : le réglage du profil principal et le rôle du moment. */
-  const allows = (action: GuestExitAction) => guestExitAllowed(host.role(), action, exits());
+  /** Revérifié à chaque geste : le réglage du profil principal (invité, ou restrictions de l'Enfant) et le rôle du moment. */
+  const allows = (action: GuestExitAction) => {
+    const role = host.role();
+    return guestExitAllowed(role, action, exits(), role === 'enfant' && host.childMayShutdown?.() === true);
+  };
+  const hasExit = () => GUEST_EXIT_ACTIONS.some(allows);
 
   function refuse(action: GuestExitAction): void {
     host.log(`Mode invité : sortie « ${action} » refusée (réglage du profil principal).`); // i18n-ignore : journal
@@ -58,7 +66,7 @@ export function createGuestExits(host: GuestExitsHost) {
 
   /** L'écran de l'invité : changer de joueur, puis chaque sortie permise ; Retour ramène à la roue. */
   function open(): boolean {
-    if (!guestHasExit(host.role(), exits())) return false;
+    if (!hasExit()) return false;
     const back = () => host.library.leave();
     const reopen = () => open() || back();
     host.library.openCustom(() => {
@@ -71,7 +79,7 @@ export function createGuestExits(host: GuestExitsHost) {
       return {
         heading: t('Éteindre ou quitter'),
         icon: 'power',
-        lead: t('Mode invité : le profil principal a choisi ce qui reste ouvert ici.'),
+        lead: host.role() === 'enfant' ? t('Le profil principal a choisi ce qui reste ouvert ici.') : t('Mode invité : le profil principal a choisi ce qui reste ouvert ici.'),
         sections: [],
         actions,
         back,
@@ -105,7 +113,7 @@ export function createGuestExits(host: GuestExitsHost) {
 
   return {
     /** L'invité a au moins une sortie permise (l'indice « Retour : éteindre ou quitter »). */
-    available: () => guestHasExit(host.role(), exits()),
+    available: hasExit,
     allows,
     open,
     settings,

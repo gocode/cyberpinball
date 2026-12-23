@@ -5,7 +5,7 @@
 // remet ensuite (app/src/game-audio-route.ts). Ici, seulement la décision, sans toucher à Windows.
 // Lignes de journal : en français seulement, comme celles du reste du journal.
 
-import { audioScreen } from './audio';
+import { audioScreen, audioWithCurrentEndpoints } from './audio';
 import type { AudioRole, CabinetAudio, ObservedAudioOutput, ObservedDisplay } from './model';
 
 export interface GameAudioRoute {
@@ -146,7 +146,9 @@ function why(wanted: WantedGameOutput): string {
  * ne répond pas ; `outputs` : les sorties actives ; `audio` : l'étape « Son »). Une sortie voulue absente
  * des sorties actives (écran éteint, carte débranchée) n'est jamais posée : Windows garde la sienne.
  */
-export function gameAudioRoute(input: { defaultId: string | undefined; outputs: readonly ObservedAudioOutput[]; audio: CabinetAudio | undefined; displays?: readonly ObservedDisplay[]; order?: readonly AudioRole[] }): GameAudioRoute {
+export function gameAudioRoute(given: { defaultId: string | undefined; outputs: readonly ObservedAudioOutput[]; audio: CabinetAudio | undefined; displays?: readonly ObservedDisplay[]; order?: readonly AudioRole[] }): GameAudioRoute {
+  // Sortie recréée par Windows sous un autre identifiant : retrouvée par son ContainerId, comme pour VPX.
+  const input = { ...given, audio: audioWithCurrentEndpoints(given.audio, given.outputs) };
   const wanted = wantedGameOutput(input.audio, input.outputs, input.displays, input.order);
   if (!wanted) return { line: 'aucune sortie à l’étape « Son » : la sortie par défaut de Windows reste celle du jeu.' }; // i18n-ignore : journal
   const seen = input.outputs.find((o) => same(o.endpointId, wanted.id));

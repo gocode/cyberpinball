@@ -34,6 +34,7 @@ import {
   writeLedAnimations,
   type BackboardContent,
   type CabinetLeds,
+  type FullDmdWorld,
   type LedAnimationSettings,
   type LedGrid,
 } from '@cyberpinball/core';
@@ -54,6 +55,8 @@ export interface LedAnimationContext {
   tableKey?: string;
   /** Position de cette table dans la roue : donne le sens du balayage. */
   index?: number;
+  /** Monde de la table montrée (backdropWorld, comme son fond FullDMD) : l'animation de la grille à la roue. */
+  world?: FullDmdWorld;
   /** Table dont la fiche est ouverte dans la bibliothèque. */
   ficheKey?: string;
   /** Teinte de la table montrée (#rrggbb), mesurée et gardée par table-tint.ts. */

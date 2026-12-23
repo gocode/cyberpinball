@@ -158,4 +158,39 @@ export const messages: Record<string, string> = {
   'le serveur du DMD ne tient pas l’afficheur (« Image du front-end : oui » le démarre ; un PIN2DMD le démarre d’office)': 'the DMD server does not hold the display ("Menu image: yes" starts it; a PIN2DMD starts it by default)',
   'le plugin PUP est coupé': 'the PUP plugin is turned off',
   'toujours': 'always',
+  // dmd-reel-ini.ts, dmd-reel-partie.ts, hardware-dmd-menu.ts
+  '[Plugin.DMDUtil] Enable = {value} : VPX n’ouvre aucun DMD pendant les parties, le DMD réel restera noir.':
+    '[Plugin.DMDUtil] Enable = {value}: VPX opens no DMD during games, the real DMD will stay dark.',
+  '[Plugin.DMDUtil] DMDServer = {value} : VPX n’envoie pas ses images au serveur du DMD, le DMD réel restera noir pendant les parties.':
+    '[Plugin.DMDUtil] DMDServer = {value}: VPX does not send its images to the DMD server, the real DMD will stay dark during games.',
+  '[Plugin.DMDUtil] DMDServerAddr = {value} n’est ni une adresse IPv4 ni un nom d’hôte valide : VPX plantera au lancement de chaque table à DMD (« A buggy plugin has put VPX in an invalid state »).':
+    '[Plugin.DMDUtil] DMDServerAddr = {value} is neither an IPv4 address nor a valid host name: VPX will crash when launching every table with a DMD ("A buggy plugin has put VPX in an invalid state").',
+  '[Plugin.DMDUtil] DMDServerAddr = {value} : le serveur du DMD n’écoute que la borne ({expected}), VPX ne l’atteindra pas et le DMD réel restera noir.':
+    '[Plugin.DMDUtil] DMDServerAddr = {value}: the DMD server only listens on the cabinet ({expected}), VPX will not reach it and the real DMD will stay dark.',
+  '[Plugin.DMDUtil] DMDServerPort = {value} : le serveur du DMD écoute le port {expected}, VPX ne l’atteindra pas et le DMD réel restera noir.':
+    '[Plugin.DMDUtil] DMDServerPort = {value}: the DMD server listens on port {expected}, VPX will not reach it and the real DMD will stay dark.',
+  '[Plugin.DMDUtil] PIN2DMD = {value} : le module DMD de cette version de VPX ne sait pas piloter un PIN2DMD, seul le serveur du DMD le fait ; le DMD réel restera noir.':
+    '[Plugin.DMDUtil] PIN2DMD = {value}: the DMD module of this VPX version cannot drive a PIN2DMD, only the DMD server does; the real DMD will stay dark.',
+  'Les valeurs de Cyber Pinball pour le DMD réel : DMDServer = 1, DMDServerAddr = {addr}, DMDServerPort = {port}, PIN2DMD = 0.':
+    'Cyber Pinball\'s values for the real DMD: DMDServer = 1, DMDServerAddr = {addr}, DMDServerPort = {port}, PIN2DMD = 0.',
+  'Une adresse impossible n’est pas gardée : Valider la remet à {addr}, les autres valeurs sont gardées.':
+    'An impossible address is not kept: Confirm puts it back to {addr}, the other values are kept.',
+  'VPX a pourtant tenté de joindre le serveur du DMD à {addr}':
+    'VPX did try to reach the DMD server at {addr}',
+  'VPX n’a même pas essayé de le joindre (aucune ligne « Connecting DMDServer » dans vpinball.log)':
+    'VPX did not even try to reach it (no "Connecting DMDServer" line in vpinball.log)',
+  ' ; le plugin CyberPinballDmd est éteint dans VPinballX.ini ([Plugin.CyberPinballDmd] Enable = 0)':
+    '; the CyberPinballDmd plugin is turned off in VPinballX.ini ([Plugin.CyberPinballDmd] Enable = 0)',
+  'DMD réel : aucun client VPX ne s’est connecté au serveur du DMD pendant la partie, le DMD est resté noir. {reason}{plugin}.':
+    'Real DMD: no VPX client connected to the DMD server during the game, the DMD stayed dark. {reason}{plugin}.',
+  'Cause : VPX a tenté de joindre le serveur du DMD à « {addr} », qui n’est ni une adresse IPv4 ni un nom d’hôte valide, et son module DMD a planté. Remets [Plugin.DMDUtil] DMDServerAddr = 127.0.0.1 (Menu système > Ma borne > DMD et LED > « DMD réel » : « Remettre les réglages de VPX pour le DMD »).':
+    'Cause: VPX tried to reach the DMD server at "{addr}", which is neither an IPv4 address nor a valid host name, and its DMD module crashed. Put [Plugin.DMDUtil] DMDServerAddr = 127.0.0.1 back (System menu > My cabinet > “DMD and LEDs” > “Real DMD”: “Put back VPX’s DMD settings”).',
+  'Remettre les réglages de VPX pour le DMD':
+    'Put back VPX\'s DMD settings',
+  'Remet [Plugin.DMDUtil] aux valeurs de Cyber Pinball (serveur du DMD à 127.0.0.1, port 6789), pour que VPX envoie ses images au DMD réel':
+    'Puts [Plugin.DMDUtil] back to Cyber Pinball\'s values (DMD server at 127.0.0.1, port 6789), so that VPX sends its images to the real DMD',
+  'Réglages de VPX remis ({keys}). Appliqué au lancement de la prochaine partie.':
+    'VPX settings put back ({keys}). Applied when the next game starts.',
+  'Rien à remettre : VPinballX.ini est déjà d’accord.':
+    'Nothing to put back: VPinballX.ini already agrees.',
 };

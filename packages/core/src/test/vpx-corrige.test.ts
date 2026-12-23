@@ -689,6 +689,24 @@ test('série 29 : la copie d’un écran PuP sur un flasher est redessinée à c
     assert.ok(fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', doc), 'utf8').includes('29-pup-copie-flasher-a-chaque-image.patch'), doc + ' décrit le correctif');
 });
 
+test('série 33 : la bille qui roule d’un PuP-Pack suit le script par tranches de 50 ms', () => {
+  // 22/12/2026, Masters of the Universe (Future Pinball, PinEvent V2) avec Cyber Pup : le script envoie ballroll0.wav toutes les
+  // 100 ms (volume 5 puis 0) ; le plugin mettait l'échantillon entier en file au volume du premier appel, et la bille roulait
+  // plusieurs secondes après s'être tue.
+  const diff = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs', '32-pup-bille-qui-roule-suit-le-script.patch'), 'utf8');
+  assert.doesNotMatch(diff, /\r/, 'fins de ligne LF, comme les sources');
+  assert.deepEqual([...diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]), ['plugins/pup/PUPSound.cpp', 'plugins/pup/PUPSound.h']);
+  assert.match(diff, /\(patched Cyber Pinball 33\)/);
+  const added = diff.split('\n').filter((l) => /^\+(?!\+\+)/.test(l)).map((l) => l.slice(1)).join('\n');
+  assert.match(added, /constexpr double kChunk = 0\.05, kAhead = 0\.1;/, 'tranches de 50 ms, 100 ms d’avance');
+  assert.match(added, /Queue\(roll\.streamId, sample, roll\.volume, roll\.x, roll\.rate, roll\.pos, count\)/, 'chaque tranche prend le dernier volume, la position et la vitesse');
+  assert.match(added, /const int k = \(start \+ i\) % sample\.frames;/, 'la tranche reboucle sur la fin de l’échantillon');
+  const removed = diff.split('\n').filter((l) => /^-(?!--)/.test(l)).map((l) => l.slice(1)).join('\n');
+  assert.match(removed, /Queue\(roll\.streamId, \*roll\.sample, roll\.volume, roll\.x, roll\.rate\);/, 'plus d’échantillon entier par tour de boucle');
+  for (const doc of ['LISEZMOI.md', 'README.md'])
+    assert.ok(fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', doc), 'utf8').includes('32-pup-bille-qui-roule-suit-le-script.patch'), doc + ' décrit le correctif');
+});
+
 test('série 30 : la copie d’un écran PuP sur un flasher reprend l’image du fronton sans faire avancer la vidéo', () => {
   // 15/12/2026 : avec la série 29, la copie (120 Hz) et la fenêtre du fronton (60 Hz) faisaient toutes deux avancer la vidéo ;
   // selon celle qui envoyait l'image en premier, le fronton montrait la nouvelle ou la précédente : saccades par moments

@@ -152,7 +152,10 @@ test('packs de la table : le DMD du pack (écran 5) ou le fronton sont lus dans 
 test('branchement : dmdext épargné quand le pack de la table dessine le DMD, le suivi de PinUP Player tourne chaque seconde avec celui du fronton', () => {
   const frontend = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
   const zen = frontend.slice(frontend.indexOf('async function playPinballFx('), frontend.indexOf('async function play(table'));
-  assert.match(zen, /futurePinballPackScreens\(table\.folder, \{ pupVideos: pinupPupVideos\(\) \}\)/, 'le PinUP Player de la borne est décrit : un pack sans pilote ne compte pas');
+  // Le PinUP Player de la borne est décrit (un pack sans pilote ne compte pas), sauf quand Cyber Pup joue le pack à sa place.
+  assert.match(zen, /futurePinballPackScreens\(table\.folder, fpPackPinup\(table\.file, table\.folder\)\)/, 'les écrans du pack suivent la décision de Cyber Pup');
+  const launch = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'cyberpup-launch.ts'), 'utf8');
+  assert.match(launch, /pupVideos: pinupPupVideos\(\)/, 'sans Cyber Pup, le PinUP Player de la borne est décrit');
   assert.match(zen, /describeUnusablePacks\(fpPackScreens\)/);
   assert.match(zen, /fp && !\(fpPackScreens\?\.unusable\.length && !fpPackScreens\.usable\)\s*\? createFuturePinballPupWatch/, 'pas de suivi de PinUP Player quand aucun pack ne peut tourner');
   assert.match(zen, /wantsDmd: Boolean\(menuAssignments\.dmd\) && !fpPackScreens\?\.fullDmd/);

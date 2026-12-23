@@ -601,4 +601,14 @@ test('DMD d\u2019une partie de Future Pinball que le jeu ne remplit pas : noir, 
   assert.deepEqual(momentScreen('browse', 'dmd', { game: 'animated', blank: true }), { media: 'role', play: 'animated' }, 'seulement en partie');
   const frontend = fs.readFileSync(path.join(__dirname, '..', '..', '..', '..', 'app', 'src', 'frontend.ts'), 'utf8');
   assert.match(frontend, /blank: backboxCutRoles\.has\(r\) \|\| blankGameDmd\(r, \{ emulator: playing\?\.emulator \?\? '', occupied: occupied\.has\(r\)/);
+  assert.match(frontend, /blankGameDmd\(r, \{ emulator: [^\n]*?, stern: Boolean\(sternGame\), grille: frontGrille\.shown\(\) \}/, 'la table UnSpike et la grille sont transmises');
+});
+
+test('partie : table UnSpike, la zone du DMD ne montre jamais le repli autour de l\u2019image du jeu Stern (PinCab, 22/12/2026)', () => {
+  const stern = { emulator: 'vpx', occupied: false, mediaUrl: undefined, stern: true };
+  assert.equal(blankGameDmd('dmd', stern), true, 'sans média : rien, pas de rectangle noir au titre');
+  assert.equal(blankGameDmd('dmd', { ...stern, grille: true, mediaUrl: 'cp-media://dmd.mp4' }), true, 'sur la grille : le panneau autour de l\u2019image, même avec un média');
+  assert.equal(blankGameDmd('dmd', { ...stern, mediaUrl: 'cp-media://dmd.mp4' }), false, 'hors grille : le média de la table reste');
+  assert.equal(blankGameDmd('dmd', { ...stern, grille: true, occupied: true }), false, 'un écran occupé suit sa propre règle');
+  assert.equal(blankGameDmd('backglass', { ...stern, grille: true }), false);
 });

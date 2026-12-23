@@ -528,7 +528,9 @@ const SCRIPT = /* i18n-ignore : script de page, du code ; ses constats vont au r
   // (packages/core/src/reading.ts), ce qu'il dit par data-reading (texte d'un écran du menu, détail
   // des réglages de VPX). Sans lui, seules la molette et la barre de défilement l'atteignent : les
   // nouveautés d'une mise à jour restaient hors d'atteinte sur le PinCab (30 octobre 2026). Une
-  // liste de choix sans choix courant le dit par data-choices.
+  // liste de choix sans choix courant le dit par data-choices. Une liste qui a de quoi choisir est
+  // atteinte en entier : au-delà de son premier ou de son dernier élément, et entre deux éléments
+  // éloignés, les flippers la font défiler (packages/core/src/listpaging.ts).
   for (const el of document.querySelectorAll('*')) {
     if (!scrollsY(el) || !shown(el) || el.closest('[data-reading], [data-choices]')) continue;
     if (el.querySelector('[data-act], .selected, .current')) continue;

@@ -450,6 +450,32 @@ test('afficheur : des deux, celui qui remplit le mieux l’écran du DMD, quel q
   }
 });
 
+test('DMD seul (Grille du fronton) : l’afficheur en forme de DMD, jamais un 16:9, même sur une zone FullDMD', () => {
+  // Borne à deux écrans, 21/12/2026 : la zone sous le fronton passait pour un FullDMD et le front-end
+  // y montrait l'image 16:9 de la table, petite au milieu de la bande.
+  const wide = cabinet({ width: 1920, height: 1080 });
+  const cases: { files: [string, Buffer][]; shown: string | undefined; type?: 'DMD' | 'FullDMD' }[] = [
+    { files: [[`(DMD) ${T2}.mp4`, mp4(2560, 1080)], [`(FullDMD) ${T2}.mp4`, mp4(1440, 810)]], shown: `(DMD) ${T2}.mp4`, type: 'DMD' },
+    // Libellés inversés : le 4:1 rangé en FullDMD.
+    { files: [[`(DMD) ${T2}.mp4`, mp4(1920, 1080)], [`(FullDMD) ${T2}.png`, png(1024, 256)]], shown: `(FullDMD) ${T2}.png`, type: 'FullDMD' },
+    // Un FullDMD seul, en 4:1 : c'est un DMD.
+    { files: [[`(FullDMD) ${T2}.png`, png(1024, 256)]], shown: `(FullDMD) ${T2}.png`, type: 'FullDMD' },
+    // Un FullDMD seul, en 16:9 : pas montré, les points du DMD à sa place.
+    { files: [[`(FullDMD) ${T2}.mp4`, mp4(1920, 1080)]], shown: undefined },
+  ];
+  for (const [i, c] of cases.entries()) {
+    const f = fixture();
+    for (const [name, data] of c.files) f.put(name, data);
+    const r = resolveRoleMedia(f.t2, f.root, 'dmd', { cabinet: wide, dmdOnly: true });
+    assert.equal(r.file && path.basename(r.file), c.shown, `cas ${i}`);
+    if (c.type) assert.equal(r.foundType, c.type, `cas ${i}`);
+    else assert.equal(r.fallback, 'dmd-dots', `cas ${i}`);
+    // Sans le réglage, la même zone garde le FullDMD 16:9.
+    if (!c.shown) assert.equal(resolveRoleMedia(f.t2, f.root, 'dmd', { cabinet: wide }).foundType, 'FullDMD', `cas ${i}, sans DMD seul`);
+    fs.rmSync(f.root, { recursive: true });
+  }
+});
+
 test('afficheur : un FullDMD de la table se reconnaît à sa forme, pas à son libellé', () => {
   // Agentic (09/12/2026) : son image FullDMD, cadre de DMD compris, rangée en « (DMD) » 16:9 ; le
   // front-end la prenait pour « pas de média FullDMD » et posait le fond animé dessus, roue et partie.

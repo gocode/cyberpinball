@@ -40,6 +40,7 @@ export const PUBLISHED_NATIVE = [
   'natif/cyberpinball-pac/plugin-cyberpinballpac64.dll',
   'natif/cyberpinball-pac/pin2color64.dll',
   'natif/dmdserver/cyberpinball-dmdserver.exe',
+  'natif/cyberpup/cyberpup.exe',
 ];
 
 /** Tout ce qu'un paquet publié doit avoir (publier.mjs). */

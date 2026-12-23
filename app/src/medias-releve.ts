@@ -27,6 +27,7 @@ import {
   packDrawsDmd,
   packScreens,
   playedPup,
+  pupDmdRoot,
   pupWindows,
   readDmdPlaces,
   readInfo,
@@ -55,11 +56,15 @@ export interface DisplayContext {
   appDir: string;
   vpxVersion: string | undefined;
   converter?: Pick<Converter, 'mediaFrames'>;
+  /** Grille du fronton en mode DMD (FrontGrille.dmdOnly) : la fenêtre du DMD est une bande de DMD. */
+  dmdOnly?: boolean;
+  /** Table UnSpike : l'écran du jeu Stern a sa propre fenêtre sur l'écran du DMD. */
+  stern?: boolean;
 }
 
-function cabinetDmd(cabinet: CabinetConfiguration | undefined): DmdScreenKind {
+function cabinetDmd(cabinet: CabinetConfiguration | undefined, dmdOnly = false): DmdScreenKind {
   if (!cabinet?.roles.dmd) return 'none';
-  return dmdKindOf(cabinet) === 'dmd' ? 'dmd41' : 'fulldmd';
+  return dmdOnly || dmdKindOf(cabinet) === 'dmd' ? 'dmd41' : 'fulldmd';
 }
 
 async function b2sFacts(table: TableEntry, ctx: DisplayContext): Promise<DisplayFacts['b2s']> {
@@ -81,7 +86,7 @@ function packFacts(table: TableEntry, facts: ScriptFacts | undefined): DisplayFa
       const screens = packScreens(findPackRoot(dir) ?? dir);
       if (!screens.length) continue;
       const windows = pupWindows(screens);
-      return { backglass: windows.backglass, dmd: packDrawsDmd(dir), topper: windows.topper, playfield: [], writesScore: Boolean(facts && playedPup(facts)?.labels) };
+      return { backglass: windows.backglass, dmd: packDrawsDmd(dir), dmdFull: pupDmdRoot(screens) === 5, topper: windows.topper, playfield: [], writesScore: Boolean(facts && playedPup(facts)?.labels) };
     } catch {
       continue;
     }
@@ -99,7 +104,7 @@ const hasMedia = (table: TableEntry, ctx: DisplayContext, role: 'backglass' | 'd
 
 /** Les faits de la table sur cette borne. */
 export async function displayFactsFor(table: TableEntry, ctx: DisplayContext): Promise<DisplayFacts> {
-  const dmd = cabinetDmd(ctx.cabinet);
+  const dmd = cabinetDmd(ctx.cabinet, ctx.dmdOnly);
   let frame = false;
   if (dmd === 'fulldmd') {
     try {
@@ -110,8 +115,9 @@ export async function displayFactsFor(table: TableEntry, ctx: DisplayContext): P
     }
   }
   return {
-    cabinet: { dmd, topper: Boolean(ctx.cabinet?.roles.topper) },
+    cabinet: { dmd, topper: Boolean(ctx.cabinet?.roles.topper), ...(ctx.dmdOnly && dmd === 'dmd41' ? { grille: true } : {}) },
     drawsDmd: Boolean(ctx.facts?.drawsDmd),
+    ...(ctx.stern ? { stern: true } : {}),
     ...(await b2sFacts(table, ctx).then((b2s) => (b2s ? { b2s } : {}), () => ({}))),
     ...((): { pack?: DisplayFacts['pack'] } => {
       const pack = packFacts(table, ctx.facts);

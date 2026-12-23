@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import {
   DEFAULT_FRONT_GRILLE,
   FRONT_GRILLE_BACK_COLORS,
+  FRONT_GRILLE_BACK_COLOR_LABELS,
   FRONT_GRILLE_SHAPES,
   FRONT_GRILLE_TINTS,
   frontGrilleLayout,
@@ -29,23 +30,34 @@ function fronton(dmd: Zone, backglass: Zone = { x: 0, y: 0, width: 1, height: 0.
 const DMD: Zone = { x: (1920 - 920) / 2 / 1920, y: (1080 - 255) / 1080, width: 920 / 1920, height: 230 / 1080 };
 
 test('grille du fronton : réglage par défaut, la maquette retenue', () => {
-  assert.deepEqual(DEFAULT_FRONT_GRILLE, { on: true, shape: 'round', material: 'metal', backMaterial: 'brushed', backColor: 'natural', backglass: 'ratio', leds: 'ring' });
+  // DMD seul par défaut : le plus lisible dans la bande (retour d'essai, 21/12/2026).
+  assert.deepEqual(DEFAULT_FRONT_GRILLE, { on: true, shape: 'round', material: 'metal', backMaterial: 'brushed', backColor: 'natural', backglass: 'ratio', leds: 'ring', dmdMedia: 'dmd', dmdMargin: 'none', ledDensity: 'dense' });
   assert.deepEqual(DEFAULT_MENU_MEDIA_SETTINGS.frontGrille, DEFAULT_FRONT_GRILLE);
 });
 
 test('grille du fronton : un réglage abîmé revient au défaut, champ par champ', () => {
   assert.deepEqual(normalizeFrontGrille(undefined), DEFAULT_FRONT_GRILLE);
   assert.deepEqual(normalizeFrontGrille('rond'), DEFAULT_FRONT_GRILLE);
-  assert.deepEqual(normalizeFrontGrille({ on: false, shape: 'oval', material: 'bois', backMaterial: 'carbon', backColor: 'teal', backglass: 'under', leds: 42 }), {
+  assert.deepEqual(normalizeFrontGrille({ on: false, shape: 'oval', material: 'bois', backMaterial: 'carbon', backColor: 'slate-3', backglass: 'under', leds: 42, dmdMedia: 'fulldmd' }), {
     on: false,
     shape: 'oval',
     material: 'metal',
     backMaterial: 'carbon',
-    backColor: 'teal',
+    backColor: 'slate-3',
     backglass: 'under',
     leds: 'ring',
+    dmdMedia: 'fulldmd',
+    dmdMargin: 'none',
+    ledDensity: 'dense',
   });
+  assert.equal(normalizeFrontGrille({ dmdMedia: 'video' }).dmdMedia, 'dmd');
+  assert.equal(normalizeFrontGrille({ dmdMargin: 'large', ledDensity: 'max' }).dmdMargin, 'large');
+  assert.equal(normalizeFrontGrille({ dmdMargin: 12, ledDensity: 'max' }).ledDensity, 'max');
+  assert.equal(normalizeFrontGrille({ dmdMargin: 12, ledDensity: 'huge' }).dmdMargin, 'none');
   assert.deepEqual(normalizeFrontGrille({ backMaterial: 'bois', backColor: 'rose', backglass: 'cover' }), DEFAULT_FRONT_GRILLE);
+  // Les six teintes vives d'avant le nuancier retrouvent la leur, en profondeur moyenne.
+  assert.equal(normalizeFrontGrille({ backColor: 'teal' }).backColor, 'teal-2');
+  assert.equal(normalizeFrontGrille({ backColor: 'red' }).backColor, 'brick-2');
   const saved = normalizeMenuMediaSettings({ frontGrille: { shape: 'slots', leds: 'matrix' } });
   assert.equal(saved.frontGrille.shape, 'slots');
   assert.equal(saved.frontGrille.leds, 'matrix');
@@ -118,8 +130,19 @@ test('grille du fronton : la vue reprend le réglage et au plus trois couleurs ;
   assert.equal(view.shape, 'round');
   assert.equal(view.backglass, 'ratio');
   assert.equal('on' in view, false);
+  // Marge du DMD : le DMD réduit au centre de sa zone, proportions gardées ; sans marge, la zone telle quelle.
+  assert.equal(view.dmdScale, 1);
+  assert.deepEqual(view.dmd, layout!.dmd);
+  const wide = frontGrilleView({ ...DEFAULT_FRONT_GRILLE, dmdMargin: 'large' }, layout, [])!;
+  assert.ok(Math.abs(wide.dmdScale - 0.6) < 1e-9);
+  const d = layout!.dmd;
+  assert.ok(Math.abs(wide.dmd.width / wide.dmd.height - d.width / d.height) < 1e-9);
+  assert.ok(Math.abs(wide.dmd.x + wide.dmd.width / 2 - (d.x + d.width / 2)) < 1e-9);
+  assert.ok(Math.abs(wide.dmd.y + wide.dmd.height / 2 - (d.y + d.height / 2)) < 1e-9);
+  assert.deepEqual(wide.band, layout!.band);
   // La teinte fixe arrive en #rrggbb ; naturelle et couleurs de la table gardent leur nom.
-  assert.equal(frontGrilleView({ ...DEFAULT_FRONT_GRILLE, backColor: 'teal' }, layout, [])?.backColor, FRONT_GRILLE_TINTS.teal);
+  assert.equal(frontGrilleView({ ...DEFAULT_FRONT_GRILLE, backColor: 'teal-2' }, layout, [])?.backColor, FRONT_GRILLE_TINTS['teal-2']);
+  assert.equal(frontGrilleView({ ...DEFAULT_FRONT_GRILLE, backColor: 'black' }, layout, [])?.backColor, '#000000');
   for (const backColor of FRONT_GRILLE_BACK_COLORS) assert.match(frontGrilleView({ ...DEFAULT_FRONT_GRILLE, backColor }, layout, [])?.backColor ?? '', /^(natural|table|#[0-9a-f]{6})$/);
   assert.equal(frontGrilleView({ ...DEFAULT_FRONT_GRILLE, on: false }, layout, []), undefined);
   assert.equal(frontGrilleView(DEFAULT_FRONT_GRILLE, undefined, []), undefined);
@@ -127,7 +150,17 @@ test('grille du fronton : la vue reprend le réglage et au plus trois couleurs ;
 
 test('grille du fronton : chaque forme a son résumé', () => {
   for (const shape of FRONT_GRILLE_SHAPES) assert.ok(frontGrilleSummary({ ...DEFAULT_FRONT_GRILLE, shape }).length > 0);
-  assert.equal(frontGrilleSummary({ ...DEFAULT_FRONT_GRILLE, shape: 'flat', backMaterial: 'carbon', backColor: 'red' }), 'panneau seul, carbone, rouge');
+  assert.equal(frontGrilleSummary({ ...DEFAULT_FRONT_GRILLE, shape: 'flat', backMaterial: 'carbon', backColor: 'brick-2' }), 'panneau seul, carbone, brique sombre');
   assert.equal(frontGrilleSummary({ ...DEFAULT_FRONT_GRILLE, shape: 'flat' }), 'panneau seul, brossé vertical');
   assert.equal(frontGrilleSummary({ ...DEFAULT_FRONT_GRILLE, on: false }), 'masquée');
+});
+
+test('grille du fronton : le nuancier reste sombre et sourd, trois cases par teinte', () => {
+  for (const [id, hex] of Object.entries(FRONT_GRILLE_TINTS)) {
+    const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+    assert.ok(Math.max(...c) <= 0x50, `${id} trop clair`);
+    assert.ok(Math.max(...c) - Math.min(...c) <= 0x36, `${id} trop saturé`);
+  }
+  assert.equal(FRONT_GRILLE_BACK_COLORS.length % 3, 0);
+  for (const color of FRONT_GRILLE_BACK_COLORS) assert.ok(FRONT_GRILLE_BACK_COLOR_LABELS[color].length > 0);
 });

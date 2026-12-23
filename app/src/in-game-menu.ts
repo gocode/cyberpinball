@@ -44,6 +44,7 @@ import {
   dmdMenuPanel,
   dmdParkedRect,
   dmdPlaceOf,
+  type DmdPlace,
   dmdPlaceSettings,
   scorePlaceOf,
   scoreZoneInWindow,
@@ -262,9 +263,16 @@ export function generalSpot(cabinet: CabinetConfiguration, screens: DmdScreen[])
  * [ScoreView] du .ini de la table ; sans place (ou son écran absent), les clés écrites la dernière
  * fois sont retirées et la table suit la disposition générale. Rend ce qui a été fait, pour le journal.
  */
-export function prepareDmdPlace(table: TableEntry, ctx: { cabinet: CabinetConfiguration; displays: ObservedDisplay[]; dataDir: string; format: VpxDisplayIdFormat }, score?: { keepWindow: boolean }): string | undefined {
+export function prepareDmdPlace(
+  table: TableEntry,
+  ctx: { cabinet: CabinetConfiguration; displays: ObservedDisplay[]; dataDir: string; format: VpxDisplayIdFormat },
+  score?: { keepWindow: boolean },
+  /** Place à défaut de celle de la table : la marge de la Grille du fronton (le DMD réduit au centre de sa zone). */
+  fallback?: DmdPlace,
+): string | undefined {
   const file = readDmdPlaces(ctx.dataDir);
-  const place = dmdPlaceOf(file, ctx.cabinet.id, table.id);
+  const own = dmdPlaceOf(file, ctx.cabinet.id, table.id);
+  const place = own ?? fallback;
   const display = place && matchScreens(ctx.cabinet.screens, ctx.displays).matched.get(place.screen);
   const ini = findTableIni(table.file);
   const key = writtenKey(ini.path);
@@ -281,6 +289,7 @@ export function prepareDmdPlace(table: TableEntry, ctx: { cabinet: CabinetConfig
   saveDmdPlaces(ctx.dataDir, { ...file, written: next });
   if (score?.keepWindow && place) return `Position du DMD (${table.id}) : la fenêtre garde toute la zone du DMD (PuP-Pack), la place de la table attend une partie sans lui.`; // i18n-ignore : journal
   if (place && !display) return `Position du DMD (${table.id}) : écran de la place enregistrée absent, position générale pour cette partie.`; // i18n-ignore : journal
+  if (place && !own) return `Position du DMD (${table.id}) : marge de la Grille du fronton (${update.written?.ScoreViewWidth} × ${update.written?.ScoreViewHeight} en ${update.written?.ScoreViewWndX}, ${update.written?.ScoreViewWndY})${update.content === undefined ? ', déjà écrite' : ''}.`; // i18n-ignore : journal
   if (place) return `Position du DMD (${table.id}) : ${place.hidden ? 'masqué' : `place de la table (${update.written?.ScoreViewWidth} × ${update.written?.ScoreViewHeight} en ${update.written?.ScoreViewWndX}, ${update.written?.ScoreViewWndY})`}${update.content === undefined ? ', déjà écrite' : ''}.`; // i18n-ignore : journal
   return update.content !== undefined ? `Position du DMD (${table.id}) : la table suit de nouveau la position générale.` : undefined; // i18n-ignore : journal
 }
