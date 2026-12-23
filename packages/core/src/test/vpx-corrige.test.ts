@@ -991,6 +991,21 @@ test('construction : un dossier de sources par série de correctifs, une constru
   assert.match(recette, /flag: 'wx'/, 'verrou pris de façon exclusive');
 });
 
+test('publication : constructions natives reprises, VPX corrigé certifié repris sans attendre le verrou', () => {
+  // 23/12/2026 : la fabrication effaçait tout build\ ; chaque publication recompilait les natifs de zéro et repassait
+  // par la construction du VPX corrigé (sorties de build\vpx-corrige effacées : certificat jamais valable), souvent
+  // derrière celle d'une autre session. Étape « Fichiers de l’application » : 36 à 68 min au lieu de quelques minutes.
+  const fabriquer = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'fabriquer.mjs'), 'utf8');
+  assert.doesNotMatch(fabriquer, /fs\.rmSync\(path\.join\(repo, 'build'\)/, 'build\\ n’est plus effacé en entier');
+  assert.match(fabriquer, /fs\.rmSync\(stage, \{ recursive: true, force: true \}\)/, 'seul le contenu de l’application repart de zéro');
+  for (const [nom, fn] of [['casque-vr', 'buildHeadset'], ['fp-son', 'buildFpSon'], ['unspike-vpxtool', 'buildVpxtool'], ['vision3d', 'buildVision3d'], ['dmdserver', 'buildDmdServer']]) {
+    assert.match(fabriquer, new RegExp(`natif\\('${nom}', \\(\\) => ${fn}\\(`), `${fn} : dossier repris, nouvel essai de zéro en cas d’échec`);
+  }
+  const recette = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'vpx-corrige.mjs'), 'utf8');
+  assert.match(recette, /if \(!clean && !dofOnly && reusedBuild\(cmake\)\) return VPX_CORRIGE_EXE;\s*return withBuildLock\(/, 'compilation certifiée reprise avant le verrou');
+  assert.match(recette, /const out = path\.join\(repo, 'build', 'vpx-corrige'\);/, 'le certificat relit build\\vpx-corrige, que la fabrication garde');
+});
+
 test('correctif 02 : « Fit Table » garde le haut de la table, réglages connus du schéma de la 5436 seulement', () => {
   // 21/11/2026 : sur un 16:9, « Fit Table » pouvait couper le fond du plateau (Attack from Mars : la soucoupe ; ViewSetup::SetWindowAutofit).
   const diff = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs', '02-cadrage-garde-le-haut.patch'), 'utf8');

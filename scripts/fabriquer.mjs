@@ -67,7 +67,30 @@ try {
 const { copyTree } = require(path.join(repo, 'packages', 'core', 'dist', 'copytree.js'));
 
 step('Regroupement (esbuild)');
-fs.rmSync(path.join(repo, 'build'), { recursive: true, force: true });
+// Seul le contenu de l'application repart de zéro. Les dossiers de construction natifs voisins (build\casque-vr,
+// build\vision3d, build\vpx-corrige…) restent : MSBuild n'y refait que ce qui a changé, et le certificat du VPX corrigé
+// relit build\vpx-corrige. Avant le 23/12/2026, tout build\ était effacé : chaque publication recompilait tous les
+// natifs de zéro et repassait par la construction du VPX corrigé (étape « Fichiers de l’application » de 36 à 68 min).
+fs.rmSync(stage, { recursive: true, force: true });
+
+/**
+ * Construction native par `build` dans build\<nom>, reprise d'une publication à l'autre. Un échec dans un dossier repris
+ * (compilation interrompue, outils mis à jour) est retenté une fois de zéro : un dossier abîmé ne bloque pas les
+ * publications suivantes. Une construction de plus d'une minute est dite (de quoi voir ce qui ralentit une publication).
+ */
+function natif(nom, build) {
+  const debut = Date.now();
+  const dir = path.join(repo, 'build', nom);
+  let fait = build();
+  if (!fait && fs.existsSync(dir)) {
+    console.log(`${nom} : construction échouée dans le dossier repris, nouvel essai de zéro.`);
+    fs.rmSync(dir, { recursive: true, force: true });
+    fait = build();
+  }
+  const s = Math.round((Date.now() - debut) / 1000);
+  if (s >= 60) console.log(`${nom} : ${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s de construction.`);
+  return fait;
+}
 const esbuild = require('esbuild');
 // Modules natifs du réseau des bornes : chargés par require-addon depuis le dossier de leur paquet.
 const NATIVE_NET = ['sodium-native', 'udx-native'];
@@ -107,7 +130,7 @@ for (const name of fs.readdirSync(installerDir)) {
 // menu dans le casque le dit (« compagnon absent »).
 {
   const { buildHeadset } = await import('./casque-vr.mjs');
-  const exe = buildHeadset({ quiet: true });
+  const exe = natif('casque-vr', () => buildHeadset({ quiet: true }));
   if (exe) {
     fs.mkdirSync(path.join(stage, 'natif'), { recursive: true });
     fs.copyFileSync(exe, path.join(stage, 'natif', path.basename(exe)));
@@ -133,7 +156,7 @@ for (const name of fs.readdirSync(installerDir)) {
 // qui sépare la musique (fronton) des bruits mécaniques (plateau) : natif\fp-son. Sans lui, le jeu garde sa sortie unique.
 {
   const { buildFpSon } = await import('./fp-son.mjs');
-  const dll = buildFpSon({ quiet: true });
+  const dll = natif('fp-son', () => buildFpSon({ quiet: true }));
   if (dll) {
     const dir = path.join(stage, 'natif', 'fp-son');
     fs.mkdirSync(dir, { recursive: true });
@@ -144,7 +167,7 @@ for (const name of fs.readdirSync(installerDir)) {
 // Préparation des tables UnSpike (app/src/unspike-table.ts) : natif\unspike.
 {
   const { buildVpxtool, VPXTOOL_FILES } = await import('./unspike-vpxtool.mjs');
-  const exe = buildVpxtool({ quiet: true });
+  const exe = natif('unspike-vpxtool', () => buildVpxtool({ quiet: true }));
   if (exe) {
     const dir = path.join(stage, 'natif', 'unspike');
     fs.mkdirSync(dir, { recursive: true });
@@ -158,7 +181,7 @@ for (const name of fs.readdirSync(installerDir)) {
 {
   const { buildVision3d, VISION3D_SOURCE, VPX_PLUGIN_BUILDS } = await import('./vision3d.mjs');
   const { PIN2COLOR_DLL } = await import('./pin2color.mjs');
-  const dll = buildVision3d({ quiet: true });
+  const dll = natif('vision3d', () => buildVision3d({ quiet: true }));
   if (dll) {
     const dir = path.join(stage, 'natif', 'vision3d');
     fs.mkdirSync(dir, { recursive: true });
@@ -220,7 +243,7 @@ for (const name of fs.readdirSync(installerDir)) {
 // avec les mêmes outils ; il charge le dmdutil64.dll de VPX. Sans eux, « Image du menu » dit qu'il manque.
 {
   const { buildDmdServer } = await import('./dmdserver.mjs');
-  const exe = buildDmdServer({ quiet: true });
+  const exe = natif('dmdserver', () => buildDmdServer({ quiet: true }));
   if (exe) {
     const dir = path.join(stage, 'natif', 'dmdserver');
     fs.mkdirSync(dir, { recursive: true });
@@ -249,7 +272,10 @@ for (const name of fs.readdirSync(installerDir)) {
 {
   const { buildVpxCorrige, VPX_CORRIGE_SOURCE, VPX_CORRIGE_PUP, VPX_CORRIGE_DOF, VPX_CORRIGE_DMDUTIL, VPX_CORRIGE_B2S, VPX_CORRIGE_INSPECTOR, VPX_CORRIGE_PINMAME_PLUGIN, VPX_CORRIGE_PINMAME } = await import('./vpx-corrige.mjs');
   try {
+    const debutVpx = Date.now();
     const exe = buildVpxCorrige({ quiet: true });
+    const s = Math.round((Date.now() - debutVpx) / 1000);
+    if (s >= 60) console.log(`VPX corrigé : ${Math.floor(s / 60)} min ${String(s % 60).padStart(2, '0')} s (construction ou attente de celle d'une autre session).`);
     const dir = path.join(stage, 'natif', 'vpx-corrige');
     fs.mkdirSync(dir, { recursive: true });
     fs.copyFileSync(exe, path.join(dir, path.basename(exe)));

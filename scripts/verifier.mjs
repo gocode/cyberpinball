@@ -160,6 +160,25 @@ export function touchedTests(changed, tests, all = tests) {
   return tests.filter((t) => names.has(t.name));
 }
 
+/**
+ * Parmi `tests`, ceux que passe la vérification d'une branche : les gardes du dépôt (// garde-depot), touchées ou non,
+ * et ceux qui importent ou citent un fichier changé. Rapides comme lents : tous les tests rapides passent une fois par
+ * lot, à la porte du train, et la suite lente complète une fois par préversion (scripts/publication-groupee.mjs).
+ * `relecteurs` (tests rapides) : aussi ceux qui relisent le dépôt sans le marqueur (relitLeDepot), une soixantaine de
+ * vérifications transversales (vocabulaire, couleurs, sorties…) qu'aucun fichier changé ne nomme. Les lents qui relisent
+ * le dépôt sans marqueur sont les gardes lourdes, laissées au train.
+ */
+export function testsDeBranche(changed, tests, all = tests, { relecteurs = false } = {}) {
+  const touched = new Set(touchedTests(changed, tests, all).map((t) => t.name));
+  return tests.filter((t) => t.garde || touched.has(t.name) || (relecteurs && relitLeDepot(t.source())));
+}
+
+/** Dépendances installées ou réglages de compilation : un tel changement touche tous les tests, sans qu'aucun ne le cite. */
+const TOUT_LE_DEPOT = /^(?:(?:app|packages\/[^/]+)\/)?(?:package-lock\.json|tsconfig[^/]*\.json)$/;
+
+/** La branche change-t-elle un fichier qui touche tous les tests (elle passe alors tous les tests rapides) ? */
+export const toucheTout = (changed) => changed.some((f) => TOUT_LE_DEPOT.test(f.replace(/\\/g, '/')));
+
 function parseArgs(argv) {
   const opts = { patterns: [], electron: false, modifies: false, build: true, base: 'proto/ecrans', name: undefined };
   for (let i = 0; i < argv.length; i++) {

@@ -23,11 +23,12 @@
 // parce que trois sessions la lançaient en même temps (5 à 17 min la suite, délais dépassés) ; et
 // 63 préversions, une par fusion, chacune déplaçant proto/ecrans sous les sessions en cours.
 
-import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { execFile, execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { promisify } from 'node:util';
 
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const BASE = 'proto/ecrans';
@@ -49,6 +50,14 @@ export function coordinationDir(cwd = REPO) {
   const common = path.resolve(cwd, git(['rev-parse', '--git-common-dir'], cwd));
   const dir = path.join(common, 'coordination');
   fs.mkdirSync(path.join(dir, 'certificats'), { recursive: true });
+  return dir;
+}
+
+/** Même dossier, sans bloquer l'appelant : un « git » synchrone coûtait 0,8 s au démarrage de la console (antivirus sur le lancement du processus, 22/12/2026). */
+export async function coordinationDirAsync(cwd = REPO) {
+  const { stdout } = await promisify(execFile)('git', ['rev-parse', '--git-common-dir'], { cwd, encoding: 'utf8' });
+  const dir = path.join(path.resolve(cwd, stdout.trim()), 'coordination');
+  await fs.promises.mkdir(path.join(dir, 'certificats'), { recursive: true });
   return dir;
 }
 
@@ -157,26 +166,37 @@ export function lockHolder(file) {
 
 /** Marqueur « le train attend une place de vérification » (train-attend.json), lu par les vérifications de branche. */
 export const TRAIN_ATTEND = 'train-attend.json';
-/** Un marqueur plus vieux que ça est ignoré, même si son processus vit encore (train figé : les branches ne s'arrêtent pas pour lui). */
-export const TRAIN_ATTEND_MAX_MS = 45 * 60_000;
+/**
+ * Un marqueur que le train n'a pas rafraîchi depuis ce délai est ignoré, même si son processus vit encore (train figé :
+ * les branches ne s'arrêtent pas pour lui). Le train qui attend le rafraîchit à chaque tour (10 s pour une place, 5 s
+ * pour des jetons). Avant le 23/12/2026, l'âge se comptait depuis le début de l'attente (45 min) : après une nuit
+ * d'attente, les branches ne le voyaient plus et prenaient chaque place libérée deux secondes avant lui (10:40, 11:20).
+ */
+export const TRAIN_ATTEND_MAX_MS = 2 * 60_000;
 
 /**
- * Le train attend-il une place ? Tant que c'est le cas, une vérification de branche ne prend pas la place qui se libère :
- * le train est sur le chemin de chaque préversion, les branches vérifiées attendent de toute façon derrière lui
- * (6/12/2026 : lot de 22 commits, 2 h 30 entre la suite et la préversion, dont une heure derrière les vérifications de branches).
+ * Le train attend-il une place ou des jetons de tests ? Tant que c'est le cas, une vérification de branche ne prend pas
+ * la place qui se libère, ni les jetons (jetons-tests.mjs) : le train est sur le chemin de chaque préversion, les branches
+ * vérifiées attendent de toute façon derrière lui (6/12/2026 : lot de 22 commits, 2 h 30 entre la suite et la préversion,
+ * dont une heure derrière les vérifications de branches).
  */
 export function trainWaiting(dir, now = Date.now()) {
   const held = readJson(path.join(dir, TRAIN_ATTEND));
-  return Boolean(held && alive(held.pid) && now - Date.parse(held.since) < TRAIN_ATTEND_MAX_MS);
+  return Boolean(held && alive(held.pid) && now - Date.parse(held.maj ?? held.since) < TRAIN_ATTEND_MAX_MS);
 }
 
-/** Pose (`on`) ou retire le marqueur du train pour le processus courant ; ne retire jamais celui d'un autre processus. */
+/**
+ * Pose ou rafraîchit (`on`), ou retire le marqueur du train pour le processus courant ; ne retire jamais celui d'un autre
+ * processus. À rappeler à chaque tour d'attente : c'est le rafraîchissement (`maj`) qui garde la priorité.
+ */
 export function markTrainWaiting(dir, on) {
   const file = path.join(dir, TRAIN_ATTEND);
   const held = readJson(file);
-  if (on) {
-    if (held?.pid !== process.pid) writeJson(file, { pid: process.pid, since: new Date().toISOString() });
-  } else if (held?.pid === process.pid) fs.rmSync(file, { force: true });
+  const now = new Date().toISOString();
+  // `since` suit aussi le rafraîchissement : une vérification lancée avant le 23/12/2026 compte l'âge depuis `since` ;
+  // le début de l'attente est gardé dans `debut`.
+  if (on) writeJson(file, { pid: process.pid, debut: held?.pid === process.pid && held.debut ? held.debut : now, since: now, maj: now });
+  else if (held?.pid === process.pid) fs.rmSync(file, { force: true });
 }
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

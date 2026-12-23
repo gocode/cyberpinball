@@ -23,9 +23,11 @@
 //    (scripts/reparation.mjs : session Claude en arrière-plan, une seule à la fois). Elle fusionnée, la
 //    suite lente repasse aussitôt ; verte, l'arrêt est levé et la file reprend dans l'ordre. Avant le
 //    11/12/2026, une suite lente rouge laissait partir les préversions (`bloque: false`) et le rouge restait.
-//    Arbre déjà certifié : si le candidat a exactement l'arbre d'une branche vérifiée verte
-//    (certificats/, écrits par avant-fusion.mjs après tous les tests rapides), les tests rapides ne sont
-//    pas repassés : compilation, traductions et audit seulement.
+//    Arbre déjà certifié : si le candidat a exactement l'arbre d'une vérification verte qui a passé
+//    tous les tests rapides (certificats/ de niveau « complete », avant-fusion.mjs --complete), les tests
+//    rapides ne sont pas repassés : compilation, traductions et audit seulement. Une vérification de
+//    branche ne passe plus que les tests qu'elle touche (niveau « ciblee », 23/12/2026) : la porte passe
+//    alors tous les tests rapides, une fois pour tout le lot.
 //    Rouge confirmé (fichier tombé aussi à part) : la branche fautive est cherchée sur les états
 //    successifs du lot, en ne rejouant que les fichiers en échec (dichotomie, scripts/avant-fusion.mjs
 //    recheckFailures). Elle est écartée : refus.json (branche, commit, fichiers, message), lu en tête de
@@ -67,8 +69,9 @@ import {
   readFlaky, recordFlaky, recordPublication, sleep, tryLock, writeJson,
 } from './coordination.mjs';
 import { outilsWindowsEnTete } from './chemin-windows.mjs';
+import { TRAIN_PID } from './jetons-tests.mjs';
 import { versionOnlyDiff } from './compilation-faite.mjs';
-import { PORTE, PORTE_CERTIFIEE, SANS_TESTS_RAPIDES } from './avant-fusion.mjs';
+import { NIVEAU_CIBLE, PORTE, PORTE_CERTIFIEE, SANS_TESTS_RAPIDES } from './avant-fusion.mjs';
 import { shortReport } from './sortie-tests.mjs';
 import { githubToken } from './jeton-github.mjs';
 import { resoudreNotesSupprimees } from './conflit-notes.mjs';
@@ -409,9 +412,10 @@ function solderLente(dir) {
 
 /**
  * La branche dont une vérification verte porte exactement sur l'arbre de `sha` : { branche, head, date },
- * ou undefined. Les certificats (avant-fusion.mjs) ne sont écrits qu'après tous les tests rapides,
- * sur un travail entièrement commité ; leur commit garde donc l'arbre vérifié. Un seul appel à git
- * pour tous les certificats (commits disparus ignorés).
+ * ou undefined. Les certificats (avant-fusion.mjs) ne sont écrits qu'après les tests, sur un travail
+ * entièrement commité ; leur commit garde donc l'arbre vérifié. Ceux d'une vérification de branche
+ * (niveau « ciblee » : seulement les tests qu'elle touche) ne valent pas pour toute la suite rapide et
+ * sont ignorés. Un seul appel à git pour tous les certificats (commits disparus ignorés).
  */
 export function certifiedBy(main, dir, sha) {
   const folder = path.join(dir, 'certificats');
@@ -421,7 +425,7 @@ export function certifiedBy(main, dir, sha) {
   } catch {
     return undefined;
   }
-  const certs = names.map((n) => ({ branche: n.replace(/\.json$/, ''), ...readJson(path.join(folder, n), {}) })).filter((c) => /^[0-9a-f]{40}$/.test(c.head ?? ''));
+  const certs = names.map((n) => ({ branche: n.replace(/\.json$/, ''), ...readJson(path.join(folder, n), {}) })).filter((c) => /^[0-9a-f]{40}$/.test(c.head ?? '') && c.niveau !== NIVEAU_CIBLE);
   if (!certs.length) return undefined;
   const r = spawnSync('git', ['cat-file', '--batch-check=%(objectname)'], { cwd: main, input: `${[`${sha}^{tree}`, ...certs.map((c) => `${c.head}^{tree}`)].join('\n')}\n`, encoding: 'utf8', windowsHide: true });
   const lines = (r.stdout ?? '').split(/\r?\n/);
@@ -1265,6 +1269,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const say = (text) => write(`[${new Date().toLocaleTimeString('fr-FR')}] ${text}\n`);
   // Suite et publication héritent de ce PATH, même si le train vient d'une session lancée depuis Git Bash.
   outilsWindowsEnTete();
+  // Les séries de tests du train passent avant celles des branches (jetons-tests.mjs) : ce processus seul, pas ses fils.
+  process.env[TRAIN_PID] = String(process.pid);
   try {
     // Le journal garde les derniers tours seulement.
     if (fs.statSync(journal).size > 2_000_000) fs.writeFileSync(journal, fs.readFileSync(journal, 'utf8').slice(-500_000));

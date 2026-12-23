@@ -170,3 +170,33 @@ test('vérification de branche : seulement les tests lents que la branche touche
   assert.deepEqual(slowTestsFor(all, { complete: false, changed: ['app/src/library.ts'] }).map((x) => x.name), ['roue.test.js']);
   assert.deepEqual(slowTestsFor(all, { complete: false, changed: ['app/src/nouvelle-fonction.ts'] }), []);
 });
+
+test('vérification de branche : tests rapides ciblés (touchés ou gardes) ; tous passent à la porte du train', async () => {
+  const { testsDeBranche } = await import('./verifier.mjs');
+  const t = (name, { garde = false, source = '' } = {}) => ({ name, slow: false, garde, source: () => source });
+  const all = [
+    t('puppack.test.js', { source: "import { lirePup } from '../puppack.js'" }),
+    t('traductions.test.js', { garde: true }),
+    t('roue.test.js', { source: "import '../../../app/dist/library.js'" }),
+  ];
+  assert.deepEqual(testsDeBranche(['packages/core/src/puppack.ts'], all).map((x) => x.name), ['puppack.test.js', 'traductions.test.js']);
+  assert.deepEqual(testsDeBranche(['scripts/rien.mjs'], all).map((x) => x.name), ['traductions.test.js'], 'les gardes passent toujours');
+  // Tests rapides : ceux qui relisent le dépôt sans marqueur passent aussi (vocabulaire, couleurs…).
+  const lit = 'readdir' + 'Sync';
+  const relecteur = t('vocabulaire.test.js', { source: `fs.${lit}(path.join(REPO_ROOT, 'app', 'renderer'))` });
+  assert.deepEqual(testsDeBranche(['scripts/rien.mjs'], [...all, relecteur], undefined, { relecteurs: true }).map((x) => x.name), ['traductions.test.js', 'vocabulaire.test.js']);
+  assert.deepEqual(testsDeBranche(['scripts/rien.mjs'], [...all, relecteur]).map((x) => x.name), ['traductions.test.js'], 'tests lents : les relecteurs sans marqueur sont les gardes lourdes du train');
+  // Dépendances ou compilation changées : aucun test ne les cite, tous sont touchés.
+  const { toucheTout } = await import('./verifier.mjs');
+  assert.equal(toucheTout(['package-lock.json']), true);
+  assert.equal(toucheTout(['packages/core/tsconfig.json']), true);
+  assert.equal(toucheTout(['app\\tsconfig.build.json']), true);
+  assert.equal(toucheTout(['package.json', 'app/src/library.ts']), false, 'un script npm de plus ne touche pas tout');
+  // La branche passe ses tests ciblés ; la porte du train (runAvantFusion avec train) les passe tous.
+  const source = fs.readFileSync(path.join(repo, 'scripts', 'avant-fusion.mjs'), 'utf8');
+  assert.match(source, /const changed = complete \|\| train \? undefined : changedFiles\(cwd, BASE\);/);
+  assert.match(source, /runControles\(\{ cwd, say, tests: testsRapides, cibles: changed \}\)/);
+  assert.match(source, /commit: verifie\.head, base: verifie\.base, niveau: NIVEAU_CIBLE/, 'certificat ciblé : la porte ne s’en sert pas pour sauter les tests rapides, même celle d’un train lancé avant (pas de `head`)');
+  const fusionner = fs.readFileSync(path.join(repo, 'scripts', 'fusionner.mjs'), 'utf8');
+  assert.match(fusionner, /\(cert\.head \?\? cert\.commit\) === head/, 'fusionner reconnaît le commit d’une vérification ciblée');
+});

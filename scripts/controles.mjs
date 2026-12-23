@@ -1,11 +1,12 @@
 // Contrôles express : tout ce qui ne demande ni Electron, ni Chromium, ni processus lancé, en une
 // passe, et TOUS les problèmes rapportés ensemble.
-//   npm run controles
+//   npm run controles              -> dans une branche : les tests rapides qu'elle touche et les gardes
+//   npm run controles -- --tout    -> tous les tests rapides (ce que fait la porte du train à chaque lot)
 //
-// Compilation (liens-espaces, sorties-orphelines, tsc), traductions, audit de publication, puis tous
-// les tests rapides : ceux-ci comprennent les gardes qui relisent tout le dépôt (écritures atomiques,
-// copies de dossiers, lectures bornées, i18n, vocabulaire, démonstrations…), qu'un `verifier --modifies`
-// ne lance pas quand le fichier fautif ne les nomme pas.
+// Compilation (liens-espaces, sorties-orphelines, tsc), traductions, audit de publication, puis les
+// tests rapides : toujours les gardes qui relisent tout le dépôt (écritures atomiques, copies de dossiers,
+// lectures bornées, i18n, vocabulaire, démonstrations…), qu'un `verifier --modifies` ne lance pas quand
+// le fichier fautif ne les nomme pas ; dans une branche, en plus, ceux qui touchent ses fichiers changés.
 //
 // Pourquoi : `avant-fusion` enchaînait `audit && build && traductions && tests` et s'arrêtait au premier
 // échec. Les sessions découvraient ainsi un problème par suite complète, à 8 minutes la suite
@@ -21,7 +22,7 @@ import { forgetCompilation, recordCompilation } from './compilation-faite.mjs';
 import { preparerDependances } from './dependances.mjs';
 import { coordinationDir, currentBranch, recordFlaky } from './coordination.mjs';
 import { failureDetails, fichiersEnEchec, shortReport, totals } from './sortie-tests.mjs';
-import { collectTests } from './verifier.mjs';
+import { changedFiles, collectTests, testsDeBranche, toucheTout } from './verifier.mjs';
 import { NODE_TEST_ARGS, argumentsDeTests } from './tests-node.mjs';
 import { TEST_FIGE_MS } from './veille-tests.mjs';
 import { avertissementsLents, lireDurees, reporterArgs } from './durees-tests.mjs';
@@ -260,8 +261,13 @@ export function problemLines(out, max = 15) {
 /**
  * Tous les contrôles express. Rend { ok, problems: [{ etape, lignes }] } ; écrit les journaux dans
  * <cwd>/tmp. `tests: false` pour s'arrêter avant les tests rapides.
+ * `cibles` : fichiers changés par une branche. Seuls passent alors les tests rapides qui les touchent et les gardes du
+ * dépôt (verifier.mjs, testsDeBranche) ; tous les autres passent à la porte du train, une fois par lot. Pourquoi
+ * (23/12/2026) : chaque branche relançait les 700 fichiers rapides, qui prenaient les 10 jetons de processus du poste ;
+ * les vérifications passaient l'une après l'autre (52 min d'attente de jetons, place tenue, pour 17 min de tests), et
+ * douze branches en une soirée ne laissaient passer presque aucune préversion.
  */
-export async function runControles({ cwd = here, tests = true, say = console.log, lecteurs = true } = {}) {
+export async function runControles({ cwd = here, tests = true, say = console.log, lecteurs = true, cibles } = {}) {
   const tmp = path.join(cwd, 'tmp');
   fs.mkdirSync(tmp, { recursive: true });
   const node = process.execPath;
@@ -306,9 +312,15 @@ export async function runControles({ cwd = here, tests = true, say = console.log
   }
   const compiled = !problems.some((p) => p.etape === 'compilation');
   if (!problems.some((p) => ['liens-espaces', 'sorties-orphelines', 'compilation'].includes(p.etape))) recordCompilation(cwd);
-  if (tests && compiled) {
-    const fast = collectTests(cwd).filter((t) => !t.slow);
-    say(`Contrôles : ${fast.length} fichiers de tests rapides…`);
+  const all = tests && compiled ? collectTests(cwd) : [];
+  const rapides = all.filter((t) => !t.slow);
+  // Dépendances ou réglages de compilation changés : tout est touché, tous les tests rapides passent.
+  const cible = Boolean(cibles) && !toucheTout(cibles);
+  const fast = cible ? testsDeBranche(cibles, rapides, all, { relecteurs: true }) : rapides;
+  if (tests && compiled && !fast.length) {
+    say(`Contrôles : aucun test rapide ne touche la branche, et aucune garde (${rapides.length} fichiers passent à la porte du train).`);
+  } else if (tests && compiled) {
+    say(cible ? `Contrôles : ${fast.length} fichiers de tests rapides touchés par la branche ou gardes qui relisent le dépôt (les ${rapides.length} passent à la porte du train)…` : `Contrôles : ${fast.length} fichiers de tests rapides…`);
     const { code, out, illisible, failing: files } = await runSerie({ cwd, files: fast.map((t) => t.file), log: path.join(tmp, 'controles-tests.txt'), timeoutMs: 20 * 60_000, say });
     // Un fichier rapide de plus de 60 s fixe la durée de toute la suite : signalé, jamais un échec.
     for (const l of avertissementsLents(lireDurees(cwd)?.fichiers ?? {})) say(l);
@@ -348,7 +360,17 @@ export function printControles(result, say = console.log) {
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const result = await runControles({ tests: !process.argv.includes('--sans-tests') });
+  // Dans une branche : les tests rapides qu'elle touche et les gardes, comme sa vérification (avant-fusion.mjs) ;
+  // `--tout` pour tous.
+  let cibles;
+  if (!process.argv.includes('--tout')) {
+    try {
+      if (currentBranch(here) !== 'proto/ecrans') cibles = changedFiles(here, 'proto/ecrans');
+    } catch {
+      // Hors d'une branche (ou proto/ecrans introuvable) : tous les tests rapides.
+    }
+  }
+  const result = await runControles({ tests: !process.argv.includes('--sans-tests'), cibles });
   printControles(result);
   process.exit(result.ok ? 0 : 1);
 }

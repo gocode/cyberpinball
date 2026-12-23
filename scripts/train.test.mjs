@@ -32,6 +32,12 @@ test('train : lot vérifié dans le candidat, arbre déjà certifié sans tests 
     // Certificat de la branche (avant-fusion.mjs : tous les tests rapides passés sur ce commit).
     writeJson(path.join(dir, 'certificats', 'certifiee.json'), { empreinte: 'x', head: certifiee, base: certifiee, niveau: 'branche', date: new Date().toISOString() });
     assert.deepEqual(certifiedBy(main, dir, certifiee), { branche: 'certifiee', head: certifiee, date: readJson(path.join(dir, 'certificats', 'certifiee.json')).date });
+    // Vérification de branche ciblée (23/12/2026 : seulement les tests qu'elle touche) : jamais de passe-droit à la porte,
+    // qui passe alors tous les tests rapides une fois pour le lot.
+    const ciblee = path.join(dir, 'certificats', 'ciblee.json');
+    writeJson(ciblee, { empreinte: 'y', head: bench.pendant, base: bench.pendant, niveau: 'ciblee', date: new Date().toISOString() });
+    assert.equal(certifiedBy(main, dir, bench.pendant), undefined, 'certificat ciblé ignoré');
+    fs.rmSync(ciblee, { force: true });
     const avant = git('rev-parse', 'HEAD');
     enqueueMerge({ branche: 'certifiee', head: certifiee }, dir);
     assert.equal(await runTrain(), 0, bench.said.join('\n'));

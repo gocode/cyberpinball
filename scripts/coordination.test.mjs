@@ -168,8 +168,18 @@ test('train : le marqueur « il attend une place » se pose, se lit, expire, et 
     markTrainWaiting(dir, true);
     assert.equal(trainWaiting(dir), true, 'posé par un processus vivant');
     assert.equal(trainWaiting(dir, Date.now() + TRAIN_ATTEND_MAX_MS + 1000), false, 'un marqueur trop vieux est ignoré : un train figé n’arrête pas les branches');
-    // Marqueur d'un autre processus : on ne le retire pas.
     const file = path.join(dir, TRAIN_ATTEND);
+    // Une longue attente ne fait pas perdre la priorité : c'est le dernier rafraîchissement qui compte, pas le début
+    // (23/12/2026 : marqueur posé à 3 h 59, ignoré à 4 h 44, places prises par des branches à 10 h 40 et 11 h 20).
+    const ilYa8h = new Date(Date.now() - 8 * 3600_000).toISOString();
+    writeJson(file, { pid: process.pid, debut: ilYa8h, since: ilYa8h });
+    assert.equal(trainWaiting(dir), false, 'posé il y a 8 h sans rafraîchissement : ignoré');
+    markTrainWaiting(dir, true);
+    const rafraichi = JSON.parse(fs.readFileSync(file, 'utf8'));
+    assert.equal(rafraichi.debut, ilYa8h, 'le début de l’attente est gardé');
+    assert.ok(Date.now() - Date.parse(rafraichi.since) < 60_000, '`since` rafraîchi : une vérification à l’ancien code (45 min depuis `since`) laisse aussi la place');
+    assert.equal(trainWaiting(dir), true, 'rafraîchi : de nouveau prioritaire, même après 8 h d’attente');
+    // Marqueur d'un autre processus : on ne le retire pas.
     writeJson(file, { pid: process.pid + 100000, since: new Date().toISOString() });
     markTrainWaiting(dir, false);
     assert.ok(fs.existsSync(file), 'le marqueur d’un autre processus reste');
@@ -200,7 +210,7 @@ test('vérification de branche : tant que le train attend une place, elle ne pre
     await new Promise((r) => setTimeout(r, 300));
     assert.equal(prise, false, 'la branche ne prend pas la place libre tant que le train attend');
     assert.equal(fs.existsSync(slots[2]), false, 'la troisième place est restée libre pour le train');
-    assert.ok(messages.some((m) => /Le train attend une place/.test(m)), messages.join('\n'));
+    assert.ok(messages.some((m) => /Le train attend une place de vérification ou des jetons/.test(m)), messages.join('\n'));
     // Le train, lui, la prend aussitôt, et son marqueur disparaît.
     const train = await prendrePlace({ dir, branche: 'train', expected: 60_000, train: true, say, pause: 20 });
     assert.ok(fs.existsSync(slots[2]), 'le train a la troisième place');

@@ -4,13 +4,18 @@
 //
 // Vérification de branche :
 // 1. Contrôles express (scripts/controles.mjs) : compilation, traductions, audit de publication et
-//    tous les tests rapides, tous les problèmes ensemble. En cas d'échec, arrêt ici.
+//    les tests rapides qui touchent la branche, avec les gardes du dépôt, tous les problèmes ensemble.
+//    En cas d'échec, arrêt ici. Tous les tests rapides passent une fois par lot, à la porte du train,
+//    qui écarte seul la branche en cause s'ils tombent (scripts/publication-groupee.mjs). Pourquoi
+//    (23/12/2026) : les 700 fichiers rapides refaits par chaque branche prenaient tous les jetons de
+//    processus du poste, et les vérifications passaient l'une après l'autre, jusqu'à 2 h chacune.
 // 2. Les seuls tests lents (Electron, Chromium, processus) qui importent ou citent un fichier changé
 //    par la branche. La suite lente complète ne tourne plus par branche : le train de fusion la passe
 //    une fois sur proto/ecrans avant chaque préversion (scripts/publication-groupee.mjs).
 //    Pourquoi (23/11/2026) : avec 3 à 5 sessions, chaque branche refaisait les 61 fichiers lents, même
 //    pour un titre ; la vérification passait de 6 min (seule) à 11-22 min, alors qu'une petite
 //    modification ne touche que 0 à 6 de ces fichiers.
+//    `--complete` : tous les tests, rapides et lents.
 // 3. Chaque fichier en échec est relancé à part. Passé : « instable », noté dans
 //    .git/coordination/instables.json, et il ne bloque pas. Tombé encore : vrai échec.
 // 4. Vérification verte : certificat de la branche (empreinte de son travail), que
@@ -29,7 +34,7 @@ import {
 import { TEST_TIMEOUT_MS, printControles, rerunAlone, runControles, runSerie } from './controles.mjs';
 import { GENRES, avertissementsLents, lireDurees } from './durees-tests.mjs';
 import { shortReport, totals } from './sortie-tests.mjs';
-import { changedFiles, collectTests, touchedTests } from './verifier.mjs';
+import { changedFiles, collectTests, testsDeBranche } from './verifier.mjs';
 import { ensureElectron } from './tests-node.mjs';
 
 const hhmm = (d) => new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
@@ -65,7 +70,7 @@ export async function prendrePlace({ dir, branche, expected, train = false, say 
       note({ etape: 'attente-suite', finPrevue: iso(Math.max(firstEnd, Date.now()) + expected + DUREE_FUSION_MS) });
       const key = `${laisse}:${holders.map((h) => h.pid).join(',')}`;
       if (told !== key) {
-        say(laisse ? `Le train attend une place de vérification : je la lui laisse (${holders.length} en cours, vers ${hhmm(firstEnd)}).` : `${holders.length} vérifications tournent déjà (${holders.map((h) => h.branche ?? '?').join(', ')}) : attente d'une place, vers ${hhmm(firstEnd)}.`);
+        say(laisse ? `Le train attend une place de vérification ou des jetons de tests : je lui laisse la place (${holders.length} en cours, vers ${hhmm(firstEnd)}).` : `${holders.length} vérifications tournent déjà (${holders.map((h) => h.branche ?? '?').join(', ')}) : attente d'une place, vers ${hhmm(firstEnd)}.`);
         told = key;
       }
       await sleep(pause);
@@ -83,9 +88,11 @@ export function slowTestsFor(all, { complete, changed = [] }) {
   const slow = all.filter((t) => t.slow);
   if (complete) return slow;
   // Les gardes du dépôt (// garde-depot, scripts/verifier.mjs) passent à chaque branche : touchées ou non.
-  const touched = new Set(touchedTests(changed, slow, all).map((t) => t.name));
-  return slow.filter((t) => t.garde || touched.has(t.name));
+  return testsDeBranche(changed, slow, all);
 }
+
+/** Niveau du certificat d'une vérification de branche : tests ciblés, que la porte du train ne prend pas pour la suite rapide entière. */
+export const NIVEAU_CIBLE = 'ciblee';
 
 /** Chemin d'une suite du train dont l'arbre est déjà certifié vert par une branche (scripts/publication-groupee.mjs). */
 export const SANS_TESTS_RAPIDES = 'sans-tests-rapides';
@@ -117,7 +124,7 @@ export async function runAvantFusion({ cwd = REPO, say = console.log, complete =
   const tmp = path.join(cwd, 'tmp');
   fs.mkdirSync(tmp, { recursive: true });
 
-  say(!lents ? `Porte du lot ${branche} : contrôles express${testsRapides ? ' et tests rapides' : ' (arbre déjà certifié, sans tests rapides)'}, sans les tests lents (ils passent après la publication).` : complete ? `Suite complète de ${branche}${testsRapides ? '' : ' sans tests rapides (compilation, traductions, audit, puis tous les tests lents)'}.` : `Vérification de la branche ${branche} : contrôles express, puis les tests lents qu'elle touche.`);
+  say(!lents ? `Porte du lot ${branche} : contrôles express${testsRapides ? ' et tests rapides' : ' (arbre déjà certifié, sans tests rapides)'}, sans les tests lents (ils passent après la publication).` : complete ? `Suite complète de ${branche}${testsRapides ? '' : ' sans tests rapides (compilation, traductions, audit, puis tous les tests lents)'}.` : `Vérification de la branche ${branche} : contrôles express et tests rapides qu'elle touche, puis les tests lents qu'elle touche (tous passent ensuite dans le train).`);
   // Au plus SUITES_SIMULTANEES vérifications à la fois sur la machine, contrôles express compris :
   // trois ou quatre suites menées ensemble mettaient le processeur à 100 % (21/11/2026).
   const release = await prendrePlace({ dir, branche, expected, train, say, note, pause: 10_000 });
@@ -128,8 +135,10 @@ export async function runAvantFusion({ cwd = REPO, say = console.log, complete =
   // rapides sur cette foi (26/11/2026).
   const verifie = train ? undefined : etatVerifie(cwd);
   note({ etape: 'tests', finPrevue: iso(started + expected + DUREE_FUSION_MS) });
+  // Une branche ne passe que les tests qu'elle touche (et les gardes) ; le train et la suite complète, tous.
+  const changed = complete || train ? undefined : changedFiles(cwd, BASE);
   try {
-    const controles = await runControles({ cwd, say, tests: testsRapides });
+    const controles = await runControles({ cwd, say, tests: testsRapides, cibles: changed });
     printControles(controles, say);
     if (!controles.ok) {
       leave();
@@ -142,7 +151,7 @@ export async function runAvantFusion({ cwd = REPO, say = console.log, complete =
       say(`\nPorte du lot : vert (${Math.round((Date.now() - started) / 60_000)} min).`);
       return { ok: true, failures: [], flaky: [], head: verifie?.head, certifie: false };
     }
-    const chosen = slowTestsFor(collectTests(cwd), { complete, changed: complete ? [] : changedFiles(cwd, BASE) });
+    const chosen = slowTestsFor(collectTests(cwd), { complete, changed: changed ?? [] });
     let t = {};
     let failing = [];
     let illisible;
@@ -182,7 +191,10 @@ export async function runAvantFusion({ cwd = REPO, say = console.log, complete =
       const fin = etatVerifie(cwd);
       if (!verifie.propre) say('Modifications non commitées : pas de certificat, npm run fusionner refera la vérification après le commit.');
       else if (fin.head !== verifie.head || !fin.propre) say(`Le travail a changé pendant la vérification (${verifie.head.slice(0, 8)} -> ${fin.head.slice(0, 8)}) : pas de certificat, npm run fusionner refera la vérification.`);
-      else writeCertificate(branche, { empreinte: verifie.empreinte, head: verifie.head, base: verifie.base, niveau: complete ? 'complete' : 'branche' }, dir);
+      // Vérification ciblée : le commit sous `commit`, pas `head`, que lit certifiedBy (publication-groupee.mjs) : un train
+      // lancé avant ce changement, qui ne connaît pas le niveau, ne la prend pas pour toute la suite rapide.
+      else if (complete) writeCertificate(branche, { empreinte: verifie.empreinte, head: verifie.head, base: verifie.base, niveau: 'complete' }, dir);
+      else writeCertificate(branche, { empreinte: verifie.empreinte, commit: verifie.head, base: verifie.base, niveau: NIVEAU_CIBLE }, dir);
       note({ etape: 'testee', finPrevue: iso(Date.now() + APRES_TESTS_MS) });
     }
     say(`\n${complete ? 'Suite complète' : 'Vérification de branche'} : vert (${Math.round((Date.now() - started) / 60_000)} min, ${t.pass ?? 0} tests lents passés${flaky.length ? `, ${flaky.length} instable(s)` : ''}).${train ? '' : ' Suite : npm run fusionner.'}`);

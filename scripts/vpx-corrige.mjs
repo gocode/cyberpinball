@@ -584,7 +584,24 @@ export function buildVpxCorrige({ clean = false, quiet = false, dofOnly = false 
   quietOutput = quiet;
   const cmake = cmakePath();
   if (!cmake) throw new Error('CMake absent (winget install Kitware.CMake).');
+  // Compilation déjà certifiée : reprise sans le verrou. Avant le 23/12/2026, une publication sans rien à recompiler
+  // attendait la fin de la construction d'une autre série (branche, banc), jusqu'à 40 min. Le certificat n'est écrit
+  // qu'après une construction finie : s'il répond aux entrées et aux sorties lues ici, elles en sont le résultat.
+  if (!clean && !dofOnly && reusedBuild(cmake)) return VPX_CORRIGE_EXE;
   return withBuildLock(() => buildLocked(cmake, clean, dofOnly));
+}
+
+/** Vrai si la dernière construction certifiée répond aux sources et aux fichiers livrés d'ici (message dit). */
+function reusedBuild(cmake) {
+  const certificate = path.join(vpxBuildDir(), 'construit.json');
+  try {
+    if (!fs.existsSync(certificate) || !matchingBuild(certificate, buildInputs(cmake), builtOutputs())) return false;
+  } catch {
+    // Une entrée absente ou invalide impose de repasser par la construction.
+    return false;
+  }
+  console.log('VPX corrigé : exécutable, plugins (PuP, DMDUtil, PinMAME, B2S, Inspector) et bibliothèques (DOF, PinMAME) vérifiés, compilation réutilisée.');
+  return true;
 }
 
 /** Les fichiers construits, que le certificat couvre (et que la fabrication livre). */
@@ -622,16 +639,8 @@ function buildInputs(cmake) {
 function buildLocked(cmake, clean, dofOnly) {
   const certificate = path.join(vpxBuildDir(), 'construit.json');
   const outputs = builtOutputs();
-  if (!clean && !dofOnly && fs.existsSync(certificate)) {
-    try {
-      if (matchingBuild(certificate, buildInputs(cmake), outputs)) {
-        console.log('VPX corrigé : exécutable, plugins (PuP, DMDUtil, PinMAME, B2S, Inspector) et bibliothèques (DOF, PinMAME) vérifiés, compilation réutilisée.');
-        return VPX_CORRIGE_EXE;
-      }
-    } catch {
-      // Une entrée absente ou invalide impose de repasser par la construction.
-    }
-  }
+  // Relu sous le verrou : la construction qu'on attendait a pu certifier ces mêmes sources.
+  if (!clean && !dofOnly && reusedBuild(cmake)) return VPX_CORRIGE_EXE;
   if (clean) {
     for (const dir of [vpxCorrigeSrcDir(), vpxBuildDir(), libdofSrcDir(), libdofBuildDir(), pinmameSrcDir(), pinmameBuildDir()]) fs.rmSync(dir, { recursive: true, force: true });
   }

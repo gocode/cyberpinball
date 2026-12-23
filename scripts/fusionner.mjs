@@ -85,7 +85,8 @@ async function verifier({ cwd, dir, branche, say }) {
   }
   const cert = readCertificate(branche, dir);
   const head = git(['rev-parse', 'HEAD'], cwd);
-  if (cert && cert.head === head) {
+  // Vérification ciblée : son commit est noté `commit` (avant-fusion.mjs), complète : `head`.
+  if (cert && (cert.head ?? cert.commit) === head) {
     say('Vérification verte sur ce commit même : rien à revérifier.');
     return head;
   }

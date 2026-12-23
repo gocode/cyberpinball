@@ -11,13 +11,23 @@
 // jetons manquent tourne avec ceux qui restent (au moins `min`), sinon attend. Les jetons d'un processus mort, ou dont
 // l'échéance est passée (PID réutilisé, processus figé), sont repris : jamais d'attente sans fin.
 //
+// Le train de fusion passe avant les branches : tant qu'il attend des jetons, il le dit (train-attend.json, coordination.mjs)
+// et les séries des branches n'en prennent plus. Avant le 23/12/2026, le premier arrivé prenait les 10 jetons et le train
+// attendait la fin de la suite rapide d'une branche (« reprise au plus tard vers 12:47 »).
+//
 // Fichiers : <dossier git commun>/coordination/jetons/<pid>-<n°>.json, et le verrou jetons.lock le temps d'un relevé.
 
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { alive, coordinationDir, currentBranch, readJson } from './coordination.mjs';
+import { alive, coordinationDir, currentBranch, markTrainWaiting, readJson, trainWaiting } from './coordination.mjs';
+
+/** Variable que pose le train de fusion (scripts/publication-groupee.mjs) : son PID. Ses séries de tests passent avant les autres. */
+export const TRAIN_PID = 'CYBERPINBALL_TRAIN';
+
+/** Ce processus est-il le train ? Ses processus fils héritent de la variable, mais pas de son PID. */
+export const estTrain = (env = process.env) => env[TRAIN_PID] === String(process.pid);
 
 /** Processus de tests en même temps au plus sur le poste, tous worktrees confondus (10 sur 16 cœurs). */
 export function jetonsMax(env = process.env, coeurs = os.availableParallelism()) {
@@ -141,18 +151,21 @@ let compteur = 0;
  * Prend des jetons pour une série de tests. `voulu` : fichiers à lancer en même temps au mieux ; `min` : en dessous, la série
  * attend plutôt que de se traîner. Rend { n, rendre, attenteMs, reduit } : passer `--test-concurrency=${n}` à node --test et
  * appeler `rendre()` à la fin (fait aussi à la sortie du processus). `quoi` : ce que verront les suites qui attendent.
- * `max`, `pause`, `echeanceMs` : réglables pour les tests.
+ * `max`, `pause`, `echeanceMs` : réglables pour les tests. `train` : la série est celle du train, qui passe avant les autres.
  */
-export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say = () => {}, max = jetonsMax(), pause = 5_000, echeanceMs = ECHEANCE_DEFAUT_MS, parent = sousSuite() }) {
+export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say = () => {}, max = jetonsMax(), pause = 5_000, echeanceMs = ECHEANCE_DEFAUT_MS, parent = sousSuite(), train = estTrain() }) {
   const plafond = Math.max(1, max);
   const souhait = Math.max(1, Math.min(Math.floor(voulu) || 1, plafond));
   const minimum = Math.max(1, Math.min(Math.floor(min) || 1, souhait));
   if (parent) return { n: souhait, rendre: () => {}, attenteMs: 0, reduit: false, imbrique: true };
   const dossier = dir ?? dossierJetons(cwd);
+  // Le marqueur du train vit à côté des jetons (dossier de coordination).
+  const coordination = path.dirname(dossier);
   const debut = Date.now();
   let dit;
   for (;;) {
     const deverrouiller = verrouiller(dossier);
+    let cede = false;
     if (deverrouiller) {
       let pris;
       let tenus = [];
@@ -160,7 +173,8 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
       try {
         tenus = jetonsTenus(dossier, { repris });
         const libres = plafond - totalTenu(tenus);
-        if (libres >= minimum) {
+        cede = !train && trainWaiting(coordination);
+        if (libres >= minimum && !cede) {
           const n = Math.min(souhait, libres);
           const file = path.join(dossier, `${process.pid}-${++compteur}.json`);
           const maintenant = Date.now();
@@ -172,6 +186,7 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
       }
       if (repris.length) say(`Jetons de tests repris à ${repris.length} suite(s) arrêtée(s) ou échue(s) : ${repris.map((j) => `${j.quoi || '?'} (PID ${j.pid}, ${j.n})`).join(', ')}.`);
       if (pris) {
+        if (train) markTrainWaiting(coordination, false);
         let rendu = false;
         const rendre = () => {
           if (rendu) return;
@@ -188,13 +203,15 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
         else if (attenteMs >= pause) say(`Jetons de tests obtenus après ${Math.round(attenteMs / 1000)} s d'attente : ${pris.n} fichier(s) à la fois.`);
         return { n: pris.n, rendre, attenteMs, reduit };
       }
-      const cle = tenus.map((j) => `${j.pid}:${j.n}`).join(',');
+      const cle = `${cede}:${tenus.map((j) => `${j.pid}:${j.n}`).join(',')}`;
       if (dit !== cle) {
         const fin = tenus.length ? Math.min(...tenus.map((j) => j.echeance ?? Date.now())) : Date.now();
-        say(`Tests en attente : ${totalTenu(tenus)} des ${plafond} jetons de processus du poste sont pris (${resume(tenus)}), il en faut ${minimum} ; reprise au plus tard vers ${hhmm(fin)}.`);
+        say(cede ? `Tests en attente : le train de fusion attend des jetons de processus, il passe d'abord (${totalTenu(tenus)} des ${plafond} pris : ${resume(tenus)}).` : `Tests en attente : ${totalTenu(tenus)} des ${plafond} jetons de processus du poste sont pris (${resume(tenus)}), il en faut ${minimum} ; reprise au plus tard vers ${hhmm(fin)}.`);
         dit = cle;
       }
     }
+    // Rafraîchi à chaque tour : un marqueur qui n'est plus rafraîchi (train figé ou arrêté) cesse vite de bloquer les branches.
+    if (train) markTrainWaiting(coordination, true);
     await sleep(pause);
   }
 }

@@ -6,7 +6,8 @@ import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { jetonsMax, jetonsTenus, prendreJetons, sousSuite, totalTenu, JETONS_PARENT } from './jetons-tests.mjs';
+import { estTrain, jetonsMax, jetonsTenus, prendreJetons, sousSuite, totalTenu, JETONS_PARENT, TRAIN_PID } from './jetons-tests.mjs';
+import { trainWaiting } from './coordination.mjs';
 
 const dossier = () => fs.mkdtempSync(path.join(os.tmpdir(), 'jetons-'));
 const sansParent = { parent: false };
@@ -108,6 +109,45 @@ test('sous-suite : un test lancé par une suite qui tient des jetons n en repren
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('le train passe avant : tant qu il attend des jetons, les séries des branches n en prennent plus', async () => {
+  // Dossier de coordination à part : le marqueur du train (train-attend.json) vit à côté du dossier des jetons.
+  const base = dossier();
+  const dir = path.join(base, 'jetons');
+  fs.mkdirSync(dir);
+  try {
+    const dits = [];
+    const say = (l) => dits.push(l);
+    // 23/12/2026 : une branche tient les 10 jetons pour sa suite rapide, le train arrive.
+    const branche = await prendreJetons({ dir, voulu: 10, max: 10, quoi: 'branche', ...sansParent, train: false });
+    let duTrain;
+    const train = prendreJetons({ dir, voulu: 10, min: 4, max: 10, quoi: 'train', pause: 20, ...sansParent, train: true }).then((r) => (duTrain = r));
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(duTrain, undefined, 'plus de jeton : le train attend');
+    assert.equal(trainWaiting(base), true, 'le train dit qu il attend');
+    let autre;
+    const seconde = prendreJetons({ dir, voulu: 4, max: 10, quoi: 'autre branche', say, pause: 20, ...sansParent, train: false }).then((r) => (autre = r));
+    await new Promise((r) => setTimeout(r, 100));
+    branche.rendre();
+    await train;
+    assert.equal(duTrain.n, 10, 'les jetons libérés vont au train, pas à la branche arrivée entre-temps');
+    assert.equal(trainWaiting(base), false, 'jetons obtenus : marqueur retiré');
+    assert.equal(autre, undefined, 'la branche attend la fin du train');
+    assert.match(dits.join('\n'), /le train de fusion attend des jetons/);
+    duTrain.rendre();
+    await seconde;
+    assert.equal(autre.n, 4, 'train fini : la branche passe');
+    autre.rendre();
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('train : seul le processus dont le PID est dans la variable est le train, pas ses fils', () => {
+  assert.equal(estTrain({ [TRAIN_PID]: String(process.pid) }), true);
+  assert.equal(estTrain({ [TRAIN_PID]: String(process.pid + 1) }), false, 'un fils hérite de la variable, pas du PID');
+  assert.equal(estTrain({}), false);
 });
 
 test('controles et verifier passent les jetons obtenus à node --test, en priorité basse', () => {
