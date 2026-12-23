@@ -14,6 +14,7 @@ import { loadOwnedMemory, readTextIfExists, saveOwnedMemory, writeWithBackup, ty
 import { currentFlipperEdge, EDGE_LABELS, playfieldSize } from './layout';
 import { edidPlaceholder } from './screen-placeholder';
 import { VPX_FRAMING_DEFAULTS } from './origin-framing';
+import { PLAYER_LIGHT_DONE, planPlayerLight, type PlayerVpxSettings } from './vpx-lumiere';
 import { matchScreens } from './match';
 import { ROLES, type AncillaryRoleId, type AudioRole, type Cabinet, type FlipperEdge, type ObservedAudioOutput, type ObservedDisplay, type ObservedUsbDevice, type RoleId, type ScreenZone } from './model';
 import {
@@ -104,6 +105,11 @@ export interface SyncOptions {
   defaultIni?: { path?: string; text: string };
   installedPlugins?: string[];
   /**
+   * Les réglages du VPX que le joueur utilise ailleurs, lus seulement tant que sa lumière n'a pas été reprise dans ce
+   * fichier (vpx-lumiere.ts) ; undefined : pas d'autre VPX. Sans l'option, la lumière n'est pas touchée.
+   */
+  playerVpx?: () => PlayerVpxSettings | undefined;
+  /**
    * Étape de l'assistant refaite seule : seules ces clés (« Section.Clé ») sont écrites ;
    * les autres restent telles quelles dans le fichier, et leur dernière valeur écrite en mémoire.
    */
@@ -130,6 +136,8 @@ export interface SyncPlan {
   dmdReel: DmdUtilFault[];
   /** Mémoire à enregistrer avec le fichier écrit. */
   memory: OwnedMemory;
+  /** Lumière du joueur reprise par cette synchronisation : d'où, et ce qui a été écrit (souvent rien). */
+  playerLight?: { source: string; settings: VpxSetting[] };
 }
 
 /**
@@ -468,6 +476,19 @@ export function planVpxSync(
     findings.push(...defaultIniPluginFindings(options.defaultIni.text, doc, options.installedPlugins, profile, options.defaultIni.path));
   }
 
+  // Lumière des tables : celle que le joueur imposait dans son VPX habituel, reprise une fois (vpx-lumiere.ts).
+  let playerLight: SyncPlan['playerLight'];
+  const lightDone = options.memory?.[PLAYER_LIGHT_DONE];
+  if (lightDone !== undefined) memory[PLAYER_LIGHT_DONE] = lightDone;
+  else if (!options.only && options.playerVpx) {
+    const light = planPlayerLight(doc, options.playerVpx(), undefined);
+    if (light.done !== undefined) {
+      changes.push(...applyVpxSettings(doc, light.settings));
+      memory[PLAYER_LIGHT_DONE] = light.done;
+      playerLight = { source: light.done, settings: light.settings };
+    }
+  }
+
   // Étape seule : les clés hors de l'étape gardent leur dernière valeur écrite en mémoire.
   if (options.only) for (const [id, written] of Object.entries(options.memory ?? {})) if (!options.only(id) && memory[id] === undefined) memory[id] = written;
 
@@ -482,7 +503,7 @@ export function planVpxSync(
   const dmdReel = dmdUtilFaults(doc, options.dmdServer === true);
   if (dmdReel.length) findings.push({ severity: 'warning', message: dmdUtilFaultLines(dmdReel).join(' ') });
 
-  return { assignments, audio, dmd, dof, silenced, changes, findings, nextIni: changes.length > 0 ? doc.toString() : undefined, manualEdits, dmdReel, memory };
+  return { assignments, audio, dmd, dof, silenced, changes, findings, nextIni: changes.length > 0 ? doc.toString() : undefined, manualEdits, dmdReel, memory, ...(playerLight && { playerLight }) };
 }
 
 export interface VpxSyncWrite {

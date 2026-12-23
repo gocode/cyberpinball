@@ -1,0 +1,96 @@
+diff --git a/src/audio/AudioPlayer.cpp b/src/audio/AudioPlayer.cpp
+index 81dd7e6..f5f184f 100644
+--- a/src/audio/AudioPlayer.cpp
++++ b/src/audio/AudioPlayer.cpp
+@@ -450,6 +450,23 @@ void AudioPlayer::UnpauseMusic()
+    if (m_music) m_music->Unpause();
+ }
+ 
++// Modified by Cyber Pinball, 2026-12-23 (patched Cyber Pinball 34): while the game is paused, the script and its timers do not
++// run, so a sound the script keeps alive by itself (the ball rolling loop, played with loopcount -1, adjusted then stopped by a
++// timer) kept looping at its last volume until the game resumed. Stopping both engines freezes every table sound where it is:
++// no sound end can fire (a loop cannot restart behind our back), and starting them again resumes each sound at the same sample.
++// Plugin audio streams (PinMAME, PuP) play on their own SDL device and are not touched.
++void AudioPlayer::PauseSounds()
++{
++   if (m_backglassEngine) ma_engine_stop(m_backglassEngine.get());
++   if (m_playfieldEngine) ma_engine_stop(m_playfieldEngine.get());
++}
++
++void AudioPlayer::UnpauseSounds()
++{
++   if (m_backglassEngine) ma_engine_start(m_backglassEngine.get());
++   if (m_playfieldEngine) ma_engine_start(m_playfieldEngine.get());
++}
++
+ float AudioPlayer::GetMusicPosition() const
+ {
+    return m_music ? m_music->GetPosition() : 0.f;
+diff --git a/src/audio/AudioPlayer.h b/src/audio/AudioPlayer.h
+index 8f5c437..88dd776 100644
+--- a/src/audio/AudioPlayer.h
++++ b/src/audio/AudioPlayer.h
+@@ -101,6 +101,10 @@ public:
+    void PlaySound(Sound* sound, float volume, const float randompitch, const int pitch, float pan, float front_rear_fade, const int loopcount, const bool usesame, const bool restart);
+    void StopSound(Sound* sound);
+    SoundSpec GetSoundInformations(const Sound* const sound) const;
++   // Modified by Cyber Pinball, 2026-12-23 (patched Cyber Pinball 34): freeze the sounds and the music played on the backglass
++   // and playfield engines while the game is paused, and resume them where they were (plugin audio streams are not touched)
++   void PauseSounds();
++   void UnpauseSounds();
+ 
+    string GetBackglassDeviceName() const { const char * name = SDL_GetAudioDeviceName(m_backglassAudioDevice); return name ? string(name) : "Error"s; }
+    string GetPlayfieldDeviceName() const { const char * name = SDL_GetAudioDeviceName(m_playfieldAudioDevice); return name ? string(name) : "Error"s; }
+diff --git a/src/core/player.cpp b/src/core/player.cpp
+index c59579b..1a79cc7 100644
+--- a/src/core/player.cpp
++++ b/src/core/player.cpp
+@@ -862,6 +862,7 @@ Player::Player(PinTable *const table, const PlayMode playMode)
+                                  "lower left/right for Flippers, upper left/right for Magna buttons, top left for Credits and (hold) top right to Exit"s, 12000);
+    }
+ 
++   m_canPauseSounds = true; // Modified by Cyber Pinball, 2026-12-23 (patched Cyber Pinball 34): from now on, a pause freezes the table sounds
+    SetPlayState(true);
+ }
+ 
+@@ -1234,6 +1235,12 @@ void Player::SetPlayState(const bool isPlaying, const uint32_t delayBeforePauseM
+          m_lastKnownGoodCounter++; // Reset hang script detection
+          m_noTimeCorrect = true; // Disable physics engine time correction on next physic update
+          UnpauseMusic();
++         if (m_soundsPaused) // Modified by Cyber Pinball, 2026-12-23 (patched Cyber Pinball 34): table sounds resume where they were
++         {
++            m_soundsPaused = false;
++            m_audioPlayer->UnpauseSounds();
++            PLOGI << "Table sounds resumed";
++         }
+          PLOGI << "Unpausing Game";
+          if (!IsEditorMode())
+             m_ptable->FireVoidEvent(DISPID_GameEvents_UnPaused); // signal the script that the game is now running again
+@@ -1241,6 +1248,12 @@ void Player::SetPlayState(const bool isPlaying, const uint32_t delayBeforePauseM
+       else
+       {
+          PauseMusic();
++         if (m_canPauseSounds) // Modified by Cyber Pinball, 2026-12-23 (patched Cyber Pinball 34): no looping sound keeps playing in pause
++         {
++            m_soundsPaused = true;
++            m_audioPlayer->PauseSounds();
++            PLOGI << "Table sounds frozen with the game";
++         }
+          PLOGI << "Pausing Game";
+          if (!IsEditorMode())
+             m_ptable->FireVoidEvent(DISPID_GameEvents_Paused); // signal the script that the game is now paused
+diff --git a/src/core/player.h b/src/core/player.h
+index 537ed52..e9c8936 100644
+--- a/src/core/player.h
++++ b/src/core/player.h
+@@ -247,6 +247,10 @@ public:
+ 
+ private:
+    int m_pauseMusicRefCount = 0;
++   // Modified by Cyber Pinball, 2026-12-23 (patched Cyber Pinball 34): table sounds are frozen with the game, once it has started
++   // (the pause taken during startup, while the script init sounds are playing, does not freeze them)
++   bool m_canPauseSounds = false;
++   bool m_soundsPaused = false;
+ 
+    static void OnAudioUpdated(const unsigned int msgId, void *userData, void *msgData);
+    static void OnAudioSrcChanged(const unsigned int msgId, void *userData, void *msgData);

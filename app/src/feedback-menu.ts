@@ -14,6 +14,7 @@
 // Le service : feedback-service.ts ; les textes publics sont masqués par le filtre de mots des salons.
 
 import {
+  borneCode,
   crashDue,
   crashSignature,
   createDraftKeeper,
@@ -337,6 +338,8 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
   }
 
   /** La ligne de l'écran « Merci » : la réponse de l'équipe arrivera dans les messages. */
+  /** Après un envoi : le numéro de borne (fiche technique), que le joueur donne s'il écrit à l'équipe sur un réseau ou le forum. */
+  const borneRow = (): Row => ({ icon: 'report', text: t('Ton numéro de borne : {code}', { code: borneCode(state.borne) }), detail: t('Donne-le si tu nous écris sur Facebook, YouTube ou le forum.'), tone: 'info' });
   const answerRow = (): Row => ({ icon: 'message', text: t('L’équipe peut te répondre'), detail: t('Sa réponse arrivera avec une notification, dans tes messages en attente et dans « Mes échanges avec l’équipe »'), tone: 'info' });
 
   // ---------- L'accueil : le tableau des propositions ----------
@@ -794,6 +797,7 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
     if (report === 'sent') rows.push({ icon: 'lock', text: draft.attach ? t('Rapport technique envoyé à l’équipe') : t('Message envoyé à l’équipe'), detail: draft.files.length ? tn(draft.files.length, 'Chiffré, avec {n} fichier joint : seule l’équipe peut le lire', 'Chiffré, avec {n} fichiers joints : seule l’équipe peut le lire') : t('Chiffré : seule l’équipe peut le lire'), tone: 'ok', badges: [t('✓ Envoyé')] });
     else if (report === 'queued') rows.push({ icon: 'clock', text: t('Envoi en attente'), detail: t('La borne n’est pas en ligne : il partira tout seul dès qu’elle le sera'), tone: 'info', badges: [t('En attente')] });
     else if (report === 'failed') rows.push({ icon: 'alert', text: t('Rapport non envoyé'), detail: t('Écriture impossible dans les données de la borne'), tone: 'error' });
+    if (report === 'sent') rows.push(borneRow());
     if (ctx.threads && (report === 'sent' || report === 'queued')) rows.push(answerRow());
     const home = () => open(back);
     const thanks = (): Built => ({
@@ -883,6 +887,7 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
       else if (result === 'queued') sections.push({ rows: [{ icon: 'clock', text: t('Envoi en attente'), detail: t('La borne n’est pas en ligne : il partira tout seul dès qu’elle le sera'), tone: 'info', badges: [t('En attente')] }] });
       else if (result === 'failed') sections.push({ rows: [{ icon: 'alert', text: t('Rapport non envoyé'), detail: t('Écriture impossible dans les données de la borne'), tone: 'error' }] });
       else sections.push({ title: t('Ce qui part'), rows: what });
+      if (result === 'sent') sections.push({ rows: [borneRow()] });
       if (ctx.threads && (result === 'sent' || result === 'queued')) sections.push({ rows: [answerRow()] });
       const actions: Action[] = [];
       if (result === 'sent' || result === 'queued') {

@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.53 · 2026-12-23
+
+- After you send a report (technical report, message to the team, table or crash report), the confirmation screen shows your cabinet number, the same one as in the tech sheet, with a hint to give it if you write to us on Facebook, YouTube or the forum: the team can then find you right away.
+- VPX tables: when you pause, the table sounds freeze with the game and resume where they were. A ball that was rolling when you paused no longer keeps rolling forever in your ears (patched VPX, patch set 34).
+- Tables darker than with your previous front-end or standalone VPX: Cyber Pinball now carries over, once, the light settings of your usual VPX (light level forced on every table and Day/Night, automatic day/night, shared exposure and tonemapper, HDR display exposure), only where you have not set anything in Cyber Pinball. Your VPX settings elsewhere are never changed, and what you change afterwards in VPX settings > Essentials stays yours.
+
 ### 0.3.1-essai.51 · 2026-12-23
 
 - Cyber Pup: Future Pinball tables' PuP-Packs play without PinUP Player, or when the one on your cabinet is too old for the table (no more "Pinup Player version is incorrect" box in Masters of the Universe). Cyber Pinball starts it with the table: the pack's videos and music on your screens (backglass, DMD, topper), the pack's mechanical sounds (flippers, ball) on the playfield when your sound is split, without slowing the ball down. If PinUP Player is installed and suitable, it still plays the pack.

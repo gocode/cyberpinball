@@ -36,6 +36,7 @@ import { dmdHolderNames, withPin2dmdProbe } from './pin2dmd-probe';
 import { backglassFacts, backupDir, locations, vpxInstall } from './paths';
 import { vpxCorrigeInPlace } from './vpx-corrige';
 import { vpxInUse } from './vpx-essai';
+import { playerLightLog, playerVpxSettings } from './vpx-lumiere';
 
 export type VpxIniSync = VpxSyncWrite;
 
@@ -62,9 +63,26 @@ export function syncVpxIni(
     cabinet,
     displays,
     profile,
-    { overwriteManual, audio, frontRearSound: vpxFrontRearSound(loc), usb: usbDevices(), dmdServer: dmdServerForVpx(), dmdHolders: dmdHolderNames(), vpxLog: readVpxLogTail(vpxLogPath(loc)), folders, dof: readDof(loc), hidNames: cabinetJoystickHids(cabinet), only, installedPlugins: backglass.installed, ...(backglass.defaultIni && { defaultIni: backglass.defaultIni }) },
+    {
+      overwriteManual,
+      audio,
+      frontRearSound: vpxFrontRearSound(loc),
+      usb: usbDevices(),
+      dmdServer: dmdServerForVpx(),
+      dmdHolders: dmdHolderNames(),
+      vpxLog: readVpxLogTail(vpxLogPath(loc)),
+      folders,
+      dof: readDof(loc),
+      hidNames: cabinetJoystickHids(cabinet),
+      only,
+      installedPlugins: backglass.installed,
+      ...(backglass.defaultIni && { defaultIni: backglass.defaultIni }),
+      // La lumière que le joueur imposait dans son VPX habituel, reprise une fois (vpx-lumiere.ts).
+      playerVpx: () => playerVpxSettings([...(root ? [root] : []), path.dirname(iniPath)]),
+    },
     backupDir(dataDir),
   );
+  if (result.plan.playerLight && !result.plan.findings.some((f) => f.severity === 'blocking')) console.log(playerLightLog(result.plan.playerLight));
   mirrorTrialActions(loc, iniPath);
   return result;
 }

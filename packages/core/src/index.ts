@@ -19,6 +19,7 @@ export * from './compagnon-cycle';
 export * from './decor-controle';
 export * from './glb';
 export * from './sync';
+export * from './vpx-lumiere';
 export * from './gameorientation';
 export * from './store';
 export * from './configurations';

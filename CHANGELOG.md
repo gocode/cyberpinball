@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.53 · 2026-12-23
+
+- Après l'envoi d'un rapport (technique, message à l'équipe, rapport d'une table ou d'un plantage), l'écran de confirmation affiche ton numéro de borne, le même que dans la fiche technique, avec de quoi le donner si tu nous écris sur Facebook, YouTube ou le forum : l'équipe te retrouve ainsi tout de suite.
+- Tables VPX : en pause, les sons de la table se figent avec la partie et reprennent là où ils étaient. Une bille qui roulait au moment de la pause ne s'entend plus sans fin (VPX corrigé, série 34).
+- Tables plus sombres qu'avec ton ancien front-end ou VPX seul : Cyber Pinball reprend maintenant une fois les réglages de lumière de ton VPX habituel (niveau de lumière imposé à toutes les tables et jour/nuit, jour/nuit automatique, exposition et tonemapper communs, exposition d'un écran HDR), seulement là où tu n'as rien réglé dans Cyber Pinball. Tes réglages de VPX ailleurs ne sont jamais modifiés, et ce que tu changes ensuite dans Réglages de VPX > Essentiels reste à toi.
+
 ### 0.3.1-essai.51 · 2026-12-23
 
 - Cyber Pup : les PuP-Packs des tables Future Pinball se jouent sans PinUP Player, ou quand celui de ta borne est trop ancien pour la table (fini la boîte "Pinup Player version is incorrect" de Masters of the Universe). Cyber Pinball le lance avec la table : vidéos et musique du pack sur tes écrans (fronton, DMD, topper), bruits mécaniques du pack (flippers, bille) au plateau quand ton son y est séparé, sans ralentir la bille. Si PinUP Player est installé et convient, c'est toujours lui qui joue le pack.

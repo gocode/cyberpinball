@@ -15,6 +15,7 @@ import { test } from 'node:test';
 import { visualOrder } from '..';
 import { runElectron } from './electron-run';
 import { APP, menuState } from './menu-renderer';
+import { SCROLL_GOAL_PRELOAD, SCROLL_PENDING } from './scroll-arrival';
 import { removeTempDir } from './temp-dir';
 
 const REPO = path.join(APP, '..');
@@ -71,21 +72,26 @@ app.whenReady().then(async () => {
       win.setBounds({ x: 0, y: 0, width, height });
       await win.loadFile(process.env.CP_PAGE, { query: { role: 'playfield', rotation } });
       const js = (code) => win.webContents.executeJavaScript(code);
-      // Le défilement en douceur fini : la liste ne bouge plus depuis trois relevés.
+      // Le défilement en douceur fini : la position demandée atteinte (scroll-arrival.ts), puis la liste
+      // immobile. Jamais atteinte : le relevé le dit (stuck), et l'essai échoue en le nommant.
       const settle = async () => {
         await js('document.getAnimations().forEach((a) => { if (Number.isFinite(a.effect.getComputedTiming().endTime)) a.finish(); })');
+        const deadline = Date.now() + 20_000;
         let last = -1;
         let still = 0;
+        let pending = null;
         const path = [];
-        for (let i = 0; i < 80 && still < 6; i++) {
+        while (still < 3 && Date.now() < deadline) {
           await wait(40);
+          pending = await js(process.env.CP_PENDING);
           const top = await js('document.querySelector(".chat-line")?.closest(".lib-content")?.scrollTop ?? 0');
           path.push(Math.round(top));
-          still = top === last ? still + 1 : 0;
+          still = pending === null && top === last ? still + 1 : 0;
           last = top;
         }
-        await wait(60);
-        return path;
+        // Les événements scroll (mesure envoyée au processus principal) passés.
+        await js('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(true))))');
+        return { path, stuck: still < 3 ? pending : null };
       };
       // Le processus principal, comme library.ts : la page demandée si la mesure le dit, sinon le voisin.
       const paging = listPaging();
@@ -96,17 +102,17 @@ app.whenReady().then(async () => {
         Object.assign(s.library, { cursor, listPage: paging.view(screen), zone: { ...s.library.zone, active: run.messages.includes(cursor) ? 'list' : 'actions', position: Math.max(1, run.messages.indexOf(cursor) + 1) } });
         await js('window.__send(' + JSON.stringify(s) + ')');
         if (first) await wait(800);
-        const path = await settle();
+        const { path, stuck } = await settle();
         const acts = await js('window.__acts.splice(0)');
         for (const a of acts) if (a.type === 'listSkip') paging.measured(screen, a);
         const skips = acts.filter((a) => a.type === 'listSkip').map((a) => (a.up ? 'H' : '-') + (a.down ? 'B' : '-'));
-        return { cursor, path, skips, ...(await js(SEEN)) };
+        return { cursor, path, stuck, skips, ...(await js(SEEN)) };
       };
       const steps = [await draw(true)];
       for (let i = 0; i < run.presses; i++) {
         if (!paging.page(screen, cursor, -1)) cursor = zoneStep(undefined, run.state.library.actions.length, cursor, -1, run.state.library.order);
         steps.push(await draw(false));
-        if (!run.messages.includes(cursor)) break;
+        if (!run.messages.includes(cursor) || steps.at(-1).stuck !== null) break;
       }
       out.push({ where: width + 'x' + height + ' à ' + rotation + '° · ' + run.name, name: run.name, messages: run.messages, steps });
       win.destroy();
@@ -118,6 +124,7 @@ app.whenReady().then(async () => {
 `;
 
 const PRELOAD = String.raw`
+${SCROLL_GOAL_PRELOAD}
 window.cyberI18n = {};
 window.__acts = [];
 window.cyber = new Proxy({ onState: (f) => { window.__send = f; }, pathOf: () => '', act: (a) => { window.__acts.push(a); } }, { get: (t, k) => (k in t ? t[k] : () => undefined) });
@@ -155,6 +162,8 @@ interface Step {
   cursor: number;
   /** Position de la liste relevée toutes les 40 ms pendant l'appui. */
   path: number[];
+  /** Position demandée jamais atteinte, sinon null. */
+  stuck: number | null;
   /** Mesures envoyées au processus principal (H : caché en haut, B : caché en bas). */
   skips: string[];
   top: number;
@@ -188,7 +197,7 @@ test('conversation qui déborde, vrai Chromium, plateau tourné ou droit : en re
     fs.writeFileSync(path.join(dir, 'preload.cjs'), PRELOAD);
     const script = path.join(dir, 'banc.cjs');
     fs.writeFileSync(script, BENCH);
-    const env: NodeJS.ProcessEnv = { ...process.env, CP_DIR: dir, CP_CORE: CORE, CP_PAGE: path.join(APP, 'renderer', 'frontend.html') };
+    const env: NodeJS.ProcessEnv = { ...process.env, CP_DIR: dir, CP_CORE: CORE, CP_PENDING: SCROLL_PENDING, CP_PAGE: path.join(APP, 'renderer', 'frontend.html') };
     delete env.ELECTRON_RUN_AS_NODE;
     const run = runElectron(electron!, [script, `--user-data-dir=${path.join(dir, 'chromium')}`], { dir, env, timeout: 230_000 });
     assert.equal(run.status, 0, `${run.stdout}\n${run.stderr}`);
@@ -196,6 +205,7 @@ test('conversation qui déborde, vrai Chromium, plateau tourné ou droit : en re
     assert.equal(out.length, banc.sizes.length * banc.runs.length);
     for (const o of out) {
       const trace = o.steps.map((s) => `${s.cursor}@${Math.round(s.top)} [${s.path.join(',')}] ${s.skips.join(',')}`).join(' | ');
+      assert.deepEqual(o.steps.filter((s) => s.stuck !== null).map((s) => `${s.stuck} demandé, liste à ${Math.round(s.top)}`), [], `${o.where} : chaque page arrive à sa position (${trace})`);
       const last = o.steps.at(-1)!;
       const before = o.steps.at(-2)!;
       assert.ok(!o.messages.includes(last.cursor), `${o.where} : le flipper finit par faire le tour (${trace})`);

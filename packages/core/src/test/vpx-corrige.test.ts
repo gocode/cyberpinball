@@ -757,6 +757,31 @@ test('série 31 : l’inspector donne les afficheurs à segments (/api/segs), en
     assert.ok(fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', doc), 'utf8').includes('31-inspector-segments.patch'), doc + ' décrit le correctif');
 });
 
+test('série 34 : en pause, les sons de la table se figent avec la partie et reprennent là où ils étaient', () => {
+  // 23/12/2026 : une pause prise pendant qu'une bille roulait faisait entendre la bille sans fin. VPX ne mettait en pause que la
+  // musique ; le roulement (PlaySound en boucle, réglé puis arrêté par un timer du script) continuait au dernier volume, les
+  // timers étant arrêtés en pause. Les deux moteurs audio (fronton, plateau) s'arrêtent maintenant avec la partie.
+  const diff = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs', '33-sons-de-la-table-figes-en-pause.patch'), 'utf8');
+  assert.doesNotMatch(diff, /\r/, 'fins de ligne LF, comme les sources');
+  assert.match(diff, /Modified by Cyber Pinball, \d{4}-\d{2}-\d{2} \(patched Cyber Pinball 34\)/);
+  assert.deepEqual([...diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]), ['src/audio/AudioPlayer.cpp', 'src/audio/AudioPlayer.h', 'src/core/player.cpp', 'src/core/player.h']);
+  const removed = diff.split('\n').filter((l) => /^-(?!--)/.test(l)).map((l) => l.slice(1)).join('\n');
+  assert.equal(removed.trim(), '', 'rien de retiré : la pause de la musique reste telle quelle');
+  const added = diff.split('\n').filter((l) => /^\+(?!\+\+)/.test(l)).map((l) => l.slice(1)).join('\n');
+  // Les deux moteurs s'arrêtent et repartent ensemble : un son figé reprend au même échantillon, aucune fin de son ne relance une boucle.
+  for (const engine of ['m_backglassEngine', 'm_playfieldEngine']) {
+    assert.ok(added.includes(`if (${engine}) ma_engine_stop(${engine}.get());`), engine + ' arrêté à la pause');
+    assert.ok(added.includes(`if (${engine}) ma_engine_start(${engine}.get());`), engine + ' relancé à la reprise');
+  }
+  // La pause du démarrage (avant la première image, sons d'initialisation du script) ne fige rien ; la reprise ne relance que ce qui a été figé.
+  assert.ok(added.includes('bool m_canPauseSounds = false;') && added.includes('m_canPauseSounds = true;'));
+  assert.ok(added.indexOf('if (m_soundsPaused)') < added.indexOf('if (m_canPauseSounds)'), 'reprise puis pause, dans l’ordre de SetPlayState');
+  // Le journal de VPX dit chaque pause et chaque reprise des sons : c'est ce qu'on relit après un essai sur une borne.
+  assert.ok(added.includes('PLOGI << "Table sounds frozen with the game";') && added.includes('PLOGI << "Table sounds resumed";'));
+  for (const doc of ['LISEZMOI.md', 'README.md'])
+    assert.ok(fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', doc), 'utf8').includes('33-sons-de-la-table-figes-en-pause.patch'), doc + ' décrit le correctif');
+});
+
 test('série 27 : les variables globales du script lues pendant la partie, pour le score des tables sans ROM', () => {
   // 13/12/2026 : une table originale (Big Lebowski, The Matrix, Goonies…) ne gardait que le score entré à son tableau
   // d'honneur. VPX lit, sur le fil du script, les variables demandées par CYBERPINBALL_SCRIPT_VARS et écrit leurs valeurs

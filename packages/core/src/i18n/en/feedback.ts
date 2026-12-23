@@ -151,6 +151,8 @@ export const messages: Record<string, string> = {
   'Chiffré : seule l’équipe peut le lire': 'Encrypted: only the team can read it',
   '✓ Envoyé': '✓ Sent',
   'Envoi en attente': 'Sending pending',
+  'Ton numéro de borne : {code}': 'Your cabinet number: {code}',
+  'Donne-le si tu nous écris sur Facebook, YouTube ou le forum.': 'Give it to us if you write to us on Facebook, YouTube or the forum.',
   'La borne n’est pas en ligne : il partira tout seul dès qu’elle le sera': 'The cabinet is offline: it will go by itself as soon as it is online',
   'Rapport non envoyé': 'Report not sent',
   'Écriture impossible dans les données de la borne': 'Cannot write to the cabinet data',
