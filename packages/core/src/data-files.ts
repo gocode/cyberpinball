@@ -101,6 +101,7 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('tour-par-tour.json'),
   machine('barres-des-taches-masquees'),
   machine('dof-evenements.json', SETTINGS),
+  machine('led-mx/', SETTINGS),
   machine('led-animations.json', SETTINGS),
   machine('led-roms.json', SETTINGS),
   machine('vr/'),

@@ -29,6 +29,7 @@ const TRACKED = /\.track\(|\.add\(\{|trackInstall\(|track: |trackGrab: |friendTr
 
 /** Endroits relevés, avec ce qu'ils sont et par où ils passent (nombre d'occurrences de PRIMITIVES). */
 const SOURCES: Record<string, { count: number; how: string }> = {
+  'app/src/led-mx-editor.ts': { count: 1, how: 'lecture du GIF ou PNG local choisi par le joueur avec le sélecteur de fichiers, décodé dans la fenêtre isolée' },
   'app/src/acquire-window.ts': {
     count: 7,
     how: 'pages des sites (will-download, downloadURL ; « Télécharger cette image » du clic droit, qui part de la page comme ses liens ; les mêmes, et « Télécharger cette vidéo », demandés par le téléphone qui pilote la page, phone-remote.ts) : chaque téléchargement entre dans la file (events.track), repris par siteTransport (createInterruptedDownload) ; fetchImage : vignettes des résultats, aperçus, pas un téléchargement',

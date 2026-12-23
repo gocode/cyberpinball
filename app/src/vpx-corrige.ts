@@ -192,8 +192,8 @@ export function installVpxCorrigeAtStartup(vpx: { exe: string; version: string }
   return r;
 }
 
-/** Série de correctifs livrée (« patched Cyber Pinball 31 ») : la même que VPX_BASE.patch de scripts/vpx-corrige.mjs. */
-export const VPX_CORRIGE_PATCH = 31;
+/** Série de correctifs livrée (« patched Cyber Pinball 32 ») : la même que VPX_BASE.patch de scripts/vpx-corrige.mjs. */
+export const VPX_CORRIGE_PATCH = 32;
 
 /** Série à partir de laquelle VPX écrit les variables du script demandées (CYBERPINBALL_SCRIPT_VARS, correctif 27) : score des tables sans ROM. */
 export const SCRIPT_VARS_VPX_PATCH = 27;

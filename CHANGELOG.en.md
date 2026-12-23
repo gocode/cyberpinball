@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.50 · 2026-12-23
+
+- Dude's Cab: commands sent through the DOF PWM and MX path now fit in the 64 bytes of an HID report, instead of 65 which could truncate the command (patched VPX, series 32; fix ported from libdof #116). Thanks to lechable472-cloud, who found it on their board.
+- Dude's Cab LED matrix: each table can have its own MX animation. In a game's media, "MX animation" imports an animated GIF or a PNG, previews it, replaces it or removes it from the table. The LED animations menu sets speed, loop, fade-in and the return to the ambient lighting. A table's variants reuse a media from the local library, and media and links follow the settings backup. Without a media, nothing changes. Thanks to lechable472-cloud for this contribution.
+
 ### 0.3.1-essai.49 · 2026-12-23
 
 - New Output mixer (Settings > Media, sound and standby): one vertical bar per cabinet audio output (backglass, playfield, and each speaker pair of a multichannel card whose driver handles channels), like the faders of a mixing desk. Each bar sets the output's Windows volume live; set them with the flippers (adjust mode, hold to go faster) or with the mouse (drag, click, wheel).

@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.50 · 2026-12-23
+
+- Dude's Cab : les commandes envoyées par le chemin PWM et MX de DOF tiennent désormais dans les 64 octets d'un rapport HID, au lieu de 65 qui pouvaient tronquer la commande (VPX corrigé, série 32 ; correctif repris de libdof #116). Merci à lechable472-cloud, qui l'a trouvé sur sa carte.
+- Matrice LED de la Dude's Cab : chaque table peut avoir sa propre animation MX. Dans les médias du jeu, "Animation MX" importe un GIF animé ou un PNG, l'affiche en aperçu, le remplace ou le retire de la table. Le menu des animations des LED règle la vitesse, la boucle, le fondu et le retour à l'ambiance. Les variantes d'une table réutilisent un média de la bibliothèque locale, et médias et associations suivent la sauvegarde des réglages. Sans média, rien ne change. Merci à lechable472-cloud pour cette contribution.
+
 ### 0.3.1-essai.49 · 2026-12-23
 
 - Nouveau Mixeur des sorties (Réglages > Médias, son et attente) : une barre verticale par sortie audio de la borne (fronton, plateau, et chaque paire de haut-parleurs d'une carte multicanal dont le pilote règle les canaux), comme les potentiomètres d'une table de mixage. Chaque barre règle en direct le volume de Windows de la sortie ; on les règle aux flippers (mode réglage, maintenir pour aller vite) ou à la souris (glisser, cliquer, molette).

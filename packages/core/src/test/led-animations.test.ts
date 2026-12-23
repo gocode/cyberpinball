@@ -618,7 +618,7 @@ interface Bench {
   idle: { ms: number };
   config: { leds: CabinetLeds | undefined };
 }
-function bench(dir: string, leds: CabinetLeds | undefined = teensy([strip()]), initial?: Partial<LedAnimationSettings>): Bench {
+function bench(dir: string, leds: CabinetLeds | undefined = teensy([strip()]), initial?: Partial<LedAnimationSettings>, mx?: unknown): Bench {
   if (initial) writeLedAnimations(dir, settings(initial));
   const service = driver.createLedService({ simulated: true, manual: true, resumeDelayMs: 10 });
   const config = { leds };
@@ -637,6 +637,7 @@ function bench(dir: string, leds: CabinetLeds | undefined = teensy([strip()]), i
   const controller = animationsModule.createLedAnimations({
     service,
     dataDir: dir,
+    mx,
     leds: () => config.leds,
     idleFor: () => idle.ms,
     now: () => clock.now,
@@ -977,3 +978,63 @@ test(
     await b.service.stop();
   }),
 );
+
+test('MX : choix rapide, durées, plafond, arrêt au jeu, reprise et repli', withDir(async dir => {
+  const { MxPlayer, decodeMx, cleanCatalogue } = require(path.resolve(__dirname, '../../../../app/dist/led-mx.js'));
+  const player = new MxPlayer(dir, () => []);
+  const grid = {width:6, height:2};
+  const b = bench(dir, teensy([strip({width:4,height:4,name:'Decoration',output:2,dofOutput:2}),strip({...grid,name:'Backboard'})]), {brightness:30}, player);
+  const bytes = Buffer.alloc(88);
+  bytes.writeUInt16LE(6); bytes.writeUInt16LE(2,2); bytes.writeUInt32LE(2,4);
+  bytes.writeUInt32LE(80,8); bytes.fill(255,12,48); bytes.writeUInt32LE(120,48);
+  assert.throws(() => decodeMx(bytes.subarray(0,87)));
+  assert.equal(decodeMx(bytes).frames.length, 2);
+  const sain = 'a'.repeat(64);
+  assert.deepEqual(Object.keys(cleanCatalogue({ [sain]: { name: 'Ok', frames: 2 }, '../x': { name: 'Non' }, ['b'.repeat(64)]: { name: 5 }, ['c'.repeat(64)]: null })), [sain]);
+  assert.deepEqual(cleanCatalogue([1]), {});
+  const id = require('node:crypto').createHash('sha256').update(bytes).digest('hex');
+  fs.mkdirSync(player.dir, {recursive:true});
+  fs.writeFileSync(path.join(player.dir,id+'.mx'),bytes);
+  player.items[id] = {name:'Test'};
+  player.config.links['a'] = id;
+  const menu = {phase:'menu', tableKey:'a/x.vpx', index:0};
+  b.controller.update(menu);
+  b.controller.update({...menu,tableKey:'b/y.vpx'});
+  await settle();
+  assert.equal(player.frame(grid,b.clock.now),undefined);
+  b.controller.update(menu);
+  await settle();
+  for(let i=0;i<100 && !player.frame(grid,b.clock.now);i++) await new Promise(resolve=>setTimeout(resolve,2));
+  assert.deepEqual(player.grid,grid);
+  assert.equal(player.frame(grid,b.clock.now).data[0],255);
+  assert.equal(player.frame(grid,b.clock.now+80).data[0],0);
+  assert.equal(player.frame(grid,b.clock.now+200).data[0],255);
+  assert.equal(player.frame({width:8,height:2},b.clock.now),undefined);
+  player.config.speed=2;
+  assert.equal(player.frame(grid,b.clock.now+40).data[0],0);
+  player.config.speed=1;
+  player.config.seconds=5;
+  assert.equal(player.frame(grid,b.clock.now+5000),null);
+  player.config.seconds=0;
+  player.config.loop=false;
+  assert.equal(player.frame(grid,b.clock.now+200),null);
+  player.config.loop=true;
+  await b.timer.beat();
+  assert.ok(peak(shown(b,12))>0 && peak(shown(b,12))<=capOf(30));
+  await b.service.gameStarted();
+  b.controller.update({phase:'loading'});
+  assert.equal(player.frame(grid,b.clock.now),undefined);
+  assert.equal(b.service.status().state,'paused-by-game');
+  b.controller.update({phase:'playing'});
+  assert.equal(b.timer.active,false);
+  b.service.gameEnded();
+  await new Promise(resolve=>setTimeout(resolve,60));
+  b.controller.update(menu);
+  await settle();
+  await b.timer.beat();
+  assert.equal(b.service.status().state,'running');
+  assert.deepEqual(player.grid,grid);
+  assert.equal(player.frame(grid,b.clock.now).data[0],255);
+  b.controller.dispose();
+  await b.service.stop();
+}));
