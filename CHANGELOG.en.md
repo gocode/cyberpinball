@@ -171,7 +171,7 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ### 0.3.1-essai.18 · 2026-12-19
 
-- Reports sent to the developers now keep what you wrote yourself apart from the text the game adds: this lets the team tell, without guessing, which reports need a reply.
+- Reports sent to the developers now keep what you wrote yourself apart from the text the game adds.
 - The service now lists player reports by difference (only what arrived since the last read), so the team sees new feedback faster.
 
 ### 0.3.1-essai.17 · 2026-12-19
@@ -285,7 +285,7 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 - The System menu search now finds the community and profile settings tucked inside sub-screens: privacy, account protection, messaging, rooms, friends, rankings, level and badges.
 - Creator catalogue: when you publish a creation, each file has two modes to choose from, "Direct download link" (the player installs in one tap) or "Through my page only" (the player goes through your page: visits, donations, an account with you). In page mode you give your page's address; the cabinet still takes the file's size and fingerprint on your PC.
 - On the player's side, a file "through the creator's page" offers "Open the creator's page" (never during a game) and says which file to download; as soon as it lands in Downloads, it is checked (size and fingerprint) then installed. A wrong file is refused in plain words.
-- The add plan, "Goes with" and update extras flag files "Through the creator's page" without installing them straight away. The team console shows each file's mode, and the service refuses a part without size, fingerprint or https address.
+- The add plan, "Goes with" and update extras flag files "Through the creator's page" without installing them straight away. The service refuses a part without size, fingerprint or https address.
 
 ### 0.2.7-essai.152 · 2026-12-18
 
@@ -304,12 +304,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 ### 0.2.7-essai.148 · 2026-12-17
 
 - Creators' Catalogue: you can edit an already submitted creation from My creator space ("My creations", "Edit this creation"), even while it is under review; a published creation stays online as it is until the team has reviewed your edit.
-- Creators' Catalogue: the team can fix a creation (title, description, category, languages, target tables, links, gallery, files) from the management console; you only see in My creator space that the team edited it, nothing is public.
+- Creators' Catalogue: the team can fix a creation (title, description, category, languages, target tables, links, gallery, files); you only see in My creator space that the team edited it, nothing is public.
 - Rule sheets: factory tables no longer wait on a site that refuses robots. The workshop reads only a few allowed sites (whitelist, robots.txt respected, no forbidden request) and keeps only facts confirmed by at least two independent sources.
 - Rule sheets: for a table with no other source at all, the sheet is written from the knowledge of two models, keeping only the facts they agree on; it then carries a "To be confirmed" note.
 - Rule sheets: a discreet line under the sheet tells where the facts come from (the table itself, cross-checked public sources, or to be confirmed).
 - Rule sheets: two new actions in the booklet, "Report an error in the sheet" and "Complete the sheet"; your message is sent with no personal data and is used to rewrite the sheet, which is then updated on every cabinet.
-- Console, Rules tab: the Follow-up block counts sheets by confidence level and by source, blocked tables and why, reports received and handled, the share of facts kept and the cost.
 
 ### 0.2.7-essai.147 · 2026-12-17
 
@@ -374,7 +373,6 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 ### 0.2.7-essai.136 · 2026-12-16
 
 - Rule sheets: your cab now surveys, by itself, at rest and silently, the tables that have no sheet yet (the rules text stored in the table, element names, bounded excerpts of its script) and sends them so the sheet can be written. Never during a game, never any path, name or image. On by default, can be turned off in the statistics.
-- Admin console, Rules tab: a "Suivi" block (tables by state and by source of material, survey submissions per day, sheets written and published per day and per language, cost, 30-day curve).
 - Sheet workshop: script excerpts are used as material (rewritten in our own words, nothing invented), so some tables leave "Impossible for now".
 - Request service: anonymous counters for automatic submissions (to deploy with its migration, migration first).
 - Creators' Catalog (early access): the "The community" page of the credits lists the creators who have at least one creation published in the Catalog, with their support link when they turned it on: Confirm on their row shows its QR code, and the donation goes straight to the creator. On a cabinet that isn't invited, nothing changes.
@@ -383,7 +381,7 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 - When submitting, the "Gallery" section lets you pick one or more JPEG or PNG images, put them in order, choose the main image or remove one. Each image is reduced on your PC before it is sent (1600 px at most, plus a thumbnail, orientation applied, EXIF and GPS position removed, weight capped).
 - In the preview, the main thumbnail illustrates the creation in the list, and the page can be browsed with the flippers, image by image. The previews already linked to files are still shown after the gallery.
 - A creation gathers one or more files (twelve at most): "Add a file…" is now a visible action when submitting, with that explanation.
-- On the service side, each image is read again before it is kept (real type, dimensions, weight, no metadata) and limited per account. Until the creation is validated, only its creator and the team's console see it; refused or withdrawn, its images are erased, and an hourly cleanup removes orphaned images.
+- On the service side, each image is read again before it is kept (real type, dimensions, weight, no metadata) and limited per account. Until the creation is validated, only its creator sees it; refused or withdrawn, its images are erased, and an hourly cleanup removes orphaned images.
 - Internal improvements.
 - Creators' Catalog: when you take a file from its author's page, Cyber Pinball recognizes it by itself as soon as it lands in your Downloads folder (size, then fingerprint) and resumes the installation without you having to pick it. The folder is only watched while an installation is waiting, never during a game; "Choose the downloaded file" is still there as a fallback.
 - Creators' Catalog: a creation's page recognizes what you already have installed, identical to the published file (table, backglass, POV, media) and shows "Already installed" (or "Different version installed" when the name matches but not the file). An installation does not download an identical file again, and large files are only re-read if they changed.
@@ -429,11 +427,9 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 - Resuming an existing installation: on a drive without hard links (exFAT, FAT32, network folder), Cyber Pinball no longer promises NTFS links. The announcement before analysis and the add plan say this drive does not allow links, the space to write is counted in full, and the advice to install Cyber Pinball on the other drive is no longer given when it would not help.
 - Wheel: the creators' Catalog medallion (the market stall, with three shelves of tables, records and pictures scrolling past) shows on the PCs invited to the early access; Confirm opens it, with "My creator space" to deposit and follow. It can be set, moved and hidden in "Wheel medallions".
-- Live statistics: the measurement of the cabinets' network (players online and in a game, by country) can now run around the clock on a server, with no console open. The service accepts a single sender at a time: while the server measures, the console only displays, and it takes over by itself if the server goes quiet.
 
 ### 0.2.7-essai.124 · 2026-12-15
 
-- Creator Catalog: an account created before the list of publishing PCs gets back the right to publish (catch-up migration), and the console flags any account without a publishing PC.
 
 ### 0.2.7-essai.123 · 2026-12-15
 
@@ -782,7 +778,6 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ### 0.2.7-essai.64 · 2026-12-12
 
-- Administration console: the statistics can group preversions by minor version (0.2.7-essai.60 and the final 0.2.7 on one line), and the hover reading on the charts is fixed.
 
 ### 0.2.7-essai.63 · 2026-12-12
 
@@ -793,7 +788,7 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 ### 0.2.7-essai.62 · 2026-12-12
 
 - Creators' Catalog, early access: the creator account is created with your phone, with no keyboard or mouse on the cabinet. The cabinet shows a QR code, the phone creates the passkey and keeps the recovery codes, the same number appears on both sides and the cabinet confirms. Windows Hello is still offered as a second choice.
-- Anonymous statistics put much less load on the online service to save it: the cabin reports its presence less often, and the administration console spaces out its readings and queries.
+- Anonymous statistics put much less load on the online service to save it: the cabin reports its presence less often.
 - The anonymous hardware sent with the statistics is completed; it can still be switched off with the "Hardware" option, whose detail always says what is sent.
 
 ### 0.2.7-essai.61 · 2026-12-12
@@ -804,7 +799,6 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ### 0.2.7-essai.60 · 2026-12-12
 
-- Admin console, Statistics tab: the orange banners (read errors, inconsistent figures, D1 quota, coverage) give way to a small triangle button "N warnings" in the top bar; a click opens a window with the details.
 
 ### 0.2.7-essai.59 · 2026-12-12
 
@@ -833,9 +827,6 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 - Account: "Delete my account" also erases the backup copies of that account, and the new account starts at level 0, with no starting level worked out from the games already played on the cabinet.
 - Guest mode: in the top corner, the "Locked" pill now sits under the padlock and no longer covers the title; the word "Guest" is no longer written twice.
 - PuP-Pack never loaded when the table script starts its pack with an empty name (`cPuPPack = ""`, then `B2SInit "", cPuPPack`, as in The Big Lebowski Pinball): the diagnosis now recognises this name left to fill in. With a single usable pack next to the table, Cyber Pinball names it in the table's .vbs before the game, without touching the script's other `x = ""` or the repairs already in place (the `usePUP` switch); with several, a finding lists them without choosing; with none, no alert.
-- Admin console, statistics: the display no longer depends on relaunching the console. Three independent reads (the live network, the "Right now" block, the period charts) each have their own timeout, their own retry after a failure (2 s, 5 s, 15 s then 30 s) and a visible state; nothing stays stuck on "Reading...", nothing is read while the window is hidden, and everything is re-read as soon as the window or the computer wakes up.
-- Admin console, statistics: the time shown is that of the figures actually received, with "Stale for ..." when reads fail, the real cadence of each block, and each card is drawn on its own (a faulty card is flagged without hiding the others). "Refresh" is never greyed out and re-reads everything.
-- Admin console, statistics: "online", "in game" and the countries are read straight from the console's network observer, in real time, without going through the service or the database.
 
 ### 0.2.7-essai.54 · 2026-12-11
 
@@ -871,7 +862,6 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 - Import: the PuP-Pack name read from the script is now the one in force at the B2SInit call (the variable's last assignment before the call), no longer the script's first. Iron Maiden (VPW) loads IM_LOTB and Blood Machines "bloodmach", not "pup-pack_name" or "BloodMachines".
 - Import: a script-template example name ("pup-pack_name") is never used as a destination folder again, and a PuP-Pack folder with no file is neither copied nor created: the import warns and picks the folder that has files among those the script names.
 - Diagnostics: empty pupvideos folders left by an earlier import are reported, with a fix that moves them to the recycle bin (full packs are left alone).
-- Admin console, statistics: the service now refuses a submission carrying a version older than the statistics themselves (daily batches before 0.2.7-essai.35, live heartbeats before 0.2.7-essai.39), and the console states that a batch's version is that of the measured day, not of the cabinet sending it: a finished day is sent the next day, sometimes after an update.
 
 ### 0.2.7-essai.49 · 2026-12-11
 
@@ -880,10 +870,6 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ### 0.2.7-essai.48 · 2026-12-11
 
-- Admin console, statistics: the console now joins the cabinet network as a silent observer (no profile, nothing published or relayed). It counts players online, in a game and their countries for every version, not only the prereleases that send statistics. It keeps counts per country only: never a nickname or a key, and an invisible player is not counted. Every 5 minutes, while the console is open, a reading is sent to the service. A time when the console was closed stays a gap (greyed zone, day without a bar), never a zero.
-- Admin console, statistics: choose the period for every card: today, yesterday, a day of your choice, 7 days, 30 days or 13 months. Retention and weeks only appear from seven days.
-- Admin console, statistics: the live detail is kept as per-day aggregates (no identifier at all, 25 months) and per-hour aggregates (90 days), with evolution curves: players online through the day or the days, highest of each day, countries of the network.
-- Admin console, statistics: the "Right now" block is rebuilt as cards: players online and in a game, the day's peak with its curve, countries as bars with flags, versions as a stacked bar, and a small D1 writes gauge in a technical corner.
 
 ### 0.2.7-essai.47 · 2026-12-11
 
@@ -902,9 +888,8 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ### 0.2.7-essai.44 · 2026-12-11
 
-- Usage statistics: screens, menus and functions used are now sent with the live signal too. The current day therefore shows in every card of the console (tables, screens, menus, functions, play minutes) without waiting for the next day batch. Still no identifier, and the "Tables played" and "Functions used" options can still be turned off.
-- Admin console: a banner says who sends statistics (how many installations, on which versions) and reminds that versions without statistics are invisible; empty cards explain why (option turned off, no data yet).
-- Usage statistics: a restart the OS performs on itself (language change, wizard, return from the desktop) is no longer counted as one more launch. The console says "Launches" everywhere (the curve once called "Connections" already counted launches) and warns when the peak of connected cabinets exceeds the active installations, or when a version has games but no active installation.
+- Usage statistics: screens, menus and functions used are now sent with the live signal too. The current day therefore no longer waits for the next day batch. Still no identifier, and the "Tables played" and "Functions used" options can still be turned off.
+- Usage statistics: a restart the OS performs on itself (language change, wizard, return from the desktop) is no longer counted as one more launch.
 
 ### 0.2.7-essai.43 · 2026-12-10
 
@@ -916,7 +901,6 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ### 0.2.7-essai.41 · 2026-12-10
 
-- Admin console, statistics: one source per figure. The charts and the "Right now" band read the same per-day counters (UTC day, kept 13 months), so no more double counting or charts that contradict each other; a warning appears when two cards contradict each other. Lines become per-day bars, axis ticks are whole numbers, versions are stacked (even for a single day), and long names have a hover tooltip.
 - Usage statistics: only the installed app (or one started with an explicit relay) sends signals; a cabinet started from the sources or in a test no longer sends anything.
 
 ### 0.2.7-essai.40 · 2026-12-10
@@ -929,7 +913,6 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 ### 0.2.7-essai.39 · 2026-12-10
 
 - Usage statistics: the basic figures are now sent shortly after launch, then every 3 minutes while Cyber Pinball runs, instead of one batch a day. They show live how many cabinets are connected, from which countries, and what has happened since midnight. Still no identifier: a plain "a cabinet is online" signal that the service adds up per minute and per country, keeping nothing that links two signals to the same cabinet. The "Tables played and durations" option can still be turned off: when off, no table is sent.
-- Admin console: a "Right now" band at the top of the Statistics tab (connected now and by country, active installations, new installations, returning, launches, games, players and most played tables since midnight), refreshed on its own every 45 seconds while the tab is visible.
 
 ### 0.2.7-essai.38 · 2026-12-10
 
@@ -945,7 +928,6 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 - Four options, on by default, that you can turn off one by one: tables played and how long, updates and VPX crashes, the hardware (number of screens, cabinet or desktop, headset, graphics card, Windows version) and the features used. An option that is turned off is no longer counted or sent, and what it had already counted is erased.
 - Where to turn them off: System Menu, My cabinet, Health and backups, Usage statistics. Cabinets that already existed see a notice once on screen; a new installation reads it in the wizard summary.
 - Without a connection, or if the service refuses the upload, nothing is shown: the days wait in a small local file (45 days at most) and are sent later.
-- Admin console: a "Statistics" tab with curves per day, countries, retention by installation week, the most opened sections, menus and tables, and a period picker.
 
 ### 0.2.7-essai.34 · 2026-12-10
 
@@ -1853,7 +1835,7 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 ### 0.2.4-essai.101 · 2026-11-28
 
 - Update: the cabinet always finds the most recent published version, whatever the order of GitHub's list. On 27/11/2026, GitHub ranked 0.2.4-essai.100 after essai.74 and no cabinet saw it. The cabinet now reads the lighter list of version tags (about 28 KB instead of 437 KB) and keeps the list of releases only as a fallback. The Cyber Pinball relay forwards the tags too; the private test channel follows the same rule.
-- Publishing: when the cabinets do not see the new version, publishing fails instead of only warning. The check also covers the cabinets installed before this fix, which only read the first ten releases of the list. The merge train never relaunches a release already online under the same number.
+- Publishing: when the cabinets do not see the new version, publishing fails instead of only warning. The check also covers the cabinets installed before this fix, which only read the first ten releases of the list.
 
 ### 0.2.4-essai.100 · 2026-11-28
 
@@ -1954,9 +1936,6 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ### 0.2.4-essai.82 · 2026-11-27
 
-- Branch merging: the end-of-branch command waits for the real outcome (merged then published, conflict, rejection, failed publication) instead of stopping at "In queue"; a blockage is no longer ignored.
-- Branch merging: a changes note deleted by a publication and then edited by the branch is resolved automatically; the branch's new points are kept in a "-suite" note.
-- Branch merging: a conflict left unread is retried as soon as the main branch changes, and branches blocked for over an hour are shown at the top of the merge command.
 
 ### 0.2.4-essai.81 · 2026-11-27
 
@@ -2162,7 +2141,6 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 - Built-in browser: a page that asks for the camera or microphone is refused at once, and the refusal is logged; it waited more than 30 s for the answer on a busy machine, while Chromium started its device services.
 - Phone remote: an entry tapped just as a detail of the screen changes (a progress, a note) now does what it says; the cabinet ignored it, the screen having changed version in the meantime. A tap on a screen that really changed is still ignored.
 - Checks: six test files that sometimes failed on a busy machine (table colour, frame pacing, real keyboard, update, robust input, phone remote) now pass 20 times in a row (under load, except the phone remote, tried on an ordinary machine); the tests' fake phone answers the cabinet's pings like a real one, and the table colour is tested on a simulated clock.
-- `npm run fusionner` first lists the three most unstable tests of the last 7 days (failed in the full suite, passed alone), with how many times each failed.
 
 ### 0.2.4-essai.50 · 2026-11-26
 
@@ -2205,7 +2183,6 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 - After a light update, Cyber Pinball froze for about a minute at every launch: the old version, still held by the Start relaunch watcher, was removed while blocking the whole front-end. It is now removed without blocking anything, the watcher left on the old version is stopped and restarted from the new one, and it is no longer restarted during an update.
 - A delayed launch no longer logs the error "app.getSystemLocale() can only be called after app is ready".
-- Pre-release checks are faster: the headset bench (26 tests) now runs in parallel, in about thirty seconds instead of four minutes, and two tests of the system menu library no longer re-read all the code for every label.
 - Installation tests no longer suffer from a cluttered temporary folder: each test process now has its own folder, emptied on exit, instead of leaving hundreds of thousands of folders in the Windows temporary folder.
 - The checks now time each fast test file (`tmp/durees-tests-rapides.json`) and warn, with its name and duration, about any file over 60 s, which would on its own set the length of the whole suite.
 
@@ -2443,7 +2420,6 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ### 0.2.4-essai.5 · 2026-11-23
 
-- Pre-merge check: a test is stopped when it has made no progress for 5 minutes, no longer when its test file runs longer than 5 minutes; long but healthy files are no longer wrongly interrupted.
 - A green check is still recognized after merging the shared branch in when only the line numbers of the work have shifted.
 
 ### 0.2.4-essai.4 · 2026-11-23
@@ -3143,7 +3119,6 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 - Tables whose DMD runs through FlexDMD (JP tables such as Hellboy or Daredevil): loading their images ahead now also covers the ones whose name the script builds (Hellboy's DMD letters) and every image of large tables (Daredevil was cut short). Parameters that are not image options are no longer sent to FlexDMD.
 - When a game stops for a moment, the VPX log now says what VPX was doing during the stop (script, video decoding, plugin, graphics driver): one report is enough to find why a table lags.
 - Development: the test doubles of the app's services and hosts (cabinet network, table screen, live games, friends' content, downloads, feedback, built-in browser, phone, score boards) each have a factory, typed on the real interface, that fills in neutral values around what a test or a demo provides. A member added to an interface is handled once, in its factory and in the branch that adds it: the 111 hand-written doubles in tests and demos now go through them, and a test rejects any new hand-written copy as well as any override that is not a member of the contract.
-- Development: `npm run verifier -- --modifies` also runs these guards when a demo, a test or an app module changes, instead of waiting for the full pre-merge suite.
 - Badge moment: the veil stays in place from one badge to the next, the table screen no longer flashes back under the next badge.
 - Phone, Rooms: the room is picked at the top (yours, World, the active ones, "Other countries…"), independently of the one open on the cabinet; writing and canned phrases go to the picked room.
 - Phone, Rooms: tapping a line opens its options, as on the cabinet: react (seven reactions), reply (the field starts with @nickname), see their profile, send a friend request, ignore them, report the message with a reason, block them; on your own line, delete it. Blocking and deleting are confirmed on the phone. Reactions show under each line.

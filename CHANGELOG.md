@@ -173,7 +173,7 @@ Pinball, « Journal des versions »).
 
 ### 0.3.1-essai.18 · 2026-12-19
 
-- Les rapports envoyés aux développeurs distinguent désormais ce que tu as écrit toi-même du texte ajouté par le jeu : le tri des retours sait ainsi, sans deviner, quels rapports demandent une réponse.
+- Les rapports envoyés aux développeurs distinguent désormais ce que tu as écrit toi-même du texte ajouté par le jeu.
 - Le service relit les rapports des joueurs par différence (seulement ce qui est arrivé depuis la dernière lecture), pour que l'équipe voie les nouveaux retours plus vite.
 
 ### 0.3.1-essai.17 · 2026-12-19
@@ -287,7 +287,7 @@ Pinball, « Journal des versions »).
 - La recherche du Menu système trouve maintenant les réglages de la communauté et du profil rangés dans des sous-écrans : confidentialité, protection du compte, messagerie, salons, amis, classements, niveau et badges.
 - Catalogue des créateurs : quand tu publies une création, chaque fichier a deux modes au choix, « Lien de téléchargement direct » (le joueur installe en un geste) ou « Par ma page uniquement » (le joueur passe par ta page : visites, dons, compte chez toi). En mode page, tu donnes l'adresse de ta page ; la borne relève toujours la taille et l'empreinte du fichier sur ton PC.
 - Côté joueur, un fichier « par la page du créateur » propose « Ouvrir la page du créateur » (jamais pendant une partie) et dit quel fichier télécharger ; dès qu'il arrive dans Téléchargements, il est vérifié (taille et empreinte) puis installé. Un fichier qui n'est pas le bon est refusé en clair.
-- Le plan d'ajout, « Va avec » et les compléments d'une mise à jour signalent les fichiers « Par la page du créateur » sans les installer d'office. La console de l'équipe montre le mode de chaque fichier, et le service refuse une partie sans taille, sans empreinte ou sans adresse https.
+- Le plan d'ajout, « Va avec » et les compléments d'une mise à jour signalent les fichiers « Par la page du créateur » sans les installer d'office. Le service refuse une partie sans taille, sans empreinte ou sans adresse https.
 
 ### 0.2.7-essai.152 · 2026-12-18
 
@@ -306,12 +306,11 @@ Pinball, « Journal des versions »).
 ### 0.2.7-essai.148 · 2026-12-17
 
 - Catalogue des créateurs : tu peux modifier une création déjà déposée depuis Mon espace créateur (« Mes créations », « Modifier cette création »), même pendant le contrôle ; une création publiée reste en ligne, telle quelle, jusqu'à ce que l'équipe ait contrôlé ta modification.
-- Catalogue des créateurs : l'équipe peut corriger une création (titre, description, catégorie, langues, tables visées, liens, galerie, fichiers) depuis la console de gestion ; tu vois seulement dans Mon espace créateur que l'équipe l'a modifiée, rien n'est public.
+- Catalogue des créateurs : l'équipe peut corriger une création (titre, description, catégorie, langues, tables visées, liens, galerie, fichiers) ; tu vois seulement dans Mon espace créateur que l'équipe l'a modifiée, rien n'est public.
 - Fiches de règles : les tables d'usine n'attendent plus un site qui refuse les robots. L'atelier lit seulement quelques sites autorisés (liste blanche, robots.txt respecté, aucune requête interdite) et ne garde que les faits confirmés par au moins deux sources indépendantes.
 - Fiches de règles : pour une table sans aucune autre source, la fiche est écrite d'après la connaissance de deux modèles, en ne gardant que les faits sur lesquels ils concordent ; elle porte alors la mention "À confirmer".
 - Fiches de règles : une ligne discrète sous la fiche dit d'où viennent les faits (table, sources publiques recoupées, ou à confirmer).
 - Fiches de règles : deux nouvelles actions dans le livret, "Signaler une erreur dans la fiche" et "Compléter la fiche" ; ton message part sans aucune donnée personnelle et sert à réécrire la fiche, qui est ensuite remise à jour sur toutes les bornes.
-- Console, onglet Règles : le bloc Suivi compte les fiches par niveau de confiance, par source, les tables bloquées et pourquoi, les signalements reçus et traités, le taux de faits retenus et le coût.
 
 ### 0.2.7-essai.147 · 2026-12-17
 
@@ -376,7 +375,6 @@ Pinball, « Journal des versions »).
 ### 0.2.7-essai.136 · 2026-12-16
 
 - Les fiches de règles : ta borne relève d'elle-même, au repos et en silence, les tables qui n'ont pas encore de fiche (texte de règles rangé dans la table, nom des éléments, extraits bornés de son script) et les envoie pour que la fiche puisse s'écrire. Jamais pendant une partie, jamais de chemin, de nom ni d'image. Réglage activé par défaut, à couper dans les statistiques.
-- Console d'administration, onglet Règles : un bloc "Suivi" (tables par état et par origine de matière, envois du relevé par jour, fiches écrites et publiées par jour et par langue, coût, courbe sur 30 jours).
 - Atelier des fiches : les extraits du script servent de matière (réécrits avec nos mots, rien d'inventé), donc des tables sortent de "Impossible pour l'instant".
 - Service des demandes : compteurs anonymes des envois automatiques (à déployer avec sa migration, elle d'abord).
 - Catalogue des créateurs (avant-première) : la page "La communauté" des crédits liste les créateurs qui ont au moins une création publiée dans le Catalogue, avec leur lien de soutien s'ils l'ont activé : Valider sur leur ligne affiche son QR code, et le don va directement au créateur. Sur une borne qui n'est pas invitée, rien ne change.
@@ -385,7 +383,7 @@ Pinball, « Journal des versions »).
 - Au dépôt, la rubrique « Galerie » te laisse choisir une ou plusieurs images JPEG ou PNG, les remettre dans l'ordre, choisir l'image principale ou en retirer. Chaque image est réduite sur ton PC avant l'envoi (1600 px au plus, une miniature en plus, orientation appliquée, EXIF et position GPS retirés, poids plafonné).
 - Dans l'avant-première, la miniature principale illustre la création dans la liste, et la fiche se parcourt aux flippers, image par image. Les aperçus déjà liés aux fichiers restent affichés après la galerie.
 - Une création réunit un ou plusieurs fichiers (douze au plus) : « Ajouter un fichier… » est maintenant une action visible du dépôt, avec cette explication.
-- Côté service, chaque image est relue avant d'être gardée (vrai type, dimensions, poids, aucune métadonnée) et limitée par compte. Tant que la création n'est pas validée, seuls son créateur et la console de l'équipe la voient ; refusée ou retirée, ses images sont effacées, et un ménage horaire retire les images orphelines.
+- Côté service, chaque image est relue avant d'être gardée (vrai type, dimensions, poids, aucune métadonnée) et limitée par compte. Tant que la création n'est pas validée, seul son créateur la voit ; refusée ou retirée, ses images sont effacées, et un ménage horaire retire les images orphelines.
 - Améliorations internes.
 - Catalogue des créateurs : quand tu prends un fichier sur la page de son auteur, Cyber Pinball le reconnaît tout seul dès qu'il arrive dans ton dossier Téléchargements (taille, puis empreinte) et reprend l'installation sans que tu aies à le choisir. Le dossier n'est surveillé que pendant une installation en attente, jamais en partie ; « Choisir le fichier téléchargé » reste là en secours.
 - Catalogue des créateurs : la fiche d'une création reconnaît ce que tu as déjà installé, à l'identique (table, fronton, point de vue, médias) et affiche « Déjà installé » (ou « Version différente installée » quand le nom correspond mais pas le fichier). Une installation ne retélécharge pas un fichier identique, et les gros fichiers ne sont relus que s'ils ont changé.
@@ -431,11 +429,9 @@ Pinball, « Journal des versions »).
 
 - Reprise d'une installation : sur un disque sans liens physiques (exFAT, FAT32, dossier réseau), Cyber Pinball ne promet plus des liens NTFS. L'annonce avant analyse et le plan d'ajout disent que ce disque ne permet pas les liens, la place à écrire est comptée en entier, et le conseil d'installer Cyber Pinball sur l'autre disque n'est plus donné quand il ne servirait à rien.
 - Roue : le médaillon du Catalogue des créateurs (l'échoppe, avec ses trois étagères de tables, de disques et d'images qui défilent) apparaît sur les PC invités à l'avant-première ; Valider l'ouvre, avec « Mon espace créateur » pour déposer et suivre. Il se règle, se place et se masque dans « Médaillons de la roue ».
-- Statistiques en direct : la mesure du réseau des bornes (joueurs en ligne et en partie, par pays) peut désormais tourner 24 h/24 sur un serveur, sans console ouverte. Le service n'accepte qu'un seul émetteur à la fois : tant que le serveur mesure, la console affiche sans envoyer, et elle reprend seule s'il se tait.
 
 ### 0.2.7-essai.124 · 2026-12-15
 
-- Catalogue des créateurs : un compte créé avant la liste des PC de dépôt retrouve le droit de publier (migration de rattrapage), et la console signale tout compte sans PC de dépôt.
 
 ### 0.2.7-essai.123 · 2026-12-15
 
@@ -784,7 +780,6 @@ Pinball, « Journal des versions »).
 
 ### 0.2.7-essai.64 · 2026-12-12
 
-- Console d'administration : les statistiques peuvent grouper les préversions par version mineure (0.2.7-essai.60 et la finale 0.2.7 en une ligne), et la lecture au survol des courbes est corrigée.
 
 ### 0.2.7-essai.63 · 2026-12-12
 
@@ -795,7 +790,7 @@ Pinball, « Journal des versions »).
 ### 0.2.7-essai.62 · 2026-12-12
 
 - Catalogue des créateurs, avant-première : le compte de créateur se crée avec le téléphone, sans clavier ni souris sur la borne. La borne affiche un QR code, le téléphone crée la clé d'accès et garde les codes de récupération, le même nombre s'affiche des deux côtés et la borne valide. Windows Hello reste proposé en second choix.
-- Les statistiques anonymes sollicitent beaucoup moins le service en ligne pour l'économiser : la borne signale sa présence moins souvent, et la console d'administration espace ses relevés et ses lectures.
+- Les statistiques anonymes sollicitent beaucoup moins le service en ligne pour l'économiser : la borne signale sa présence moins souvent.
 - Le matériel anonyme qui accompagne les statistiques est complété ; il reste coupable d'un geste avec l'option "Matériel", et le détail de l'option dit toujours ce qui part.
 
 ### 0.2.7-essai.61 · 2026-12-12
@@ -806,7 +801,6 @@ Pinball, « Journal des versions »).
 
 ### 0.2.7-essai.60 · 2026-12-12
 
-- Console d'administration, onglet Statistiques : les bandeaux orange (erreurs de lecture, chiffres incohérents, quota D1, couverture) laissent la place à un petit bouton triangle "N avertissements" dans la barre du haut ; un clic ouvre une fenêtre avec le détail.
 
 ### 0.2.7-essai.59 · 2026-12-12
 
@@ -835,9 +829,6 @@ Pinball, « Journal des versions »).
 - Compte : "Supprimer mon compte" efface aussi les copies de secours de ce compte, et le compte neuf commence au niveau 0, sans niveau de départ calculé d'après les parties déjà jouées sur la borne.
 - Mode invité : dans le coin du haut, la pastille "Verrouillé" se pose sous le cadenas et ne recouvre plus le titre ; le mot "Invité" n'y est plus écrit deux fois.
 - PuP-Pack jamais chargé quand le script de la table lance son pack avec un nom vide (`cPuPPack = ""`, puis `B2SInit "", cPuPPack`, comme The Big Lebowski Pinball) : le diagnostic reconnaît ce nom laissé à remplir. S'il n'y a qu'un seul pack utilisable à côté de la table, Cyber Pinball le nomme d'office dans le .vbs de la table avant la partie, sans toucher aux autres `x = ""` du script ni aux réparations déjà posées (interrupteur `usePUP`) ; s'il y en a plusieurs, un constat les liste sans choisir ; sans pack, aucune alerte.
-- Console d'administration, statistiques : l'affichage ne dépend plus d'un relancement de la console. Trois lectures indépendantes (le direct du réseau, le bloc "En ce moment", les courbes de la période) ont chacune leur délai maximal, leur reprise après échec (2 s, 5 s, 15 s puis 30 s) et leur état visible ; rien ne bloque plus à "Lecture…", rien n'est lu fenêtre masquée, et tout est relu dès le retour de la fenêtre ou de la veille.
-- Console d'administration, statistiques : l'heure affichée est celle des chiffres réellement reçus, avec "Périmés depuis …" quand la lecture échoue, la cadence réelle de chaque bloc, et chaque carte se dessine à part (une carte en défaut est signalée sans masquer les autres). "Actualiser" n'est jamais grisé et relit tout.
-- Console d'administration, statistiques : "En ligne", "en partie" et les pays se lisent directement dans l'observatrice du réseau de la console, en temps réel, sans passer par le service ni la base.
 
 ### 0.2.7-essai.54 · 2026-12-11
 
@@ -873,7 +864,6 @@ Pinball, « Journal des versions »).
 - Import : le nom du PuP-Pack lu dans le script est celui en vigueur à l'appel de B2SInit (la dernière affectation de la variable avant l'appel), plus le premier du script. Iron Maiden (VPW) charge IM_LOTB et Blood Machines "bloodmach", et non plus "pup-pack_name" ni "BloodMachines".
 - Import : un nom d'exemple du modèle de script ("pup-pack_name") ne sert plus jamais de dossier de destination, et un dossier de PuP-Pack sans aucun fichier n'est ni copié ni créé : l'import avertit et choisit le dossier qui a des fichiers parmi ceux que le script nomme.
 - Diagnostic : les dossiers vides de pupvideos laissés par un import précédent sont signalés, avec une réparation qui les met à la corbeille (les packs pleins ne sont pas touchés).
-- Console d'administration, statistiques : le service refuse un envoi qui porte une version d'avant les statistiques (lots par jour avant la 0.2.7-essai.35, direct avant la 0.2.7-essai.39), et la console précise que la version d'un lot est celle du jour mesuré, pas celle de la borne qui l'envoie : un jour fini part le lendemain, parfois après une mise à jour.
 
 ### 0.2.7-essai.49 · 2026-12-11
 
@@ -882,10 +872,6 @@ Pinball, « Journal des versions »).
 
 ### 0.2.7-essai.48 · 2026-12-11
 
-- Console d'administration, statistiques : la console rejoint le réseau des bornes en observatrice muette (sans profil, sans rien publier ni relayer). Elle compte les joueurs en ligne, en partie et leurs pays pour toutes les versions, pas seulement les préversions qui envoient des statistiques. Elle ne garde que des comptes par pays : jamais un pseudo ni une clé, et un joueur invisible n'est pas compté. Toutes les 5 minutes, console ouverte, un relevé part vers le service. Un moment où la console est fermée reste un trou (zone grisée, jour sans barre), jamais un zéro.
-- Console d'administration, statistiques : choix de la période pour toutes les cartes : aujourd'hui, hier, un jour au choix, 7 jours, 30 jours ou 13 mois. La rétention et les semaines n'apparaissent qu'à partir de sept jours.
-- Console d'administration, statistiques : le détail du direct est gardé en agrégats par jour (sans aucun identifiant, 25 mois) et par heure (90 jours), avec des courbes d'évolution : joueurs en ligne au fil de la journée ou des jours, plus haut de chaque jour, pays du réseau.
-- Console d'administration, statistiques : le bloc "En ce moment" est refait en cartes : joueurs en ligne et en partie, pic du jour avec sa courbe, pays en barres avec drapeau, versions en barre empilée, et une petite jauge des écritures D1 dans un coin technique.
 
 ### 0.2.7-essai.47 · 2026-12-11
 
@@ -904,9 +890,8 @@ Pinball, « Journal des versions »).
 
 ### 0.2.7-essai.44 · 2026-12-11
 
-- Statistiques d'usage : les rubriques, les menus et les fonctions utilisées partent aussi avec le direct. Le jour en cours apparaît donc dans toutes les cartes de la console (tables, rubriques, menus, fonctions, minutes de jeu), sans attendre le lot du lendemain. Toujours sans identifiant, et les options "Tables jouées" et "Fonctions utilisées" restent coupables.
-- Console d'administration : un bandeau dit qui envoie des statistiques (combien d'installations, sur quelles versions) et rappelle que les versions sans statistiques sont invisibles ; les cartes vides expliquent pourquoi (option coupée, pas encore de données).
-- Statistiques d'usage : une relance que l'OS se fait lui-même (changement de langue, assistant, retour du bureau) n'est plus comptée comme un lancement de plus. La console parle partout de "Lancements" (la courbe qui s'appelait "Connexions" comptait déjà les lancements) et avertit quand le pic de connectés dépasse les installations actives, ou qu'une version a des parties sans installation active.
+- Statistiques d'usage : les rubriques, les menus et les fonctions utilisées partent aussi avec le direct. Le jour en cours n'attend donc plus le lot du lendemain. Toujours sans identifiant, et les options "Tables jouées" et "Fonctions utilisées" restent coupables.
+- Statistiques d'usage : une relance que l'OS se fait lui-même (changement de langue, assistant, retour du bureau) n'est plus comptée comme un lancement de plus.
 
 ### 0.2.7-essai.43 · 2026-12-10
 
@@ -918,7 +903,6 @@ Pinball, « Journal des versions »).
 
 ### 0.2.7-essai.41 · 2026-12-10
 
-- Console d'administration, statistiques : une seule source par chiffre. Les courbes et le bandeau "En ce moment" lisent les mêmes compteurs agrégés par jour (jour UTC, gardés 13 mois), donc plus de double compte ni de courbes qui se contredisent ; un avertissement s'affiche si deux cartes se contredisent. Les courbes deviennent des barres par jour, les graduations sont entières, les versions sont empilées (même sur un seul jour), les noms trop longs ont une bulle au survol.
 - Statistiques d'usage : seule l'appli installée (ou lancée avec un relais explicite) envoie des signaux ; une borne lancée depuis les sources ou en essai n'envoie plus rien.
 
 ### 0.2.7-essai.40 · 2026-12-10
@@ -931,7 +915,6 @@ Pinball, « Journal des versions »).
 ### 0.2.7-essai.39 · 2026-12-10
 
 - Statistiques d'usage : les chiffres de base partent maintenant peu après le lancement, puis toutes les 3 minutes tant que Cyber Pinball tourne, au lieu d'un lot par jour. Ils servent à voir en direct combien de bornes sont connectées, de quels pays, et ce qui s'est passé depuis minuit. Toujours sans identifiant : un simple signal "une borne est en ligne" que le service additionne par minute et par pays, sans rien garder qui relie deux signaux à une même borne. L'option "Tables jouées et durées" reste coupable : coupée, aucune table ne part.
-- Console d'administration : un bandeau "En ce moment" en tête de l'onglet Statistiques (connectés maintenant et par pays, installations actives, nouvelles installations, reviennent, lancements, parties, joueurs et tables les plus jouées depuis minuit), relu tout seul toutes les 45 secondes quand l'onglet est visible.
 
 ### 0.2.7-essai.38 · 2026-12-10
 
@@ -947,7 +930,6 @@ Pinball, « Journal des versions »).
 - Quatre options, actives par défaut, que tu peux couper une à une : les tables jouées et leur durée, les mises à jour et les plantages de VPX, le matériel (nombre d'écrans, borne ou bureau, casque, carte graphique, version de Windows) et les fonctions utilisées. Une option coupée n'est plus comptée ni envoyée, et ce qu'elle avait déjà compté est effacé.
 - Où les couper : Menu système, Ma borne, Santé et sauvegardes, Statistiques d'usage. Les bornes qui existaient déjà voient une annonce une seule fois à l'écran ; une nouvelle installation la lit dans le résumé de l'assistant.
 - Sans connexion, ou si le service refuse l'envoi, rien n'est affiché : les jours attendent dans un petit fichier local (45 jours au plus) et partent plus tard.
-- Console d'administration : un onglet "Statistiques" avec les courbes par jour, les pays, la rétention par semaine d'installation, les rubriques, menus et tables les plus ouverts, et le choix de la période.
 
 ### 0.2.7-essai.34 · 2026-12-10
 
@@ -1855,7 +1837,7 @@ Pinball, « Journal des versions »).
 ### 0.2.4-essai.101 · 2026-11-28
 
 - Mise à jour : la borne trouve toujours la version la plus récente publiée, quel que soit l'ordre de la liste de GitHub. Le 27/11/2026, la 0.2.4-essai.100 était rangée par GitHub après la essai.74 et aucune borne ne la voyait. La borne lit maintenant la liste des étiquettes de versions, plus légère (environ 28 Ko au lieu de 437 Ko), et ne garde la liste des publications qu'en secours. Le relais de Cyber Pinball transmet aussi les étiquettes ; le canal d'essai privé suit la même règle.
-- Publication : quand les bornes ne voient pas la nouvelle version, la publication échoue au lieu d'un simple avertissement. Le contrôle couvre aussi les bornes installées avant cette correction, qui ne lisent que les dix premières publications de la liste. Le train ne relance jamais une publication déjà en ligne sous le même numéro.
+- Publication : quand les bornes ne voient pas la nouvelle version, la publication échoue au lieu d'un simple avertissement. Le contrôle couvre aussi les bornes installées avant cette correction, qui ne lisent que les dix premières publications de la liste.
 
 ### 0.2.4-essai.100 · 2026-11-28
 
@@ -1956,9 +1938,6 @@ Pinball, « Journal des versions »).
 
 ### 0.2.4-essai.82 · 2026-11-27
 
-- Fusion des branches : la commande de fin de branche attend le vrai résultat (fusionnée puis publiée, conflit, refus, publication en échec) au lieu de s'arrêter sur "En file" ; un blocage n'est plus ignoré.
-- Fusion des branches : une note de changements supprimée par une publication puis retouchée par la branche se résout seule ; les points nouveaux de la branche sont gardés dans une note "-suite".
-- Fusion des branches : un conflit laissé sans lecteur est retenté dès que la branche principale change, et les branches bloquées depuis plus d'une heure sont affichées en tête de la commande de fusion.
 
 ### 0.2.4-essai.81 · 2026-11-27
 
@@ -2164,7 +2143,6 @@ Pinball, « Journal des versions »).
 - Navigateur intégré : une page qui demande l'appareil photo ou le micro est refusée sur-le-champ, et le refus est noté au journal ; elle attendait la réponse plus de 30 s sur une machine chargée, le temps que Chromium démarre ses services de périphériques.
 - Télécommande du téléphone : une entrée touchée au moment où un détail de l'écran change (une progression, une note) fait bien ce qu'elle annonce ; la borne l'ignorait, l'écran ayant changé de version entre-temps. Un toucher sur un écran vraiment changé reste ignoré.
 - Les contrôles : six fichiers de tests qui tombaient parfois sur une machine chargée (couleur de la table, cadence, clavier réel, mise à jour, saisie robuste, télécommande) passent maintenant 20 fois de suite (sous charge, sauf la télécommande, éprouvée sur une machine ordinaire) ; le faux téléphone des essais répond aux ping de la borne comme un vrai, et la couleur de la table se teste sur une horloge simulée.
-- `npm run fusionner` annonce d'abord les trois tests les plus instables des 7 derniers jours (tombés dans la suite complète, passés seuls), avec leur nombre de chutes.
 
 ### 0.2.4-essai.50 · 2026-11-26
 
@@ -2207,7 +2185,6 @@ Pinball, « Journal des versions »).
 
 - Après une mise à jour légère, Cyber Pinball restait figé environ une minute à chaque lancement : l'ancienne version, encore tenue par le veilleur de la relance par Start, était retirée en bloquant tout le front-end. Elle se retire maintenant sans rien bloquer, le veilleur resté sur l'ancienne version est arrêté puis relancé depuis la nouvelle, et il n'est plus relancé pendant une mise à jour.
 - Un lancement retardé ne provoque plus l'erreur « app.getSystemLocale() can only be called after app is ready » dans le journal.
-- Les contrôles avant publication sont plus rapides : le banc du casque (26 essais) tourne en parallèle, en une trentaine de secondes au lieu de quatre minutes, et deux tests de la bibliothèque du menu système ne relisent plus tout le code pour chaque libellé.
 - Les tests d'installation ne souffrent plus d'un dossier temporaire encombré : chaque processus de test a son dossier à lui, vidé à la sortie, au lieu de laisser des centaines de milliers de dossiers dans le dossier temporaire de Windows.
 - Les contrôles mesurent la durée de chaque fichier de tests rapides (`tmp/durees-tests-rapides.json`) et avertissent, avec son nom et sa durée, de tout fichier de plus de 60 s, qui fixerait à lui seul la durée de la suite.
 
@@ -2445,7 +2422,6 @@ Pinball, « Journal des versions »).
 
 ### 0.2.4-essai.5 · 2026-11-23
 
-- Vérification avant fusion : un test est arrêté quand il ne progresse plus depuis 5 minutes, et non plus quand son fichier de tests dure plus de 5 minutes ; les fichiers longs mais sains ne sont plus interrompus à tort.
 - Une vérification verte reste reconnue après l'intégration de la branche commune quand seuls les numéros de ligne du travail ont bougé.
 
 ### 0.2.4-essai.4 · 2026-11-23
@@ -3145,7 +3121,6 @@ Pinball, « Journal des versions »).
 - Tables dont le DMD passe par FlexDMD (tables de JP comme Hellboy ou Daredevil) : le chargement d'avance de leurs images couvre aussi celles dont le script fabrique le nom (lettres du DMD de Hellboy) et toutes les images des grandes tables (Daredevil était coupé en route). Les paramètres qui ne sont pas des options d'image ne sont plus demandés à FlexDMD.
 - Quand une partie s'arrête un instant, le journal de VPX dit maintenant où VPX en était pendant l'arrêt (script, décodage d'une vidéo, plugin, pilote de la carte graphique) : un rapport suffit à trouver la cause d'une table qui rame.
 - Développement : les doublures des services et des hôtes de l'application (réseau des bornes, écran des tables, parties en direct, contenus des amis, téléchargements, retours, navigateur intégré, téléphone, tableaux des scores) ont chacune leur fabrique, typée sur la vraie interface, qui complète par des valeurs neutres ce que donne un test ou une démonstration. Un membre ajouté à une interface se règle une fois, dans sa fabrique et dans la branche qui l'ajoute : les 111 doublures écrites à la main dans les tests et les démonstrations y passent désormais, et un test refuse toute nouvelle copie écrite à la main ainsi que toute surcharge qui n'est pas un membre du contrat.
-- Développement : `npm run verifier -- --modifies` lance aussi ces gardes quand une démonstration, un test ou un module de l'application change, au lieu d'attendre la suite complète d'avant la fusion.
 - Moment des badges : le voile reste posé d'un badge à l'autre, l'écran des tables ne se rallume plus un instant sous le badge suivant.
 - Téléphone, Salons : le salon se choisit en tête (le vôtre, Monde, ceux où l'on parle, « Autres pays… »), indépendamment de celui ouvert à la borne ; écrire et les phrases préparées partent dans le salon choisi.
 - Téléphone, Salons : une ligne touchée ouvre ses options, comme à la borne : réagir (sept réactions), répondre (le champ commence par @pseudo), voir son profil, envoyer une demande d'ami, l'ignorer, signaler le message avec sa raison, le bloquer ; sur votre ligne, la supprimer. Bloquer et supprimer se confirment au téléphone. Les réactions s'affichent sous chaque ligne.

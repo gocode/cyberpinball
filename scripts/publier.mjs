@@ -59,6 +59,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { runAfterFinal } from './apres-finale.mjs';
 import { auditRepository } from './audit-publication.mjs';
+import { releaseNoteProblems } from './termes-internes.mjs';
 import { outilsWindowsEnTete } from './chemin-windows.mjs';
 import { localDate } from './date-locale.mjs';
 import { loadPrivateKey } from './cle-publication.mjs';
@@ -385,6 +386,12 @@ if (!local && notesEn.length !== notes.length) {
 // Nouveautés des versions précédentes (les 20 dernières finales, et chaque essai de celle en cours) :
 // une borne qui en a sauté les voit toutes.
 const history = journal.publishedHistory(readText(path.join(repo, 'CHANGELOG.md')), readText(path.join(repo, 'CHANGELOG.en.md')), version);
+// Aucun outil interne ni gestion du projet dans une note de version (scripts/termes-internes.mjs) : la page de release
+// et le flux sont publics.
+{
+  const internal = releaseNoteProblems({ notes, notesEn, history });
+  if (internal.length) fail(`notes de version : terme d'outil interne ou de gestion du projet (liste : termes-internes.txt), à retirer du texte public :\n  ${internal.join('\n  ')}`);
+}
 if (history.length) console.log(`  Versions précédentes dans le flux : ${history.map((h) => h.version).join(', ')}`);
 
 step('Flux signé');

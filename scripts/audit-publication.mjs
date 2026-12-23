@@ -25,6 +25,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { internalTermList, isPublicNote, publicNoteTerms, termExamplesProblems } from './termes-internes.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -268,7 +269,8 @@ export function auditText(text, names = [], { emails = true } = {}) {
 export function auditRepository({ commits } = {}) {
   const names = privateNames();
   const patterns = internalPatterns();
-  const problems = [...checkExamples(patterns)];
+  const terms = internalTermList();
+  const problems = [...checkExamples(patterns), ...termExamplesProblems(terms)];
   const tracked = execFileSync('git', ['ls-files', '-z'], { cwd: repo, encoding: 'utf8' }).split('\0').filter(Boolean);
   // Seuls les fichiers publiés comptent : les documents internes ne partent pas.
   for (const f of tracked.filter((x) => SECRET_FILES.test(x))) problems.push(`${f} : fichier de secret suivi par git (à retirer : git rm --cached)`);
@@ -286,7 +288,7 @@ export function auditRepository({ commits } = {}) {
     const buffer = fs.readFileSync(full);
     if (buffer.includes(0)) continue;
     const text = buffer.toString('utf8');
-    for (const f of [...auditText(text, names, { emails: !THIRD_PARTY.test(file) }), ...internalReferences(file, text, places), ...internalImports(file, text), ...outsideReferences(file, text), ...workTraces(file, text), ...internalMentions(text, patterns)]) problems.push(`${file}:${f.line} : ${f.what} (${f.excerpt})`);
+    for (const f of [...auditText(text, names, { emails: !THIRD_PARTY.test(file) }), ...internalReferences(file, text, places), ...internalImports(file, text), ...outsideReferences(file, text), ...workTraces(file, text), ...internalMentions(text, patterns), ...(isPublicNote(file) ? publicNoteTerms(file, text, terms) : [])]) problems.push(`${file}:${f.line} : ${f.what} (${f.excerpt})`);
   }
   if (commits) {
     const log = execFileSync('git', ['log', '--format=%H%x00%an <%ae>%x00%cn <%ce>%x00%B%x01', commits], { cwd: repo, encoding: 'utf8' });
