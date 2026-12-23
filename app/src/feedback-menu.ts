@@ -337,9 +337,9 @@ export function createFeedbackMenu(ctx: FeedbackMenuContext) {
     };
   }
 
-  /** La ligne de l'écran « Merci » : la réponse de l'équipe arrivera dans les messages. */
   /** Après un envoi : le numéro de borne (fiche technique), que le joueur donne s'il écrit à l'équipe sur un réseau ou le forum. */
   const borneRow = (): Row => ({ icon: 'report', text: t('Ton numéro de borne : {code}', { code: borneCode(state.borne) }), detail: t('Donne-le si tu nous écris sur Facebook, YouTube ou le forum.'), tone: 'info' });
+  /** La ligne de l'écran « Merci » : la réponse de l'équipe arrivera dans les messages. */
   const answerRow = (): Row => ({ icon: 'message', text: t('L’équipe peut te répondre'), detail: t('Sa réponse arrivera avec une notification, dans tes messages en attente et dans « Mes échanges avec l’équipe »'), tone: 'info' });
 
   // ---------- L'accueil : le tableau des propositions ----------
