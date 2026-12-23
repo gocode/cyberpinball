@@ -6,6 +6,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { publishGrouped } from './publication-groupee.mjs';
+import { ES_CONTINUOUS, ES_SYSTEM_REQUIRED } from './veille-train.mjs';
 
 export function makeRepo() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-train-'));
@@ -61,6 +62,13 @@ export function trainBench({ verdict, envoi = async () => true, duringVerify = (
   const verifies = [];
   const lentes = [];
   const rechecks = [];
+  // La demande de veille (scripts/veille-train.mjs) : l'appel Windows est simulé (jamais l'état du vrai poste), chaque état demandé
+  // est noté ; `veilleVue` dit si elle était tenue à chaque étape du train (porte, suite lente, publication, envoi).
+  const veilleAppels = [];
+  const veilleTenue = () => (((veilleAppels.at(-1) ?? 0) & ES_SYSTEM_REQUIRED) !== 0);
+  const veilleVue = [];
+  const voirVeille = (etape) => veilleVue.push({ etape, tenue: veilleTenue() });
+  const veilleSysteme = { plateforme: 'win32', appel: (drapeaux) => (veilleAppels.push(drapeaux), ES_CONTINUOUS) };
   const publishes = [];
   const enLigne = new Set();
   const published = async (version) => (illisible ? undefined : enLigne.has(version));
@@ -69,6 +77,7 @@ export function trainBench({ verdict, envoi = async () => true, duringVerify = (
   const verify = async (options) => {
     const sha = headOf(options.cwd);
     // La suite lente (sans `lents: false`) passe après la publication : notée à part, jamais dans `verifies` (les portes).
+    voirVeille(options.lents !== false ? 'lente' : 'porte');
     if (options.lents !== false) {
       lentes.push({ sha, cwd: options.cwd, testsRapides: options.testsRapides, mainHead: git('rev-parse', 'HEAD') });
       events.push(`lente ${lentes.length}`);
@@ -91,6 +100,7 @@ export function trainBench({ verdict, envoi = async () => true, duringVerify = (
   };
   const publish = (_main, args, { validate }) => {
     const n = publishes.length + 1;
+    voirVeille('publication');
     const head = git('rev-parse', 'HEAD');
     const reprise = !args.includes('--essai');
     const version = reprise ? git('log', '-1', '--format=%s').replace('Version ', '') : `0.0.1-essai.${n + 1}`;
@@ -110,6 +120,7 @@ export function trainBench({ verdict, envoi = async () => true, duringVerify = (
     events.push(`publication ${n}`);
     if (problem) return { freed: Promise.resolve(undefined), done: Promise.resolve({ code: 1, out: problem }) };
     const done = (async () => {
+      voirVeille('envoi');
       const ok = await envoi(n);
       events.push(`fin de l'envoi ${n}`);
       if (ok) enLigne.add(version);
@@ -127,8 +138,8 @@ export function trainBench({ verdict, envoi = async () => true, duringVerify = (
     return process.pid;
   };
   const notifier = (titre) => notifications.push(titre);
-  const runTrain = (options = {}) => publishGrouped({ cwd: main, say: (t) => said.push(t), write: () => {}, deps: { verify, recheck, publish, published, prepare, pause: async () => {}, lancerSuperviseur, notifier }, ...options });
-  return { ...repo, dir, events, verifies, lentes, rechecks, publishes, enLigne, said, lancements, notifications, runTrain };
+  const runTrain = (options = {}) => publishGrouped({ cwd: main, say: (t) => said.push(t), write: () => {}, deps: { verify, recheck, publish, published, prepare, pause: async () => {}, lancerSuperviseur, notifier, veilleSysteme }, ...options });
+  return { ...repo, dir, events, verifies, lentes, rechecks, publishes, enLigne, said, lancements, notifications, veilleAppels, veilleVue, veilleTenue, runTrain };
 }
 
 export const cleanup = (root) => fs.rmSync(root, { recursive: true, force: true });

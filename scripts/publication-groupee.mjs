@@ -54,6 +54,10 @@
 // Journal (train.txt) : chaque étape de publication est horodatée ([hh:mm:ss] > …) ; sa durée est
 // notée dans durees.json (type « publication »), d'où l'heure de fin prévue des tours suivants.
 //
+// Veille du PC (scripts/veille-train.mjs) : le train tient une demande d'état d'exécution Windows (le système reste éveillé,
+// l'écran libre de s'éteindre) de l'instant où il prend la main (le verrou du chef) jusqu'à son repos : lot, porte rapide,
+// publication, envoi, suite lente. Prise et rendu sont au journal ; si le train meurt, Windows la retire seul.
+//
 // Pourquoi (23/11/2026, 3 à 5 sessions en même temps) : chaque branche refaisait toute la suite lente
 // (11 à 22 min sous la charge), puis attendait la fabrication (5 à 15 min) pour fusionner, puis la
 // publication. Une petite modification prenait 25 à 40 min et la session attendait tout ce temps.
@@ -76,6 +80,7 @@ import { shortReport } from './sortie-tests.mjs';
 import { githubToken } from './jeton-github.mjs';
 import { resoudreNotesSupprimees } from './conflit-notes.mjs';
 import { arretStatus, arretTrain, marquerFusionnees, reagirAuRouge, surVert } from './reparation.mjs';
+import { creerVeille } from './veille-train.mjs';
 
 export const ATTENTE_MAX_MS = 2 * 60_000;
 export const RETARD_MAX_MS = 60_000;
@@ -692,6 +697,8 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
     }
   };
   const surVertOpts = deps.notifier ? { say, notifier: deps.notifier } : { say };
+  // `deps.veilleSysteme` (essais) : { plateforme, appel }, l'appel Windows simulé.
+  const veille = creerVeille({ say, ...deps.veilleSysteme });
 
   /**
    * Le lot en file : fusionné dans le candidat (un worktree à part), suite complète passée sur lui ; proto/ecrans n'avance
@@ -1079,6 +1086,8 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
     return settle(result, current);
   };
 
+  // Le train prend la main : le PC ne se met pas en veille avant son repos (rendue dans le finally, envoi compris).
+  veille.prendre();
   try {
     let tours = 0;
     for (let round = 1; round <= 6; ) {
@@ -1251,6 +1260,7 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
   } finally {
     // Jamais de publier.mjs laissé sans lecteur : sa sortie coupée arrêterait l'envoi.
     if (envoi) await envoi.done.catch(() => undefined);
+    veille.rendre();
     release();
   }
 }
