@@ -72,6 +72,24 @@ export interface NewsItem {
 /** Les nouveautés, la plus récente d'abord. */
 export const NEWS: readonly NewsItem[] = [
   {
+    // Le Mixeur des sorties : le volume de chaque sortie audio de la borne, posé dans Windows (22/12/2026, app/src/mixeur-sorties-menu.ts).
+    // Date à poser au jour de la version finale.
+    id: 'mixeur-sorties',
+    date: '2026-12-22',
+    version: '0.3.1',
+    get title() { return t('Mixeur des sorties : le volume de chaque sortie audio, au même endroit'); },
+    get detail() { return t('Une barre par sortie audio, comme une table de mixage : elle règle en direct le volume de Windows.'); },
+    get more() {
+      return [
+        t('Cyber Pinball pose ces volumes à son ouverture et rend ceux de Windows à sa fermeture ; si un arrêt brutal l’interrompt, ils sont rendus à la sortie suivante.'),
+        t('Les boutons Volume et le mode nuit baissent ou montent toutes les sorties ensemble, en gardant les écarts du mixeur ; « Écouter » joue trois bips sur la seule sortie, et « Test en direct » une démonstration mixte pendant que tu bouges les barres.'),
+      ];
+    },
+    get where() { return t('Menu système › Médias › Médias, son et attente › Mixeur des sorties'); },
+    reach: { kind: 'system', id: 'menu-media' },
+  },
+
+  {
     // VPMU, le second moteur des Stern SPIKE 2 : les tables converties se lancent (22/12/2026,
     // app/src/vpmu-partie.ts). Date à poser au jour de la version finale.
     id: 'vpmu',

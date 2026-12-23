@@ -6045,3 +6045,145 @@ body.mouse .lib-row.news-react-tile.pick:not(.selected):hover {
 .lib-local-players .kind-local-results .lib-row.current .lib-row-label { color: var(--signal); }
 .lib-local-players .kind-local-results .lib-row-label { font-size: 3.6cqmin; font-weight: 600; }
 .lib-local-players .kind-local-results .lib-row-aside { align-self: center; font-size: 3.8cqmin; color: var(--ink); }
+
+/* ---------- Mixeur des sorties (library.js, renderMixer) ---------- */
+
+/* Les barres en grand, côte à côte ; les actions à côté (borne en portrait : dessous). */
+.lib-body.lib-mixer-body {
+  grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+
+@container (orientation: portrait) {
+  .lib-body.lib-mixer-body {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: var(--rangs-liste-actions);
+    align-content: stretch;
+  }
+}
+
+.lib-mixer {
+  min-height: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-content: center;
+  align-items: stretch;
+  gap: 2cqmin;
+  padding: 2cqmin;
+}
+
+.lib-mixer-bar {
+  /* Largeur fixe : deux sorties ou six, les cartes gardent la même taille, centrées, et passent à la ligne. */
+  flex: 0 0 20cqmin;
+  min-height: 40cqmin;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1.2cqmin;
+  padding: 1.6cqmin 1cqmin;
+  border: 0.3cqmin solid var(--line-soft);
+  border-radius: 1.6cqmin;
+}
+
+/* La carte choisie aux flippers : le contour et l'éclat de la ligne choisie des menus (.lib-action.current). */
+.lib-mixer-bar.current {
+  border-color: var(--signal);
+  box-shadow: 0 0 2.4cqmin var(--signal-haze);
+}
+
+/* En réglage : contour plus épais et fond teinté, les flippers font − et +. */
+.lib-mixer-bar.setting {
+  border-color: var(--signal);
+  border-width: 0.7cqmin;
+  background: var(--signal-haze);
+}
+
+.lib-mixer-value {
+  font-weight: 700;
+  font-size: 3cqmin;
+  font-variant-numeric: tabular-nums;
+}
+
+/* La glissière : un rail étroit, le niveau en remplissage, la poignée par-dessus. Pas d'ombre, rien qui déborde. */
+.lib-mixer-track {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 12cqmin;
+  width: 4cqmin;
+  touch-action: none;
+  border-radius: 2cqmin;
+  background: var(--line-soft);
+}
+
+body.mouse .lib-mixer-track {
+  cursor: ns-resize;
+}
+
+.lib-mixer-fill {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 2cqmin;
+  background: var(--accent);
+}
+
+.lib-mixer-bar.setting .lib-mixer-fill {
+  background: var(--signal);
+}
+
+.lib-mixer-knob {
+  position: absolute;
+  left: 50%;
+  width: 7cqmin;
+  height: 3cqmin;
+  margin: 0 0 -1.5cqmin -3.5cqmin;
+  border-radius: 1.2cqmin;
+  background: var(--ink);
+}
+
+.lib-mixer-name {
+  font-weight: 600;
+  font-size: 2.2cqmin;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.lib-mixer-detail {
+  font-size: 1.9cqmin;
+  color: var(--ink-muted);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.lib-mixer-listen {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.8cqmin;
+  padding: 0.8cqmin 1.2cqmin;
+  border: 0.3cqmin solid var(--line-strong);
+  border-radius: 1.2cqmin;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.9cqmin;
+}
+
+.lib-mixer-listen.current {
+  color: var(--on-signal);
+  background: var(--signal);
+  border-color: var(--signal);
+  box-shadow: 0 0 2.4cqmin var(--signal-haze);
+  font-weight: 600;
+}
+
+.lib-mixer-listen:disabled {
+  color: var(--ink-muted);
+}
+
+.lib-mixer-listen-icon {
+  width: 2.4cqmin;
+  height: 2.4cqmin;
+}

@@ -78,6 +78,8 @@ export interface MenuSettingsHost {
   intro: { open(back: () => void): void; screen: () => Built; summary(): string };
   /** Mode nuit (modenuit-menu.ts) : son écran, et ce qu'en dit la ligne. */
   nightMode: { open(back: () => void): void; screen: () => Built; summary(): string };
+  /** Mixeur des sorties (mixeur-sorties-menu.ts) : son écran, et ce qu'en dit la ligne. */
+  mixer?: { open(back: () => void): void; screen: () => Built; summary(): string };
   /** Définition des parties enregistrées (« Jouer et enregistrer »), gardée dans <données>\enregistrement.json. */
   recording: { quality(): RecordingQuality; setQuality(quality: RecordingQuality): void };
 }
@@ -103,6 +105,7 @@ export const MENU_SETTINGS_ROWS = [
   'intro',
   'uiSounds',
   'uiSoundsVolume',
+  'mixer',
   'notices',
   'attract',
   'nightMode',
@@ -171,7 +174,7 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
 
   function actions(): Action[] {
     const v = s();
-    const rows: Record<Row, Action> = {
+    const rows: Record<Row, Action | undefined> = {
       music: {
         label: v.music ? t('Musique des jeux : jouée') : t('Musique des jeux : coupée'),
         detail: v.music ? t('Musique du jeu choisi pendant la navigation (Valider : couper)') : t('Borne silencieuse dans le front-end (Valider : jouer la musique de chaque jeu)'),
@@ -250,6 +253,15 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
         icon: 'attract',
         ...opening(show, buildAttract, () => 0),
       },
+      mixer: host.mixer
+        ? {
+            label: t('Mixeur des sorties : {summary}', { summary: host.mixer.summary() }),
+            detail: t('Un volume par sortie audio de la borne, réglé dans Windows à l’ouverture de Cyber Pinball et rendu à sa fermeture ; écoute et test en direct (Valider : régler)'),
+            icon: 'spectrum',
+            opens: host.mixer.screen,
+            run: () => host.mixer!.open(mixerBack),
+          }
+        : undefined,
       nightMode: {
         label: t('Mode nuit : {summary}', { summary: host.nightMode.summary() }),
         detail: t('Baisse les écrans, le son, les LED et les toys pour jouer sans déranger (Valider : régler)'),
@@ -281,7 +293,7 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
         } satisfies Action;
       })(),
     };
-    return MENU_SETTINGS_ROWS.map((key) => rows[key]);
+    return MENU_SETTINGS_ROWS.map((key) => rows[key]).filter((a): a is Action => a !== undefined);
   }
 
   // ---------- Mode attente ----------
@@ -356,6 +368,7 @@ export function createMenuSettings(host: MenuSettingsHost): MenuSettingsItems {
   /** back de l ouverture au démarrage et du mode nuit : toujours le même, pour que leur écran se reconnaisse. */
   const introBack = () => open(row('intro'));
   const nightBack = () => open(row('nightMode'));
+  const mixerBack = () => open(row('mixer'));
   const show = (build: () => Built, at?: number) => host.library.openCustom(build, at);
 
   function build(): Built {

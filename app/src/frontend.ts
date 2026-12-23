@@ -639,6 +639,7 @@ import { startCabinetVolume, type CabinetVolume } from './cabinet-volume';
 import { createNightMode, type NightMode } from './modenuit';
 import { startNightButton, type NightButton } from './modenuit-bouton';
 import { createNightModeMenu } from './modenuit-menu';
+import { createMixerHost } from './mixeur-sorties-host';
 import { createBallCounts } from './ball-count';
 import { createRomVolumes } from './rom-volume';
 import { createRomAdjust, romAdjustControl, type RomAdjustControl } from './rom-adjust';
@@ -3786,6 +3787,19 @@ const nightModeMenu = createNightModeMenu({
   toggle: () => nightMode?.toggle() ?? false,
   dofRefusal: () => nightMode?.dofRefusal(),
 });
+// Mixeur des sorties (Réglages > Son) : le volume de Windows de chaque sortie, et ses essais joués par la page du plateau (renderer/mixer-test.js).
+const mixerHost = createMixerHost({
+  library,
+  dataDir: () => loc.dataDir,
+  cabinet: () => loadCabinet(loc.dataDir),
+  keys: () => KEYS,
+  send: (command) => {
+    const win = windows.get('playfield');
+    if (win && !win.isDestroyed()) win.webContents.send('mixer-test', command);
+  },
+});
+ipcMain.on('mixer-test-status', (_event, status) => mixerHost.status(status));
+const mixerMenu = mixerHost.menu;
 /** Le retour de l'écran Mode nuit rangé dans Configuration de la borne : une seule fonction, pour que son écran soit mémorisé (nightModeMenu.screen). */
 const nightModeBack = (): void => openCabinetSetup(cabinetSetupAt('moon'));
 
@@ -4078,6 +4092,7 @@ const menuSettings = createMenuSettings({
   sleepAllowed: () => !powerUnavailable('sleep', power.capabilities()),
   intro: introMenu,
   nightMode: nightModeMenu,
+  mixer: mixerMenu,
   recording: {
     quality: () => library.kept('recording-quality', () => loadRecordingSettings(loc.dataDir).quality),
     setQuality: (quality) => {
@@ -6421,6 +6436,8 @@ function showDesktop(): boolean {
   // lieu (sous Shell Launcher, explorer.exe n'ouvre que cela, sans barre des tâches).
   if (shellSession() && !dedicatedSystem.explorerShown()) dedicatedSystem.openExplorer();
   setDesktopMode(true);
+  // Au bureau, le son est celui de Windows : les volumes d'avant reprennent leurs effets, ceux du mixeur reviennent avec le front-end.
+  mixerHost.restoreAtExit();
   const away = desktop.enter();
   // Le bureau dans l'orientation de Windows, le temps d'y travailler.
   orientationForDesktop();
@@ -6453,6 +6470,7 @@ function restoreFromDesktop(): void {
   const moved = orientationFromDesktop();
   desktop.leave();
   setDesktopMode(false);
+  mixerHost.applyAtStart();
   console.log('Mode bureau : retour au front-end.');
   if (moved) return relaunchMenu();
   // Rappelé par le raccourci global, depuis une autre application : Windows ne laisse pas toujours le focus.
@@ -6757,6 +6775,8 @@ export function startFrontend(): void {
   startSternMachines();
   nightMode?.refresh();
   // Les boutons de volume règlent le son de toute la borne (Windows), sur les sorties de l'étape « Son ».
+  // Les volumes du mixeur, posés dès l'ouverture : le front-end et les jeux les trouvent déjà là.
+  mixerHost.applyAtStart();
   cabinetVolume = startCabinetVolume({
     config: () => {
       const current = loadCabinet(loc.dataDir);
@@ -6869,6 +6889,8 @@ export function startFrontend(): void {
     phoneRemote.close();
     cabinetVolume?.stop();
     nightButton?.stop();
+    // Les volumes de Windows d'avant reprennent leurs effets (mixeur-volumes.ts).
+    mixerHost.restoreAtExit();
     guest.dispose();
     mediaWatch?.close();
     saveSettings();

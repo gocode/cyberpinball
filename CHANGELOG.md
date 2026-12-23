@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.49 · 2026-12-23
+
+- Nouveau Mixeur des sorties (Réglages > Médias, son et attente) : une barre verticale par sortie audio de la borne (fronton, plateau, et chaque paire de haut-parleurs d'une carte multicanal dont le pilote règle les canaux), comme les potentiomètres d'une table de mixage. Chaque barre règle en direct le volume de Windows de la sortie ; on les règle aux flippers (mode réglage, maintenir pour aller vite) ou à la souris (glisser, cliquer, molette).
+- Cyber Pinball pose ces volumes à son ouverture et rend ceux de Windows à sa fermeture (« Quitter », fermeture, bascule vers le bureau) ; après un arrêt brutal, les volumes d'origine restent notés et sont rendus à la sortie normale suivante. Les boutons Volume et le mode nuit agissent sur toutes les sorties ensemble en gardant les écarts, et un volume changé dans Windows pendant que Cyber Pinball tourne n'est pas contredit.
+- Chaque barre a son bouton « Écouter » (trois bips sur la seule sortie, l'écran montre l'attente), et un « Test en direct » joue une démonstration mixte, bruits mécaniques sur le plateau, musique, voix et habillage PuP sur le fronton (sons de synthèse), pendant que tu bouges les barres.
+
 ### 0.3.1-essai.47 · 2026-12-22
 
 - Retours et propositions : les propositions réalisées ou pas retenues ne s'affichent plus par défaut, pour voter sur ce qui reste à faire. Une ligne au bas de la liste (« Voir les 3 propositions réalisées ou pas retenues ») les montre, et les cache de nouveau ; les comptes des onglets suivent.

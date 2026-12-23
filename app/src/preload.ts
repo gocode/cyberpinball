@@ -80,6 +80,11 @@ contextBridge.exposeInMainWorld('cyber', {
   onJukeboxAudioTest: (callback: (route: unknown) => void) => {
     ipcRenderer.on('jukebox-audio-test', (_event, route) => callback(route));
   },
+  // Mixeur des sorties : sons d'essai joués par renderer/mixer-test.js, et son compte rendu.
+  onMixerTest: (callback: (command: unknown) => void) => {
+    ipcRenderer.on('mixer-test', (_event, command) => callback(command));
+  },
+  mixerTestStatus: (status: unknown) => ipcRenderer.send('mixer-test-status', status),
   // Pouls du son du Juke-box (0 à 1 : graves, médiums, aigus), une quinzaine de fois par seconde :
   // l'ambiance du plateau et du fronton suit la musique (jukebox-player.ts).
   onJukeboxPulse: (callback: (pulse: unknown) => void) => {

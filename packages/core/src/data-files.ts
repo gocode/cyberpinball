@@ -89,6 +89,10 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('volumes-rom.json', SETTINGS),
   machine('volumes-sorties.json', SETTINGS),
   machine('volumes-sorties-a-rendre.json', SETTINGS),
+  // Mixeur des sorties : le volume de Windows voulu pour chaque sortie (par configuration de borne), et les volumes de
+  // Windows d'avant, notés tant que Cyber Pinball tourne pour les rendre à sa fermeture (app/src/mixeur-volumes.ts).
+  machine('volumes-mixeur.json', SETTINGS),
+  machine('volumes-windows-notes.json', SETTINGS),
   machine('son-direct.txt'),
   machine('score-direct.txt'),
   machine('audio-defaut-avant-jeu.json', SETTINGS),

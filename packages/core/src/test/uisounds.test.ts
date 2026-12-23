@@ -419,6 +419,7 @@ test('réglages du menu : chaque sous-écran revient sur sa propre ligne ; aper�
     sleepAllowed: () => true,
     intro: { open() {}, summary: () => 'jouée' },
     nightMode: { open() {}, summary: () => 'inactif' },
+    mixer: { open() {}, screen: () => ({ heading: '', actions: [], back() {} }), summary: () => 'neutre' },
     recording: { quality: () => '4k', setQuality() {} },
   }).item;
   item.run();

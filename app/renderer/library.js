@@ -166,6 +166,8 @@ function renderLibrary(v) {
         ? 'lib-body lib-news-page'
       : v.anaglyph
         ? 'lib-body lib-anaglyph-body'
+      : v.mixer
+        ? 'lib-body lib-mixer-body'
       : v.crop
         ? 'lib-body lib-crop-body'
       : v.media
@@ -187,6 +189,7 @@ function renderLibrary(v) {
   if (v.pages) body.append(renderPages(v.pages));
   else if (v.newsPage) body.append(renderNewsPage(v.newsPage, v));
   else if (v.anaglyph) body.append(renderAnaglyph(v.anaglyph));
+  else if (v.mixer) body.append(renderMixer(v.mixer, v.cursor));
   else if (v.crop) body.append(renderCrop(v.crop));
   else if (v.journey) body.append(renderJourney(v.journey));
   else if (v.health) body.append(zoneFrame(renderHealth(v.health, v.cursor, v.tabs), v.zone));
@@ -385,7 +388,7 @@ function renderLibrary(v) {
   // (un fichier de la table, un élément de la liste d'attente) ne sont pas répétées dans la liste.
   const carded = new Set(
     // La citation d'une bulle est un arrêt à elle (messages-citations.ts) : jamais une action en bas.
-    [...(v.media?.cards ?? []), ...v.sections.flatMap((s) => s.rows.filter((r) => r.pick)), ...v.sections.flatMap((s) => s.rows.filter((r) => r.quote?.action !== undefined).map((r) => r.quote)), ...(v.health?.groups.flatMap((g) => g.lines) ?? []), ...(v.scoreboard?.tabs ?? []), ...(v.scoreboard?.scopes ?? []), ...(v.tabs ?? [])].map((c) => c.action).filter((a) => a !== undefined),
+    [...(v.media?.cards ?? []), ...(v.mixer?.bars.flatMap((b) => [{ action: b.cardAction }, { action: b.listenAction }]) ?? []), ...v.sections.flatMap((s) => s.rows.filter((r) => r.pick)), ...v.sections.flatMap((s) => s.rows.filter((r) => r.quote?.action !== undefined).map((r) => r.quote)), ...(v.health?.groups.flatMap((g) => g.lines) ?? []), ...(v.scoreboard?.tabs ?? []), ...(v.scoreboard?.scopes ?? []), ...(v.tabs ?? [])].map((c) => c.action).filter((a) => a !== undefined),
   );
   // « Gérer la table » : ses familles deux par deux, l'ordre de la page restant celui des flippers.
   const cells = v.variant === 'manage' ? familyCells(v.actions) : undefined;
@@ -534,6 +537,67 @@ function renderAnaglyph(a) {
   const copy = libEl('div', 'lib-anaglyph-copy');
   for (const line of a.lines) copy.append(libEl('p', '', line));
   box.append(canvas, steps, copy);
+  return box;
+}
+
+/**
+ * Mixeur des sorties (mixeur-sorties-menu.ts) : une barre verticale par sortie audio, comme un potentiomètre,
+ * côte à côte. Le niveau (en haut), la glissière, le nom de la sortie, puis son « Écouter ». Glisser sur la
+ * glissière, cliquer ou tourner la molette règle le volume de Windows de la sortie (UiAction « mixer »).
+ */
+function renderMixer(m, cursor) {
+  const box = libEl('div', 'lib-mixer');
+  m.bars.forEach((bar, index) => {
+    const column = libEl('div', `lib-mixer-bar${cursor === bar.cardAction ? ' current' : ''}${bar.adjusting ? ' setting' : ''}`);
+    column.dataset.mixerIndex = String(index);
+    const value = libEl('span', 'lib-mixer-value', `${bar.percent} %`);
+    const track = libEl('div', 'lib-mixer-track');
+    track.setAttribute('role', 'slider');
+    track.setAttribute('aria-label', bar.label);
+    track.setAttribute('aria-valuemin', '0');
+    track.setAttribute('aria-valuemax', '100');
+    track.setAttribute('aria-valuenow', String(bar.percent));
+    const fill = libEl('div', 'lib-mixer-fill');
+    fill.style.height = `${bar.percent}%`;
+    const knob = libEl('div', 'lib-mixer-knob');
+    knob.style.bottom = `${bar.percent}%`;
+    track.append(fill, knob);
+    // Une seule mise à jour toutes les 60 ms pendant un glissement : chacune écrit le volume de Windows.
+    let last = 0;
+    const percentAt = (event) => {
+      const rect = track.getBoundingClientRect();
+      return Math.round(Math.min(1, Math.max(0, 1 - (event.clientY - rect.top) / rect.height)) * 100);
+    };
+    const send = (event, force) => {
+      const now = Date.now();
+      if (!force && now - last < 60) return;
+      last = now;
+      window.cyber.act({ type: 'mixer', index, percent: percentAt(event) });
+    };
+    track.addEventListener('pointerdown', (event) => {
+      track.setPointerCapture(event.pointerId);
+      send(event, true);
+    });
+    track.addEventListener('pointermove', (event) => {
+      if (track.hasPointerCapture(event.pointerId)) send(event, false);
+    });
+    track.addEventListener('pointerup', (event) => {
+      if (track.hasPointerCapture(event.pointerId)) send(event, true);
+    });
+    track.addEventListener('wheel', (event) => {
+      event.preventDefault();
+      window.cyber.act({ type: 'mixer', index, percent: Math.min(100, Math.max(0, bar.percent + (event.deltaY < 0 ? 5 : -5))) });
+    }, { passive: false });
+    const name = actOn(libEl('span', 'lib-mixer-name', bar.label), { type: 'activate', index: bar.cardAction });
+    column.append(value, track, name);
+    if (bar.detail) column.append(libEl('span', 'lib-mixer-detail', bar.detail));
+    const listen = actOn(libEl('button', `lib-mixer-listen${bar.listening ? ' busy' : ''}${cursor === bar.listenAction ? ' current' : ''}`), { type: 'activate', index: bar.listenAction });
+    listen.type = 'button';
+    listen.disabled = bar.listening;
+    listen.append(cyberIcon('volume', 'lib-mixer-listen-icon'), libEl('span', '', bar.listening ? t('Écoute en cours…') : t('Écouter')));
+    column.append(listen);
+    box.append(column);
+  });
   return box;
 }
 

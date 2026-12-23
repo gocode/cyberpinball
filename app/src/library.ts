@@ -471,7 +471,7 @@ import {
 
 // Les types de l'écran des tables vivent dans library-types.ts ; les modules les importent d'ici comme avant.
 export { menuBadgeLabel, SLOW_BUILD_MS, SLOW_OPENING_MS } from './library-types';
-export type { ActionShortcut, Action, Built, CropView, JourneyStepView, JourneyView, LibraryHost, MenuBadge, PromptOptions, ProvidedSystemItem, Row, Section, SystemItem, Tone, UiAction } from './library-types';
+export type { ActionShortcut, Action, Built, CropView, JourneyStepView, MixerBarView, MixerView, JourneyView, LibraryHost, MenuBadge, PromptOptions, ProvidedSystemItem, Row, Section, SystemItem, Tone, UiAction } from './library-types';
 
 const MANUFACTURERS = [
   'Williams', 'Bally', 'Gottlieb', 'Stern', 'Data East', 'Sega', 'Midway', 'Capcom', 'Atari', 'Zaccaria',
@@ -7464,6 +7464,11 @@ export function createLibrary(host: LibraryHost) {
       // Glisser ou molette sur l'image d'un recadrage : l'écran décrit s'en charge, puis se redessine.
       build().crop?.input({ ...(action.dx !== undefined ? { dx: action.dx } : {}), ...(action.dy !== undefined ? { dy: action.dy } : {}), ...(action.zoom !== undefined ? { zoom: action.zoom } : {}) });
       host.broadcast();
+    } else if (action.type === 'mixer') {
+      // Glisser ou molette sur une barre du mixeur : l'écran décrit règle la sortie, puis se redessine.
+      userGesture();
+      build().mixer?.input(action.index, action.percent);
+      host.broadcast();
     } else if (action.type === 'back') {
       userGesture();
       if ((screen.kind === 'edit' || screen.kind === 'prompt') && screen.editor) closeEditor(screen, false);
@@ -7560,6 +7565,7 @@ export function createLibrary(host: LibraryHost) {
       lead: built.lead,
       sections: built.sections,
       crop: built.crop ? { src: built.crop.src, width: built.crop.width, height: built.crop.height, box: built.crop.box, caption: built.crop.caption } : undefined,
+      mixer: built.mixer ? { bars: built.mixer.bars } : undefined,
       remote: built.remoteView ? built.remoteView : built.remote ? remoteBlock(built.remote, 'screen', built.remoteWording) : built.phone && host.phoneRemote?.bar() ? remoteBlock(host.phoneRemote.bar()!, built.phoneBand ? 'keyboard' : 'screen', built.remoteWording) : undefined,
       remoteBand: built.phoneBand,
 

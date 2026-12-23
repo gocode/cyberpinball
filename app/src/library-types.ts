@@ -438,6 +438,8 @@ export type UiAction =
   | { type: 'reading'; key: number; overflow: boolean; top: boolean; bottom: boolean }
   /** Recadrage d'un avatar à la souris (Built.crop) : le cadre glissé (`dx`, `dy` en parts de la largeur et de la hauteur de l'image), molette (`zoom` en crans). */
   | { type: 'crop'; dx?: number; dy?: number; zoom?: number }
+  /** Glisser, clic ou molette sur la barre d'un mixeur (Built.mixer) : la barre `index` règle `percent`. */
+  | { type: 'mixer'; index: number; percent: number }
   /** Repère de la collection (collection suivante) ou ligne de la liste des collections (celle-ci). */
   | { type: 'collections'; step?: number; id?: string }
   | { type: 'wheel'; offset: number }
@@ -720,6 +722,8 @@ export interface Built {
   app?: { trail?: string };
   /** Recadrage d'une image (avatar-menu.ts) : l'image, le carré gardé et l'aperçu, à la place des sections. */
   crop?: CropView;
+  /** Mixeur des sorties (mixeur-sorties-menu.ts) : une barre verticale par sortie, à la place des sections. */
+  mixer?: MixerView;
   /** Télécommande du téléphone (phone-remote-menu.ts) : le QR code, le code à comparer ou le téléphone connecté, en tête du contenu. */
   remote?: RemoteBar;
   /** Phrases propres à cet écran pour le bloc du téléphone (remoteBlock). */
@@ -789,6 +793,30 @@ export interface CropView {
   caption: string;
   /** Glisser et molette sur l'image (UiAction « crop ») ; le rendu ne fait que transmettre. */
   input(gesture: { dx?: number; dy?: number; zoom?: number }): void;
+}
+
+/** Une barre du mixeur : une sortie audio de la borne. */
+export interface MixerBarView {
+  label: string;
+  /** Nom de la carte son (sous le libellé). */
+  detail?: string;
+  /** Niveau de Windows, 0 à 100. */
+  percent: number;
+  /** Les flippers règlent cette barre. */
+  adjusting: boolean;
+  /** Trois bips en cours sur cette sortie. */
+  listening: boolean;
+  /** Rang de l'action de la carte (Valider : régler aux flippers). */
+  cardAction: number;
+  /** Rang de l'action « Écouter » de cette barre. */
+  listenAction: number;
+}
+
+/** Ce que le rendu montre du mixeur (app/renderer/library.js, renderMixer). */
+export interface MixerView {
+  bars: MixerBarView[];
+  /** Glisser, clic et molette sur une barre (UiAction « mixer ») ; le rendu ne fait que transmettre. */
+  input(index: number, percent: number): void;
 }
 
 /** Ce que le rendu montre du parcours d'une table (app/renderer/library.js, renderJourney). */

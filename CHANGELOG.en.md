@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.49 · 2026-12-23
+
+- New Output mixer (Settings > Media, sound and standby): one vertical bar per cabinet audio output (backglass, playfield, and each speaker pair of a multichannel card whose driver handles channels), like the faders of a mixing desk. Each bar sets the output's Windows volume live; set them with the flippers (adjust mode, hold to go faster) or with the mouse (drag, click, wheel).
+- Cyber Pinball applies these volumes when it opens and gives back the Windows ones when it closes ("Quit", closing, switching to the desktop); after a crash, the original volumes stay noted and are given back the next time it closes normally. The Volume buttons and night mode act on all outputs together while keeping the differences, and a volume changed in Windows while Cyber Pinball runs is not fought.
+- Each bar has a "Listen" button (three beeps on that output only, the screen shows it is playing), and a "Live test" plays a mixed demo, mechanical sounds on the playfield, music, voice and PuP overlay on the backglass (synthetic sounds), while you move the bars.
+
 ### 0.3.1-essai.47 · 2026-12-22
 
 - Feedback and ideas: ideas that are done or not planned are no longer shown by default, so you vote on what is left to do. A line at the bottom of the list ("Show the 3 ideas done or not planned") shows them, and hides them again; the tab counts follow.

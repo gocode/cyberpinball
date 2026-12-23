@@ -55,9 +55,12 @@ const SESSION_GET_STATE = 3;
 const ENUM_GET_DEVICE = 5;
 const DEVICE_ACTIVATE = 3;
 const DEVICE_GET_ID = 5;
+const VOLUME_GET_CHANNEL_COUNT = 5;
 const VOLUME_SET_SCALAR = 7;
 const VOLUME_GET_LEVEL_DB = 8;
 const VOLUME_GET_SCALAR = 9;
+const VOLUME_SET_CHANNEL_SCALAR = 11;
+const VOLUME_GET_CHANNEL_SCALAR = 13;
 const VOLUME_SET_MUTE = 14;
 const VOLUME_GET_MUTE = 15;
 
@@ -82,6 +85,9 @@ interface Api {
     setMaster: koffi.TypeObject;
     getLevelDb: koffi.TypeObject;
     getScalar: koffi.TypeObject;
+    channelCount: koffi.TypeObject;
+    getChannelScalar: koffi.TypeObject;
+    setChannelScalar: koffi.TypeObject;
     setScalar: koffi.TypeObject;
     getMute: koffi.TypeObject;
     setMute: koffi.TypeObject;
@@ -115,6 +121,9 @@ function loadApi(): Api {
       setMaster: koffi.proto('int32_t __stdcall CP_SetMasterVolume(void *self, float level, void *context)'),
       getLevelDb: koffi.proto('int32_t __stdcall CP_GetMasterVolumeLevel(void *self, _Out_ float *db)'),
       getScalar: koffi.proto('int32_t __stdcall CP_GetMasterVolumeLevelScalar(void *self, _Out_ float *level)'),
+      channelCount: koffi.proto('int32_t __stdcall CP_GetChannelCount(void *self, _Out_ uint32_t *count)'),
+      getChannelScalar: koffi.proto('int32_t __stdcall CP_GetChannelVolumeLevelScalar(void *self, uint32_t channel, _Out_ float *level)'),
+      setChannelScalar: koffi.proto('int32_t __stdcall CP_SetChannelVolumeLevelScalar(void *self, uint32_t channel, float level, void *context)'),
       setScalar: koffi.proto('int32_t __stdcall CP_SetMasterVolumeLevelScalar(void *self, float level, void *context)'),
       getMute: koffi.proto('int32_t __stdcall CP_GetMute(void *self, _Out_ int *muted)'),
       setMute: koffi.proto('int32_t __stdcall CP_SetMute(void *self, int muted, void *context)'),
@@ -276,6 +285,72 @@ export function readEndpointVolumes(ids: readonly string[] = [], scope: Endpoint
     }
     return found;
   });
+}
+
+/** Niveau (0 à 1) de chaque canal de la sortie (IAudioEndpointVolume::GetChannelVolumeLevelScalar) ; undefined si la sortie n'est pas active. */
+export function readEndpointChannelVolumes(id: string): number[] | undefined {
+  return withEnumerator((w, enumerator) =>
+    withVolume(w, enumerator, id, (vol) => {
+      const count = [0];
+      check(call(vol, VOLUME_GET_CHANNEL_COUNT, w.proto.channelCount, count), 'GetChannelCount');
+      const levels: number[] = [];
+      for (let i = 0; i < count[0]!; i++) {
+        const level = [0];
+        check(call(vol, VOLUME_GET_CHANNEL_SCALAR, w.proto.getChannelScalar, i, level), 'GetChannelVolumeLevelScalar');
+        levels.push(level[0]!);
+      }
+      return levels;
+    }),
+  );
+}
+
+/** Règle le niveau (0 à 1) d'un canal de la sortie ; faux si la sortie n'est pas active. */
+export function writeEndpointChannelVolume(id: string, channel: number, level: number): boolean {
+  return Boolean(
+    withEnumerator((w, enumerator) =>
+      withVolume(w, enumerator, id, (vol) => {
+        check(call(vol, VOLUME_SET_CHANNEL_SCALAR, w.proto.setChannelScalar, channel, Math.min(1, Math.max(0, level)), null), 'SetChannelVolumeLevelScalar');
+        return true;
+      }),
+    ),
+  );
+}
+
+/** Résultat de la vérification du volume par canal d'une sortie. */
+export interface ChannelVolumeProbe {
+  works: boolean;
+  channels: number;
+  /** Pourquoi non (pour le journal). */
+  reason?: string;
+}
+
+/**
+ * Le pilote respecte-t-il le volume par canal ? Écrit un autre niveau sur le premier canal, relit, et vérifie que le
+ * premier canal l'a pris sans que le deuxième bouge (certains pilotes ignorent les canaux ou les lient au volume
+ * général) ; le niveau d'origine est toujours rétabli.
+ */
+export function probeEndpointChannelVolume(id: string): ChannelVolumeProbe {
+  let before: number[] | undefined;
+  try {
+    before = readEndpointChannelVolumes(id);
+    if (!before) return { works: false, channels: 0, reason: 'sortie inactive' }; // i18n-ignore : journal
+    if (before.length < 2) return { works: false, channels: before.length, reason: 'moins de deux canaux' }; // i18n-ignore : journal
+    const target = before[0]! > 0.5 ? before[0]! - 0.2 : before[0]! + 0.2;
+    writeEndpointChannelVolume(id, 0, target);
+    const after = readEndpointChannelVolumes(id);
+    const works = Boolean(after && Math.abs(after[0]! - target) < 0.02 && Math.abs(after[1]! - before[1]!) < 0.02);
+    return works ? { works, channels: before.length } : { works, channels: before.length, reason: 'le pilote ignore ou lie les canaux' }; // i18n-ignore : journal
+  } catch (error) {
+    return { works: false, channels: before?.length ?? 0, reason: (error as Error).message };
+  } finally {
+    if (before) {
+      try {
+        writeEndpointChannelVolume(id, 0, before[0]!);
+      } catch {
+        // rien de plus à faire
+      }
+    }
+  }
 }
 
 const CLSID_POLICY_CONFIG = '870AF99C-171D-4F9E-AF0D-E63DF40C2BC9';
