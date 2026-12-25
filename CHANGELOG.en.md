@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.59 · 2026-12-25
+
+- Cabinets whose secondary screens share a name but not a resolution (1920 × 1080 backglass and 1360 × 768 DMD): when VPX opens the backglass on the wrong screen, its window is now moved to the right screen and resized to that screen. The backglass no longer shows small, surrounded by offset fragments.
+
 ### 0.3.1-essai.58 · 2026-12-25
 
 - Trial VPX 10.9: the backglass, DMD and topper windows open on their own screen, even when a table's game uses the trial VPX while Cyber Pinball started on 10.8.1 (the 10.9 VPinballX.ini was getting the 10.8.1 screen names, without their position).

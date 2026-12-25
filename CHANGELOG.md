@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.59 · 2026-12-25
+
+- Postes à écrans secondaires de même nom mais de définitions différentes (fronton 1920 × 1080 et DMD 1360 × 768) : quand VPX ouvre le fronton sur le mauvais écran, sa fenêtre est maintenant ramenée sur le bon écran et prend la taille de cet écran. Le fronton ne s'affiche plus petit, entouré de morceaux décalés.
+
 ### 0.3.1-essai.58 · 2026-12-25
 
 - VPX 10.9 d'essai : les fenêtres du fronton, du DMD et du topper s'ouvrent sur leur écran, même quand la partie prend le VPX d'essai pour une table alors que Cyber Pinball a démarré avec la 10.8.1 (le VPinballX.ini de la 10.9 recevait les noms d'écran de la 10.8.1, sans leur position).

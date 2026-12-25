@@ -13,8 +13,8 @@ import { frontendSource } from './frontend-source';
 // « Window #1 » (Backglass) et « Window #2 » (Score View) sur le premier PL2294H.
 
 /** Écran branché de ce nom, à cette place du bureau. */
-function display(gdi: string, name: string, x: number): ObservedDisplay {
-  return { gdiName: gdi, friendlyName: name, devicePath: `\\\\?\\DISPLAY#${gdi}`, bounds: { x, y: 0, width: 1920, height: 1080 }, rotation: 0, primary: x === 0 } as ObservedDisplay;
+function display(gdi: string, name: string, x: number, width = 1920, height = 1080): ObservedDisplay {
+  return { gdiName: gdi, friendlyName: name, devicePath: `\\\\?\\DISPLAY#${gdi}`, bounds: { x, y: 0, width, height }, rotation: 0, primary: x === 0 } as ObservedDisplay;
 }
 
 const pf = display('\\\\.\\DISPLAY1', 'Generic PnP Monitor', 0);
@@ -82,9 +82,34 @@ test('une fenêtre qui déborderait de l’écran du rôle y est ramenée entiè
   const scoreView = { title: 'Visual Pinball Score View', rect: { x: 1920 + 1000, y: 700, width: 800, height: 300 } };
   const [move] = vpxWindowMoves([scoreView], small, ['dmd'], [pf.bounds, bg.bounds, small.dmd!]);
   assert.deepEqual(move?.to, { x: 3840 + 1366 - 800, y: 768 - 300, width: 800, height: 300 });
-  // Plus grande que l'écran : posée dans son coin.
-  const [big] = vpxWindowMoves([{ ...scoreView, rect: { x: 1920, y: 0, width: 1920, height: 1080 } }], small, ['dmd'], [pf.bounds, bg.bounds, small.dmd!]);
-  assert.deepEqual(big?.to, { x: 3840, y: 0, width: 1920, height: 1080 });
+  // Plus grande que l'écran sans remplir celui où elle est : posée dans son coin, à sa taille.
+  const [big] = vpxWindowMoves([{ ...scoreView, rect: { x: 1920, y: 0, width: 1900, height: 1000 } }], small, ['dmd'], [pf.bounds, bg.bounds, small.dmd!]);
+  assert.deepEqual(big?.to, { x: 3840, y: 0, width: 1900, height: 1000 });
+});
+
+// Earthshaker (rapport yHtG5mZZNd) : fronton 1920 × 1080 ouvert par VPX sur le 1360 × 768 du DMD
+// (même nom « Generic PnP Monitor ») : l'image restait en 1360 × 768 dans la fenêtre ramenée.
+test('fenêtre qui remplit un écran d’une autre définition : ramenée à la taille de l’écran du rôle ; à tailles égales, simple déplacement', () => {
+  const g = (id: string, x: number, w: number, h: number) => display(id, 'Generic PnP Monitor', x, w, h);
+  const pfG = g('\\\\.\\DISPLAY1', 0, 1920, 1080);
+  const dmdG = g('\\\\.\\DISPLAY2', 1920, 1360, 768);
+  const bgG = g('\\\\.\\DISPLAY3', 3280, 1920, 1080);
+  const roles = { playfield: pfG, backglass: bgG, dmd: dmdG };
+  const all = [pfG, dmdG, bgG];
+  const confused = confusableRoles(roles, all, 'name');
+  const rects = { playfield: pfG.bounds, backglass: bgG.bounds, dmd: dmdG.bounds };
+  const backglass = { title: 'Visual Pinball Backglass', rect: { ...dmdG.bounds } };
+  const [move] = vpxWindowMoves([backglass], rects, confused, all.map((d) => d.bounds));
+  assert.deepEqual(move?.to, { x: 3280, y: 0, width: 1920, height: 1080 });
+  // L'inverse : Score View 1360 × 768 ouverte sur le fronton plein écran → taille du DMD.
+  const scoreView = { title: 'Visual Pinball Score View', rect: { ...bgG.bounds } };
+  assert.deepEqual(vpxWindowMoves([scoreView], rects, confused, all.map((d) => d.bounds))[0]?.to, { x: 1920, y: 0, width: 1360, height: 768 });
+  // Deux écrans de même définition : déplacement seul, taille inchangée.
+  const bg2 = g('\\\\.\\DISPLAY4', 5200, 1920, 1080);
+  const rects2 = { playfield: pfG.bounds, backglass: bg2.bounds, dmd: dmdG.bounds };
+  const onBg = { title: 'Visual Pinball Backglass', rect: { ...pfG.bounds, x: 3280 } };
+  const [plain] = vpxWindowMoves([onBg], rects2, ['backglass'], [pfG.bounds, dmdG.bounds, bgG.bounds, bg2.bounds]);
+  assert.deepEqual(plain?.to, { x: 5200, y: 0, width: 1920, height: 1080 });
 });
 
 test('santé de la borne : deux écrans confondus sont dits recalés à chaque partie, le playfield excepté', () => {

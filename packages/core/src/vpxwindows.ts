@@ -295,7 +295,7 @@ export interface PlacedVpxWindow {
 export interface VpxWindowMove<W extends PlacedVpxWindow> {
   window: W;
   role: RoleId;
-  /** Nouvelle place, à la même taille. */
+  /** Nouvelle place ; la taille change quand la fenêtre remplissait un écran de définition différente de celui du rôle. */
   to: Rect;
 }
 
@@ -311,6 +311,13 @@ const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(ma
  * n'est jamais touchée : ce que le joueur y règle dans le menu de VPX reste, une fenêtre hors de
  * tout écran (DMD masqué, rangé) non plus. `displays` : les écrans branchés, pour retrouver celui où
  * VPX l'a ouverte.
+ *
+ * Une fenêtre qui remplit l'écran où VPX l'a ouverte (taille de cet écran) alors que l'écran du
+ * rôle a une autre définition prend celle de l'écran du rôle : sinon l'image garde la taille de
+ * l'autre écran (fronton 1920 × 1080 ouvert sur un 1360 × 768, d'où un fronton petit et des
+ * morceaux décalés). Une fenêtre plus petite que son écran garde sa taille. Le redimensionnement
+ * ne concerne que les versions de VPX qui repèrent les écrans par leur nom (10.8.1), les seules où
+ * des fenêtres peuvent être confondues, et qui suivent une fenêtre redimensionnée de l'extérieur.
  */
 export function vpxWindowMoves<W extends PlacedVpxWindow>(
   windows: readonly W[],
@@ -329,6 +336,11 @@ export function vpxWindowMoves<W extends PlacedVpxWindow>(
     // Sur aucun écran : VPX ouvre toujours ses fenêtres dans un écran (Window.cpp) ; c'est le DMD
     // masqué, rangé hors des écrans par Cyber Pinball (dmdParkedRect), à laisser où il est.
     if (!from) continue;
+    const fillsFrom = window.rect.x === from.x && window.rect.y === from.y && window.rect.width === from.width && window.rect.height === from.height;
+    if (fillsFrom && (from.width !== target.width || from.height !== target.height)) {
+      moves.push({ window, role, to: { x: target.x, y: target.y, width: target.width, height: target.height } });
+      continue;
+    }
     const offset = { x: window.rect.x - from.x, y: window.rect.y - from.y };
     const { width, height } = window.rect;
     const to = {

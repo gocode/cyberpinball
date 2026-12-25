@@ -10730,7 +10730,7 @@ function realignPlan(assignments: Partial<Record<RoleId, ObservedDisplay>>): typ
 
 /**
  * Ramène sur l'écran de leur rôle les fenêtres annexes de VPX qu'il a ouvertes sur un autre
- * (vpxWindowMoves), à la même taille, sans les activer. Renvoie true si une fenêtre a bougé.
+ * (vpxWindowMoves), à la même taille (à celle de l'écran du rôle si elle remplissait un écran d'une autre définition), sans les activer. Renvoie true si une fenêtre a bougé.
  */
 function realignVpxWindows(stack: ReturnType<typeof listWindows>): boolean {
   if (!realign) return false;
@@ -10742,8 +10742,11 @@ function realignVpxWindows(stack: ReturnType<typeof listWindows>): boolean {
       if (tries === REALIGN_TRIES + 1) console.log(`Partie : VPX remet sans cesse « ${window.title} » hors de l'écran du rôle ${role} ; elle est laissée où il la met.`);
       continue;
     }
-    moved = moveWindow(window, to.x, to.y) || moved;
-    console.log(`Partie : « ${window.title} » ramenée sur l'écran du rôle ${role} (${window.rect.x}, ${window.rect.y} → ${to.x}, ${to.y}).`);
+    const resized = to.width !== window.rect.width || to.height !== window.rect.height;
+    // Fenêtre ouverte sur un écran d'une autre définition : elle prend celle de l'écran du rôle (setWindowBounds).
+    moved = (resized ? setWindowBounds(window, to) : moveWindow(window, to.x, to.y)) || moved;
+    const size = resized ? `, ${window.rect.width} × ${window.rect.height} → ${to.width} × ${to.height}` : '';
+    console.log(`Partie : « ${window.title} » ramenée sur l'écran du rôle ${role} (${window.rect.x}, ${window.rect.y} → ${to.x}, ${to.y}${size}).`);
   }
   return moved;
 }
