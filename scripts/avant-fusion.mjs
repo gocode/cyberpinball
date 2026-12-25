@@ -36,6 +36,7 @@ import { GENRES, avertissementsLents, lireDurees } from './durees-tests.mjs';
 import { shortReport, totals } from './sortie-tests.mjs';
 import { changedFiles, collectTests, testsDeBranche } from './verifier.mjs';
 import { ensureElectron } from './tests-node.mjs';
+import { RETARD_FIGE_MS, noterPlace, pidsAvecJetons, placeFigee, rendrePlace, reprendrePlaceFigee } from './veilleur-places.mjs';
 
 const hhmm = (d) => new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 const iso = (ms) => new Date(ms).toISOString();
@@ -52,31 +53,73 @@ export function suiteSlots(dir, n = SUITES_SIMULTANEES) {
 
 /**
  * Attend une place de vérification et rend sa libération. Le train passe avant les branches : tant qu'il attend (marqueur
- * posé ici), une branche ne prend pas la place qui se libère (coordination.mjs, trainWaiting). Le train n'attend ainsi que la
- * fin des vérifications en cours, jamais derrière celles qui arrivent.
+ * de place posé ici), une branche ne prend pas la place qui se libère (coordination.mjs, trainWaiting). Le train n'attend
+ * ainsi que la fin des vérifications en cours, jamais derrière celles qui arrivent ; celles-ci, qui tiennent les places,
+ * gardent leurs jetons de tests (sinon personne ne finit : 25/12/2026).
+ * Le train qui attend regarde aussi ses détenteurs : une branche qui attend le train (cycle) ou figée lui rend sa place
+ * (veilleur-places.mjs). Une branche note la place qu'elle tient (noterPlace) : reprise par le train, elle en attend une
+ * autre avant sa série de tests suivante (jetons-tests.mjs), et la fonction rendue libère celle qu'elle tient à la fin.
+ * `veilleur` (essais) : { graceMs, retardMs }.
  */
-export async function prendrePlace({ dir, branche, expected, train = false, say = () => {}, note = () => {}, pause = 10_000 }) {
+export async function prendrePlace({ dir, branche, expected, train = false, say = () => {}, note = () => {}, pause = 10_000, veilleur = {}, place: aRemplir }) {
+  const options = { dir, branche, expected, train, say, note, pause, veilleur };
   const slots = suiteSlots(dir);
+  const debut = Date.now();
   let release;
   let told;
+  let anormal;
   try {
     for (;;) {
-      const laisse = !train && trainWaiting(dir);
-      if (!laisse) for (const file of slots) if ((release = tryLock(file, { branche, finPrevue: iso(Date.now() + expected) }))) break;
-      if (release) return release;
-      if (train) markTrainWaiting(dir, true);
+      const laisse = !train && trainWaiting(dir, Date.now(), 'place');
+      let file;
+      if (!laisse) for (file of slots) if ((release = tryLock(file, { branche, finPrevue: iso(Date.now() + expected) }))) break;
+      if (release && train) return release;
+      if (release) {
+        // La place est notée pour ce processus : si le train la reprend, la branche en attend une autre (jetons-tests.mjs),
+        // rangée dans le même objet ; la fonction rendue libère toujours celle qu'elle tient au moment de finir.
+        const place = aRemplir ?? {};
+        Object.assign(place, { file, release, reprendre: () => prendrePlace({ ...options, place }) });
+        noterPlace(place);
+        return () => rendrePlace(place);
+      }
+      if (train) {
+        // Veilleur : un détenteur qui attend le train, ou figé, rend sa place au train (25/12/2026, 2 h 48 d'attente).
+        const avecJetons = pidsAvecJetons(path.join(dir, 'jetons'));
+        const attenteMs = Date.now() - debut;
+        for (const file of slots) {
+          const holder = lockHolder(file);
+          const figee = holder && placeFigee(holder, { avecJetons, attenteMs, ...veilleur });
+          if (!figee) continue;
+          const reprise = reprendrePlaceFigee(file, holder, figee, { branche, finPrevue: iso(Date.now() + expected) });
+          // Relu un peu après : la branche a pu réécrire sa place au même instant (ce qu'elle attend) ; elle la garde alors.
+          await sleep(Math.min(pause, 500));
+          if (lockHolder(file)?.pid !== process.pid) {
+            reprise();
+            continue;
+          }
+          say(`Attente figée défaite : ${figee.texte}. Je reprends sa place de vérification ; elle en reprendra une après moi, sans rien perdre.`);
+          return reprise;
+        }
+        markTrainWaiting(dir, true, 'place');
+        // Rien à reprendre, mais une attente anormalement longue : dite une fois dans le journal du train.
+        if (!anormal && attenteMs >= (veilleur.retardMs ?? RETARD_FIGE_MS)) {
+          anormal = true;
+          const qui = slots.map((f) => lockHolder(f)).filter(Boolean).map((h) => `${h.branche ?? h.pid} (fin prévue ${h.finPrevue ? hhmm(h.finPrevue) : '?'})`);
+          say(`Attente anormale : le train attend une place depuis ${Math.round(attenteMs / 60_000)} min (${qui.join(', ') || 'aucun détenteur lisible'}). Les détenteurs font encore des tests ; je continue d'attendre.`);
+        }
+      }
       const holders = slots.map((f) => lockHolder(f)).filter(Boolean);
       const firstEnd = holders.length ? Math.min(...holders.map((h) => (h.finPrevue ? Date.parse(h.finPrevue) : Date.now() + expected))) : Date.now();
       note({ etape: 'attente-suite', finPrevue: iso(Math.max(firstEnd, Date.now()) + expected + DUREE_FUSION_MS) });
       const key = `${laisse}:${holders.map((h) => h.pid).join(',')}`;
       if (told !== key) {
-        say(laisse ? `Le train (ou la réparation de son arrêt) attend une place de vérification ou des jetons de tests : je lui laisse la place (${holders.length} en cours, vers ${hhmm(firstEnd)}).` : `${holders.length} vérifications tournent déjà (${holders.map((h) => h.branche ?? '?').join(', ')}) : attente d'une place, vers ${hhmm(firstEnd)}.`);
+        say(laisse ? `Le train (ou la réparation de son arrêt) attend une place de vérification : je lui laisse la place (${holders.length} en cours, vers ${hhmm(firstEnd)}).` : `${holders.length} vérifications tournent déjà (${holders.map((h) => h.branche ?? '?').join(', ')}) : attente d'une place, vers ${hhmm(firstEnd)}.`);
         told = key;
       }
       await sleep(pause);
     }
   } finally {
-    if (train) markTrainWaiting(dir, false);
+    if (train) markTrainWaiting(dir, false, 'place');
   }
 }
 

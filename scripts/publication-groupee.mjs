@@ -521,6 +521,19 @@ export function launchTrain(main, { args = [], dir = coordinationDir(main) } = {
   return detacher([script, '--train', ...args], { cwd: main, dir, tag: 'train-lancement' });
 }
 
+/**
+ * Empreinte de l'outillage du train sur proto/ecrans : les fichiers de scripts/ (sans leurs tests) du commit du dossier
+ * principal. Un lot qui la change relance le train (publishGrouped) : un processus garde le code de son lancement, et le
+ * 25/12/2026 le correctif de l'interblocage fusionné ne servait à rien tant que le train d'avant tournait.
+ */
+export function empreinteOutillage(main) {
+  try {
+    return git(['ls-tree', 'HEAD', 'scripts/'], main).split('\n').filter((l) => l && !/\.test\.mjs$/.test(l)).join('\n');
+  } catch {
+    return undefined;
+  }
+}
+
 /** Le train en cours : { pid, etat, phase, finPrevue… }, ou undefined. */
 export function trainHolder(dir = coordinationDir()) {
   return lockHolder(path.join(dir, LEADER));
@@ -677,11 +690,16 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
   const published = deps.published ?? releaseEnLigne;
   const pause = deps.pause ?? sleep;
   const cand = deps.candidat ?? candidateDir(main);
+  // Relance avec le nouveau code quand un lot change l'outillage (entre deux lots) ; jamais dans les essais qui ne la donnent pas.
+  const outillageDe = deps.outillage ?? empreinteOutillage;
+  const relancer = deps.relancer ?? (deps.verify ? undefined : (args) => launchTrain(main, { args, dir }));
   const release = tryLock(leaderFile, { branche: 'train', etat: 'attente', phase: 'attente' });
   if (!release) {
     say(`Le train tourne déjà (processus ${trainHolder(dir)?.pid ?? '?'}) : il emportera ces fusions.`);
     return 0;
   }
+  const outillage = outillageDe(main);
+  let relance = false;
   // etat « publication » : le dossier principal ne doit pas bouger (lu aussi par les anciens fusionner.mjs).
   const setState = (etat, phase, extra = {}) => writeJson(leaderFile, { ...readJson(leaderFile, {}), etat, phase, pid: process.pid, maj: new Date().toISOString(), finPrevue: undefined, ...extra });
   // Pendant un envoi, le train attend sans tenir le dossier principal ; la fin prévue est celle de l'envoi.
@@ -1095,6 +1113,14 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
         say('Train arrêté : trop de tours sans publication (proto/ecrans bouge sans cesse). npm run publication-groupee le relance.');
         break;
       }
+      // 0. Un lot a changé l'outillage du train (scripts/) : il se relance avec le nouveau code, entre deux lots, après
+      // l'envoi en cours. Les branches en file attendent quelques secondes ; le nouveau train les reprend.
+      if (relancer && outillage !== undefined && outillageDe(main) !== outillage) {
+        if (!(await finishEnvoi())) return 1;
+        say('Outillage du train changé sur proto/ecrans : je me relance avec le nouveau code.');
+        relance = true;
+        return 0;
+      }
       // 1. Attente (2 min au plus) des branches sur le point d'arriver, puis le lot : fusionné dans le candidat, suite
       // complète, et proto/ecrans n'avance que si elle est verte. Pendant un envoi aussi : le dossier principal est
       // rendu, les branches en file n'attendent pas la fin.
@@ -1262,6 +1288,15 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
     if (envoi) await envoi.done.catch(() => undefined);
     veille.rendre();
     release();
+    // Après la libération du verrou : le nouveau train le prend aussitôt (sinon il croirait le train déjà lancé).
+    if (relance) {
+      try {
+        const pid = relancer(publier ? [] : ['--sans-publier']);
+        say(`Nouveau train lancé (processus ${pid ?? '?'}).`);
+      } catch (error) {
+        say(`Relance du train impossible (${error.message}) : la prochaine fusion le relancera (npm run publication-groupee).`);
+      }
+    }
   }
 }
 

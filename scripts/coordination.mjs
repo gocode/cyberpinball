@@ -10,7 +10,8 @@
 //   instables.json   : tests tombés dans une suite puis passés seuls (scripts/avant-fusion.mjs)
 //   certificats\     : dernière vérification verte de chaque branche (scripts/fusionner.mjs)
 //   suite-<n>.lock   : places des vérifications (trois à la fois par défaut, avant-fusion.mjs)
-//   train-attend.json : le train attend une place ; les branches la lui laissent (trainWaiting)
+//   train-attend.json : le train attend des jetons de tests ; les branches les lui laissent (trainWaiting)
+//   train-attend-place.json : le train attend une place ; les branches la lui laissent (trainWaiting)
 //   chef-publication.lock : le train de fusion (un seul à la fois, scripts/publication-groupee.mjs)
 //   a-fusionner.json : branches vérifiées que le train doit fusionner (commit exact vérifié)
 //   fusions.json     : fusions faites par le train, pour désigner les suspectes d'une suite rouge
@@ -190,8 +191,15 @@ export function estReparation(cwd, dir = coordinationDir(cwd)) {
   }
 }
 
-/** Marqueur « le train attend une place de vérification » (train-attend.json), lu par les vérifications de branche. */
+/**
+ * Marqueurs du train qui attend, lus par les vérifications de branche : des jetons de tests (train-attend.json, `pour`
+ * 'jetons') ou une place de vérification (train-attend-place.json). Deux fichiers, parce que céder l'un pour l'autre
+ * bloquait tout : le 25/12/2026, le train attendait une place depuis 13 h 32 ; les trois branches qui tenaient les places
+ * lisaient le même marqueur avant de prendre leurs jetons, les lui cédaient, et ne finissaient jamais (1 h 20 sans un
+ * test, rien ne se libérait). Une branche qui tient une place ne doit jamais attendre un train qui attend une place.
+ */
 export const TRAIN_ATTEND = 'train-attend.json';
+export const TRAIN_ATTEND_PLACE = 'train-attend-place.json';
 /**
  * Un marqueur que le train n'a pas rafraîchi depuis ce délai est ignoré, même si son processus vit encore (train figé :
  * les branches ne s'arrêtent pas pour lui). Le train qui attend le rafraîchit à chaque tour (10 s pour une place, 5 s
@@ -201,27 +209,33 @@ export const TRAIN_ATTEND = 'train-attend.json';
 export const TRAIN_ATTEND_MAX_MS = 2 * 60_000;
 
 /**
- * Le train attend-il une place ou des jetons de tests ? Tant que c'est le cas, une vérification de branche ne prend pas
- * la place qui se libère, ni les jetons (jetons-tests.mjs) : le train est sur le chemin de chaque préversion, les branches
- * vérifiées attendent de toute façon derrière lui (6/12/2026 : lot de 22 commits, 2 h 30 entre la suite et la préversion,
- * dont une heure derrière les vérifications de branches).
+ * Le train attend-il ce dont une branche a besoin (`pour` : 'jetons' ou 'place') ? Tant que c'est le cas, une vérification
+ * de branche ne prend pas la place qui se libère, ou les jetons (jetons-tests.mjs) : le train est sur le chemin de chaque
+ * préversion, les branches vérifiées attendent de toute façon derrière lui (6/12/2026 : lot de 22 commits, 2 h 30 entre la
+ * suite et la préversion, dont une heure derrière les vérifications de branches).
+ * Un marqueur sans `pour` vient d'un train d'avant le 25/12/2026 (place ou jetons, on ne sait pas) : il compte pour une
+ * place (une branche qui attend une place ne tient rien), jamais pour des jetons (une branche qui les demande tient une
+ * place que ce train attend peut-être).
  */
-export function trainWaiting(dir, now = Date.now()) {
-  const held = readJson(path.join(dir, TRAIN_ATTEND));
-  return Boolean(held && alive(held.pid) && now - Date.parse(held.maj ?? held.since) < TRAIN_ATTEND_MAX_MS);
+export function trainWaiting(dir, now = Date.now(), pour = 'jetons') {
+  const frais = (held) => Boolean(held && alive(held.pid) && now - Date.parse(held.maj ?? held.since) < TRAIN_ATTEND_MAX_MS);
+  const jetons = readJson(path.join(dir, TRAIN_ATTEND));
+  if (pour === 'jetons') return frais(jetons) && jetons.pour === 'jetons';
+  return frais(readJson(path.join(dir, TRAIN_ATTEND_PLACE))) || (frais(jetons) && !jetons.pour);
 }
 
 /**
- * Pose ou rafraîchit (`on`), ou retire le marqueur du train pour le processus courant ; ne retire jamais celui d'un autre
- * processus. À rappeler à chaque tour d'attente : c'est le rafraîchissement (`maj`) qui garde la priorité.
+ * Pose ou rafraîchit (`on`), ou retire le marqueur du train pour le processus courant (`pour` : 'jetons' ou 'place') ; ne
+ * retire jamais celui d'un autre processus. À rappeler à chaque tour d'attente : c'est le rafraîchissement (`maj`) qui
+ * garde la priorité.
  */
-export function markTrainWaiting(dir, on) {
-  const file = path.join(dir, TRAIN_ATTEND);
+export function markTrainWaiting(dir, on, pour = 'jetons') {
+  const file = path.join(dir, pour === 'place' ? TRAIN_ATTEND_PLACE : TRAIN_ATTEND);
   const held = readJson(file);
   const now = new Date().toISOString();
   // `since` suit aussi le rafraîchissement : une vérification lancée avant le 23/12/2026 compte l'âge depuis `since` ;
   // le début de l'attente est gardé dans `debut`.
-  if (on) writeJson(file, { pid: process.pid, debut: held?.pid === process.pid && held.debut ? held.debut : now, since: now, maj: now });
+  if (on) writeJson(file, { pid: process.pid, pour, debut: held?.pid === process.pid && held.debut ? held.debut : now, since: now, maj: now });
   else if (held?.pid === process.pid) fs.rmSync(file, { force: true });
 }
 

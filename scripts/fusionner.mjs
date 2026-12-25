@@ -54,6 +54,26 @@ export const ARRET_MAX_MS = 4 * 3600_000;
 
 const isAncestor = (sha, ref, cwd) => spawnSync('git', ['merge-base', '--is-ancestor', sha, ref], { cwd, windowsHide: true }).status === 0;
 
+/** Réponse de `verifier` : l'intégration de proto/ecrans a changé l'outillage, la vérification se fait par un nouveau processus. */
+const RELANCER = Symbol('relancer');
+/** Posée pour le processus relancé : il ne se relance pas une seconde fois. */
+const RELANCE_ENV = 'CYBERPINBALL_FUSIONNER_RELANCE';
+
+/**
+ * L'intégration de proto/ecrans change-t-elle l'outillage de la vérification (scripts/, sans les tests) ? Ce processus a
+ * chargé le code de la branche avant l'intégration : le 25/12/2026, le correctif de l'interblocage fusionné, les branches
+ * qui l'intégraient vérifiaient encore avec l'ancien code, et le cycle pouvait se reformer.
+ */
+export function outillageChange(fichiers) {
+  return fichiers.some((f) => f.startsWith('scripts/') && !f.endsWith('.test.mjs'));
+}
+
+/** Relance fusionner avec le code intégré (mêmes options, même sortie) ; rend son code de sortie. */
+function relancerFusionner(cwd) {
+  const r = spawnSync(process.execPath, [path.join(cwd, 'scripts', 'fusionner.mjs'), ...process.argv.slice(2)], { cwd, stdio: 'inherit', windowsHide: true, env: { ...process.env, [RELANCE_ENV]: '1' } });
+  return r.status ?? 1;
+}
+
 /**
  * Vérifie la branche (intégration de proto/ecrans comprise). Rend le commit vérifié (sha), ou false. Ce commit est
  * celui qui est confié au train : fixé avant les tests, il est relu à la fin ; un commit fait pendant la vérification
@@ -82,6 +102,7 @@ async function verifier({ cwd, dir, branche, say }) {
         return false;
       }
     }
+    if (outillageChange(changed) && !process.env[RELANCE_ENV]) return RELANCER;
   }
   const cert = readCertificate(branche, dir);
   const head = git(['rev-parse', 'HEAD'], cwd);
@@ -298,6 +319,10 @@ export async function fusionner({ cwd = REPO, say = console.log, leger = false, 
   try {
     head = await verifier({ cwd, dir, branche, say });
     withdraw(branche, dir);
+    if (head === RELANCER) {
+      say(`Outillage de vérification changé par l'intégration de ${BASE} : je me relance avec le nouveau code.`);
+      return relancerFusionner(cwd);
+    }
     if (!head) {
       say('Rien n\'est confié au train : la vérification a échoué, ou le travail a bougé pendant qu\'elle tournait (relance npm run fusionner).');
       return 1;

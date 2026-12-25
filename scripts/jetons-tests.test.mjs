@@ -8,7 +8,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { estTrain, jetonsMax, jetonsTenus, prendreJetons, sousSuite, totalTenu, JETONS_PARENT, TRAIN_PID } from './jetons-tests.mjs';
-import { estReparation, trainWaiting } from './coordination.mjs';
+import { estReparation, trainWaiting, tryLock, writeJson, TRAIN_ATTEND } from './coordination.mjs';
 
 const dossier = () => fs.mkdtempSync(path.join(os.tmpdir(), 'jetons-'));
 const sansParent = { parent: false };
@@ -164,6 +164,36 @@ test('le train passe avant : tant qu il attend des jetons, les séries des branc
     await seconde;
     assert.equal(autre.n, 4, 'train fini : la branche passe');
     autre.rendre();
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('interblocage : un train qui attend une place ne prive pas de jetons les branches qui tiennent les places', async () => {
+  // 25/12/2026 : le train attendait une place depuis 13 h 32, les trois branches qui les tenaient lui cédaient leurs jetons
+  // et ne finissaient jamais ; 1 h 20 sans un test.
+  const base = dossier();
+  const dir = path.join(base, 'jetons');
+  fs.mkdirSync(dir);
+  try {
+    const { prendrePlace, suiteSlots } = await import('./avant-fusion.mjs');
+    const places = suiteSlots(base).map((f) => tryLock(f));
+    const train = prendrePlace({ dir: base, branche: 'train', expected: 60_000, train: true, pause: 20 });
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(trainWaiting(base, Date.now(), 'place'), true, 'le train attend une place');
+    const j = await prendreJetons({ dir, voulu: 4, max: 10, quoi: 'branche qui tient une place', pause: 20, ...sansParent, train: false });
+    assert.equal(j.n, 4, 'la branche continue ses tests, et finira par rendre sa place');
+    j.rendre();
+    places[0]();
+    (await train)();
+    // Marqueur d'un train d'avant ce correctif (sans `pour`) : compté pour une place, jamais pour des jetons.
+    writeJson(path.join(base, TRAIN_ATTEND), { pid: process.pid, since: new Date().toISOString() });
+    assert.equal(trainWaiting(base, Date.now(), 'place'), true);
+    const k = await prendreJetons({ dir, voulu: 2, max: 10, pause: 20, ...sansParent, train: false });
+    assert.equal(k.n, 2);
+    k.rendre();
+    places[1]();
+    places[2]();
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
   }

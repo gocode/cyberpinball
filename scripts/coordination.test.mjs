@@ -9,9 +9,9 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {
   DUREE_PUBLICATION_DEFAUT_MS, DUREE_SUITE_DEFAUT_MS, IMMINENT_MS, PART_SANS_TESTS_RAPIDES, expectedPublicationMs, expectedSuiteMs, imminent, liveEntries, readDurations, readJson,
-  TRAIN_ATTEND, TRAIN_ATTEND_MAX_MS, markTrainWaiting, recentFlaky, recordDuration, recordFlaky, recordPublication, trainWaiting, tryLock, writeJson,
+  TRAIN_ATTEND, TRAIN_ATTEND_MAX_MS, TRAIN_ATTEND_PLACE, markTrainWaiting, recentFlaky, recordDuration, recordFlaky, recordPublication, trainWaiting, tryLock, writeJson,
 } from './coordination.mjs';
-import { flakyLine } from './fusionner.mjs';
+import { flakyLine, outillageChange } from './fusionner.mjs';
 import {
   ATTENTE_MAX_MS, dropMerge, enqueueMerge, pickSuspects, publicationPlan, publicationRetry, publicationSteps, readMergeQueue, stepsSummary, trainStatus, worthWaiting,
 } from './publication-groupee.mjs';
@@ -188,6 +188,20 @@ test('train : le marqueur « il attend une place » se pose, se lit, expire, et 
     writeJson(file, { pid: process.pid, since: new Date().toISOString() });
     markTrainWaiting(dir, false);
     assert.equal(fs.existsSync(file), false, 'retiré par son processus');
+    // Deux attentes, deux marqueurs : une place ne se confond pas avec des jetons (interblocage du 25/12/2026).
+    markTrainWaiting(dir, true, 'place');
+    assert.equal(trainWaiting(dir, Date.now(), 'place'), true);
+    assert.equal(trainWaiting(dir), false, 'le train attend une place : les branches gardent leurs jetons');
+    markTrainWaiting(dir, true);
+    assert.equal(trainWaiting(dir, Date.now(), 'place'), true);
+    assert.equal(trainWaiting(dir), true);
+    markTrainWaiting(dir, false, 'place');
+    assert.equal(trainWaiting(dir, Date.now(), 'place'), false, 'le train attend des jetons : il tient une place, une branche peut prendre celle qui se libère');
+    markTrainWaiting(dir, false);
+    // Marqueur d'un train d'avant (sans `pour`) : compté pour une place, jamais pour des jetons.
+    writeJson(file, { pid: process.pid, since: new Date().toISOString() });
+    assert.equal(trainWaiting(dir, Date.now(), 'place'), true);
+    assert.equal(trainWaiting(dir), false);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
@@ -203,18 +217,18 @@ test('vérification de branche : tant que le train attend une place, elle ne pre
     // Deux places prises sur trois, une libre ; le train attend (marqueur d'un autre processus vivant : celui-ci).
     const a = tryLock(slots[0]);
     const b = tryLock(slots[1]);
-    writeJson(path.join(dir, TRAIN_ATTEND), { pid: process.pid, since: new Date().toISOString() });
+    writeJson(path.join(dir, TRAIN_ATTEND_PLACE), { pid: process.pid, pour: 'place', since: new Date().toISOString() });
     const branche = prendrePlace({ dir, branche: 'b1', expected: 60_000, say, pause: 20 });
     let prise = false;
     branche.then(() => (prise = true));
     await new Promise((r) => setTimeout(r, 300));
     assert.equal(prise, false, 'la branche ne prend pas la place libre tant que le train attend');
     assert.equal(fs.existsSync(slots[2]), false, 'la troisième place est restée libre pour le train');
-    assert.ok(messages.some((m) => /Le train \(ou la réparation de son arrêt\) attend une place de vérification ou des jetons/.test(m)), messages.join('\n'));
+    assert.ok(messages.some((m) => /Le train \(ou la réparation de son arrêt\) attend une place de vérification : je lui laisse/.test(m)), messages.join('\n'));
     // Le train, lui, la prend aussitôt, et son marqueur disparaît.
     const train = await prendrePlace({ dir, branche: 'train', expected: 60_000, train: true, say, pause: 20 });
     assert.ok(fs.existsSync(slots[2]), 'le train a la troisième place');
-    fs.rmSync(path.join(dir, TRAIN_ATTEND), { force: true });
+    fs.rmSync(path.join(dir, TRAIN_ATTEND_PLACE), { force: true });
     // Plus de train en attente, plus de place : la branche attend, puis prend la première qui se libère.
     a();
     const libre = await branche;
@@ -235,10 +249,11 @@ test('train : en attente, il pose son marqueur ; une fois la place prise, il le 
     assert.ok(locks.every(Boolean), 'trois places prises');
     const train = prendrePlace({ dir, branche: 'train', expected: 60_000, train: true, pause: 20 });
     await new Promise((r) => setTimeout(r, 200));
-    assert.equal(trainWaiting(dir), true, 'toutes les places sont prises : le train signale qu’il attend');
+    assert.equal(trainWaiting(dir, Date.now(), 'place'), true, 'toutes les places sont prises : le train signale qu’il attend');
+    assert.equal(trainWaiting(dir), false, 'une place, pas des jetons');
     locks[0]();
     const libere = await train;
-    assert.equal(trainWaiting(dir), false, 'place prise : marqueur retiré');
+    assert.equal(trainWaiting(dir, Date.now(), 'place'), false, 'place prise : marqueur retiré');
     libere();
     locks[1]();
     locks[2]();
@@ -391,6 +406,12 @@ test('instables : npm run fusionner dit d’abord les trois tests tombés le plu
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('fusionner se relance quand l intégration de proto/ecrans change l outillage, jamais pour un test ou le reste du dépôt (25/12/2026)', () => {
+  assert.equal(outillageChange(['scripts/avant-fusion.mjs', 'app/src/main.ts']), true);
+  assert.equal(outillageChange(['scripts/jetons-tests.test.mjs', 'app/src/main.ts', 'package.json', '']), false);
+  assert.equal(outillageChange([]), false);
 });
 
 test('sortie des tests : fichiers en échec, cas le plus profond et son erreur, totaux', () => {

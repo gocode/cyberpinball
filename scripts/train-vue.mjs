@@ -94,7 +94,9 @@ export function instantane(dir = coordinationDir(), now = Date.now()) {
 
   const places = suiteSlots(dir, SUITES_SIMULTANEES).map((f, i) => {
     const t = lockHolder(f);
-    return { numero: i + 1, libre: !t, branche: t?.branche, depuis: ms(t?.since), finPrevue: ms(t?.finPrevue) };
+    // attend : 'train' (la branche cède ses jetons au train) ou 'jetons' (poste plein) ; reprise : place reprise par le
+    // train à une branche figée (veilleur-places.mjs).
+    return { numero: i + 1, libre: !t, branche: t?.branche, depuis: ms(t?.since), finPrevue: ms(t?.finPrevue), attend: t?.attend, attendDepuis: ms(t?.attendDepuis), progres: ms(t?.progres), reprise: t?.reprise?.branche };
   });
 
   const annonces = readQueue(dir).map((e) => ({ branche: e.branche, etape: e.etape, libelle: ETAPES[e.etape] ?? e.etape, finPrevue: ms(e.finPrevue), maj: ms(e.maj), vivante: alive(e.pid) }));
@@ -147,7 +149,8 @@ export function texte(i) {
   l.push(`${i.base} : suite lente ${i.etat.etat}${i.etat.echecs.length ? ` (${i.etat.echecs.join(', ')})` : ''}${i.etat.lente ? `, due sur ${i.etat.lente.lots} lot(s)` : ''}`);
   if (i.etat.arret) l.push(i.etat.arret);
   l.push(`Train : ${i.train.libelle}${i.train.lot.length ? ` — lot ${i.train.lot.join(', ')}` : ''}${i.train.finPrevue ? ` — fin prévue ${hhmm(i.train.finPrevue)}` : ''}${i.train.envoi ? ` — envoi ${i.train.envoi}` : ''}`);
-  for (const p of i.places) l.push(`  place ${p.numero} : ${p.libre ? 'libre' : `${p.branche} (fin prévue ${hhmm(p.finPrevue)})`}`);
+  const attente = (p) => (p.attend === 'train' ? `, attend le train depuis ${hhmm(p.attendDepuis)}` : p.attend === 'jetons' ? `, attend des jetons depuis ${hhmm(p.attendDepuis)}` : '');
+  for (const p of i.places) l.push(`  place ${p.numero} : ${p.libre ? 'libre' : `${p.branche} (fin prévue ${hhmm(p.finPrevue)}${attente(p)}${p.reprise ? `, reprise à ${p.reprise}` : ''})`}`);
   for (const a of i.annonces) l.push(`  ${a.branche} : ${a.libelle}${a.finPrevue ? ` (fin prévue ${hhmm(a.finPrevue)})` : ''}`);
   for (const e of i.enFile) l.push(`  en file : ${e.branche}${e.dansLeLot ? ' (dans le lot en cours)' : ''}`);
   for (const b of i.bloquees) l.push(`  ${b.etat} : ${b.branche}${b.fichiers.length ? ` — ${b.fichiers.join(', ')}` : ''}`);

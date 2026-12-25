@@ -138,7 +138,8 @@ export function trainBench({ verdict, envoi = async () => true, duringVerify = (
     return process.pid;
   };
   const notifier = (titre) => notifications.push(titre);
-  const runTrain = (options = {}) => publishGrouped({ cwd: main, say: (t) => said.push(t), write: () => {}, deps: { verify, recheck, publish, published, prepare, pause: async () => {}, lancerSuperviseur, notifier, veilleSysteme }, ...options });
+  // `deps` : ajoutés à ceux du banc (relance du train : outillage, relancer).
+  const runTrain = ({ deps = {}, ...options } = {}) => publishGrouped({ cwd: main, say: (t) => said.push(t), write: () => {}, deps: { verify, recheck, publish, published, prepare, pause: async () => {}, lancerSuperviseur, notifier, veilleSysteme, ...deps }, ...options });
   return { ...repo, dir, events, verifies, lentes, rechecks, publishes, enLigne, said, lancements, notifications, veilleAppels, veilleVue, veilleTenue, runTrain };
 }
 

@@ -1,0 +1,128 @@
+// Veilleur des places de vérification : aucune attente du train sur une place ne reste figée.
+//
+// Le 25/12/2026, le train a attendu une place de 13 h 32 à 16 h 20 : les trois branches qui les tenaient attendaient
+// elles-mêmes le train (elles lui cédaient leurs jetons), et une place ne se libère qu'à la fin de sa vérification ou à la
+// mort de son processus. Personne ne l'a vu pendant près de trois heures. Le correctif des marqueurs (coordination.mjs,
+// trainWaiting) défait ce cycle-là ; ce veilleur défait les suivants, quelle que soit leur forme :
+//   - chaque branche tient à jour, dans sa place (suite-<n>.lock), ce qu'elle attend (`attend`, `attendDepuis`) et quand
+//     elle a avancé pour la dernière fois (`progres` : jetons pris ou rendus) ;
+//   - le train qui attend une place regarde ses détenteurs à chaque tour : une branche qui attend le train depuis plus de
+//     GRACE_CYCLE_MS (cycle), ou qui n'avance plus depuis RETARD_FIGE_MS après sa fin prévue (figée), lui rend sa place.
+//     Le train la reprend et le dit dans son journal ;
+//   - la branche le voit avant sa série de tests suivante (placePerdue) et attend une nouvelle place, derrière le train.
+// Rien n'est arrêté : la branche continue, elle a seulement perdu son tour. Un détenteur qui tient des jetons fait des
+// tests : on ne lui reprend jamais sa place.
+
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { alive, readJson, writeJson } from './coordination.mjs';
+
+/** Une branche qui attend le train alors que le train attend sa place : cycle, défait après ce délai. */
+export const GRACE_CYCLE_MS = 2 * 60_000;
+/** Une branche sans jetons depuis ce délai, et autant après sa fin prévue, est figée (le train attend aussi depuis ce délai). */
+export const RETARD_FIGE_MS = 30 * 60_000;
+
+const hhmm = (ms) => new Date(ms).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
+const date = (iso, defaut) => {
+  const ms = Date.parse(iso ?? '');
+  return Number.isFinite(ms) ? ms : defaut;
+};
+
+// ---------------------------------------------------------------- la place tenue par ce processus
+
+/** La place de vérification que tient ce processus : { file, release, reprendre }, ou undefined. */
+let tenue;
+
+/**
+ * Note la place prise par ce processus (avant-fusion.mjs, prendrePlace). `reprendre()` attend une nouvelle place et la
+ * range dans le même objet (file, release), noté à son tour : appelée quand le train a repris celle-ci.
+ */
+export function noterPlace(place) {
+  tenue = place;
+}
+
+export function placeTenue() {
+  return tenue;
+}
+
+/** Libère la place (par défaut celle notée), si elle est encore à ce processus, et l'oublie. */
+export function rendrePlace(place = tenue) {
+  if (!place) return;
+  if (tenue === place) tenue = undefined;
+  place.release?.();
+}
+
+/** Le train a-t-il repris la place de ce processus ? Rend le verrou qui l'a remplacée, ou undefined. */
+export function placePerdue() {
+  if (!tenue) return undefined;
+  // Dossier de coordination disparu (essai rangé) : plus rien à reprendre, la place est oubliée.
+  if (!fs.existsSync(path.dirname(tenue.file))) {
+    tenue = undefined;
+    return undefined;
+  }
+  const held = readJson(tenue.file);
+  return held?.pid === process.pid ? undefined : held ?? {};
+}
+
+/** Ajoute ou efface (undefined) des champs dans la place tenue, si elle est toujours à ce processus. Rend false sinon. */
+export function marquerPlace(champs) {
+  if (!tenue) return false;
+  const held = readJson(tenue.file);
+  if (held?.pid !== process.pid) return false;
+  const suivant = { ...held, ...champs };
+  for (const [k, v] of Object.entries(suivant)) if (v === undefined) delete suivant[k];
+  writeJson(tenue.file, suivant);
+  return true;
+}
+
+// ---------------------------------------------------------------- le regard du train sur les détenteurs
+
+/** Les PID qui tiennent des jetons de tests en ce moment (lecture seule du dossier des jetons). */
+export function pidsAvecJetons(dossier) {
+  const pids = new Set();
+  let noms = [];
+  try {
+    noms = fs.readdirSync(dossier).filter((f) => f.endsWith('.json'));
+  } catch {
+    return pids;
+  }
+  for (const nom of noms) {
+    const j = readJson(path.join(dossier, nom));
+    if (j?.pid && alive(j.pid)) pids.add(j.pid);
+  }
+  return pids;
+}
+
+/**
+ * Le détenteur d'une place est-il figé, du point de vue d'un train qui attend depuis `attenteMs` ? Rend { raison, texte }
+ * (raison : 'cycle' ou 'figee'), ou undefined. `avecJetons` : PID qui tiennent des jetons (ils font des tests).
+ */
+export function placeFigee(holder, { now = Date.now(), avecJetons = new Set(), attenteMs = 0, graceMs = GRACE_CYCLE_MS, retardMs = RETARD_FIGE_MS } = {}) {
+  if (!holder?.pid || avecJetons.has(holder.pid)) return undefined;
+  const branche = holder.branche ?? `processus ${holder.pid}`;
+  const attendDepuis = date(holder.attendDepuis, undefined);
+  if (holder.attend === 'train' && attendDepuis !== undefined && now - attendDepuis >= graceMs) {
+    return { raison: 'cycle', texte: `${branche} attend le train depuis ${hhmm(attendDepuis)} alors que le train attend sa place` };
+  }
+  const depuis = date(holder.progres, date(holder.since, now));
+  const fin = date(holder.finPrevue, depuis);
+  if (attenteMs >= retardMs && now - fin >= retardMs && now - depuis >= retardMs) {
+    return { raison: 'figee', texte: `${branche} n'avance plus (fin prévue à ${hhmm(fin)}, aucun test depuis ${hhmm(depuis)})` };
+  }
+  return undefined;
+}
+
+/**
+ * Le train reprend la place `file` à son détenteur figé : le verrou passe à ce processus, avec la trace de la reprise
+ * (`reprise` : branche, PID, raison). Rend la fonction qui la libère, comme tryLock. Le détenteur ne peut plus ni la
+ * libérer ni l'écrire (son PID n'y est plus) ; il le voit par placePerdue.
+ */
+export function reprendrePlaceFigee(file, holder, figee, info = {}) {
+  writeJson(file, { pid: process.pid, since: new Date().toISOString(), ...info, reprise: { branche: holder.branche, pid: holder.pid, raison: figee.raison, texte: figee.texte } });
+  const release = () => {
+    process.off('exit', release);
+    if (readJson(file)?.pid === process.pid) fs.rmSync(file, { force: true });
+  };
+  process.once('exit', release);
+  return release;
+}

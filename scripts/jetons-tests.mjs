@@ -25,6 +25,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { alive, coordinationDir, currentBranch, estReparation, markTrainWaiting, readJson, trainWaiting } from './coordination.mjs';
 import { echeancePassee, heureEcheance, tempsEveilMs } from './eveil.mjs';
+import { marquerPlace, placePerdue, placeTenue } from './veilleur-places.mjs';
 
 /** Variable que pose le train de fusion (scripts/publication-groupee.mjs) : son PID. Ses séries de tests passent avant les autres. */
 export const TRAIN_PID = 'CYBERPINBALL_TRAIN';
@@ -170,6 +171,16 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
   const debut = Date.now();
   let dit;
   for (;;) {
+    // Le train a repris la place de vérification de cette branche (veilleur-places.mjs : elle attendait le train, ou ne
+    // progressait plus) : elle en attend une autre avant de lancer quoi que ce soit, derrière lui.
+    const perdue = !train && placePerdue();
+    if (perdue) {
+      const pourquoi = { cycle: " : j'attendais le train, qui attendait ma place", figee: " : je n'avançais plus" }[perdue.reprise?.raison] ?? '';
+      say(`Le train a repris ma place de vérification${pourquoi}. J'en attends une autre, derrière lui, puis je reprends où j'en étais.`);
+      await placeTenue().reprendre();
+      dit = undefined;
+      continue;
+    }
     const deverrouiller = verrouiller(dossier);
     let cede = false;
     if (deverrouiller) {
@@ -195,12 +206,15 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
       if (repris.length) say(`Jetons de tests repris à ${repris.length} suite(s) arrêtée(s) ou échue(s) : ${repris.map((j) => `${j.quoi || '?'} (PID ${j.pid}, ${j.n})`).join(', ')}.`);
       if (pris) {
         if (train) markTrainWaiting(coordination, false);
+        // La place dit au train que cette branche avance (veilleur-places.mjs) : plus d'attente, dernier progrès maintenant.
+        marquerPlace({ attend: undefined, attendDepuis: undefined, progres: new Date().toISOString() });
         let rendu = false;
         const rendre = () => {
           if (rendu) return;
           rendu = true;
           process.off('exit', rendre);
           fs.rmSync(pris.file, { force: true });
+          marquerPlace({ progres: new Date().toISOString() });
         };
         process.on('exit', rendre);
         // Les processus lancés ensuite savent que leurs jetons sont tenus ici (sousSuite).
@@ -211,6 +225,10 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
         else if (attenteMs >= pause) say(`Jetons de tests obtenus après ${Math.round(attenteMs / 1000)} s d'attente : ${pris.n} fichier(s) à la fois.`);
         return { n: pris.n, rendre, attenteMs, reduit };
       }
+      // La place dit ce que la branche attend, et depuis quand : le train qui attend cette place défait un cycle.
+      const attend = cede ? 'train' : 'jetons';
+      const tenue = !train && placeTenue() && readJson(placeTenue().file);
+      if (tenue?.pid === process.pid && tenue.attend !== attend) marquerPlace({ attend, attendDepuis: new Date().toISOString() });
       const cle = `${cede}:${tenus.map((j) => `${j.pid}:${j.n}`).join(',')}`;
       if (dit !== cle) {
         const eveil = tempsEveilMs();
