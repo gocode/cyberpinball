@@ -1,0 +1,210 @@
+diff --git a/plugins/plugins/VPXPlugin.h b/plugins/plugins/VPXPlugin.h
+index d59403b..3a626a5 100644
+--- a/plugins/plugins/VPXPlugin.h
++++ b/plugins/plugins/VPXPlugin.h
+@@ -38,6 +38,7 @@
+ #define VPXPI_EVT_ON_PREPARE_FRAME      "OnPrepareFrame"      // Broadcasted when player starts preparing a new frame
+ #define VPXPI_EVT_ON_UPDATE_PHYSICS     "OnUpdatePhysics"     // Broadcasted when player update physics (happens often, so must be used with care)
+ #define VPXPI_EVT_ON_ACTION_CHANGED     "OnActionChanged"     // Broadcasted when an action state change, event data is an VPXActionEvent whose isPressed field can be modified by plugins
++#define VPXPI_EVT_ON_PLAY_STATE_CHANGED "OnPlayStateChanged" // Added by Cyber Pinball, 2026-12-23 (patched Cyber Pinball 35): Broadcasted when the started game is paused or resumed, event data is a VPXPlayStateEvent
+ 
+ // Ancillary window rendering
+ #define VPXPI_MSG_GET_AUX_RENDERER      "GetAuxRenderer"      // Broadcasted with a GetAncillaryRendererMsg to discover ancillary window renderer implemented in plugins
+@@ -257,6 +258,14 @@ typedef struct VPXActionEvent
+    int enableVPXProcessing;
+ } VPXActionEvent;
+ 
++// Added by Cyber Pinball, 2026-12-23 (patched Cyber Pinball 35): the game is paused or resumed once it has started (the pause
++// taken while the script initializes is not reported). While it is paused the script and its timers do not run, so a plugin
++// that keeps something going on its own (a sound loop the script started) must stop it and start again on resume.
++typedef struct VPXPlayStateEvent
++{
++   int isPlaying; // 0 when the game is paused, 1 when it resumes
++} VPXPlayStateEvent;
++
+ typedef struct VPXInputState
+ {
+    uint64_t actionMask;
+diff --git a/plugins/pup/PUPManager.cpp b/plugins/pup/PUPManager.cpp
+index 2f149a2..8de66c7 100644
+--- a/plugins/pup/PUPManager.cpp
++++ b/plugins/pup/PUPManager.cpp
+@@ -65,6 +65,7 @@ PUPManager::PUPManager(const MsgPluginAPI* msgApi, uint32_t endpointId, const st
+    , m_onAuxRendererChgId(m_msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_AUX_RENDERER_CHG))
+    , m_renderCaptureId(m_msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_RENDER_CAPTURE)) // Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24)
+    , m_onPrepareFrameId(m_msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_PREPARE_FRAME)) // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 26)
++   , m_onPlayStateChangedId(m_msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_PLAY_STATE_CHANGED)) // Added by Cyber Pinball, 2026-12-23 (patched Cyber Pinball 35)
+    , m_getAudioSrcId(m_msgApi->GetMsgID(CTLPI_NAMESPACE, CTLPI_AUDIO_GET_SRC_MSG))
+    , m_onAudioSrcChangedId(m_msgApi->GetMsgID(CTLPI_NAMESPACE, CTLPI_AUDIO_ON_SRC_CHG_MSG))
+    , m_audioSrcDef({ .id = { endpointId, 0 }, .overrideId = { 0, 0 }, .name = "PinUp Player", .desc = "PinUp Player audio stream", .target = CTLPI_AUDIO_TARGET_BACKGLASS })
+@@ -92,6 +93,7 @@ PUPManager::PUPManager(const MsgPluginAPI* msgApi, uint32_t endpointId, const st
+ 
+    m_msgApi->SubscribeMsg(m_endpointId, m_renderCaptureId, OnRenderCapture, this); // Added by Cyber Pinball, 2026-12-10 (patched Cyber Pinball 24)
+    m_msgApi->SubscribeMsg(m_endpointId, m_onPrepareFrameId, OnPrepareFrame, this); // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 26)
++   m_msgApi->SubscribeMsg(m_endpointId, m_onPlayStateChangedId, OnPlayStateChanged, this); // Added by Cyber Pinball, 2026-12-23 (patched Cyber Pinball 35)
+ 
+    m_msgApi->BroadcastMsg(m_endpointId, m_getVpxApiId, &m_vpxApi);
+ }
+@@ -118,6 +120,10 @@ PUPManager::~PUPManager()
+    m_msgApi->UnsubscribeMsg(m_onPrepareFrameId, OnPrepareFrame, this);
+    m_msgApi->ReleaseMsgID(m_onPrepareFrameId);
+ 
++   // Added by Cyber Pinball, 2026-12-23 (patched Cyber Pinball 35)
++   m_msgApi->UnsubscribeMsg(m_onPlayStateChangedId, OnPlayStateChanged, this);
++   m_msgApi->ReleaseMsgID(m_onPlayStateChangedId);
++
+    m_msgApi->ReleaseMsgID(m_getVpxApiId);
+ 
+    m_msgApi->FlushPendingCallbacks(m_endpointId);
+@@ -129,6 +135,13 @@ void PUPManager::OnPrepareFrame(const unsigned int, void*, void*)
+    PUPMediaPlayer::OnVpxFrame();
+ }
+ 
++// Added by Cyber Pinball, 2026-12-23 (patched Cyber Pinball 35): VPX pauses or resumes the game (once it has started)
++void PUPManager::OnPlayStateChanged(const unsigned int, void* userData, void* msgData)
++{
++   if (msgData != nullptr)
++      static_cast<PUPManager*>(userData)->m_sounds.SetPaused(static_cast<const VPXPlayStateEvent*>(msgData)->isPlaying == 0);
++}
++
+ void PUPManager::Start()
+ {
+    LOGI("PUP Manager start"s);
+diff --git a/plugins/pup/PUPManager.h b/plugins/pup/PUPManager.h
+index 546a8e3..9a84812 100644
+--- a/plugins/pup/PUPManager.h
++++ b/plugins/pup/PUPManager.h
+@@ -168,6 +168,9 @@ private:
+    // Added by Cyber Pinball, 2026-12-13 (patched Cyber Pinball 26): start of each VPX frame (see PUPMediaPlayer::BeginRender)
+    static void OnPrepareFrame(const unsigned int msgId, void* userData, void* msgData);
+    const unsigned int m_onPrepareFrameId;
++   // Added by Cyber Pinball, 2026-12-23 (patched Cyber Pinball 35): the game is paused or resumed (see PUPSoundBank::SetPaused)
++   static void OnPlayStateChanged(const unsigned int msgId, void* userData, void* msgData);
++   const unsigned int m_onPlayStateChangedId;
+    ankerl::unordered_dense::set<int> m_capturedScreens; // Screens requested by a flasher, kept playing even if 'Off'
+    static void OnRenderCapture(const unsigned int eventId, void* context, void* msgData);
+ public:
+diff --git a/plugins/pup/PUPSound.cpp b/plugins/pup/PUPSound.cpp
+index 03aefab..1c9628e 100644
+--- a/plugins/pup/PUPSound.cpp
++++ b/plugins/pup/PUPSound.cpp
+@@ -142,6 +142,13 @@ void PUPSoundBank::LoopBallRoll(int slot, uint64_t generation)
+    if (!roll.playing || roll.generation != generation || !roll.sample)
+       return;
+    constexpr double kChunk = 0.05, kAhead = 0.1;
++   // Added by Cyber Pinball, 2026-12-23 (patched Cyber Pinball 35): in pause nothing is queued, but the loop keeps its place
++   // and goes on with the game (SetPaused closed the streams)
++   if (m_paused)
++   {
++      m_pManager->RunLater(kChunk, [this, slot, generation]() { LoopBallRoll(slot, generation); });
++      return;
++   }
+    using Clock = std::chrono::steady_clock;
+    const Sample& sample = *roll.sample;
+    const Clock::time_point now = Clock::now();
+@@ -164,6 +171,32 @@ void PUPSoundBank::LoopBallRoll(int slot, uint64_t generation)
+    m_pManager->RunLater(kChunk, [this, slot, generation]() { LoopBallRoll(slot, generation); });
+ }
+ 
++// Added by Cyber Pinball, 2026-12-23 (patched Cyber Pinball 35): VPX tells the plugins when the game is paused or resumed. In
++// pause the script and its timers do not run, so a ball roll that the script started is never stopped by it: the loop above
++// would go on queuing it at the last volume, position and speed until the game resumed (PinEvent V2 tables send it every 100 ms
++// and stop it with a speed of 0). The streams of the rolling slots are closed (what was queued is dropped), then nothing more is
++// queued. On resume the loop queues again from now with the last values; the script sends new ones, or stops the roll, as soon
++// as its timers run again.
++void PUPSoundBank::SetPaused(bool paused)
++{
++   if (m_paused == paused)
++      return;
++   m_paused = paused;
++   int rolling = 0;
++   for (BallRoll& roll : m_ballRoll)
++   {
++      if (!roll.playing)
++         continue;
++      if (paused)
++      {
++         StopAudioStream(roll.streamId);
++         roll.queuedUntil = {}; // start again from now on resume, not from the end of what was dropped
++      }
++      rolling++;
++   }
++   LOGI(std::format("Sound bank {}: ball rolls playing={}", paused ? "paused" : "resumed", rolling));
++}
++
+ void PUPSoundBank::PlayBallRoll(int slot, int x, int vol, double speed, bool pinup20)
+ {
+    BallRoll& roll = m_ballRoll[slot];
+diff --git a/plugins/pup/PUPSound.h b/plugins/pup/PUPSound.h
+index fb3f7f6..d1f05c1 100644
+--- a/plugins/pup/PUPSound.h
++++ b/plugins/pup/PUPSound.h
+@@ -24,6 +24,7 @@ public:
+    void Load(const std::filesystem::path& packPath);
+    void Unload();
+    void Play(const string& name, int x, int y, int z, int vol, const string& special);
++   void SetPaused(bool paused); // Added by Cyber Pinball, 2026-12-23 (patched Cyber Pinball 35): the game is paused or resumed
+ 
+ private:
+    struct Sample
+@@ -55,6 +56,7 @@ private:
+    BallRoll m_ballRoll[30];
+    ankerl::unordered_dense::map<string, uint32_t> m_lastStream;
+    uint32_t m_nextStreamId = 0x40000000;
++   bool m_paused = false; // Added by Cyber Pinball, 2026-12-23 (patched Cyber Pinball 35): the game is paused, the ball roll loops queue nothing
+ };
+ 
+ }
+diff --git a/src/core/player.cpp b/src/core/player.cpp
+index e2ad09f..b2e67de 100644
+--- a/src/core/player.cpp
++++ b/src/core/player.cpp
+@@ -781,6 +781,7 @@ Player::Player(PinTable *const table, const PlayMode playMode)
+    const MsgPluginAPI *msgApi = &m_pluginManager.GetMsgAPI();
+ 
+    m_onPrepareFrameMsgId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_PREPARE_FRAME);
++   m_onPlayStateChangedMsgId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_PLAY_STATE_CHANGED); // Added by Cyber Pinball, 2026-12-23 (patched Cyber Pinball 35)
+    m_onAudioUpdatedMsgId = msgApi->GetMsgID(CTLPI_NAMESPACE, CTLPI_AUDIO_ON_UPDATE_MSG);
+    m_onAudioSrcChangedMsgId = msgApi->GetMsgID(CTLPI_NAMESPACE, CTLPI_AUDIO_ON_SRC_CHG_MSG);
+    m_getAudioSrcMsgId = msgApi->GetMsgID(CTLPI_NAMESPACE, CTLPI_AUDIO_GET_SRC_MSG);
+@@ -914,6 +915,7 @@ Player::~Player()
+    msgApi->ReleaseMsgID(m_onAudioSrcChangedMsgId);
+    msgApi->ReleaseMsgID(m_getAudioSrcMsgId);
+    msgApi->ReleaseMsgID(m_onPrepareFrameMsgId);
++   msgApi->ReleaseMsgID(m_onPlayStateChangedMsgId); // Added by Cyber Pinball, 2026-12-23 (patched Cyber Pinball 35)
+    msgApi->UnsubscribeMsg(m_onAuxRendererChgId, OnAuxRendererChanged, this);
+    msgApi->ReleaseMsgID(m_getAuxRendererId);
+    msgApi->ReleaseMsgID(m_onAuxRendererChgId);
+@@ -1240,6 +1242,9 @@ void Player::SetPlayState(const bool isPlaying, const uint32_t delayBeforePauseM
+             m_soundsPaused = false;
+             m_audioPlayer->UnpauseSounds();
+             PLOGI << "Table sounds resumed";
++            // Added by Cyber Pinball, 2026-12-23 (patched Cyber Pinball 35): the plugins are told too (the PuP ball roll starts again)
++            VPXPlayStateEvent playState { 1 };
++            m_pluginAPI.BroadcastVPXMsg(m_onPlayStateChangedMsgId, &playState);
+          }
+          PLOGI << "Unpausing Game";
+          if (!IsEditorMode())
+@@ -1253,6 +1258,10 @@ void Player::SetPlayState(const bool isPlaying, const uint32_t delayBeforePauseM
+             m_soundsPaused = true;
+             m_audioPlayer->PauseSounds();
+             PLOGI << "Table sounds frozen with the game";
++            // Added by Cyber Pinball, 2026-12-23 (patched Cyber Pinball 35): the plugins are told too, their own audio streams are not
++            // frozen with the table sounds (the PuP ball roll is a loop the plugin keeps queuing by itself, the script no longer runs)
++            VPXPlayStateEvent playState { 0 };
++            m_pluginAPI.BroadcastVPXMsg(m_onPlayStateChangedMsgId, &playState);
+          }
+          PLOGI << "Pausing Game";
+          if (!IsEditorMode())
+diff --git a/src/core/player.h b/src/core/player.h
+index b23a137..6ee565d 100644
+--- a/src/core/player.h
++++ b/src/core/player.h
+@@ -120,6 +120,7 @@ private:
+    float m_maxFramerate = 0.f; // targeted refresh rate in Hz, if larger refresh rate it will limit FPS by uSleep() //!! currently does not work adaptively as it would require IDirect3DDevice9Ex which is not supported on WinXP
+    uint64_t m_startFrameTick;  // System time in us when render frame was started (beginning of frame animation then collect,...)
+    unsigned int m_onPrepareFrameMsgId;
++   unsigned int m_onPlayStateChangedMsgId; // Added by Cyber Pinball, 2026-12-23 (patched Cyber Pinball 35): the game is paused or resumed, told to the plugins
+    const std::thread::id m_osThreadId;
+ 
+ #ifdef ENABLE_BGFX

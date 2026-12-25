@@ -204,7 +204,7 @@ Everything is done from the launcher: double-click `lanceur.cmd` (folder `D:\wam
 | --- | --- | --- |
 | Once, then when the token expires | `jeton` | Saves the GitHub token (masked input) in `%USERPROFILE%\.cyberpinball\jeton-github.txt`, outside the repository |
 | Before a final release | `version` | Moves to the next version (patch, `mineure` for minor or `majeure` for major), gathers the pending release notes (`changements/`) into both CHANGELOGs, opens them in Notepad for review, checks the release notes (as many in English as in French), then commits "Version x.y.z" |
-| Before publishing, if needed | `verifier` | `npm run avant-fusion` (publication check, tests, translations) and the version's release notes |
+| Before publishing, if needed | `verifier` | `npm run audit` (publication check), `npm test` (tests, translations) and the version's release notes |
 | To go live | `publier` | Both installers, the signed feed, the code snapshot on GitHub, the release, then the repository description (15 to 20 min). Cabinets see the version as soon as it ends |
 | To go faster | `publier-leger` | Same with the light installer only, the one cabinets download (twice as fast) |
 | After each merge | `publier-rapide` | The next pre-release, without rebuilding the installers (1 to 2 min): number taken after the highest GitHub tag, release notes from `changements/` gathered into the CHANGELOGs, "Version …" commit, then the application alone and the feed; cabinets with the same base update within seconds, the others through the installers of the last full release. Refused if Electron or the executable changed |
@@ -214,8 +214,6 @@ Everything is done from the launcher: double-click `lanceur.cmd` (folder `D:\wam
 | To review before everyone else | `publier-brouillon` | Draft release: invisible to cabinets until "Publish release" on GitHub |
 | Code only, no version | `envoyer` | Code snapshot on `main`, without a release: cabinets see nothing |
 | Repository description | `decrire` | Repository description and topics, taken from `package.json` |
-| Before a delicate release | `essai-maj` | Full off-screen test: installs one version, publishes the next on a local site, updates and checks (about 15 min) |
-| After changing the light update | `essai-maj-legere` | Same with a quick release: the cabinet gets the light package, with no installer (about 10 min) |
 | On this cabinet, without publishing | `deployer` | Builds the application and copies it into `<racine>\app` (fast, no installer) |
 
 Each publication asks for confirmation ("o") before sending anything, and stops without publishing if the release notes are missing, if a change is not committed in git, or if the publication check finds a secret.
@@ -273,7 +271,7 @@ See [scripts/telechargement-direct.mjs](../../scripts/telechargement-direct.mjs)
 The private key is never in the repository: `%USERPROFILE%\.cyberpinball\cle-publication-maj.pem`, or `CYBERPINBALL_MAJ_CLE_PRIVEE`.
 **Back it up off the machine**: if it were lost, installed cabinets would refuse every later update and would have to be reinstalled by hand.
 
-**Publication check** ([scripts/audit-publication.mjs](../../scripts/audit-publication.mjs), run by `npm run avant-fusion`, by pushing and by publishing; `npm test` no longer runs it since 17/11/2026): since the repository is public, it rejects, in tracked files and in new files not yet added (nor ignored) that will leave with the next commit, private keys, tokens (GitHub, OpenAI, AWS, Slack, Google), passwords written in plain text, Windows profile paths (`C:\Users\<nom>`), e-mail addresses not on its allow list (commit co-author, font authors, examples) and the names from a private list kept outside the repository (`%USERPROFILE%\.cyberpinball\audit-noms.txt`, one per line, or `CYBERPINBALL_AUDIT_NOMS`).
+**Publication check** ([scripts/audit-publication.mjs](../../scripts/audit-publication.mjs), run by `npm run audit`, by pushing and by publishing; `npm test` no longer runs it since 17/11/2026): since the repository is public, it rejects, in tracked files and in new files not yet added (nor ignored) that will leave with the next commit, private keys, tokens (GitHub, OpenAI, AWS, Slack, Google), passwords written in plain text, Windows profile paths (`C:\Users\<nom>`), e-mail addresses not on its allow list (commit co-author, font authors, examples) and the names from a private list kept outside the repository (`%USERPROFILE%\.cyberpinball\audit-noms.txt`, one per line, or `CYBERPINBALL_AUDIT_NOMS`).
 `--commits <a..b>` also checks the messages and authors of those commits.
 
 **Update in a sandbox**: `CYBERPINBALL_MAJ_URL` overrides the feed address; `CYBERPINBALL_MAJ_CLE` (PEM file) overrides the public key, only in a sandbox (`CYBERPINBALL_HOME`).

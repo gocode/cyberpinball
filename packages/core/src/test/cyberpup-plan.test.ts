@@ -91,6 +91,67 @@ test('événements : une ligne JSON par événement, le reste ignoré sans erreu
   assert.match(describeCyberPupEvent({ evt: 'erreur', message: 'faute', fonction: 'B2SData' }).join(''), /erreur dans B2SData : faute/);
 });
 
+// Les lignes telles que Cyber Pup les écrit (journal.h, cyberpup.cpp), une par événement. Relevé sur la borne le 24/12/2026 :
+// « pret » donnait `"ecrans":{…}` (un objet) là où le TypeScript attendait une liste, et `p.ecrans?.join is not a function`
+// partait en exception non rattrapée dans le processus principal ; « non-pris-en-charge » s'écrit avec des tirets.
+const REAL_LINES: Record<string, { line: string; speaks: boolean }> = {
+  pret: { line: '{"evt":"pret","version":"0.3.1","pid":4242,"com":"0x00000000","nom":"ecrit","ecrans":{"fronton":2,"dmd":1},"son":true}', speaks: true },
+  objet: { line: '{"evt":"objet","numero":1}', speaks: true },
+  ecran: { line: '{"evt":"ecran","role":"dmd","titre":"Cyber Pup dmd","largeur":1920,"hauteur":1080}', speaks: true },
+  non_pris_en_charge: { line: '{"evt":"non-pris-en-charge","fonction":"B2SData","message":"pas de B2S"}', speaks: true },
+  erreur: { line: '{"evt":"erreur","fonction":"playlistplay","message":"fichier absent"}', speaks: true },
+  reparer: { line: '{"evt":"reparer","retire":true}', speaks: false },
+  fin: {
+    line: '{"evt":"fin","images":1729,"objets":1,"appels":431,"ecrans":{"fronton":{"allumes":120,"total":2073600,"ouvert":true,"rendus":1726}},"son":{"echantillons":0,"plateau":false,"flux":0},"reponse":{"max_ms":3,"lentes":0,"boucle_max_ms":2},"non_pris_en_charge":{"B2SData":2}}',
+    speaks: true,
+  },
+};
+
+test('événements réels de Cyber Pup : chacun se lit et se décrit, « pret » compris', () => {
+  for (const [name, { line, speaks }] of Object.entries(REAL_LINES)) {
+    const e = parseCyberPupEvent(line);
+    assert.equal(e?.evt, name, line);
+    const said = describeCyberPupEvent(e!);
+    assert.equal(said.length > 0, speaks, name);
+    for (const s of said) assert.doesNotMatch(s, /undefined|\[object Object\]|illisible/, `${name} : ${s}`);
+  }
+  const pret = describeCyberPupEvent(parseCyberPupEvent(REAL_LINES.pret!.line)!).join('');
+  assert.match(pret, /Cyber Pup 0\.3\.1 prêt \(processus 4242/);
+  assert.match(pret, /fronton \(2 afficheurs du plugin\), dmd \(1 afficheur du plugin\)/);
+  assert.match(describeCyberPupEvent(parseCyberPupEvent(REAL_LINES.non_pris_en_charge!.line)!).join(''), /B2SData n'est pas pris en charge \(pas de B2S\)/);
+  // La liste de rôles d'avant (autre version de Cyber Pup) se lit toujours.
+  assert.match(describeCyberPupEvent({ evt: 'pret', ecrans: ['fronton', 'dmd'] } as never).join(''), /écrans fronton, dmd/);
+});
+
+test('événement mal formé : une ligne qui le dit, jamais une exception (elle partait non rattrapée dans l\'application)', () => {
+  const bad: unknown[] = [
+    { evt: 'pret', ecrans: 5 },
+    { evt: 'pret', ecrans: null, son: 'oui', pid: { x: 1 } },
+    { evt: 'ecran' },
+    { evt: 'erreur' },
+    { evt: 'fin', ecrans: { fronton: null }, reponse: 7, son: 'bruit' },
+    { evt: 'fin', non_pris_en_charge: [1, 2] },
+  ];
+  for (const e of bad) {
+    let said: string[] = [];
+    assert.doesNotThrow(() => {
+      said = describeCyberPupEvent(e as never);
+    }, JSON.stringify(e));
+    assert.ok(said.every((s) => typeof s === 'string'), JSON.stringify(e));
+  }
+  assert.match(describeCyberPupEvent({ evt: 'fin', ecrans: { fronton: null } } as never).join(''), /illisible/);
+});
+
+test('chaque événement que le C++ de Cyber Pup émet est connu du TypeScript (journal.h, cyberpup.cpp, serveur-com.h)', () => {
+  const dir = path.join(REPO_ROOT, 'packages/cyberpup/src');
+  const emitted = new Set<string>();
+  for (const f of fs.readdirSync(dir).filter((n) => /\.(cpp|h)$/.test(n))) {
+    for (const m of fs.readFileSync(path.join(dir, f), 'utf8').matchAll(/\bEmit\(\s*"([a-z_-]+)"/g)) emitted.add(m[1]!.replaceAll('-', '_'));
+  }
+  // Un événement ajouté au C++ sans ligne ci-dessus (et sans description dans cyberpup-plan.ts) échoue ici.
+  assert.deepEqual([...emitted].sort(), Object.keys(REAL_LINES).sort());
+});
+
 test('bilan de fin : écrans, son et appels non pris en charge', () => {
   const line = describeCyberPupEnd({ evt: 'fin', appels: 120, ecrans: { fronton: { ouvert: true, rendus: 40 }, topper: { ouvert: false } }, son: { echantillons: 9600, flux: 2 }, non_pris_en_charge: { setWidth: 3 } });
   assert.match(line, /120 appels/);

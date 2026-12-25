@@ -67,7 +67,7 @@ La galerie accepte aussi des images animées (GIF ou WebP animé, 1 Mo, 1280 px 
 Une création peut montrer jusqu'à trois courtes vidéos d'aperçu (MP4 ou WebM, 12 Mo et 20 secondes au plus) qui restent chez le créateur : il donne le lien direct en https, la borne en relève la taille, l'empreinte et la durée au dépôt.
 La borne lit une vidéo en boucle, sans le son, seulement quand elle est à l'écran et jamais pendant une partie ; elle n'est gardée sur le PC qu'après vérification de son empreinte, et tant qu'elle n'est pas lue, ou si elle échoue, l'image fixe de la galerie reste affichée.
 Les bornes d'avant ces ajouts les ignorent et gardent la galerie d'images fixes.
-Côté service, chaque image est relue avant d'être gardée (vrai type, dimensions, poids, aucune métadonnée) et limitée par compte ; tant que la création n'est pas validée, seuls son créateur et la console de l'équipe la voient.
+Côté service, chaque image est relue avant d'être gardée (vrai type, dimensions, poids, aucune métadonnée) et limitée par compte ; tant que la création n'est pas validée, seul son créateur la voit.
 Une création refusée ou retirée voit ses images effacées, et un ménage horaire retire les images orphelines.
 L'espace de stockage des images reste fermé tant que le service n'a pas ses accès dédiés : sans eux, la galerie est indisponible et le reste du Catalogue fonctionne.
 Les aperçus déjà liés aux fichiers restent affichés après la galerie.

@@ -2,9 +2,10 @@
 // Cyber Pinball ne lit pas la page, il demande à Windows (UI Automation) si le champ qui a le clavier
 // masque un mot de passe. Le téléphone le masque alors à son tour (essai du 04/12/2026 : il restait en clair).
 // Ici : le tri du champ, le fil de lecture (réponse, délai, fil remplacé), la lecture réelle sous Windows
-// (le processus lu est bien celui de la fenêtre au premier plan), et le branchement dans la télécommande.
+// (sur des champs que l'essai crée lui-même, jamais montrés), et le branchement dans la télécommande.
 
 import { test } from 'node:test';
+import { spawn } from 'node:child_process';
 import * as assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -17,7 +18,7 @@ const APP_SRC = path.join(REPO_ROOT, 'app', 'src');
 const win = require(path.join(REPO_ROOT, 'packages', 'win-displays', 'dist', 'index.js')) as {
   focusedFieldOf(pid: number, element?: { pid: number; controlType: number; isPassword: boolean }): 'password' | 'text' | undefined;
   focusedElement(): { pid: number; controlType: number; isPassword: boolean } | undefined;
-  foregroundWindow(): { pid: number } | undefined;
+  elementOfWindow(hwnd: bigint): { pid: number; controlType: number; isPassword: boolean } | undefined;
 };
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const { createExternalFieldReader } = require(path.join(APP_DIST, 'external-field.js')) as {
@@ -73,29 +74,59 @@ test('lecture : un programme figé ne bloque pas, le fil est remplacé', { skip:
   }
 });
 
-test('Windows : UI Automation lit le champ du programme qui a le clavier', { skip: process.platform !== 'win32' }, () => {
-  // Les indices de la table d'IUIAutomation sont justes si le processus de l'élément qui a le clavier
-  // est celui de la fenêtre au premier plan (quelques essais : le premier plan peut changer entre deux lectures).
-  let ok = false;
-  let compared = false;
-  let last = '';
-  for (let i = 0; i < 5 && !ok; i++) {
-    const fg = win.foregroundWindow();
-    const el = win.focusedElement();
-    const fg2 = win.foregroundWindow();
-    last = JSON.stringify({ fg: fg?.pid, el, fg2: fg2?.pid });
-    if (el) {
-      assert.ok(el.controlType >= 50000 && el.controlType < 50100, `type de contrôle UIA : ${last}`);
-      assert.equal(typeof el.isPassword, 'boolean');
-    }
-    if (!fg || !el || fg.pid !== fg2?.pid) continue;
-    compared = true;
-    ok = el.pid === fg.pid;
+// Deux champs de saisie (un ordinaire, un mot de passe) dans des fenêtres jamais montrées d'un autre
+// processus, comme Edge. L'essai ne lit que ses propres fenêtres : ce que le bureau a au premier plan ou
+// au clavier appartient à la personne devant le poste, et le processus de l'élément focalisé n'est pas
+// toujours celui de la fenêtre au premier plan (fenêtre hébergée, console, application du Store).
+const FIELDS = `
+const koffi = require(process.argv[2]);
+const user32 = koffi.load('user32.dll');
+const create = user32.func('void * __stdcall CreateWindowExW(uint32_t ex, str16 cls, str16 name, uint32_t style, int x, int y, int w, int h, void *parent, void *menu, void *instance, void *param)');
+koffi.struct('MSG', { hwnd: 'void *', message: 'uint32_t', wParam: 'uintptr_t', lParam: 'intptr_t', time: 'uint32_t', x: 'int32_t', y: 'int32_t' });
+const peek = user32.func('int __stdcall PeekMessageW(_Out_ MSG *msg, void *hwnd, uint32_t min, uint32_t max, uint32_t remove)');
+const dispatch = user32.func('intptr_t __stdcall DispatchMessageW(MSG *msg)');
+// WS_POPUP sans WS_VISIBLE ; 0x20 : ES_PASSWORD.
+const field = (style) => String(koffi.address(create(0, 'EDIT', '', (0x80000000 | style) >>> 0, 0, 0, 80, 20, null, null, null, null)));
+const fields = { text: field(0), password: field(0x20) };
+setInterval(() => { const msg = {}; while (peek(msg, null, 0, 0, 1)) dispatch(msg); }, 5);
+process.stdin.on('end', () => process.exit(0)).resume();
+process.stdout.write(JSON.stringify(fields) + '\\n');
+`;
+
+test('Windows : UI Automation lit le processus, le genre et le masquage d\'un champ', { skip: process.platform !== 'win32' }, async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-champ-'));
+  const script = path.join(dir, 'champs.js');
+  fs.writeFileSync(script, FIELDS);
+  const koffi = require.resolve('koffi', { paths: [path.join(REPO_ROOT, 'packages', 'win-displays')] });
+  const child = spawn(process.execPath, [script, koffi], { windowsHide: true, env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' } });
+  try {
+    let errors = '';
+    child.stderr.on('data', (d) => (errors += d));
+    const line = await new Promise<string>((resolve, reject) => {
+      let out = '';
+      child.stdout.on('data', (d) => {
+        out += d;
+        if (out.includes('\n')) resolve(out);
+      });
+      child.on('exit', (code) => reject(new Error(`fenêtres d'essai non créées (${code}) : ${errors}`)));
+    });
+    const fields = JSON.parse(line) as { text: string; password: string };
+    // Des indices faux de la table d'IUIAutomation rendraient un autre processus, un autre genre ou un autre masquage.
+    assert.deepEqual(win.elementOfWindow(BigInt(fields.text)), { pid: child.pid, controlType: 50004, isPassword: false });
+    assert.deepEqual(win.elementOfWindow(BigInt(fields.password)), { pid: child.pid, controlType: 50004, isPassword: true });
+  } finally {
+    child.kill();
+    fs.rmSync(dir, { recursive: true, force: true });
   }
-  // Rien à comparer : bureau sans élément focalisé (session de service), ou sans fenêtre au premier plan
-  // (session verrouillée, bureau vide) ; Windows rend alors un élément d'un autre processus que personne ne voit.
-  if (!compared) return;
-  assert.ok(ok, `le processus de l'élément focalisé est celui du premier plan : ${last}`);
+  // Ce qui a le clavier dépend du poste : seule la forme de la réponse est attendue, quand il y en a une.
+  const el = win.focusedElement();
+  if (el) assert.ok(el.controlType >= 50000 && el.controlType < 50100 && typeof el.isPassword === 'boolean', JSON.stringify(el));
+});
+
+test('aucun essai ne juge sur la fenêtre au premier plan du bureau', () => {
+  const dir = path.join(REPO_ROOT, 'packages', 'core', 'src', 'test');
+  const lisent = fs.readdirSync(dir).filter((f) => f.endsWith('.ts') && /\.foregroundWindow\(/.test(fs.readFileSync(path.join(dir, f), 'utf8')));
+  assert.deepEqual(lisent, [], 'le premier plan est à la personne devant le poste : lire une fenêtre créée par l\'essai, ou simuler foregroundWindow');
 });
 
 test('télécommande : le champ d\'Edge est relevé à chaque battement, par le processus du navigateur', () => {

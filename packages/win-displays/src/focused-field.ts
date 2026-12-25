@@ -16,6 +16,7 @@ const IID_IUIAUTOMATION = '30CBE57D-D9D0-452A-AB13-7AC5AC4825EE';
 
 // Indices (IUnknown : 0 QueryInterface, 1 AddRef, 2 Release).
 const RELEASE = 2;
+const ELEMENT_FROM_HANDLE = 6;
 /** IUIAutomation : CompareElements 3, CompareRuntimeIds 4, GetRootElement 5, ElementFromHandle 6, ElementFromPoint 7, GetFocusedElement 8. */
 const GET_FOCUSED_ELEMENT = 8;
 /** IUIAutomationElement : … GetCachedChildren 19, get_CurrentProcessId 20, get_CurrentControlType 21, … get_CurrentIsContentElement 34, get_CurrentIsPassword 35. */
@@ -30,7 +31,7 @@ export type FocusedFieldKind = 'password' | 'text';
 interface Api {
   CoInitializeEx: (reserved: null, flags: number) => number;
   CoCreateInstance: (clsid: unknown, outer: null, ctx: number, iid: unknown, out: unknown[]) => number;
-  proto: Record<'release' | 'getFocused' | 'getInt', koffi.TypeObject>;
+  proto: Record<'release' | 'getFocused' | 'fromHandle' | 'getInt', koffi.TypeObject>;
 }
 
 let api: Api | undefined;
@@ -46,6 +47,7 @@ function loadApi(): Api {
     proto: {
       release: koffi.proto('uint32_t __stdcall UIA_Release(void *self)'),
       getFocused: koffi.proto('int32_t __stdcall UIA_GetFocusedElement(void *self, _Out_ void **element)'),
+      fromHandle: koffi.proto('int32_t __stdcall UIA_ElementFromHandle(void *self, void *hwnd, _Out_ void **element)'),
       getInt: koffi.proto('int32_t __stdcall UIA_GetInt(void *self, _Out_ int32_t *value)'),
     },
   };
@@ -72,8 +74,8 @@ export interface FocusedElement {
   isPassword: boolean;
 }
 
-/** L'élément qui a le clavier sur tout le bureau ; undefined si UI Automation ne répond pas. */
-export function focusedElement(): FocusedElement | undefined {
+/** Demande un élément à UI Automation (`find`) et le lit ; undefined si elle ne répond pas. */
+function readElement(find: (w: Api, out: unknown[]) => number): FocusedElement | undefined {
   if (process.platform !== 'win32') return undefined;
   try {
     const w = loadApi();
@@ -83,7 +85,7 @@ export function focusedElement(): FocusedElement | undefined {
       automation = out[0];
     }
     const out: unknown[] = [null];
-    if (call(automation, GET_FOCUSED_ELEMENT, w.proto.getFocused, out) < 0 || !out[0]) return undefined;
+    if (find(w, out) < 0 || !out[0]) return undefined;
     const element = out[0];
     try {
       const read = (index: number): number | undefined => {
@@ -101,6 +103,19 @@ export function focusedElement(): FocusedElement | undefined {
     // ole32 introuvable, UI Automation indisponible : rien de connu.
     return undefined;
   }
+}
+
+/** L'élément qui a le clavier sur tout le bureau ; undefined si UI Automation ne répond pas. */
+export function focusedElement(): FocusedElement | undefined {
+  return readElement((w, out) => call(automation, GET_FOCUSED_ELEMENT, w.proto.getFocused, out));
+}
+
+/**
+ * L'élément d'une fenêtre désignée par son handle, visible ou non : mêmes lectures que
+ * `focusedElement`, sans dépendre de ce qui a le clavier sur le bureau (essais).
+ */
+export function elementOfWindow(hwnd: bigint): FocusedElement | undefined {
+  return readElement((w, out) => call(automation, ELEMENT_FROM_HANDLE, w.proto.fromHandle, hwnd, out));
 }
 
 /**

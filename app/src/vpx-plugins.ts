@@ -48,6 +48,14 @@ export function vpxPluginSet(vpxVersion: string | undefined): VpxPluginSet {
   return m && Number(m[1]) === 10 && Number(m[2]) === 9 ? '10.9.0' : '10.8.1';
 }
 
+/**
+ * Le plugin B2S de ce VPX incruste-t-il les points du DMD dans l'image FullDMD du .directb2s (ScoreViewDMDOverlay) ?
+ * Oui en 10.8.1 ; non en 10.9 : il n'y dessine le DMD que d'après un <DMD> écrit dans le .directb2s (B2SDataModel.cpp).
+ */
+export function vpxB2sOverlays(vpxVersion: string | undefined): boolean {
+  return vpxPluginSet(vpxVersion) !== '10.9.0';
+}
+
 /** Le sous-dossier d'un jeu, à côté des DLL du jeu 10.8.1 (natif\<dossier>, build\vision3d\Release) : '' pour 10.8.1. */
 export function vpxPluginSetDir(set: VpxPluginSet): string {
   return set === '10.8.1' ? '' : `vpx-${set}`;

@@ -21,7 +21,7 @@ npm install
 npm test          # compile et lance tous les tests du cœur (une quinzaine de minutes : avant chaque préversion)
 npm run verifier  # pendant le travail : les tests rapides, sans Electron ni Chromium (-- puppack vbs : ces fichiers de test ; -- --modifies : ceux des fichiers changés)
 npm run test:electron # seulement les tests qui lancent Electron, Chromium ou un autre processus
-npm run avant-fusion  # contrôle de publication, puis npm test : avant chaque fusion dans la branche publiée
+npm run audit     # contrôle de publication : refuse secrets et données personnelles dans les fichiers suivis
 npm run probe     # liste les écrans et les sorties audio détectés, leur empreinte et le nom attendu par VPX
 npm start         # écran des tables (assistant d'écrans au premier démarrage)
 npm run assistant # assistant complet (-- --boutons, --lanceur, --tilt, --ecrans, --playfield, --disposition, --son : une seule étape)
@@ -31,8 +31,8 @@ npm run sync      # ce que fera l'application à chaque démarrage : corrige VPi
 npm run vpx-schema # régénère le schéma des réglages de VPX depuis son code source (-- --check : vérifie seulement)
 ```
 
-**Dans un worktree sans `node_modules` à lui** (`.claude\worktrees\<nom>`), Node et tsc trouvent les dépendances en remontant jusqu'au dossier principal, mais les liens `@cyberpinball\*` de celui-ci mènent au code du dossier principal.
-`npm run build` (donc `npm test`) commence par [scripts/liens-espaces.mjs](../../scripts/liens-espaces.mjs), qui pose dans le worktree les jonctions `node_modules\@cyberpinball\*` vers ses propres dossiers : `app\` compile et tourne contre le cœur du worktree.
+**Dans un second dossier de travail du dépôt, sans `node_modules` à lui**, Node et tsc trouvent les dépendances en remontant jusqu'au dossier principal, mais les liens `@cyberpinball\*` de celui-ci mènent au code du dossier principal.
+`npm run build` (donc `npm test`) commence par [scripts/liens-espaces.mjs](../../scripts/liens-espaces.mjs), qui pose dans ce dossier les jonctions `node_modules\@cyberpinball\*` vers ses propres dossiers : `app\` compile et tourne contre le cœur de ce dossier.
 Le script ne supprime rien ; un lien qui pointe ailleurs arrête la compilation avec la commande pour le retirer.
 Les tests chargent un fichier de dépendance par le nom du paquet (`require('hyperdht/testnet.js')`), jamais par un chemin `node_modules` (vérifié par `resolution-depot.test.ts`).
 Avant de compiler, `npm run build` retire aussi, par [scripts/sorties-orphelines.mjs](../../scripts/sorties-orphelines.mjs), les fichiers de `dist\` dont la source a été supprimée ou renommée : `tsc -b` ne les efface jamais, et `npm test` lançait encore un test retiré resté dans `dist\test\` (`--verifier` les liste sans rien retirer).

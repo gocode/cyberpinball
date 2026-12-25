@@ -47,6 +47,7 @@ import {
   type RemoteGroupAct,
   type RemoteInstantAct,
   type RankingScope,
+  type VpxProfile,
   type RemotePage,
   type ScorePeriod,
   downloadReasonLater,
@@ -644,6 +645,7 @@ import { createGameNotices } from './game-notice';
 import { createEndCard } from './carte-fin-partie';
 import { createInGameMenu, prepareDmdPlace, prepareSoundDirect, prepareSpaDmdPlace } from './in-game-menu';
 import { planDmdScore, type DmdScoreSpot } from './dmd-score';
+import { emptyCutoutLine } from '@cyberpinball/core';
 import { applyDisplayDecision, describeDisplayPlan, releaseLegacyMedias } from './medias-applique';
 import { decideTableDisplays } from './medias-releve';
 import { prepareScoreDirect } from './score-direct';
@@ -1073,7 +1075,9 @@ export interface State {
 const loc = locations();
 // Partie avec la version d'essai de VPX interrompue (coupure) : la mémoire des ROM habituelle revient.
 recoverTrialMemory(loc.dataDir, (line) => console.log(line));
-const { profile } = vpxProfile(loc);
+// Le profil du VPX qui lancera la partie, relu à chaque usage : une partie peut prendre le VPX d'essai pour sa table (applyTableVpx) alors que
+// la borne a démarré sur celui de Cyber Pinball, et ses .ini veulent le format de SA version (écrans « Nom [x, y] » en 10.9, nom seul en 10.8.1).
+const currentVpxProfile = (): VpxProfile => vpxProfile(loc).profile;
 let tables: TableEntry[] = [];
 // Ordre mélangé : tiré au démarrage, gardé jusqu'au prochain (tableorder.ts).
 const shuffleKeys = new ShuffleKeys();
@@ -2222,7 +2226,7 @@ const romAdjust = createRomAdjust({
 const framingHost = {
   previews: createFramingPreviews({ dataDir: loc.dataDir, vpxExe: () => vpxInstall(loc)?.exe, log: (line) => console.log(line), allow: (file) => allowPreview(file) }),
   orientation: () => currentPlayfieldOrientation(),
-  keepTop: () => Boolean(profile.keepTopFraming),
+  keepTop: () => Boolean(currentVpxProfile().keepTopFraming),
   rom: (table: TableEntry) => cachedScript(table.file, loc.dataDir)?.roms[0],
   pinmame: () => (loc.root ? path.join(loc.root, 'pinmame') : undefined),
   refresh: () => broadcast(),
@@ -4241,7 +4245,7 @@ library.provideSystemItem(
       if (!cabinet) return;
       saveCabinet(loc.dataDir, { ...cabinet, framing: style });
       // Le joueur vient de choisir : ses clés de cadrage sont réécrites, même changées à la main avant.
-      syncConfiguration(observedDisplays(), profile, (id) => FRAMING_STYLE_KEYS.some((k) => id === ownedId('Player', k)));
+      syncConfiguration(observedDisplays(), currentVpxProfile(), (id) => FRAMING_STYLE_KEYS.some((k) => id === ownedId('Player', k)));
     },
   }).item,
 );
@@ -7266,7 +7270,7 @@ function syncScreens(overwriteManual: boolean | ((id: string) => boolean) = fals
   selection?: ConfigurationSelection;
 } {
   // Reconnaît d'abord la configuration branchée, puis synchronise son VPinballX.ini.
-  const { selection, sync } = syncConfiguration(observedDisplays(), profile, overwriteManual);
+  const { selection, sync } = syncConfiguration(observedDisplays(), currentVpxProfile(), overwriteManual);
   // La configuration reconnue n'est pas toujours celle d'avant : ses écrans laissés à Windows non plus.
   refreshScreensLeft();
   if (!sync) return { assignments: {}, choose: true, selection };
@@ -9026,6 +9030,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
         cabinet: loadCabinet(loc.dataDir),
         facts: cachedScript(table.file, loc.dataDir),
         converter: (converter ??= createConverter()),
+        vpxVersion: install.version,
         // Grille du fronton : son panneau habille la zone du DMD, pas de fond FullDMD autour du DMD du jeu.
         backdrop: frontGrille.shown() ? undefined : mediaSettings.fullDmdBackdrop,
         dmdOnly: frontGrille.dmdOnly(),
@@ -9053,7 +9058,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
       if (scorePlan) console.log(scorePlan.log);
       dmdScoreEnv = scorePlan?.env ?? {};
       dmdScoreSpot = scorePlan?.spot;
-      const context = { cabinet: configuration, displays: observedDisplays(), dataDir: loc.dataDir, format: profile.displayIdFormat };
+      const context = { cabinet: configuration, displays: observedDisplays(), dataDir: loc.dataDir, format: currentVpxProfile().displayIdFormat };
       // Marge de la Grille du fronton : sans place réglée pour la table ni habillage FullDMD, le DMD se pose dans la zone réduite.
       const margin = frontGrille.dmdMargin();
       const marginPlace = margin && configuration.roles.dmd && !dressing?.plan.dressed
@@ -9067,6 +9072,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
         const applied = applyDisplayDecision(table, decision, activeVpxIni(loc));
         dmdPark = applied.settings.parkDmd;
         console.log(`Médias (${table.id}) : ${describeDisplayPlan(decision.plan)}${applied.changed ? '' : ' (déjà en place)'}.`); // i18n-ignore : journal
+        const empty = emptyCutoutLine(decision.facts, decision.plan);
+        if (empty) console.log(`Médias (${table.id}) : ${empty}.`); // i18n-ignore : journal
       }
     } catch (error) {
       console.log(`Position du DMD (${table.id}) : préparation impossible (${(error as Error).message}).`); // i18n-ignore : journal
@@ -10713,7 +10720,7 @@ function stopWatchOccupied(): void {
  */
 function realignPlan(assignments: Partial<Record<RoleId, ObservedDisplay>>): typeof realign {
   const observed = observedDisplays();
-  const confused = confusableRoles(assignments, observed, profile.displayIdFormat);
+  const confused = confusableRoles(assignments, observed, currentVpxProfile().displayIdFormat);
   if (!confused.length) return undefined;
   console.log(`Partie : VPX repère les écrans par leur seul nom et peut confondre ceux de ${confused.join(', ')} ; ses fenêtres seront ramenées sur leur écran.`);
   const screens: Partial<Record<RoleId, Rect>> = {};

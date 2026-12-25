@@ -213,6 +213,17 @@ export function saveOwnedMemory(home: string, iniPath: string, values: OwnedMemo
 }
 
 /**
+ * Oublie ce qui a été écrit dans ce VPinballX.ini : une clé retirée du fichier hors de la synchronisation (copie
+ * d'un .ini d'une autre version de VPX, vpx-ini-transfert.ts) ne passerait sinon pour une modification du joueur,
+ * que la synchronisation respecte sans la réécrire.
+ */
+export function forgetOwnedMemory(home: string, iniPath: string): void {
+  const memory = readOwnedMemoryFile(home);
+  if (!memory.files.some((f) => samePath(f.iniPath, iniPath))) return;
+  writeFileAtomic(path.join(home, OWNED_MEMORY_FILE), JSON.stringify({ version: 2, files: memory.files.filter((f) => !samePath(f.iniPath, iniPath)) }, null, 2) + '\n');
+}
+
+/**
  * Fichier JSON, BOM UTF-8 compris : le Bloc-notes et Set-Content -Encoding UTF8 de
  * Windows PowerShell en mettent un, que JSON.parse refuse (« Unexpected token »).
  * Tout fichier JSON qu'un humain ou un autre outil peut écrire passe par ici.

@@ -10,7 +10,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {
   BUDGET_REPARATION_USD, OUTILS_INTERDITS, OUTILS_PERMIS, argumentsClaude, arretStatus, arretTrain, cleRouge, construireBrief, decisionReparation,
-  declarerManuelle, extraireEchecs, lancerSuperviseur, leverArret, reagirAuRouge, readReparation, superviser,
+  declarerManuelle, envClaude, extraireEchecs, lancerSuperviseur, leverArret, reagirAuRouge, readReparation, superviser,
 } from './reparation.mjs';
 import { readJson, writeJson } from './coordination.mjs';
 
@@ -26,7 +26,10 @@ test('reparation : la décision ne lance qu\'une réparation à la fois et jamai
   assert.equal(decisionReparation({ etat, now, vivant }).decision, 'lancer');
   assert.equal(decisionReparation({ etat, rep: enCours, now, vivant }).decision, 'attendre');
   assert.equal(decisionReparation({ etat, rep: enCours, now, vivant: mort }).decision, 'echec', 'superviseur disparu');
-  assert.match(decisionReparation({ etat, rep: { ...enCours, limite: iso(now - HEURE) }, now, vivant }).raison, /délai de 2 h/);
+  // Superviseur vivant : il juge lui-même son délai, veille déduite (au réveil, le train passe souvent avant lui).
+  assert.equal(decisionReparation({ etat, rep: { ...enCours, limite: iso(now - 8 * HEURE) }, now, vivant }).decision, 'attendre', 'réveil après une nuit de veille');
+  assert.match(decisionReparation({ etat, rep: { ...enCours, limite: iso(now - 25 * HEURE) }, now, vivant }).raison, /délai de 2 h/, 'superviseur figé');
+  assert.match(decisionReparation({ etat, rep: { ...enCours, limite: iso(now - HEURE) }, now, vivant: mort }).raison, /délai de 2 h/);
   // Sans pid : quelques minutes pour démarrer, puis échec.
   assert.equal(decisionReparation({ etat, rep: { ...enCours, pid: undefined, debut: iso(now - 30_000) }, now, vivant }).decision, 'attendre');
   assert.equal(decisionReparation({ etat, rep: { ...enCours, pid: undefined }, now, vivant }).decision, 'echec');
@@ -99,6 +102,12 @@ test('reparation : le brief donne les tests, les extraits, les suspects, l\'hist
   assert.ok(OUTILS_INTERDITS.includes('Bash(git push:*)'));
   assert.equal(OUTILS_PERMIS.some((o) => /push|publier|envoyer|GARDE_PUBLICATION|no-verify/.test(o)), false);
   assert.throws(() => lancerSuperviseur({ main: os.tmpdir(), dir: os.tmpdir() }), /interdit pendant les tests/);
+  // claude -p coupait ses tâches de fond 10 min après son dernier tour (24/12/2026 : les contrôles de la réparation).
+  assert.match(brief, /Ne finis jamais ton tour pendant qu'une commande tourne/);
+  const env = envClaude({ CLAUDECODE: '1', PATH: 'x' });
+  assert.equal(env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS, '0');
+  assert.equal(env.CLAUDECODE, undefined);
+  assert.equal(env.PATH, 'x');
 });
 
 function makeRepo() {
@@ -202,6 +211,45 @@ test('reparation : sans correction commitée, le superviseur abandonne et prévi
     assert.deepEqual(notes, ['Cyber Pinball : réparation abandonnée']);
     assert.equal(await reagirAuRouge({ main, dir, say: () => {}, lancer: async () => assert.fail('relancée'), notifier: () => {} }), 'abandon');
     assert.match(arretStatus(dir), /a ÉCHOUÉ/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('reparation : une veille du poste ne compte pas dans le délai, la limite est repoussée d\'autant', async () => {
+  // 24/12/2026 : veille de 18:18 à 02:49 pendant la session ; au réveil, la réparation, qui avait son correctif, était abandonnée.
+  const repo = makeRepo();
+  const { root, main, dir, git } = repo;
+  try {
+    await rougeLance(repo);
+    const avant = Date.parse(readReparation(dir).limite);
+    let t = Date.now();
+    const code = await superviser({
+      main,
+      dir,
+      deps: {
+        maintenant: () => t,
+        npmCi: async () => 0,
+        claude: async ({ cwd, continuer }) => {
+          t += 9 * HEURE;
+          assert.equal(continuer(), true, 'au réveil, la session continue');
+          fs.writeFileSync(path.join(cwd, 'correction.txt'), 'ok\n');
+          git(cwd, 'add', 'correction.txt');
+          git(cwd, 'commit', '-q', '-m', 'Corrige la cause');
+          return { cout: 1 };
+        },
+        fusionner: async ({ cwd }) => {
+          git(main, 'merge', '-q', '--ff-only', git(cwd, 'rev-parse', 'HEAD'));
+          return { code: 0, fin: '' };
+        },
+        notifier: () => assert.fail('aucune notification'),
+      },
+    });
+    assert.equal(code, 0);
+    const rep = readReparation(dir);
+    assert.equal(rep.etat, 'fusionnee');
+    assert.ok(Date.parse(rep.limite) - avant >= 9 * HEURE, `limite repoussée : ${rep.limite}`);
+    assert.match(fs.readFileSync(rep.journal, 'utf8'), /Poste en veille pendant 540 min/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

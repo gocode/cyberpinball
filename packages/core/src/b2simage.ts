@@ -923,3 +923,56 @@ export async function b2sBackglassesBeside(dir: string): Promise<string[]> {
   }
   return out;
 }
+// ---------------------------------------------------------------------------
+// <DMD> écrit dans le .directb2s (plugin B2S de VPX 10.9)
+
+const dmdDisplayKnown = new Map<string, boolean>();
+
+/**
+ * Le .directb2s porte-t-il lui-même un élément <DMD> (<Displays>, écrit par l'éditeur du plugin B2S de VPX 10.9) ? Alors
+ * le plugin y dessine le DMD sans l'aide de Cyber Pinball. Lecture par morceaux (le fichier peut peser des dizaines de Mo),
+ * gardée tant que le fichier ne change pas ; faux si illisible. « <DMDType », « <DMDDefaultLocationX »… des fichiers
+ * d'origine ne comptent pas : la balise doit être « <DMD » suivie d'un blanc, de « / » ou de « > ».
+ */
+export async function b2sHasDmdDisplay(file: string): Promise<boolean> {
+  let stat: fs.Stats;
+  try {
+    stat = await fs.promises.stat(file);
+  } catch {
+    return false;
+  }
+  const key = `${path.resolve(file)}\0${stat.size}\0${stat.mtimeMs}`;
+  const known = dmdDisplayKnown.get(key);
+  if (known !== undefined) return known;
+  const found = await scanDmdDisplay(file);
+  dmdDisplayKnown.set(key, found);
+  return found;
+}
+
+/** Cherche « <DMD » + blanc, « / » ou « > » dans un flux, d'un morceau à l'autre. */
+export async function hasDmdTag(chunks: AsyncIterable<Buffer> | Iterable<Buffer>): Promise<boolean> {
+  const needle = Buffer.from('<DMD');
+  let carry: Buffer = Buffer.alloc(0);
+  for await (const chunk of chunks) {
+    const data = carry.length ? Buffer.concat([carry, chunk]) : chunk;
+    let at = data.indexOf(needle);
+    while (at >= 0 && at + needle.length < data.length) {
+      const next = data[at + needle.length]!;
+      if (isSpace(next) || next === 0x2f || next === 0x3e) return true;
+      at = data.indexOf(needle, at + 1);
+    }
+    carry = data.subarray(Math.max(0, data.length - needle.length - 1));
+  }
+  return false;
+}
+
+async function scanDmdDisplay(file: string): Promise<boolean> {
+  const stream = fs.createReadStream(file, { highWaterMark: CHUNK });
+  try {
+    return await hasDmdTag(stream as AsyncIterable<Buffer>);
+  } catch {
+    return false;
+  } finally {
+    stream.destroy();
+  }
+}

@@ -3,12 +3,13 @@
 // Le banc se construit avec le compagnon (npm run casque-vr) ; sans lui, ces essais sont sautés et le disent.
 
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { describe, it } from 'node:test';
 import * as fs from 'node:fs';
 import { createRequire } from 'node:module';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { BANC_RUNTIME, BANC_SONDE, bancPerime, bancPret, jouer, sonder } from './banc-casque.mjs';
+import { BANC_RUNTIME, BANC_SONDE, bancPerime, bancPret, dossierDeTravail, etapesEnRetard, jouer, sonder, supprimer } from './banc-casque.mjs';
 
 // Chaque essai joue un scénario en temps réel (8 à 18 s d'attente : le runtime factice et le compagnon tiennent leurs
 // délais d'horloge, ceux du produit) : en série, les 29 faisaient 242 s à eux seuls, le goulet de toute la suite
@@ -31,20 +32,163 @@ test('banc : compilé après ses sources', sauf, () => {
 });
 
 const lignes = (r, re) => r.lignes.filter((l) => re.test(l.ligne));
-const trace = (r, re) => r.trace.filter((l) => re.test(l.ligne));
+const trace = (r, re) => {
+  if (!r.trace) throw new Error('trace non demandée : jouer(scénario, { trace: true }) (voir jouer dans banc-casque.mjs)');
+  return r.trace.filter((l) => re.test(l.ligne));
+};
 
-test('banc : dix retraits du casque de suite, une seule vie du compagnon et une seule session', sauf, async () => {
+/**
+ * Joue un scénario avec la trace du runtime et vérifie ce qu'il rend ; si la vérification échoue alors que le runtime a
+ * appliqué une étape en retard (etapesEnRetard : disque ou poste arrêté pendant l'écriture de la trace, vu jusqu'à 3 s le
+ * 23/12/2026), l'essai ne dit rien du compagnon et il est rejoué, trois fois au plus. Un essai tranquille qui échoue
+ * échoue tout de suite : le retard ne sert jamais d'excuse à un compagnon qui se trompe à l'heure.
+ */
+async function jouerSansArret(scenario, options, verifier) {
+  const perturbes = [];
+  for (let essai = 1; essai <= 3; essai++) {
+    const r = await jouer(scenario, { ...options, trace: true });
+    try {
+      verifier(r);
+      return r;
+    } catch (err) {
+      const retards = etapesEnRetard(scenario, r.trace);
+      if (!retards.length) throw err;
+      perturbes.push(`essai ${essai} : ${retards.map((e) => `${e.etape} due à ${e.du} ms vue à ${e.vue} ms`).join(', ')} (${err.message.split('\n')[0]})`);
+    }
+  }
+  throw new Error(`le runtime a été arrêté pendant trois essais de suite : ${perturbes.join(' ; ')}`);
+}
+
+// Les contrôles lancent les tests en priorité BelowNormal, héritée par tout ce qu'ils lancent : le banc joue des scénarios en
+// temps réel (délais d'horloge), et à ce rang ses processus n'étaient plus ordonnancés à l'heure quand le poste était chargé
+// (23/12/2026 : dix à quinze essais sur vingt-huit tombaient sous charge, zéro ou un à priorité normale). Le banc se remet donc
+// en priorité normale (prioriteNormale de banc-casque.mjs). Cet essai refait la situation des contrôles : un processus qui
+// se met en priorité basse comme eux, puis charge le banc et lance un compagnon et une sonde, dont il lit la priorité.
+// Une lecture à 10 a été vue une fois dans le train (24/12/2026, dix fichiers lents à la fois sur un poste chargé), sans cause
+// trouvée : passée seule, puis 60 fois sous 32 processus de charge, elle n'est jamais revenue. Un garde qui tombe sans cause est
+// lui-même une instabilité : la première lecture mauvaise s'écrit comme avertissement (ce que lisent le processus d'essai, son
+// parent, le processus de ce test, l'heure) et l'essai est refait ; il ne tombe que si la seconde est mauvaise aussi, ce que
+// fait un banc qui ne se remet vraiment plus en priorité normale. Le vrai garde du banc reste ses essais de scénarios.
+const BASSE = os.constants.priority.PRIORITY_BELOW_NORMAL;
+
+async function lirePriorites() {
+  const banc = new URL('./banc-casque.mjs', import.meta.url).href;
+  const script = `
+    import * as os from 'node:os';
+    os.setPriority(0, os.constants.priority.PRIORITY_BELOW_NORMAL);
+    const avant = os.getPriority();
+    const banc = await import(${JSON.stringify(banc)});
+    const apresImport = os.getPriority();
+    const compagnon = await banc.jouer('0 porte 1', { dureeMs: 1500 });
+    const apresJouer = os.getPriority();
+    const sonde = ${pret && fs.existsSync(BANC_SONDE) ? "await banc.sonder('0 porte 1', { dureeMs: 1000 })" : '{ priorites: [] }'};
+    let parent;
+    try { parent = os.getPriority(process.ppid); } catch (e) { parent = String(e.message); }
+    console.log(JSON.stringify({ avant, posee: banc.prioriteNormalePosee, apresImport, apresJouer, apresSonde: os.getPriority(), parent, heure: new Date().toISOString(), compagnon: compagnon.priorites, sonde: sonde.priorites }));
+  `;
+  const sortie = await new Promise((resolve, reject) => {
+    const child = spawn(process.execPath, ['--input-type=module', '-e', script], { windowsHide: true });
+    let out = '';
+    child.stdout.on('data', (d) => (out += d));
+    child.stderr.on('data', (d) => (out += d));
+    child.on('error', reject);
+    child.on('close', (code) => (code === 0 ? resolve(out) : reject(new Error(`code ${code} : ${out}`))));
+  });
+  const r = JSON.parse(sortie.trim().split(/\r?\n/).at(-1));
+  r.ceTest = os.getPriority();
+  return r;
+}
+
+/** Ce qui cloche dans une lecture : vide si le banc s'est bien remis en priorité normale. */
+function anomaliesDePriorite(r) {
+  const a = [];
+  // Le point de départ est bien la priorité basse (sans quoi l'essai ne prouverait rien).
+  if (r.avant !== BASSE) a.push(`point de départ ${r.avant} au lieu de ${BASSE}`);
+  if (!r.posee) a.push("setPriority refusé à l'import du banc");
+  for (const [quand, p] of [['après l\'import', r.apresImport], ['après jouer', r.apresJouer], ['après sonder', r.apresSonde]]) {
+    if (!(p <= 0)) a.push(`le processus du banc est à la priorité ${p} ${quand}`);
+  }
+  if (!(r.compagnon.length >= 1 && r.compagnon.every((p) => typeof p === 'number' && p <= 0))) a.push(`compagnon : ${JSON.stringify(r.compagnon)}`);
+  if (!r.sonde.every((p) => typeof p === 'number' && p <= 0)) a.push(`sonde : ${JSON.stringify(r.sonde)}`);
+  return a;
+}
+
+test('banc : les processus du banc ne gardent pas la priorité basse des contrôles', sauf, async (t) => {
+  const premiere = await lirePriorites();
+  const mauvaisePremiere = anomaliesDePriorite(premiere);
+  if (!mauvaisePremiere.length) return;
+  t.diagnostic(`AVERTISSEMENT priorité du banc, première lecture : ${mauvaisePremiere.join(' ; ')} (lectures : ${JSON.stringify(premiere)} ; priorité normale = 0, basse = ${BASSE}) ; essai refait`);
+  const seconde = await lirePriorites();
+  assert.deepEqual(anomaliesDePriorite(seconde), [], `mauvaise deux fois de suite : première ${JSON.stringify(premiere)}, seconde ${JSON.stringify(seconde)}`);
+});
+
+// Le disque s'arrête parfois plusieurs secondes sous charge (23/12/2026 : mkdtempSync 7,6 s, existsSync 4,7 s, rmSync 4,5 s) ; un
+// appel synchrone du système de fichiers arrête alors la boucle d'événements du processus d'essai, donc les douze scénarios qu'il
+// mène en parallèle (tubes non lus, garde de la sonde retardée). Ce garde-fou lit le code des essais du banc : ils n'ont aucun
+// appel synchrone (bancPret, bancPerime et la ligne de commande, qui tournent avant ou hors des essais, en gardent).
+test('banc : les essais du banc n’appellent jamais le système de fichiers en synchrone', () => {
+  const sansCommentaires = (texte) => texte.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '');
+  const banc = fs.readFileSync(new URL('./banc-casque.mjs', import.meta.url), 'utf8');
+  const entre = (source, debut, fin) => {
+    const a = source.indexOf(debut);
+    const b = source.indexOf(fin, a);
+    assert.ok(a >= 0 && b > a, `repère introuvable : ${debut} … ${fin}`);
+    return sansCommentaires(source.slice(a, b));
+  };
+  const parties = {
+    sonder: entre(banc, 'export async function sonder(', 'export function bancPret('),
+    'dossier, suppression, trace et jouer': entre(banc, 'export async function dossierDeTravail(', 'export function etapesEnRetard('),
+  };
+  const test = fs.readFileSync(new URL('./banc-casque.test.mjs', import.meta.url), 'utf8');
+  // Les repères commencent à la ligne : ceux de ce garde-fou, entre guillemets, ne comptent pas.
+  parties['sondeAppli'] = entre(test, '\nasync function sondeAppli(', '\nconst RELANCE_GARDE');
+  for (const [nom, code] of Object.entries(parties)) {
+    const synchrones = code.match(/\b\w+Sync\s*\(/g) ?? [];
+    assert.deepEqual(synchrones, [], `${nom} : appel synchrone ${synchrones.join(', ')} (utiliser fs.promises)`);
+  }
+});
+
+// Sans trace du runtime (voir jouer) : les retraits ne durent que 600 ms, un arrêt du disque pendant l'écriture de la
+// trace les ferait passer inaperçus. Ce que la trace seule prouve (une seule session, les images reprises) est dans l'essai
+// suivant, aux retraits plus longs.
+test('banc : dix retraits du casque de suite, une seule vie du compagnon, une suspension et une reprise chaque fois', sauf, async () => {
   const etapes = ['0 porte 1', '0 limite fixe'];
   for (let i = 0; i < 10; i++) etapes.push(`${1500 + i * 1200} porte 0`, `${2100 + i * 1200} porte 1`);
   const r = await jouer(etapes.join('\n'), { dureeMs: 15000, relancer: true });
   assert.equal(r.lancements, 1, 'le compagnon n’est jamais relancé');
-  assert.equal(trace(r, /^session creee$/).length, 1, 'une seule session');
   assert.equal(lignes(r, /^session-suspendue$/).length, 10);
   assert.equal(lignes(r, /^session-reprise ok/).length, 10);
   assert.equal(lignes(r, /^porte 1$/).length, 11);
   assert.equal(lignes(r, /^session-arretee/).length, 0);
-  // Le casque remis, les images repartent dans la même session.
-  assert.ok(trace(r, /^begin$/).length === 11);
+});
+
+test('banc : retraits du casque de suite, une seule session du runtime et les images reprises à chaque remise', sauf, async () => {
+  const etapes = ['0 porte 1', '0 limite fixe'];
+  for (let i = 0; i < 3; i++) etapes.push(`${1500 + i * 3500} porte 0`, `${3500 + i * 3500} porte 1`);
+  await jouerSansArret(etapes.join('\n'), { dureeMs: 12500, relancer: true }, (r) => {
+    assert.equal(r.lancements, 1, 'le compagnon n’est jamais relancé');
+    assert.equal(trace(r, /^session creee$/).length, 1, 'une seule session');
+    assert.equal(lignes(r, /^session-suspendue$/).length, 3);
+    assert.equal(lignes(r, /^session-reprise ok/).length, 3);
+    assert.equal(lignes(r, /^session-arretee/).length, 0);
+    // Le casque remis, les images repartent dans la même session.
+    assert.equal(trace(r, /^begin$/).length, 4);
+  });
+});
+
+test('banc : une étape du scénario appliquée en retard par le runtime est repérée dans sa trace', () => {
+  const scenario = ['0 porte 1', '1500 porte 0', '2100 porte 1', '4000 limite piece 2 3'].join('\n');
+  const a = (ms, ligne) => ({ ms, pid: 1, ligne });
+  // À l'heure (quelques dizaines de millisecondes de jeu) : rien à signaler.
+  assert.deepEqual(etapesEnRetard(scenario, [a(1520, 'scenario porte 0'), a(2110, 'scenario porte 1'), a(4030, 'scenario limite piece')]), []);
+  // Le runtime arrêté 1,6 s : les deux étapes passent d'un coup, la suspension n'a jamais été vue du compagnon.
+  const arret = etapesEnRetard(scenario, [a(3100, 'scenario porte 0'), a(3101, 'scenario porte 1'), a(4030, 'scenario limite piece')]);
+  assert.deepEqual(arret.map((e) => [e.etape, e.retard]), [['porte 0', 1600], ['porte 1', 1001]]);
+  // Une étape pas vue (essai interrompu) ou des essais répétés : chaque « porte 0 » est comparée à la sienne.
+  assert.deepEqual(etapesEnRetard(scenario, []), []);
+  const deux = ['0 porte 1', '1000 porte 0', '1600 porte 1', '5000 porte 0', '5600 porte 1'].join('\n');
+  const retard = etapesEnRetard(deux, [a(1010, 'scenario porte 0'), a(1610, 'scenario porte 1'), a(7000, 'scenario porte 0'), a(7001, 'scenario porte 1')]);
+  assert.deepEqual(retard.map((e) => [e.etape, e.du]), [['porte 0', 5000], ['porte 1', 5600]]);
 });
 
 test('banc : Link qui ne redonne pas la session (accueil à rechoisir) ; repli sur une session neuve', sauf, async () => {
@@ -126,18 +270,22 @@ const sondeOvr = createRequire(import.meta.url)('../app/dist/sonde-ovr.js');
 const vraiManifeste = JSON.stringify({ file_format_version: '1.0.0', runtime: { name: 'Oculus OpenXR', library_path: '.\\LibOVRRTImpl64_1.dll' } }, null, 4);
 
 test('banc : la DLL de LibOVR trouvée depuis le manifeste réel de Meta (LibOVRRTImpl64_1.dll nommée)', pret && fs.existsSync(BANC_SONDE) ? {} : { skip: 'sonde pas construite : npm run casque-vr' }, async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'banc-manifeste-meta-'));
-  const manifeste = path.join(dir, 'oculus_openxr_64.json');
-  fs.writeFileSync(manifeste, vraiManifeste);
-  assert.equal(sondeOvr.activeOvrDll(manifeste), undefined);
-  fs.copyFileSync(BANC_RUNTIME, path.join(dir, 'LibOVRRTImpl64_1.dll'));
-  assert.equal(sondeOvr.activeOvrDll(manifeste), path.join(dir, 'LibOVRRTImpl64_1.dll'));
-  fs.copyFileSync(BANC_RUNTIME, path.join(dir, 'LibOVRRT64_1.dll'));
-  const dll = sondeOvr.activeOvrDll(manifeste);
-  assert.equal(dll, path.join(dir, 'LibOVRRT64_1.dll'));
-  const r = await sonder('0 porte 1', { dureeMs: 1500, dll });
-  assert.ok(r.lignes.includes(`ovr charge ${dll}`), r.lignes.join('\n'));
-  assert.ok(r.lignes.includes('ovr init 0 version 1.43'), r.lignes.join('\n'));
+  const dir = await dossierDeTravail('banc-manifeste-meta-');
+  try {
+    const manifeste = path.join(dir, 'oculus_openxr_64.json');
+    await fs.promises.writeFile(manifeste, vraiManifeste);
+    assert.equal(sondeOvr.activeOvrDll(manifeste), undefined);
+    await fs.promises.copyFile(BANC_RUNTIME, path.join(dir, 'LibOVRRTImpl64_1.dll'));
+    assert.equal(sondeOvr.activeOvrDll(manifeste), path.join(dir, 'LibOVRRTImpl64_1.dll'));
+    await fs.promises.copyFile(BANC_RUNTIME, path.join(dir, 'LibOVRRT64_1.dll'));
+    const dll = sondeOvr.activeOvrDll(manifeste);
+    assert.equal(dll, path.join(dir, 'LibOVRRT64_1.dll'));
+    const r = await sonder('0 porte 1', { dureeMs: 1500, dll });
+    assert.ok(r.lignes.includes(`ovr charge ${dll}`), r.lignes.join('\n'));
+    assert.ok(r.lignes.includes('ovr init 0 version 1.43'), r.lignes.join('\n'));
+  } finally {
+    await supprimer(dir);
+  }
 });
 
 // Le vrai runtime de Meta, s'il est installé sur ce poste : la sonde chargée et initialisée en client invisible.
@@ -399,10 +547,12 @@ test('lecteur des sauts : lignes réelles d’essai.13, remises gardées, rafale
 // 23:35-23:48 : sonde muette toute une séance, borne reposée de 121 cm sur un contour d'une connexion de Link passée).
 
 /** La sonde de l'application (OvrProbe) sur le banc : le runtime factice joue `scenario` ; rend ses journaux et suivis. */
-async function sondeAppli(scenario, { dureeMs, companionReady = () => true, pendant } = {}) {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'banc-appli-sonde-'));
-  fs.writeFileSync(path.join(dir, 'scenario.txt'), scenario.trim() + '\n');
-  const env = { ...process.env, CYBERPINBALL_XR_SCENARIO: path.join(dir, 'scenario.txt'), CYBERPINBALL_XR_TRACE: path.join(dir, 'trace.txt'), CYBERPINBALL_XR_DEBUT_FICHIER: path.join(dir, 'debut.txt') };
+async function sondeAppli(scenario, { dureeMs, companionReady = () => true, pendant, jusqua, maxMs = 45000 } = {}) {
+  const dir = await dossierDeTravail('banc-appli-sonde-');
+  await fs.promises.writeFile(path.join(dir, 'scenario.txt'), scenario.trim() + '\n');
+  // Sans trace du runtime factice : aucun essai ne la lit, et son écriture entre deux relevés de la tête les espaçait trop (voir sonder).
+  const env = { ...process.env, CYBERPINBALL_XR_SCENARIO: path.join(dir, 'scenario.txt'), CYBERPINBALL_XR_DEBUT_FICHIER: path.join(dir, 'debut.txt') };
+  delete env.CYBERPINBALL_XR_TRACE;
   const debut = Date.now();
   const journal = [];
   const suivis = [];
@@ -419,12 +569,29 @@ async function sondeAppli(scenario, { dureeMs, companionReady = () => true, pend
   });
   pendant?.(probe, { journal, suivis, contours, debut });
   probe.set(true);
-  await new Promise((r) => setTimeout(r, dureeMs));
+  if (jusqua) {
+    // Attendre l'événement attendu (au plus maxMs) plutôt qu'un délai d'horloge : la sonde met plus de temps à le produire quand
+    // le poste est chargé (sa mise en route, la garde d'une seconde), et le délai tombait avant lui (23/12/2026).
+    const fin = Date.now() + maxMs;
+    while (Date.now() < fin && !jusqua({ journal, suivis, contours })) await new Promise((r) => setTimeout(r, 100));
+  } else {
+    await new Promise((r) => setTimeout(r, dureeMs));
+  }
   probe.set(false);
   await new Promise((r) => setTimeout(r, 500));
-  fs.rmSync(dir, { recursive: true, force: true });
-  return { journal, suivis, contours, lignes: journal.map((j) => j.l) };
+  // L'instant zéro du scénario (la première session créée), en ms depuis le lancement de la sonde : la mise en route de la
+  // sonde ne compte pas dans les délais du scénario ni dans ceux de la garde.
+  let decalage = 0;
+  try {
+    decalage = Math.max(0, Number(await fs.promises.readFile(path.join(dir, 'debut.txt'), 'utf8')) - debut) || 0;
+  } catch {
+    // Pas de session créée : aucun décalage à dire.
+  }
+  await supprimer(dir);
+  return { journal, suivis, contours, lignes: journal.map((j) => j.l), decalage };
 }
+
+const RELANCE_GARDE = /: muette depuis \d+ s alors que le compagnon a le casque ; relancée \(aucun saut ne peut être mesuré sans elle\)\.$/;
 
 test('banc : Link coupé puis revenu (erreur -3003), la sonde refait sa session seule et relit le contour du nouveau repère', banc, async () => {
   const r = await sonder(
@@ -455,13 +622,21 @@ test('banc : session LibOVR restée d’une connexion passée (casque=0 sans err
 });
 
 test('banc : sonde gelée, la garde de l’application la relance (compagnon prêt), le suivi revient', banc, async () => {
-  const r = await sondeAppli(['0 porte 1', '0 tete 0.2 1.6 0.1 0', '2000 sonde-gelee'].join('\n'), { dureeMs: 15000 });
+  const r = await sondeAppli(['0 porte 1', '0 tete 0.2 1.6 0.1 0', '2000 sonde-gelee'].join('\n'), {
+    dureeMs: 15000,
+    jusqua: ({ journal, suivis }) => {
+      const relancee = journal.find((j) => RELANCE_GARDE.test(j.l));
+      return Boolean(relancee) && suivis.some((s) => s.on && s.ms > relancee.ms);
+    },
+  });
   const perdu = r.suivis.find((s) => !s.on);
   assert.ok(perdu && /^muette depuis \d+ s$/.test(perdu.why), JSON.stringify(r.suivis));
-  const relance = r.journal.find((j) => /: muette depuis \d+ s alors que le compagnon a le casque ; relancée \(aucun saut ne peut être mesuré sans elle\)\.$/.test(j.l));
-  assert.ok(relance, r.lignes.join('\n'));
-  // Sans pouls 3 s, puis 5 s de garde : relancée moins de 12 s après le gel.
-  assert.ok(relance.ms > 6000 && relance.ms < 13000, String(relance.ms));
+  const relance = r.journal.find((j) => RELANCE_GARDE.test(j.l));
+  assert.ok(relance, `pas relancée : ${JSON.stringify(r.suivis)}\n${r.lignes.join('\n')}`);
+  // Sans pouls 3 s, puis 5 s de garde, la garde ne comptant qu'à la seconde : relancée entre 6 et 14 s du scénario (gel à
+  // 2 s, donc moins de 12 s après le gel), l'instant zéro étant celui de la première session de la sonde.
+  const apres = relance.ms - r.decalage;
+  assert.ok(apres > 6000 && apres < 14000, `relancée à ${apres} ms du scénario (décalage ${r.decalage} ms)`);
   assert.ok(r.suivis.some((s) => s.on && s.ms > relance.ms), JSON.stringify(r.suivis));
   // Une sonde remplacée ne dit pas « arrêtée, relancée dans 30 s ».
   assert.equal(r.lignes.some((l) => /arrêtée \(code/.test(l)), false, r.lignes.join('\n'));
@@ -543,7 +718,7 @@ test('banc : xrWaitFrame refusé (validation), raison écrite et sortie en erreu
 });
 
 test('banc : le compagnon passe de vraies structures d’entrée à xrWaitFrame et xrBeginFrame (jamais nullptr)', sauf, async () => {
-  const r = await jouer('0 porte 1\n0 info-nulle-refusee 1', { dureeMs: 3000 });
+  const r = await jouer('0 porte 1\n0 info-nulle-refusee 1', { dureeMs: 3000, trace: true });
   assert.equal(lignes(r, /^erreur-runtime/).length, 0, r.lignes.map((l) => l.ligne).join('\n'));
   assert.ok(trace(r, /^begin$/).length >= 1, 'des images sont commencées');
 });

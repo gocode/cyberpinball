@@ -25,7 +25,7 @@ const essai = require(path.join(REPO_ROOT, 'app', 'dist', 'vpx-essai.js')) as {
   readTrialChoice(dataDir: string): string | undefined;
   writeTrialChoice(dataDir: string, version: string | undefined): void;
   trialIniDir(baseIni: string, version: string): string;
-  seedTrialIni(baseIni: string, version: string): string;
+  seedTrialIni(baseIni: string, version: string, dataDir?: string): string;
   trialProfileName(version: string): string;
   importOwnSettings(baseIni: string, version: string, tablesDir: string | undefined): number;
   trialVpxInUse(root: string, dataDir: string, opts?: { manifest?: Entry[] }): { version: string; dir: string; trial: boolean } | undefined;
@@ -70,7 +70,7 @@ test('réglages de VPX à part : copiés au premier passage, jamais écrasés en
   fs.writeFileSync(path.join(config, 'notes.txt'), 'pas un ini');
   const dir = essai.seedTrialIni(base, '10.9.0-7267');
   assert.equal(dir, path.join(config, 'vpx-10.9'));
-  assert.deepEqual(fs.readdirSync(dir).sort(), ['Salon.ini', 'VPinballX.ini']);
+  assert.deepEqual(fs.readdirSync(dir).filter((n) => /\.ini$/.test(n)).sort(), ['Salon.ini', 'VPinballX.ini']);
   fs.writeFileSync(path.join(dir, 'VPinballX.ini'), '[Player]\r\nBGSet = 0\r\n');
   fs.writeFileSync(base, '[Player]\r\nBGSet = 1\r\nAutre = 1\r\n');
   essai.seedTrialIni(base, '10.9.0-7267');
@@ -78,6 +78,58 @@ test('réglages de VPX à part : copiés au premier passage, jamais écrasés en
   assert.match(kept, /^\[Player\]\r\nBGSet = 0\r\n/, 'la version d’essai garde ses réglages');
   assert.doesNotMatch(kept, /Autre/);
   assert.equal(fs.readFileSync(base, 'utf8'), '[Player]\r\nBGSet = 1\r\nAutre = 1\r\n', 'et ne touche jamais à ceux de l’autre version');
+});
+
+test('un .ini d’essai ne reçoit aucune clé propre à la version de VPX de l’autre : écrans et plugins (issue 29)', () => {
+  const config = tmp('cp-essai-transfert-');
+  const data = tmp('cp-essai-transfert-data-');
+  const base = path.join(config, 'VPinballX.ini');
+  const from108 = [
+    '[Player]', 'PlayfieldDisplay = SAMSUNG', 'BGSet = 1', 'Volume = 80',
+    '[Backglass]', 'BackglassDisplay = U32J59x',
+    '[ScoreView]', 'ScoreViewDisplay = U32J59x',
+    '[Topper]', 'TopperDisplay = U32J59x',
+    '[Plugin.VPMU]', 'Enable = 1', 'PinMAMEPath = E:\\pinmame\\',
+    '[Plugin.B2S]', 'Enable = 1', '',
+  ].join('\r\n');
+  fs.writeFileSync(base, from108);
+  // La mémoire de la synchronisation connaît ce que la 10.8.1 y avait écrit : retirer la clé ne doit pas passer pour une édition du joueur.
+  const dir = path.join(config, 'vpx-10.9');
+  fs.writeFileSync(path.join(data, 'vpx-owned.json'), JSON.stringify({ version: 2, files: [{ iniPath: path.join(dir, 'VPinballX.ini'), values: { 'Player.PlayfieldDisplay': 'SAMSUNG' } }] }));
+  essai.seedTrialIni(base, '10.9.0-7267', data);
+  const text = fs.readFileSync(path.join(dir, 'VPinballX.ini'), 'utf8');
+  assert.doesNotMatch(text, /Display\s*=/, 'aucun écran « Nom » de la 10.8.1 : la synchronisation écrira « Nom [x, y] » de la 10.9');
+  assert.doesNotMatch(text, /^Enable\s*=/m, 'aucun Enable de plugin de l’autre version');
+  assert.match(text, /BGSet = 1/);
+  assert.match(text, /Volume = 80/, 'les réglages du joueur passent');
+  assert.match(text, /PinMAMEPath/, 'seule l’activation est propre à la version, pas les réglages du plugin');
+  assert.match(fs.readFileSync(base, 'utf8'), /PlayfieldDisplay = SAMSUNG/, 'le .ini de l’autre version reste intact');
+  assert.doesNotMatch(fs.readFileSync(path.join(data, 'vpx-owned.json'), 'utf8'), /PlayfieldDisplay/, 'la mémoire de ce .ini est oubliée');
+});
+
+test('un dossier d’.ini d’essai déjà abîmé est réparé une seule fois', () => {
+  const config = tmp('cp-essai-repare-');
+  const base = path.join(config, 'VPinballX.ini');
+  fs.writeFileSync(base, '[Player]\r\nBGSet = 1\r\n');
+  const dir = path.join(config, 'vpx-10.9');
+  fs.mkdirSync(dir);
+  fs.writeFileSync(path.join(dir, 'VPinballX.ini'), '[Player]\r\nPlayfieldDisplay = SAMSUNG\r\n[Plugin.VPMU]\r\nEnable = 1\r\n');
+  essai.seedTrialIni(base, '10.9.0-7267');
+  const repaired = fs.readFileSync(path.join(dir, 'VPinballX.ini'), 'utf8');
+  assert.doesNotMatch(repaired, /PlayfieldDisplay|Enable/);
+  // Ce que la synchronisation et VPX y écrivent ensuite reste.
+  fs.writeFileSync(path.join(dir, 'VPinballX.ini'), '[Player]\r\nPlayfieldDisplay = SAMSUNG [1920, 0]\r\n');
+  essai.seedTrialIni(base, '10.9.0-7267');
+  assert.match(fs.readFileSync(path.join(dir, 'VPinballX.ini'), 'utf8'), /PlayfieldDisplay = SAMSUNG \[1920, 0\]/);
+});
+
+test('les écrans du VPinballX.ini suivent le VPX de la partie, jamais celui du démarrage (issue 29)', () => {
+  const frontend = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
+  // Une table peut prendre le VPX d’essai (applyTableVpx) sur une borne démarrée avec celui de Cyber Pinball : un profil
+  // figé au démarrage écrirait « Nom » (10.8.1) dans le .ini de la 10.9.
+  assert.doesNotMatch(frontend, /^const \{ profile \} = vpxProfile\(loc\)/m);
+  assert.doesNotMatch(frontend, /syncConfiguration\([^)]*, profile,/);
+  assert.doesNotMatch(frontend, /\bprofile\.displayIdFormat/);
 });
 
 test('version d’essai utilisée seulement si choisie, décrite et installée', () => {

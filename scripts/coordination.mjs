@@ -164,6 +164,32 @@ export function lockHolder(file) {
   return held && alive(held.pid) ? held : undefined;
 }
 
+/** La réparation automatique du train à l'arrêt, et le marqueur d'une réparation menée à la main (scripts/reparation.mjs). */
+export const FICHIER_REPARATION = 'reparation.json';
+export const FICHIER_REPARATION_MANUELLE = 'reparation-manuelle.json';
+
+/** Les branches de réparation en cours : l'automatique en cours, la manuelle déclarée et pas encore fusionnée. */
+export function branchesReparation(dir) {
+  const auto = readJson(path.join(dir, FICHIER_REPARATION));
+  const manuelle = readJson(path.join(dir, FICHIER_REPARATION_MANUELLE));
+  return [auto?.etat === 'en-cours' && auto.branche, manuelle?.branche && !manuelle.fusionnee && manuelle.branche].filter(Boolean);
+}
+
+/**
+ * Le worktree `cwd` est-il sur une branche de réparation ? Elle passe alors avant les autres, comme le train, pour les
+ * places de vérification et les jetons de tests : pendant l'arrêt, plus rien ne fusionne avant elle. Le 24/12/2026, les
+ * contrôles de la réparation attendaient les 10 jetons pris par la vérification d'une branche qui ne pouvait pas fusionner.
+ */
+export function estReparation(cwd, dir = coordinationDir(cwd)) {
+  const branches = branchesReparation(dir);
+  if (!branches.length) return false;
+  try {
+    return branches.includes(currentBranch(cwd));
+  } catch {
+    return false;
+  }
+}
+
 /** Marqueur « le train attend une place de vérification » (train-attend.json), lu par les vérifications de branche. */
 export const TRAIN_ATTEND = 'train-attend.json';
 /**

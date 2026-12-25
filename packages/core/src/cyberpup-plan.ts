@@ -84,52 +84,88 @@ export function cyberPupArgs(opts: { plugin: string; table: string; journal: str
   return ['--plugin', opts.plugin, '--table', opts.table, '--journal', opts.journal, ...opts.screens, ...(opts.record ? ['--enregistrer', opts.record] : []), ...(opts.offscreen ? ['--hors-ecran'] : []), ...(opts.muted ? ['--muet'] : [])];
 }
 
-/** Ce que Cyber Pup écrit sur sa sortie, une ligne JSON par événement. */
+/**
+ * Ce que Cyber Pup écrit sur sa sortie, une ligne JSON par événement (packages/cyberpup/src/cyberpup.cpp, journal.h :
+ * `g_events.Emit`). Les types suivent ce que le C++ écrit vraiment : « ecrans » de « pret » est un objet (rôle → nombre
+ * d'afficheurs du plugin), pas une liste ; « son » y est un booléen ; l'événement « objet » donne « numero ».
+ * Le test cyberpup-plan.test.ts relit les sources du C++ : un événement émis sans être décrit ici le fait échouer.
+ */
 export type CyberPupEvent =
-  | { evt: 'pret'; version?: string; pid?: number; com?: string; nom?: string; ecrans?: string[]; son?: string }
-  | { evt: 'objet'; n?: number }
+  | { evt: 'pret'; version?: string; pid?: number; com?: string; nom?: string; ecrans?: Record<string, number>; son?: boolean }
+  | { evt: 'objet'; numero?: number }
   | { evt: 'ecran'; role: string; titre?: string; largeur?: number; hauteur?: number }
   | { evt: 'non_pris_en_charge'; fonction: string; message?: string }
   | { evt: 'erreur'; message: string; fonction?: string }
-  | { evt: 'fin'; images?: number; objets?: number; appels?: number; ecrans?: Record<string, { allumes?: number; total?: number; ouvert?: boolean; rendus?: number }>; son?: { echantillons?: number; flux?: number }; reponse?: { max_ms?: number; lentes?: number; boucle_max_ms?: number }; non_pris_en_charge?: Record<string, number> }
+  | { evt: 'reparer'; retire?: boolean }
+  | { evt: 'fin'; images?: number; objets?: number; appels?: number; ecrans?: Record<string, { allumes?: number; total?: number; ouvert?: boolean; rendus?: number }>; son?: { echantillons?: number; plateau?: boolean; flux?: number }; reponse?: { max_ms?: number; lentes?: number; boucle_max_ms?: number }; non_pris_en_charge?: Record<string, number> }
   | { evt: string; [key: string]: unknown };
 
-/** Un événement lu sur une ligne de sortie ; undefined : ligne qui n'en est pas un (texte, JSON abîmé). */
+/**
+ * Un événement lu sur une ligne de sortie ; undefined : ligne qui n'en est pas un (texte, JSON abîmé). Le nom est
+ * rendu avec des tirets bas : Cyber Pup écrit « non-pris-en-charge » (journal.h), le reste du code attend
+ * « non_pris_en_charge » comme le champ du bilan de fin (cet écart a fait taire ces lignes du journal jusqu'au 24/12/2026).
+ */
 export function parseCyberPupEvent(line: string): CyberPupEvent | undefined {
   const s = line.trim();
   if (!s.startsWith('{')) return undefined;
   try {
     const e = JSON.parse(s) as unknown;
-    return e && typeof e === 'object' && typeof (e as { evt?: unknown }).evt === 'string' ? (e as CyberPupEvent) : undefined;
+    if (!e || typeof e !== 'object' || typeof (e as { evt?: unknown }).evt !== 'string') return undefined;
+    const event = e as CyberPupEvent;
+    return { ...event, evt: event.evt.replaceAll('-', '_') } as CyberPupEvent;
   } catch {
     return undefined;
   }
 }
 
-/** Lignes de journal pour un événement (une partie se relit au journal) ; vide : rien à dire. */
+/** Les écrans d'un événement « pret », quelle que soit la forme reçue : objet rôle → nombre (ce que Cyber Pup écrit), liste de rôles, ou rien. */
+function listScreens(value: unknown): string {
+  if (Array.isArray(value)) return value.map(String).join(', ') || 'aucun';
+  if (value && typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>).map(([role, n]) => (typeof n === 'number' ? `${role} (${n} afficheur${n > 1 ? 's' : ''} du plugin)` : role));
+    return entries.join(', ') || 'aucun';
+  }
+  return 'aucun';
+}
+
+/**
+ * Lignes de journal pour un événement (une partie se relit au journal) ; vide : rien à dire. Un événement mal formé
+ * (champ d'un autre type que celui attendu) donne une ligne qui le dit, jamais une exception : elle arrivait au
+ * processus principal de l'application sans être rattrapée (`p.ecrans?.join is not a function`, 24/12/2026).
+ */
 export function describeCyberPupEvent(e: CyberPupEvent): string[] {
+  try {
+    return describeKnownEvent(e);
+  } catch (error) {
+    return [`Cyber Pup : événement « ${String(e?.evt)} » illisible (${(error as Error).message}).`];
+  }
+}
+
+function describeKnownEvent(e: CyberPupEvent): string[] {
   switch (e.evt) {
     case 'pret': {
       const p = e as Extract<CyberPupEvent, { evt: 'pret' }>;
-      return [`Cyber Pup ${p.version ?? '?'} prêt (processus ${p.pid ?? '?'}, ${p.nom ?? 'PinUpPlayer.PinDisplay'} : ${p.com ?? '?'} ; écrans ${p.ecrans?.join(', ') || 'aucun'} ; son ${p.son ?? '?'}).`];
+      const sound = p.son === true ? 'oui' : p.son === false ? 'non' : '?';
+      return [`Cyber Pup ${p.version ?? '?'} prêt (processus ${p.pid ?? '?'}, ${p.nom ?? 'PinUpPlayer.PinDisplay'} : ${p.com ?? '?'} ; écrans ${listScreens(p.ecrans)} ; sortie du son ouverte : ${sound}).`];
     }
     case 'objet':
       return ['Cyber Pup : la table a ouvert le lecteur de PuP-Pack.'];
     case 'ecran': {
       const p = e as Extract<CyberPupEvent, { evt: 'ecran' }>;
-      return [`Cyber Pup : écran ${p.role} ouvert (${p.largeur ?? '?'} × ${p.hauteur ?? '?'}).`];
+      return [`Cyber Pup : écran ${p.role ?? '?'} ouvert (${p.largeur ?? '?'} × ${p.hauteur ?? '?'}).`];
     }
     case 'non_pris_en_charge': {
       const p = e as Extract<CyberPupEvent, { evt: 'non_pris_en_charge' }>;
-      return [`Cyber Pup : ${p.fonction} n'est pas pris en charge${p.message ? ` (${p.message})` : ''} ; la partie continue.`];
+      return [`Cyber Pup : ${p.fonction ?? '?'} n'est pas pris en charge${p.message ? ` (${p.message})` : ''} ; la partie continue.`];
     }
     case 'erreur': {
       const p = e as Extract<CyberPupEvent, { evt: 'erreur' }>;
-      return [`Cyber Pup : erreur${p.fonction ? ` dans ${p.fonction}` : ''} : ${p.message}.`];
+      return [`Cyber Pup : erreur${p.fonction ? ` dans ${p.fonction}` : ''} : ${p.message ?? '?'}.`];
     }
     case 'fin':
       return [describeCyberPupEnd(e as Extract<CyberPupEvent, { evt: 'fin' }>)];
     default:
+      // « reparer » (cyberpup.exe --reparer, lancé à la main) n'a rien à dire au journal d'une partie.
       return [];
   }
 }

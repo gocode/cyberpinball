@@ -141,10 +141,16 @@ let unsupportedLines = 0;
 
 function onEvent(run: Running, e: CyberPupEvent | undefined): void {
   if (!e) return;
-  if (e.evt === 'pret') unsupportedLines = 0;
-  if (e.evt === 'ecran' && typeof e.role === 'string') run.opened.add(e.role);
-  if (e.evt === 'non_pris_en_charge' && ++unsupportedLines > MAX_UNSUPPORTED_LINES) return;
-  for (const line of describeCyberPupEvent(e)) run.log(line);
+  // Le gestionnaire d'une ligne de sortie tourne dans le processus principal : une exception ici n'est rattrapée par
+  // personne (« Uncaught Exception » au 24/12/2026, p.ecrans?.join is not a function). On la dit au journal et on continue.
+  try {
+    if (e.evt === 'pret') unsupportedLines = 0;
+    if (e.evt === 'ecran' && typeof e.role === 'string') run.opened.add(e.role);
+    if (e.evt === 'non_pris_en_charge' && ++unsupportedLines > MAX_UNSUPPORTED_LINES) return;
+    for (const line of describeCyberPupEvent(e)) run.log(line);
+  } catch (error) {
+    run.log(`Cyber Pup : un événement n'a pas pu être lu (${(error as Error).message}).`); // i18n-ignore : journal
+  }
 }
 
 /**

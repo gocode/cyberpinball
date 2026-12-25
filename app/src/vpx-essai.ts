@@ -16,7 +16,7 @@
 //   défaut, et les scores faits avec la version d'essai ne sont jamais publiés (frontend.ts).
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { componentPaths, IniDocument, readJsonFile, renameWithRetry, writeFileAtomic, type Locations } from '@cyberpinball/core';
+import { componentPaths, IniDocument, readJsonFile, renameWithRetry, forgetOwnedMemory, writeFileAtomic, withoutVersionBoundKeys, type Locations } from '@cyberpinball/core';
 import { activeComponent, compareSeriesVersions, installedComponents, loadManifest, readInstalledComponent, type Component } from '@cyberpinball/installer';
 
 export const TRIAL_CHOICE_FILE = 'vpx-essai.json';
@@ -77,11 +77,40 @@ export function trialIniDir(baseIni: string, version: string): string {
  * Pinball (VPinballX.ini et ceux des configurations) : la version d'essai part des mêmes réglages,
  * puis vit sa vie. Un dossier déjà là n'est jamais écrasé.
  */
-export function seedTrialIni(baseIni: string, version: string): string {
+export function seedTrialIni(baseIni: string, version: string, dataDir?: string): string {
   const dir = trialIniDir(baseIni, version);
-  if (!fs.existsSync(dir)) copyIniFiles(baseIni, dir);
+  if (!fs.existsSync(dir)) copyIniFiles(baseIni, dir, dataDir);
+  else repairTransferredKeys(dir, dataDir);
   writeTrialProfile(dir, version);
   return dir;
+}
+
+/** Marque un dossier d'.ini d'essai dont les clés propres à une version de VPX (écrans, plugins) ne viennent plus d'une autre. */
+const TRANSFER_MARK = '.cles-propres-a-la-version';
+
+/**
+ * Les .ini d'essai créés avant que la copie retire les clés propres à une version (vpx-ini-transfert.ts) portent les
+ * écrans « Nom » de la 10.8.1 et ses Enable de plugins : la 10.9 y lit un écran qui n'existe pas (fenêtres toutes sur
+ * l'écran du plateau). Une seule fois par dossier, ces clés sont retirées ; la synchronisation avant la partie les
+ * réécrit au format de la 10.9. Le marqueur évite de défaire ce que VPX ou le joueur écrit ensuite.
+ */
+function repairTransferredKeys(dir: string, dataDir: string | undefined): void {
+  const mark = path.join(dir, TRANSFER_MARK);
+  if (fs.existsSync(mark)) return;
+  stripVersionBoundKeys(dir, dataDir);
+  writeFileAtomic(mark, 'version-bound-keys-removed\n');
+}
+
+function stripVersionBoundKeys(dir: string, dataDir: string | undefined): void {
+  for (const name of fs.readdirSync(dir)) {
+    if (!/\.ini$/i.test(name)) continue;
+    const file = path.join(dir, name);
+    const text = fs.readFileSync(file, 'utf8');
+    const { text: next, removed } = withoutVersionBoundKeys(text);
+    if (removed.length) writeFileAtomic(file, next);
+    // Ce que la synchronisation avait écrit dans ce fichier ne vaut plus : sans cela, la clé absente passerait pour un retrait du joueur.
+    if (dataDir) forgetOwnedMemory(dataDir, file);
+  }
 }
 
 /** « .vpx109 » : suffixe des .ini de table de la version d'essai (Table.vpx109.ini). */
@@ -102,7 +131,7 @@ function writeTrialProfile(dir: string, version: string): void {
   }
 }
 
-function copyIniFiles(baseIni: string, dir: string): void {
+function copyIniFiles(baseIni: string, dir: string, dataDir: string | undefined): void {
   const staging = `${dir}.creation`;
   fs.rmSync(staging, { recursive: true, force: true });
   fs.mkdirSync(staging, { recursive: true });
@@ -114,7 +143,12 @@ function copyIniFiles(baseIni: string, dir: string): void {
       if (fs.statSync(from).isFile()) fs.copyFileSync(from, path.join(staging, name));
     }
   }
+  // Les écrans et les plugins activés sont ceux de l'autre version : la synchronisation les écrira pour celle-ci.
+  stripVersionBoundKeys(staging, undefined);
+  writeFileAtomic(path.join(staging, TRANSFER_MARK), 'version-bound-keys-removed\n');
   renameWithRetry(staging, dir);
+  // La mémoire se garde par chemin du fichier final, pas par celui de la copie de travail.
+  if (dataDir) for (const name of fs.readdirSync(dir)) if (/\.ini$/i.test(name)) forgetOwnedMemory(dataDir, path.join(dir, name));
 }
 
 /** Les .ini de table d'un profil, à toute profondeur utile sous le dossier des tables. */
@@ -133,12 +167,12 @@ function profileTableInis(folder: string, suffix: string, depth = 3): string[] {
  * habituels à leur prochain usage). L'ancien état reste en « .avant-import ». Rien n'est touché côté
  * VPX de Cyber Pinball, ni la mémoire des ROM. Renvoie le nombre de tables concernées.
  */
-export function importOwnSettings(baseIni: string, version: string, tablesDir: string | undefined): number {
+export function importOwnSettings(baseIni: string, version: string, tablesDir: string | undefined, dataDir?: string): number {
   const dir = trialIniDir(baseIni, version);
   const aside = `${dir}.avant-import`;
   fs.rmSync(aside, { recursive: true, force: true });
   if (fs.existsSync(dir)) renameWithRetry(dir, aside);
-  seedTrialIni(baseIni, version);
+  seedTrialIni(baseIni, version, dataDir);
   const inis = tablesDir ? profileTableInis(tablesDir, `${trialProfileName(version)}.ini`) : [];
   for (const file of inis) renameWithRetry(file, `${file}.avant-import`);
   return inis.length;

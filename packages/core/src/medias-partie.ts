@@ -60,6 +60,8 @@ export interface DisplayFacts {
     fullDmdScore: boolean;
     /** Son fond montre le score (dmdRepeatsBackglassScore ; détecté, peut être faux). */
     backglassScore: boolean;
+    /** Il porte lui-même un <DMD> (<Displays>, VPX 10.9) : le plugin B2S y dessine le DMD sans notre aide (b2sHasDmdDisplay). */
+    ownDmd?: boolean;
   };
   /** Le PuP-Pack que la partie lance ; absent : aucun. */
   pack?: {
@@ -84,6 +86,12 @@ export interface DisplayFacts {
   };
   /** Le plugin de Cyber Pinball sait tenir la fenêtre du DMD (pack, score dans un rectangle, ou l'un des deux). */
   pluginCapable: boolean;
+  /**
+   * Le plugin B2S de ce VPX incruste les points du DMD dans l'image FullDMD du .directb2s (ScoreViewDMDOverlay, VPX 10.8.1).
+   * false : VPX 10.9 ne le fait plus sans un <DMD> écrit dans le .directb2s (B2SDataModel : sans lui, la découpe reste noire,
+   * brentgl #29) ; absent : oui.
+   */
+  b2sOverlay?: boolean;
 }
 
 export interface ElementOptions {
@@ -126,6 +134,11 @@ export type DisplayPlan = Record<DisplayScreen, ScreenPlan>;
 
 const el = (id: DisplayElementId, rule: DisplayRule, options: ElementOptions = {}, visible = true): PlannedElement => ({ id, visible, options, reason: rule });
 
+/** Le .directb2s de ce VPX ne peut pas montrer les points dans son image FullDMD : 10.9 sans <DMD> dans le fichier, sans afficheurs de score. */
+function b2sBlind(f: DisplayFacts): boolean {
+  return f.b2sOverlay === false && Boolean(f.b2s?.fullDmd) && !f.b2s!.fullDmdScore && !f.b2s!.ownDmd;
+}
+
 /** L'ordre automatique de la fenêtre du DMD. */
 function dmdDefault(f: DisplayFacts): ScreenPlan {
   if (f.cabinet.dmd === 'none') return { rule: 'sans-ecran', elements: [] };
@@ -137,8 +150,12 @@ function dmdDefault(f: DisplayFacts): ScreenPlan {
   const packOutOfBand = Boolean(f.pack?.dmd && f.cabinet.grille && f.pack.dmdFull);
   const pack = Boolean(f.pack?.dmd) && !packOutOfBand;
   const fond = fullDmd && f.media.fullDmd;
+  // Sans incrustation possible (VPX 10.9), l'image FullDMD du .directb2s ne peut pas porter les points : si le média FullDMD
+  // de la table a un cadre, elle reste masquée et les points vont dans ce cadre, comme sans .directb2s (D5). Un .directb2s qui
+  // porte son propre <DMD>, ou une table sans cadre, ne changent pas (D4).
+  const hideB2s = b2sFull && b2sBlind(f) && fond && f.media.fullDmdFrame;
   const tail = (rule: DisplayRule, opts: { b2s?: ElementOptions; points?: boolean } = {}): PlannedElement[] => [
-    ...(b2sFull ? [el('b2s', rule, opts.b2s ?? { overlay: false })] : []),
+    ...(b2sFull ? [el('b2s', rule, opts.b2s ?? { overlay: false }, !hideB2s)] : []),
     el('points', rule, {}, opts.points ?? true),
     ...(fond ? [el('fond', rule)] : []),
   ];
@@ -161,8 +178,8 @@ function dmdDefault(f: DisplayFacts): ScreenPlan {
     // D3 : le fond du .directb2s montre déjà le score (P3) ; le média FullDMD remplit la fenêtre (P4).
     return { rule: 'D3', elements: [el('points', 'D3', {}, false), ...(fond ? [el('fond', 'D3')] : [])] };
   }
-  if (b2sFull) return { rule: 'D4', elements: [el('b2s', 'D4', { overlay: true }), el('points', 'D4'), ...(fond ? [el('fond', 'D4')] : [])] };
-  if (fond && f.media.fullDmdFrame) return { rule: 'D5', elements: [el('points', 'D5'), el('fond', 'D5', { dressing: true })] };
+  if (b2sFull && !hideB2s) return { rule: 'D4', elements: [el('b2s', 'D4', { overlay: true }), el('points', 'D4'), ...(fond ? [el('fond', 'D4')] : [])] };
+  if (fond && f.media.fullDmdFrame) return { rule: 'D5', elements: [...(hideB2s ? [el('b2s', 'D5', { overlay: false }, false)] : []), el('points', 'D5'), el('fond', 'D5', { dressing: true })] };
   return { rule: 'D6', elements: tail('D6') };
 }
 
@@ -242,6 +259,18 @@ export function firstShown(plan: ScreenPlan): PlannedElement | undefined {
   return plan.elements.find((e) => e.visible);
 }
 
+/**
+ * Ligne de journal quand la découpe du DMD reste vide : l'image FullDMD du .directb2s est le premier élément visible de la
+ * fenêtre du DMD, VPX n'y incruste pas les points (10.9) et ses afficheurs ne portent pas le score. Rien (undefined) sinon.
+ * Cas du joueur qui montre l'image lui-même (choix enregistré) : la décision automatique ne le produit plus.
+ */
+export function emptyCutoutLine(facts: DisplayFacts, plan: DisplayPlan): string | undefined {
+  if (facts.cabinet.dmd !== 'fulldmd' || !b2sBlind(facts)) return undefined;
+  const first = firstShown(plan.dmd);
+  if (first?.id !== 'b2s') return undefined;
+  return 'découpe du DMD vide : l\'image FullDMD du .directb2s passe avant les points et ce VPX (10.9) ne les y incruste plus'; // i18n-ignore : journal
+}
+
 // --- Traduction en réglages de VPX -----------------------------------------------------------------------------------------
 
 /** Clés de source que Cyber Pinball tient dans le .ini de la table (P2) : posées, ou retirées quand elles valent le réglage général. */
@@ -306,7 +335,7 @@ export function vpxDisplaySettings(plan: DisplayPlan, facts: DisplayFacts): VpxD
     ScoreView: screenPriorities(dmd, 'ScoreView', plugin),
     Topper: screenPriorities(plan.topper, 'Topper', false),
     'Plugin.B2S': {
-      ...(b2sDmd && { ScoreViewDMDOverlay: b2sDmd.options.overlay ? '1' : '0' }),
+      ...(b2sDmd && !(facts.b2sOverlay === false && !facts.b2s?.ownDmd) && { ScoreViewDMDOverlay: b2sDmd.options.overlay ? '1' : '0' }),
       ...(b2sBg && facts.cabinet.dmd === 'none' && { BackglassDMDOverlay: b2sBg.options.overlay ? '1' : '0' }),
     },
   };

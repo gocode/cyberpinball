@@ -88,6 +88,7 @@ export * from './gameversions';
 export * from './installation';
 export * from './popper-collections';
 export * from './vpx-settings';
+export * from './vpx-ini-transfert';
 export * from './vpx-libelles';
 export * from './vpx-essentials';
 export * from './layout';

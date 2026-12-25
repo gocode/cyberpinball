@@ -4,6 +4,7 @@
 import * as path from 'node:path';
 import {
   b2sCacheDir,
+  b2sHasDmdDisplay,
   b2sImages,
   companion,
   DISPLAY_OWN_KEYS,
@@ -43,6 +44,7 @@ import {
 } from '@cyberpinball/core';
 import { analyseDressing } from './fulldmd';
 import { pluginScoreCapable } from './dmd-score';
+import { vpxB2sOverlays } from './vpx-plugins';
 import { vpxInstall } from './paths';
 import { cachedScript } from './vbs';
 import { activeVpxIni } from './vpx-ini';
@@ -77,6 +79,8 @@ async function b2sFacts(table: TableEntry, ctx: DisplayContext): Promise<Display
     // Les afficheurs ne disent le score que pour une table à ROM (b2sDmdScore).
     fullDmdScore: Boolean(images.dmd && images.dmdScore && ctx.facts?.usesPinmame),
     backglassScore: dmdRepeatsBackglassScore(images),
+    // Seulement utile quand le VPX n'incruste pas (10.9) : le fichier n'est pas relu autrement.
+    ownDmd: Boolean(images.dmd) && !vpxB2sOverlays(ctx.vpxVersion) && (await b2sHasDmdDisplay(file)),
   };
 }
 
@@ -108,7 +112,7 @@ export async function displayFactsFor(table: TableEntry, ctx: DisplayContext): P
   let frame = false;
   if (dmd === 'fulldmd') {
     try {
-      const dressing = await analyseDressing(table, { root: ctx.root, dataDir: ctx.dataDir, cabinet: ctx.cabinet, facts: ctx.facts, converter: ctx.converter });
+      const dressing = await analyseDressing(table, { root: ctx.root, dataDir: ctx.dataDir, cabinet: ctx.cabinet, facts: ctx.facts, converter: ctx.converter, vpxVersion: ctx.vpxVersion });
       frame = dressing.plan.dressed;
     } catch {
       frame = false;
@@ -125,6 +129,7 @@ export async function displayFactsFor(table: TableEntry, ctx: DisplayContext): P
     })(),
     media: { backglass: hasMedia(table, ctx, 'backglass'), fullDmd: dmd === 'fulldmd' && hasMedia(table, ctx, 'dmd'), fullDmdFrame: frame, topper: hasMedia(table, ctx, 'topper') },
     pluginCapable: pluginScoreCapable(ctx.appDir, ctx.vpxVersion),
+    b2sOverlay: vpxB2sOverlays(ctx.vpxVersion),
   };
 }
 

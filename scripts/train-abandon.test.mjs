@@ -54,10 +54,17 @@ test('train : superviseur de la réparation disparu ou délai dépassé : abando
     enqueueMerge({ branche: 'a', head: a }, dir);
     assert.equal(await runTrain(), 1, bench.said.join('\n'));
     const rep = readJson(path.join(dir, 'reparation.json'));
-    // Le délai est dépassé (2 h, plus la marge) : le train conclut l'échec.
-    writeJson(path.join(dir, 'reparation.json'), { ...rep, limite: new Date(Date.now() - 3600_000).toISOString() });
+    const limite = new Date(Date.now() - 3600_000).toISOString();
+    // Limite passée, superviseur vivant : c'est lui qui juge son délai, temps de veille du poste déduit (au réveil, le
+    // train passe souvent avant qu'il ait repoussé sa limite). Le train attend, sans conclure ni relancer.
+    writeJson(path.join(dir, 'reparation.json'), { ...rep, limite, pid: process.pid });
     const b = branch('b', [['b1.txt', 'b\n']]);
     enqueueMerge({ branche: 'b', head: b }, dir);
+    assert.equal(await runTrain(), 1, bench.said.join('\n'));
+    assert.equal(readJson(path.join(dir, 'reparation.json')).etat, 'en-cours');
+    assert.equal(lancements.length, 1);
+    // Superviseur disparu et délai dépassé (2 h, plus la marge) : le train conclut l'échec.
+    writeJson(path.join(dir, 'reparation.json'), { ...readJson(path.join(dir, 'reparation.json')), pid: 2 ** 22 + 12345 });
     assert.equal(await runTrain(), 1, bench.said.join('\n'));
     assert.equal(readJson(path.join(dir, 'reparation.json')).etat, 'echec');
     assert.match(readJson(path.join(dir, 'reparation.json')).raison, /délai/);

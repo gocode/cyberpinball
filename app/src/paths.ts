@@ -52,7 +52,7 @@ export function locations(): Locations {
   }
   const used = vpxCurrent(loc);
   setTableIniProfile(used?.trial ? trialProfileName(used.version) : '');
-  return used?.trial ? withVpxIniFolder(loc, (baseIni) => seedTrialIni(baseIni, used.version)) : loc;
+  return used?.trial ? withVpxIniFolder(loc, (baseIni) => seedTrialIni(baseIni, used.version, loc.dataDir)) : loc;
 }
 
 /** Le VPinballX.ini du VPX de Cyber Pinball, même en mode d'essai. */

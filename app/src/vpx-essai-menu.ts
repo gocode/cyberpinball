@@ -120,7 +120,7 @@ export function createVpxTrialMenu(host: VpxTrialMenuHost): { item: ProvidedSyst
           run: () =>
             void host.library.task(t('Reprise des réglages…'), () => {
               try {
-                const tables = importOwnSettings(base, entry.version, root ? layoutOf(root).tables : undefined);
+                const tables = importOwnSettings(base, entry.version, root ? layoutOf(root).tables : undefined, host.dataDir());
                 console.log(`VPX d'essai : réglages repris du VPX de Cyber Pinball (${tables} table(s) avaient les leurs).`); // i18n-ignore : journal
               } catch (error) {
                 return host.library.openNotice(t('Réglages non repris'), [(error as Error).message], () => open());

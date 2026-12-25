@@ -21,7 +21,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { alive, coordinationDir, currentBranch, markTrainWaiting, readJson, trainWaiting } from './coordination.mjs';
+import { alive, coordinationDir, currentBranch, estReparation, markTrainWaiting, readJson, trainWaiting } from './coordination.mjs';
 
 /** Variable que pose le train de fusion (scripts/publication-groupee.mjs) : son PID. Ses séries de tests passent avant les autres. */
 export const TRAIN_PID = 'CYBERPINBALL_TRAIN';
@@ -151,9 +151,10 @@ let compteur = 0;
  * Prend des jetons pour une série de tests. `voulu` : fichiers à lancer en même temps au mieux ; `min` : en dessous, la série
  * attend plutôt que de se traîner. Rend { n, rendre, attenteMs, reduit } : passer `--test-concurrency=${n}` à node --test et
  * appeler `rendre()` à la fin (fait aussi à la sortie du processus). `quoi` : ce que verront les suites qui attendent.
- * `max`, `pause`, `echeanceMs` : réglables pour les tests. `train` : la série est celle du train, qui passe avant les autres.
+ * `max`, `pause`, `echeanceMs` : réglables pour les tests. `train` : la série passe avant les autres ; par défaut, celle du
+ * train ou d'une branche de réparation pendant l'arrêt (coordination.mjs, estReparation).
  */
-export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say = () => {}, max = jetonsMax(), pause = 5_000, echeanceMs = ECHEANCE_DEFAUT_MS, parent = sousSuite(), train = estTrain() }) {
+export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say = () => {}, max = jetonsMax(), pause = 5_000, echeanceMs = ECHEANCE_DEFAUT_MS, parent = sousSuite(), train: prioritaire }) {
   const plafond = Math.max(1, max);
   const souhait = Math.max(1, Math.min(Math.floor(voulu) || 1, plafond));
   const minimum = Math.max(1, Math.min(Math.floor(min) || 1, souhait));
@@ -161,6 +162,7 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
   const dossier = dir ?? dossierJetons(cwd);
   // Le marqueur du train vit à côté des jetons (dossier de coordination).
   const coordination = path.dirname(dossier);
+  const train = prioritaire ?? (estTrain() || estReparation(cwd, coordination));
   const debut = Date.now();
   let dit;
   for (;;) {
@@ -206,7 +208,7 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
       const cle = `${cede}:${tenus.map((j) => `${j.pid}:${j.n}`).join(',')}`;
       if (dit !== cle) {
         const fin = tenus.length ? Math.min(...tenus.map((j) => j.echeance ?? Date.now())) : Date.now();
-        say(cede ? `Tests en attente : le train de fusion attend des jetons de processus, il passe d'abord (${totalTenu(tenus)} des ${plafond} pris : ${resume(tenus)}).` : `Tests en attente : ${totalTenu(tenus)} des ${plafond} jetons de processus du poste sont pris (${resume(tenus)}), il en faut ${minimum} ; reprise au plus tard vers ${hhmm(fin)}.`);
+        say(cede ? `Tests en attente : le train de fusion ou la réparation de son arrêt attend des jetons de processus, il passe d'abord (${totalTenu(tenus)} des ${plafond} pris : ${resume(tenus)}).` : `Tests en attente : ${totalTenu(tenus)} des ${plafond} jetons de processus du poste sont pris (${resume(tenus)}), il en faut ${minimum} ; reprise au plus tard vers ${hhmm(fin)}.`);
         dit = cle;
       }
     }

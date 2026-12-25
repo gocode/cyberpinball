@@ -30,12 +30,15 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BASE, alive, coordinationDir, detacher, expectedSuiteMs, git, mainDir, notifierWindows, readDurations, readFlaky, readJson, writeJson } from './coordination.mjs';
+import {
+  BASE, FICHIER_REPARATION, FICHIER_REPARATION_MANUELLE, alive, coordinationDir, detacher, expectedSuiteMs, git, mainDir, notifierWindows,
+  readDurations, readFlaky, readJson, writeJson,
+} from './coordination.mjs';
 import { SANS_TESTS_RAPIDES } from './avant-fusion.mjs';
 import { installer as installerDependances } from './dependances.mjs';
 
-export const REPARATION = 'reparation.json';
-export const REPARATION_MANUELLE = 'reparation-manuelle.json';
+export const REPARATION = FICHIER_REPARATION;
+export const REPARATION_MANUELLE = FICHIER_REPARATION_MANUELLE;
 const STATE = 'train-etat.json';
 const JOURNAL = 'train.txt';
 /** Au-delà, la réparation est abandonnée et le train reste arrêté. */
@@ -48,6 +51,17 @@ export const TOURS_REPARATION = 3;
 export const DUREE_REPARATION_PREVUE_MS = 45 * 60_000;
 /** Le train ne conclut au délai dépassé qu'après cette marge (le superviseur s'arrête lui-même à la limite). */
 const MARGE_MS = 10 * 60_000;
+/**
+ * Superviseur vivant : c'est lui qui juge son délai, temps de veille du poste déduit ; le train ne le tient pour figé
+ * qu'au-delà de cette marge. Au réveil, le train passe souvent avant que le superviseur ait repoussé sa limite.
+ */
+const MARGE_SUPERVISEUR_VIVANT_MS = 24 * 3600_000;
+/**
+ * Un saut d'horloge de plus que ce délai entre deux battements du superviseur (toutes les 15 s) : le poste dormait, la
+ * limite est repoussée d'autant. Le 24/12/2026, une veille de 18:18 à 02:49 a fait abandonner au réveil une réparation
+ * qui avait son correctif : le train est resté arrêté toute la nuit.
+ */
+export const SAUT_VEILLE_MS = 2 * 60_000;
 /** Un superviseur sans numéro de processus après ce délai n'a pas démarré. */
 const DEMARRAGE_MAX_MS = 2 * 60_000;
 
@@ -130,7 +144,8 @@ export function arretTrain(dir) {
 export function decisionReparation({ etat, rep, manuelle, now = Date.now(), vivant = alive }) {
   if (rep?.etat === 'fusionnee') return { decision: 'echec', raison: `${rep.branche} est fusionnée mais ${BASE} reste rouge (${(etat.echecs ?? []).join(', ')})` };
   if (rep?.etat === 'en-cours') {
-    if (now > Date.parse(rep.limite) + MARGE_MS) return { decision: 'echec', raison: `délai de ${DELAI_REPARATION_MS / 3600_000} h dépassé` };
+    const marge = rep.pid && vivant(rep.pid) ? MARGE_SUPERVISEUR_VIVANT_MS : MARGE_MS;
+    if (now > Date.parse(rep.limite) + marge) return { decision: 'echec', raison: `délai de ${DELAI_REPARATION_MS / 3600_000} h dépassé` };
     if (rep.pid ? !vivant(rep.pid) : now - Date.parse(rep.debut) > DEMARRAGE_MAX_MS) return { decision: 'echec', raison: 'le superviseur de la réparation s\'est arrêté sans conclure' };
     return { decision: 'attendre' };
   }
@@ -364,6 +379,7 @@ export function construireBrief({ rep, flaky = {}, extraits = '' }) {
     '## Ce qu\'on attend de toi',
     '1. Applique la méthode du CLAUDE.md du projet (chargé d\'office), en particulier : corriger la CLASSE de problème, pas le cas. Allonger un délai ou relâcher une tolérance seuls ne sont pas une correction : trouve le mécanisme qui fait tomber le test (charge, ordre, état partagé, dépendance au temps) et corrige-le pour tous les cas semblables, avec de quoi le détecter à l\'avenir.',
     '2. Reproduis avec npm run verifier -- <motif> (en arrière-plan si c\'est long), corrige, puis repasse le test plusieurs fois et npm run controles.',
+    '   Ne finis jamais ton tour pendant qu\'une commande tourne : tu es une session non interactive, personne ne te relancera à sa fin. Une commande en arrière-plan s\'attend dans le même tour (lecture de sa sortie à sa notification), et ta branche passe avant les autres pour les jetons de tests.',
     '3. Commite tout sur cette branche (git add, git commit ; message en français). Une note changements/<branche>.md (FR + EN) seulement si un joueur peut voir la différence ; pour des tests ou de l\'outillage, aucune.',
     '4. Ne lance PAS npm run fusionner : le superviseur de la réparation le fait après toi et te dira s\'il échoue.',
     '',
@@ -446,10 +462,19 @@ function executer(exe, args, { cwd, env = process.env, entree, journal, continue
   });
 }
 
+/** L'environnement de la session Claude de la réparation. */
+export function envClaude(base = process.env) {
+  const env = { ...base };
+  for (const k of ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SSE_PORT', 'NODE_TEST_CONTEXT']) delete env[k];
+  // claude -p arrête ses tâches de fond 10 min après son dernier tour : le 24/12/2026, il a coupé les contrôles de la
+  // réparation, qui attendaient leurs jetons. Elles vont à leur terme ; c'est le délai du superviseur qui borne la session.
+  env.CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS = '0';
+  return env;
+}
+
 /** Un tour de la session Claude : rend { code, cout, resultat, interrompu }. Le flux complet va dans <journal>.jsonl. */
 export async function lancerClaude({ cwd, consigne, sessionId, reprise, budgetUsd, journal, continuer }) {
-  const env = { ...process.env };
-  for (const k of ['CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT', 'CLAUDE_CODE_SSE_PORT', 'NODE_TEST_CONTEXT']) delete env[k];
+  const env = envClaude();
   const brut = journal.replace(/\.txt$/, '.jsonl');
   let cout = 0;
   let resultat = '';
@@ -514,7 +539,8 @@ export async function superviser({ main = mainDir(), dir = coordinationDir(main)
   const fusionner = deps.fusionner ?? lancerFusionner;
   const installer = deps.npmCi ?? npmCi;
   const notifier = deps.notifier ?? notifierMainteneur;
-  const limite = Date.parse(rep0.limite);
+  const maintenant = deps.maintenant ?? Date.now;
+  let limite = Date.parse(rep0.limite);
   const journal = rep0.journal;
   fs.mkdirSync(path.dirname(journal), { recursive: true });
   const log = (t) => fs.appendFileSync(journal, `[${new Date().toLocaleTimeString('fr-FR')}] ${t}\n`);
@@ -522,7 +548,23 @@ export async function superviser({ main = mainDir(), dir = coordinationDir(main)
     const r = readReparation(dir);
     return r?.id === id && r.etat === 'en-cours';
   };
-  const continuer = () => actif() && Date.now() < limite;
+  // Le délai ne compte que le temps où le poste est éveillé : un saut d'horloge entre deux battements est une veille.
+  let dernier = maintenant();
+  const horloge = () => {
+    const t = maintenant();
+    const saut = t - dernier;
+    dernier = t;
+    if (saut > SAUT_VEILLE_MS) {
+      limite += saut;
+      majReparation(dir, id, { limite: iso(limite) }, { si: ['en-cours'] });
+      log(`Poste en veille pendant ${Math.round(saut / 60_000)} min : ce temps ne compte pas, abandon repoussé à ${hhmm(limite)}.`);
+    }
+    return t;
+  };
+  const depasse = () => horloge() >= limite;
+  const battement = setInterval(horloge, 15_000);
+  battement.unref();
+  const continuer = () => actif() && !depasse();
   const echec = (raison) => {
     log(`Abandon : ${raison}.`);
     terminer(dir, 'echec', raison, { notifier });
@@ -544,7 +586,7 @@ export async function superviser({ main = mainDir(), dir = coordinationDir(main)
     let consigne = brief;
     for (let tour = 1; tour <= TOURS_REPARATION; tour++) {
       if (!actif()) return 0;
-      if (Date.now() >= limite) return echec(`délai de ${DELAI_REPARATION_MS / 3600_000} h dépassé`);
+      if (depasse()) return echec(`délai de ${DELAI_REPARATION_MS / 3600_000} h dépassé`);
       const restant = rep0.budgetUsd - cout;
       if (restant < 0.5) return echec(`plafond de ${rep0.budgetUsd} $ atteint`);
       log(`Session Claude, tour ${tour}/${TOURS_REPARATION} (budget restant ${restant.toFixed(2)} $).`);
@@ -552,7 +594,7 @@ export async function superviser({ main = mainDir(), dir = coordinationDir(main)
       cout += r.cout ?? 0;
       majReparation(dir, id, { coutUsd: Number(cout.toFixed(2)), tours: tour, sessionId });
       if (!actif()) return 0;
-      if (r.interrompu || Date.now() >= limite) return echec(`délai de ${DELAI_REPARATION_MS / 3600_000} h dépassé pendant la session Claude`);
+      if (r.interrompu || depasse()) return echec(`délai de ${DELAI_REPARATION_MS / 3600_000} h dépassé pendant la session Claude`);
       const commits = Number(git(['rev-list', '--count', `${BASE}..HEAD`], wt));
       const sale = git(['status', '--porcelain', '--untracked-files=no'], wt);
       if (!commits && !sale) return echec(`aucune correction commitée${r.resultat ? ` (${r.resultat.replace(/\s+/g, ' ').slice(0, 200)})` : ''}`);
@@ -572,12 +614,14 @@ export async function superviser({ main = mainDir(), dir = coordinationDir(main)
         log('Fusionnée : le train repasse la suite lente pour lever l\'arrêt.');
         return 0;
       }
-      if (f.interrompu || Date.now() >= limite) return echec(`délai de ${DELAI_REPARATION_MS / 3600_000} h dépassé pendant la fusion`);
+      if (f.interrompu || depasse()) return echec(`délai de ${DELAI_REPARATION_MS / 3600_000} h dépassé pendant la fusion`);
       consigne = `npm run fusionner n'a pas fusionné ta branche (code ${f.code}). Fin de sa sortie :\n\n${f.fin.slice(-3000)}\n\nCorrige la cause sur cette branche, commite, puis fais ton résumé.`;
     }
     return echec(`${TOURS_REPARATION} tours sans fusion`);
   } catch (error) {
     return echec(`erreur du superviseur : ${error.message}`);
+  } finally {
+    clearInterval(battement);
   }
 }
 

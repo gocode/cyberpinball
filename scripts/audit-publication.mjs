@@ -25,7 +25,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { internalTermList, isPublicNote, publicNoteTerms, termExamplesProblems } from './termes-internes.mjs';
+import { internalTermList, isPublicManual, isPublicNote, publicNoteTerms, termExamplesProblems } from './termes-internes.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -288,7 +288,7 @@ export function auditRepository({ commits } = {}) {
     const buffer = fs.readFileSync(full);
     if (buffer.includes(0)) continue;
     const text = buffer.toString('utf8');
-    for (const f of [...auditText(text, names, { emails: !THIRD_PARTY.test(file) }), ...internalReferences(file, text, places), ...internalImports(file, text), ...outsideReferences(file, text), ...workTraces(file, text), ...internalMentions(text, patterns), ...(isPublicNote(file) ? publicNoteTerms(file, text, terms) : [])]) problems.push(`${file}:${f.line} : ${f.what} (${f.excerpt})`);
+    for (const f of [...auditText(text, names, { emails: !THIRD_PARTY.test(file) }), ...internalReferences(file, text, places), ...internalImports(file, text), ...outsideReferences(file, text), ...workTraces(file, text), ...internalMentions(text, patterns), ...(isPublicNote(file) || isPublicManual(file) ? publicNoteTerms(file, text, terms) : [])]) problems.push(`${file}:${f.line} : ${f.what} (${f.excerpt})`);
   }
   if (commits) {
     const log = execFileSync('git', ['log', '--format=%H%x00%an <%ae>%x00%cn <%ce>%x00%B%x01', commits], { cwd: repo, encoding: 'utf8' });

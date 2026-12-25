@@ -782,6 +782,42 @@ test('série 34 : en pause, les sons de la table se figent avec la partie et rep
     assert.ok(fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', doc), 'utf8').includes('33-sons-de-la-table-figes-en-pause.patch'), doc + ' décrit le correctif');
 });
 
+test('série 35 : en pause, la bille qui roule d’un PuP-Pack s’arrête avec la partie (VPX prévient les plugins)', () => {
+  // 23/12/2026 : la série 34 fige les deux moteurs audio de VPX, pas les sorties des plugins. Le plugin PuP relance sa boucle de
+  // bille (PuPSound "ballroll0.wav", tables PinEvent V2) toutes les 50 ms et met en file des tranches au dernier volume tant que
+  // le script n'arrête pas la bille (vitesse 0) ; en pause les timers du script sont arrêtés, la bille roulait donc sans fin.
+  // VPX diffuse maintenant un événement de pause aux plugins, que le plugin PuP lit pour fermer ses flux de bille.
+  const diff = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs', '34-pup-bille-qui-roule-figee-en-pause.patch'), 'utf8');
+  assert.doesNotMatch(diff, /\r/, 'fins de ligne LF, comme les sources');
+  assert.match(diff, /Added by Cyber Pinball, \d{4}-\d{2}-\d{2} \(patched Cyber Pinball 35\)/);
+  assert.deepEqual([...diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]), [
+    'plugins/plugins/VPXPlugin.h', 'plugins/pup/PUPManager.cpp', 'plugins/pup/PUPManager.h', 'plugins/pup/PUPSound.cpp', 'plugins/pup/PUPSound.h', 'src/core/player.cpp', 'src/core/player.h',
+  ]);
+  const removed = diff.split('\n').filter((l) => /^-(?!--)/.test(l)).map((l) => l.slice(1)).join('\n');
+  assert.equal(removed.trim(), '', 'rien de retiré : le correctif ajoute un événement, il ne change aucun autre comportement');
+  const added = diff.split('\n').filter((l) => /^\+(?!\+\+)/.test(l)).map((l) => l.slice(1)).join('\n');
+  // L'événement et sa structure sont publics (VPXPlugin.h) : « 0 = en pause, 1 = reprise ».
+  assert.ok(added.includes('#define VPXPI_EVT_ON_PLAY_STATE_CHANGED "OnPlayStateChanged"') && added.includes('} VPXPlayStateEvent;'));
+  // VPX le diffuse aux deux endroits où la série 34 fige et relance les sons, et nulle part ailleurs : pas pour la pause du démarrage
+  // (avant la première image, l'identifiant de message n'existe pas encore), dans l'ordre de SetPlayState (reprise puis pause).
+  const resume = added.indexOf('VPXPlayStateEvent playState { 1 };');
+  const pause = added.indexOf('VPXPlayStateEvent playState { 0 };');
+  assert.ok(resume >= 0 && pause > resume, 'reprise puis pause, comme les sons de la table dans SetPlayState');
+  assert.equal(added.split('BroadcastVPXMsg(m_onPlayStateChangedMsgId, &playState)').length - 1, 2, 'une diffusion à la pause, une à la reprise');
+  assert.ok(added.includes('m_onPlayStateChangedMsgId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_ON_PLAY_STATE_CHANGED);') && added.includes('msgApi->ReleaseMsgID(m_onPlayStateChangedMsgId);'));
+  // Le plugin PuP s'abonne et se désabonne (jamais de rappel vers un gestionnaire détruit), puis lit l'état.
+  assert.ok(added.includes('SubscribeMsg(m_endpointId, m_onPlayStateChangedId, OnPlayStateChanged, this)') && added.includes('UnsubscribeMsg(m_onPlayStateChangedId, OnPlayStateChanged, this)'));
+  assert.ok(added.includes('m_sounds.SetPaused(static_cast<const VPXPlayStateEvent*>(msgData)->isPlaying == 0)'));
+  // Pas de supposition sur la table : à la pause les flux de bille sont fermés (le son en file est jeté), la boucle ne met plus rien
+  // en file, et à la reprise elle repart de maintenant avec les dernières valeurs, jusqu'à ce que le script envoie les siennes.
+  assert.ok(added.includes('StopAudioStream(roll.streamId);') && added.includes('roll.queuedUntil = {};'));
+  assert.match(added, /if \(m_paused\)\s*\{\s*m_pManager->RunLater\(kChunk, \[this, slot, generation\]\(\) \{ LoopBallRoll\(slot, generation\); \}\);\s*return;\s*\}/);
+  // Le journal de VPX dit chaque pause et chaque reprise du plugin : c'est ce qu'on relit après un essai sur une borne.
+  assert.ok(added.includes('"Sound bank {}: ball rolls playing={}", paused ? "paused" : "resumed"'));
+  for (const doc of ['LISEZMOI.md', 'README.md'])
+    assert.ok(fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', doc), 'utf8').includes('34-pup-bille-qui-roule-figee-en-pause.patch'), doc + ' décrit le correctif');
+});
+
 test('série 27 : les variables globales du script lues pendant la partie, pour le score des tables sans ROM', () => {
   // 13/12/2026 : une table originale (Big Lebowski, The Matrix, Goonies…) ne gardait que le score entré à son tableau
   // d'honneur. VPX lit, sur le fil du script, les variables demandées par CYBERPINBALL_SCRIPT_VARS et écrit leurs valeurs

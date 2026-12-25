@@ -1,5 +1,6 @@
 // Jetons de processus de tests (jetons-tests.mjs) : le plafond est partagé par toutes les suites du poste, et les jetons
-// d'un processus mort ou échu sont repris. Sans git (dossier temporaire passé en `dir`) ; lance un node qui s'arrête aussitôt.
+// d'un processus mort ou échu sont repris. Dossier temporaire passé en `dir` (git seulement pour le nom d'une branche de
+// réparation, dans un dépôt vide) ; lance un node qui s'arrête aussitôt.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -7,7 +8,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { estTrain, jetonsMax, jetonsTenus, prendreJetons, sousSuite, totalTenu, JETONS_PARENT, TRAIN_PID } from './jetons-tests.mjs';
-import { trainWaiting } from './coordination.mjs';
+import { estReparation, trainWaiting } from './coordination.mjs';
 
 const dossier = () => fs.mkdtempSync(path.join(os.tmpdir(), 'jetons-'));
 const sansParent = { parent: false };
@@ -134,11 +135,44 @@ test('le train passe avant : tant qu il attend des jetons, les séries des branc
     assert.equal(duTrain.n, 10, 'les jetons libérés vont au train, pas à la branche arrivée entre-temps');
     assert.equal(trainWaiting(base), false, 'jetons obtenus : marqueur retiré');
     assert.equal(autre, undefined, 'la branche attend la fin du train');
-    assert.match(dits.join('\n'), /le train de fusion attend des jetons/);
+    assert.match(dits.join('\n'), /le train de fusion ou la réparation de son arrêt attend des jetons/);
     duTrain.rendre();
     await seconde;
     assert.equal(autre.n, 4, 'train fini : la branche passe');
     autre.rendre();
+  } finally {
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('la branche de réparation du train à l arrêt passe avant les autres, comme le train', async () => {
+  // 24/12/2026 : les contrôles de la réparation attendaient les 10 jetons d'une branche qui ne pouvait de toute façon pas fusionner.
+  const base = dossier();
+  const dir = path.join(base, 'jetons');
+  fs.mkdirSync(dir);
+  const depot = path.join(base, 'depot');
+  fs.mkdirSync(depot);
+  spawnSync('git', ['init', '-q', '-b', 'claude/reparation-essai'], { cwd: depot, windowsHide: true });
+  try {
+    const manuelle = path.join(base, 'reparation-manuelle.json');
+    fs.writeFileSync(manuelle, JSON.stringify({ branche: 'claude/reparation-essai' }));
+    assert.equal(estReparation(depot, base), true);
+    const ordre = [];
+    const branche = await prendreJetons({ dir, voulu: 10, max: 10, quoi: 'branche', ...sansParent, train: false });
+    const reparation = prendreJetons({ cwd: depot, dir, voulu: 6, max: 10, quoi: 'réparation', pause: 20, ...sansParent }).then((r) => (ordre.push('réparation'), r));
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(trainWaiting(base), true, 'la réparation dit qu elle attend');
+    const autre = prendreJetons({ dir, voulu: 10, min: 10, max: 10, quoi: 'autre branche', pause: 20, ...sansParent, train: false }).then((r) => (ordre.push('autre'), r));
+    await new Promise((r) => setTimeout(r, 100));
+    branche.rendre();
+    const r = await reparation;
+    assert.equal(r.n, 6);
+    assert.deepEqual(ordre, ['réparation'], 'les jetons libérés vont à la réparation');
+    r.rendre();
+    (await autre).rendre();
+    // Fusionnée : plus de priorité.
+    fs.writeFileSync(manuelle, JSON.stringify({ branche: 'claude/reparation-essai', fusionnee: 'abc' }));
+    assert.equal(estReparation(depot, base), false);
   } finally {
     fs.rmSync(base, { recursive: true, force: true });
   }

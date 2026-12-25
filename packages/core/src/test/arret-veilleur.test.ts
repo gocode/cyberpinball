@@ -23,6 +23,14 @@ const alive = (pid: number): boolean => {
     return false;
   }
 };
+/** Arrêt en fin d'essai : un processus qui finit entre le test de vie et l'arrêt lèverait ESRCH et ferait tomber le test. */
+const kill = (pid: number): void => {
+  try {
+    process.kill(pid, 'SIGKILL');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ESRCH') throw error;
+  }
+};
 
 const until = async (what: () => boolean, ms = 20_000): Promise<boolean> => {
   for (const end = Date.now() + ms; Date.now() < end; ) {
@@ -80,8 +88,8 @@ test('arrêt du veilleur : son enfant (l’application qui demande l’arrêt) s
     assert.ok(await until(() => fs.existsSync(survived)), 'l’application, enfant du veilleur, vit encore après son arrêt');
     assert.ok(alive(appPid), 'processus de l’application toujours là');
   } finally {
-    if (alive(watcherPid)) process.kill(watcherPid, 'SIGKILL');
-    if (appPid && alive(appPid)) process.kill(appPid, 'SIGKILL');
+    kill(watcherPid);
+    if (appPid) kill(appPid);
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

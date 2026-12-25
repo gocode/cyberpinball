@@ -28,7 +28,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  APRES_TESTS_MS, DUREE_FUSION_MS, REPO, BASE, announce, coordinationDir, currentBranch, expectedSuiteMs, git, lockHolder,
+  APRES_TESTS_MS, DUREE_FUSION_MS, REPO, BASE, announce, coordinationDir, currentBranch, estReparation, expectedSuiteMs, git, lockHolder,
   markTrainWaiting, readDurations, readFlaky, recordDuration, sleep, trainWaiting, tryLock, withdraw, workFingerprint, writeCertificate,
 } from './coordination.mjs';
 import { TEST_TIMEOUT_MS, printControles, rerunAlone, runControles, runSerie } from './controles.mjs';
@@ -70,7 +70,7 @@ export async function prendrePlace({ dir, branche, expected, train = false, say 
       note({ etape: 'attente-suite', finPrevue: iso(Math.max(firstEnd, Date.now()) + expected + DUREE_FUSION_MS) });
       const key = `${laisse}:${holders.map((h) => h.pid).join(',')}`;
       if (told !== key) {
-        say(laisse ? `Le train attend une place de vérification ou des jetons de tests : je lui laisse la place (${holders.length} en cours, vers ${hhmm(firstEnd)}).` : `${holders.length} vérifications tournent déjà (${holders.map((h) => h.branche ?? '?').join(', ')}) : attente d'une place, vers ${hhmm(firstEnd)}.`);
+        say(laisse ? `Le train (ou la réparation de son arrêt) attend une place de vérification ou des jetons de tests : je lui laisse la place (${holders.length} en cours, vers ${hhmm(firstEnd)}).` : `${holders.length} vérifications tournent déjà (${holders.map((h) => h.branche ?? '?').join(', ')}) : attente d'une place, vers ${hhmm(firstEnd)}.`);
         told = key;
       }
       await sleep(pause);
@@ -127,7 +127,8 @@ export async function runAvantFusion({ cwd = REPO, say = console.log, complete =
   say(!lents ? `Porte du lot ${branche} : contrôles express${testsRapides ? ' et tests rapides' : ' (arbre déjà certifié, sans tests rapides)'}, sans les tests lents (ils passent après la publication).` : complete ? `Suite complète de ${branche}${testsRapides ? '' : ' sans tests rapides (compilation, traductions, audit, puis tous les tests lents)'}.` : `Vérification de la branche ${branche} : contrôles express et tests rapides qu'elle touche, puis les tests lents qu'elle touche (tous passent ensuite dans le train).`);
   // Au plus SUITES_SIMULTANEES vérifications à la fois sur la machine, contrôles express compris :
   // trois ou quatre suites menées ensemble mettaient le processeur à 100 % (21/11/2026).
-  const release = await prendrePlace({ dir, branche, expected, train, say, note, pause: 10_000 });
+  // La branche de réparation du train à l'arrêt passe avant les autres, comme le train (coordination.mjs, estReparation).
+  const release = await prendrePlace({ dir, branche, expected, train: train || estReparation(cwd, dir), say, note, pause: 10_000 });
   const started = Date.now();
   // Le travail vérifié est fixé ICI, avant tout contrôle : le certificat porte sur ce commit et cette empreinte, jamais
   // sur ce que HEAD est devenu à la fin. Un commit ou une intégration de proto/ecrans faits pendant les tests étaient

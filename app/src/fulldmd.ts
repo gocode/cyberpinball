@@ -9,6 +9,7 @@ import {
   agreeingFrame,
   applyOps,
   b2sCacheDir,
+  b2sHasDmdDisplay,
   b2sImages,
   cachedFrame,
   companion,
@@ -32,6 +33,7 @@ import {
 } from '@cyberpinball/core';
 import type { FrontGrilleDmdMargin } from '@cyberpinball/core';
 import type { Converter } from './media-convert';
+import { vpxB2sOverlays } from './vpx-plugins';
 
 /**
  * Cadre du DMD dans un média FullDMD : gardé d'une fois sur l'autre, sinon cherché (un PNG
@@ -60,12 +62,16 @@ export async function mediaFrame(media: string, dataDir: string, converter?: Pic
 }
 
 /** Le .directb2s de la table a une image FullDMD (DMDImage) : le plugin B2S habille lui-même la fenêtre du DMD. */
-export async function b2sFullDmd(entry: TableEntry, dataDir: string): Promise<boolean> {
+export async function b2sFullDmd(entry: TableEntry, dataDir: string, opts: { vpxVersion?: string; facts?: ScriptFacts } = {}): Promise<boolean> {
   const base = path.basename(entry.file).replace(/\.vpx$/i, '');
   const file = companion(entry.folder, base, entry.id.includes('/'), '.directb2s');
   if (!file) return false;
   try {
-    return Boolean((await b2sImages(file, b2sCacheDir(dataDir))).dmd);
+    const images = await b2sImages(file, b2sCacheDir(dataDir));
+    if (!images.dmd) return false;
+    // VPX 10.9 n'incruste plus les points dans cette image (vpxB2sOverlays) : elle ne « habille » la fenêtre que si ses
+    // afficheurs portent le score ; sinon la découpe resterait noire (brentgl #29), le cadre du média FullDMD de la table sert.
+    return vpxB2sOverlays(opts.vpxVersion) || Boolean(images.dmdScore && opts.facts?.usesPinmame) || (await b2sHasDmdDisplay(file));
   } catch {
     return false;
   }
@@ -77,6 +83,8 @@ export interface DressContext {
   cabinet: Cabinet | undefined;
   facts: ScriptFacts | undefined;
   converter?: Pick<Converter, 'mediaFrames'>;
+  /** Version du VPX de la partie : sans elle, le plugin B2S est supposé incruster le DMD (10.8.1). */
+  vpxVersion?: string;
   /** Réglage « Fond du FullDMD » : seule la partie de VPX le passe (le DMD dans la bande du fond). */
   backdrop?: FullDmdBackdropMode;
   /** Grille du fronton réglée sur « DMD seul » : le DMD de la partie occupe toute sa zone, sans habillage FullDMD. */
@@ -95,7 +103,7 @@ export async function analyseDressing(entry: TableEntry, ctx: DressContext): Pro
     root: ctx.root,
     cabinet: ctx.cabinet,
     facts: ctx.facts,
-    b2sFullDmd: await b2sFullDmd(entry, ctx.dataDir),
+    b2sFullDmd: await b2sFullDmd(entry, ctx.dataDir, { vpxVersion: ctx.vpxVersion, facts: ctx.facts }),
     frameOf: () => frame,
     backdrop: ctx.backdrop,
   });

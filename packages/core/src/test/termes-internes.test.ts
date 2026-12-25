@@ -19,6 +19,7 @@ interface Termes {
   internalTerms(text: string, list?: List): Found[];
   termExamplesProblems(list?: List): string[];
   isPublicNote(file: string): boolean;
+  isPublicManual(file: string): boolean;
   publicNoteTerms(file: string, text: string, list?: List): Found[];
   releaseNoteProblems(value: unknown, list?: List): string[];
 }
@@ -35,6 +36,7 @@ const FICTIVE = `# liste fictive
 terme: \\boutil-zorg\\b
 terme-casse: \\bZORBLAX\\b
 terme: ^- Zut\\b
+notes: \\bseul-aux-notes\\b
 refuse: Le Outil-Zorg tourne.
 accepte: Le zorblax est un mot courant.
 `;
@@ -42,7 +44,7 @@ accepte: Le zorblax est un mot courant.
 test('la liste se lit : termes, exemples, casse et lignes illisibles', async () => {
   const { internalTermList } = await load();
   const list = internalTermList(listFile(FICTIVE));
-  assert.equal(list.terms.length, 3);
+  assert.equal(list.terms.length, 4);
   assert.equal(list.examples.length, 2);
   assert.throws(() => internalTermList(listFile('n importe quoi')), /illisible/);
   assert.throws(() => internalTermList(listFile('truc: x')), /inconnue/);
@@ -79,12 +81,13 @@ test('les notes de version (français, anglais, flux précédent) sont toutes co
 });
 
 test('la vraie liste : ses exemples tiennent, et les textes publics du dépôt n\'en contiennent aucun terme', async (t) => {
-  const { TERMS_FILE, internalTermList, termExamplesProblems, publicNoteTerms, isPublicNote } = await load();
+  const { TERMS_FILE, internalTermList, termExamplesProblems, publicNoteTerms, isPublicNote, isPublicManual } = await load();
   if (!fs.existsSync(TERMS_FILE)) return t.skip('interne/termes-internes.txt absent (dépôt public) : rien à contrôler');
   const list = internalTermList();
   assert.ok(list.terms.length > 10 && list.examples.some((e) => e.kind === 'refuse') && list.examples.some((e) => e.kind === 'accepte'));
   assert.deepEqual(termExamplesProblems(list), []);
-  const files = ['CHANGELOG.md', 'CHANGELOG.en.md', 'packages/core/src/news.ts'];
+  const files = ['CHANGELOG.md', 'CHANGELOG.en.md', 'packages/core/src/news.ts', 'docs/manuel.md', 'docs/manual.md'];
+  for (const d of ['docs/manuel', 'docs/manual']) for (const f of fs.readdirSync(path.join(REPO_ROOT, d))) if (isPublicManual(`${d}/${f}`)) files.push(`${d}/${f}`);
   const dir = path.join(REPO_ROOT, 'changements');
   if (fs.existsSync(dir)) for (const f of fs.readdirSync(dir)) if (isPublicNote(`changements/${f}`)) files.push(`changements/${f}`);
   const problems: string[] = [];
@@ -93,4 +96,14 @@ test('la vraie liste : ses exemples tiennent, et les textes publics du dépôt n
     for (const p of publicNoteTerms(f, text, list)) problems.push(`${f}:${p.line} (${p.excerpt})`);
   }
   assert.deepEqual(problems, []);
+});
+
+test('les manuels publiés sont contrôlés, sans les termes réservés aux notes', async () => {
+  const { internalTermList, isPublicManual, publicNoteTerms } = await load();
+  for (const f of ['docs/manuel.md', 'docs/manual.md', 'docs/manuel/demarrer.md', 'docs/manual/getting-started.md']) assert.ok(isPublicManual(f), f);
+  for (const f of ['docs/manuel/images/x.png', 'docs/features.md', 'README.md', 'docs/manuel/a/b.md']) assert.ok(!isPublicManual(f), f);
+  const list = internalTermList(listFile(FICTIVE));
+  const text = 'Un outil-zorg et un seul-aux-notes.';
+  assert.deepEqual(publicNoteTerms('docs/manuel/x.md', text, list).map((f) => f.excerpt), ['outil-zorg']);
+  assert.deepEqual(publicNoteTerms('changements/x.md', text, list).map((f) => f.excerpt), ['outil-zorg', 'seul-aux-notes']);
 });

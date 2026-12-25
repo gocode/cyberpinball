@@ -210,7 +210,7 @@ test('vérification de branche : tant que le train attend une place, elle ne pre
     await new Promise((r) => setTimeout(r, 300));
     assert.equal(prise, false, 'la branche ne prend pas la place libre tant que le train attend');
     assert.equal(fs.existsSync(slots[2]), false, 'la troisième place est restée libre pour le train');
-    assert.ok(messages.some((m) => /Le train attend une place de vérification ou des jetons/.test(m)), messages.join('\n'));
+    assert.ok(messages.some((m) => /Le train \(ou la réparation de son arrêt\) attend une place de vérification ou des jetons/.test(m)), messages.join('\n'));
     // Le train, lui, la prend aussitôt, et son marqueur disparaît.
     const train = await prendrePlace({ dir, branche: 'train', expected: 60_000, train: true, say, pause: 20 });
     assert.ok(fs.existsSync(slots[2]), 'le train a la troisième place');

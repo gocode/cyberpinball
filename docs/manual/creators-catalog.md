@@ -67,7 +67,7 @@ The gallery also accepts animated images (GIF or animated WebP, 1 MB, 1280 px on
 A creation can show up to three short preview videos (MP4 or WebM, at most 12 MB and 20 seconds) that stay with the creator: they give the direct https link, and the cabinet reads its size, fingerprint and duration at submission.
 The cabinet plays a video in a loop, without sound, only when it is on screen and never during a game; it is kept on the PC only after its fingerprint is checked, and as long as it is not playing, or if it fails, the gallery's still image stays displayed.
 Cabinets from before these additions ignore them and keep the still-image gallery.
-On the service side, each image is reread before being kept (real type, dimensions, weight, no metadata) and limited per account; until the creation is approved, only its creator and the team's console see it.
+On the service side, each image is reread before being kept (real type, dimensions, weight, no metadata) and limited per account; until the creation is approved, only its creator sees it.
 A refused or removed creation has its images erased, and an hourly cleanup removes orphan images.
 The image storage stays closed until the service has its dedicated access: without it, the gallery is unavailable and the rest of the Catalog works.
 Previews already linked to files remain displayed after the gallery.

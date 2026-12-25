@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { IniDocument } from '../ini';
-import { decideDisplays, firstShown, legacyDisplayChoices, iniWithDisplayKeys, vpxDisplaySettings, type DisplayPlan, type DisplayChoices, type DisplayFacts } from '../medias-partie';
+import { decideDisplays, emptyCutoutLine, firstShown, legacyDisplayChoices, iniWithDisplayKeys, vpxDisplaySettings, type DisplayPlan, type DisplayChoices, type DisplayFacts } from '../medias-partie';
 
 type Over = { [K in keyof DisplayFacts]?: NonNullable<DisplayFacts[K]> extends object ? Partial<NonNullable<DisplayFacts[K]>> : DisplayFacts[K] };
 
@@ -129,6 +129,68 @@ test('D4 : FullDMD du .directb2s sans afficheurs, les points y sont incrustés',
   const plan = decideDisplays(f);
   assert.equal(plan.dmd.rule, 'D4');
   assert.equal(vpxDisplaySettings(plan, f).keys['Plugin.B2S']!.ScoreViewDMDOverlay, '1');
+});
+
+test('VPX 10.9 (brentgl #29) : le .directb2s ne reçoit plus les points, son image FullDMD est masquée et les points vont dans le cadre du média', () => {
+  const f = { ...facts({ b2s: { fullDmd: true }, media: { fullDmdFrame: true } }), b2sOverlay: false };
+  const plan = decideDisplays(f);
+  assert.equal(plan.dmd.rule, 'D5');
+  assert.deepEqual(ids(plan, 'dmd'), ['b2s(masqué)', 'points', 'fond']);
+  assert.equal(firstShown(plan.dmd)?.id, 'points');
+  const s = vpxDisplaySettings(plan, f);
+  assert.equal(s.dressing, true);
+  assert.equal(s.keys.ScoreView!['Priority.B2S'], '-1');
+  assert.equal(s.keys['Plugin.B2S']!.ScoreViewDMDOverlay, undefined);
+  assert.equal(emptyCutoutLine(f, plan), undefined);
+});
+
+test('VPX 10.9 : sans cadre dans le média FullDMD, rien ne change (D4) et la découpe possiblement vide est dite au journal', () => {
+  for (const media of [{ fullDmd: false }, { fullDmd: true, fullDmdFrame: false }]) {
+    const f = { ...facts({ b2s: { fullDmd: true }, media }), b2sOverlay: false };
+    const plan = decideDisplays(f);
+    assert.equal(plan.dmd.rule, 'D4');
+    assert.equal(firstShown(plan.dmd)?.id, 'b2s');
+    assert.match(emptyCutoutLine(f, plan) ?? '', /découpe du DMD vide/);
+  }
+});
+
+test('VPX 10.9 : un .directb2s qui porte son propre <DMD> garde la fenêtre comme avant, même avec un cadre', () => {
+  const f = { ...facts({ b2s: { fullDmd: true, ownDmd: true }, media: { fullDmdFrame: true } }), b2sOverlay: false };
+  const plan = decideDisplays(f);
+  assert.equal(plan.dmd.rule, 'D4');
+  assert.deepEqual(ids(plan, 'dmd'), ['b2s', 'points', 'fond']);
+  assert.equal(emptyCutoutLine(f, plan), undefined);
+  assert.equal(vpxDisplaySettings(plan, f).dressing, false);
+});
+
+test('VPX 10.8.1, tables sans .directb2s FullDMD : décision identique avec ou sans b2sOverlay', () => {
+  const cases = [facts(), facts({ media: { fullDmdFrame: true } }), facts({ b2s: { fullDmd: true } }), facts({ b2s: { fullDmd: true }, media: { fullDmdFrame: true } }), facts({ pack: { dmd: true } }), facts({ cabinet: { dmd: 'dmd41' } })];
+  for (const f of cases) {
+    const legacy = decideDisplays({ ...f, b2sOverlay: true });
+    assert.deepEqual(decideDisplays(f), legacy);
+    if (!f.b2s?.fullDmd) assert.deepEqual(decideDisplays({ ...f, b2sOverlay: false }), legacy, 'sans .directb2s FullDMD, 10.9 ne change rien');
+  }
+});
+
+test('VPX 10.9 : le FullDMD du .directb2s dont les afficheurs portent le score reste seul (D1)', () => {
+  const f = { ...facts({ b2s: { fullDmd: true, fullDmdScore: true } }), b2sOverlay: false };
+  const plan = decideDisplays(f);
+  assert.equal(plan.dmd.rule, 'D1');
+  assert.equal(emptyCutoutLine(f, plan), undefined);
+});
+
+test('VPX 10.9 : le joueur qui montre l image du .directb2s lui-même, la découpe vide est dite au journal', () => {
+  const f = { ...facts({ b2s: { fullDmd: true }, media: { fullDmdFrame: true } }), b2sOverlay: false };
+  const plan = decideDisplays(f, { dmd: { order: ['b2s'], shown: ['b2s'] } });
+  assert.equal(firstShown(plan.dmd)?.id, 'b2s');
+  assert.match(emptyCutoutLine(f, plan) ?? '', /découpe du DMD vide/);
+});
+
+test('VPX 10.8.1 : l incrustation reste (D4) et la découpe n est pas vide', () => {
+  const f = { ...facts({ b2s: { fullDmd: true } }), b2sOverlay: true };
+  const plan = decideDisplays(f);
+  assert.equal(plan.dmd.rule, 'D4');
+  assert.equal(emptyCutoutLine(f, plan), undefined);
 });
 
 test('D5 : Star Wars, les points posés dans le cadre du média FullDMD', () => {

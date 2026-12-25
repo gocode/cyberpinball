@@ -15,6 +15,15 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.58 · 2026-12-25
+
+- VPX 10.9 d'essai : les fenêtres du fronton, du DMD et du topper s'ouvrent sur leur écran, même quand la partie prend le VPX d'essai pour une table alors que Cyber Pinball a démarré avec la 10.8.1 (le VPinballX.ini de la 10.9 recevait les noms d'écran de la 10.8.1, sans leur position).
+- Le VPinballX.ini d'essai ne reprend plus de la 10.8.1 ses écrans ni l'activation de ses plugins ; ceux déjà abîmés sont réparés une fois, et Cyber Pinball réécrit les écrans au format de la 10.9 avant la partie.
+- VPX 10.9 : sur une table dont le .directb2s a une image FullDMD à cadre (Attack from Mars, SpongeBob...), le DMD s'affiche de nouveau dans la découpe du cadre au lieu de rester noir. Le plugin B2S de 10.9 n'incruste plus les points dans cette image ; Cyber Pinball la masque et pose le DMD dans le cadre du média FullDMD de la table, comme pour une table sans .directb2s.
+- Le journal de partie dit "découpe du DMD vide" quand l'image FullDMD du .directb2s est montrée sans DMD (choix enregistré dans les éléments affichés).
+- PuP-Pack sous VPX : en pause, le bruit de la bille qui roule d'un PuP-Pack s'arrête avec la partie et repart à la reprise, au lieu de rouler sans fin. VPX corrigé prévient maintenant les plugins quand la partie est mise en pause ou reprise (série 35). Les tables Future Pinball dont le PuP-Pack est joué par Cyber Pup (Masters of the Universe) n'en profitent pas encore : à venir.
+- Journal des parties Future Pinball avec Cyber Pup : la ligne "Cyber Pup … prêt" (écrans, son) s'écrit enfin, et les appels que Cyber Pup ne sait pas encore traiter y apparaissent comme prévu. Un événement de Cyber Pup mal formé ne peut plus provoquer d'erreur dans l'application : le journal le dit et la partie continue.
+
 ### 0.3.1-essai.53 · 2026-12-23
 
 - Après l'envoi d'un rapport (technique, message à l'équipe, rapport d'une table ou d'un plantage), l'écran de confirmation affiche ton numéro de borne, le même que dans la fiche technique, avec de quoi le donner si tu nous écris sur Facebook, YouTube ou le forum : l'équipe te retrouve ainsi tout de suite.

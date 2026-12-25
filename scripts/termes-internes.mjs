@@ -26,6 +26,7 @@ export function internalTermList(file = TERMS_FILE) {
     const [, kind, value] = m;
     if (kind === 'terme') list.terms.push(new RegExp(value, 'i'));
     else if (kind === 'terme-casse') list.terms.push(new RegExp(value));
+    else if (kind === 'notes' || kind === 'notes-casse') list.terms.push(Object.assign(new RegExp(value, kind === 'notes' ? 'i' : ''), { notesOnly: true }));
     else if (kind === 'refuse' || kind === 'accepte') list.examples.push({ kind, value });
     else throw new Error(`termes-internes.txt : sorte de ligne inconnue (${kind})`);
   }
@@ -33,10 +34,11 @@ export function internalTermList(file = TERMS_FILE) {
 }
 
 /** Constats d'un texte : [{ line, what, excerpt }], numéros de ligne à partir de 1. */
-export function internalTerms(text, list = internalTermList()) {
+export function internalTerms(text, list = internalTermList(), { manual = false } = {}) {
   const found = [];
   text.split(/\r?\n/).forEach((line, i) => {
     for (const re of list.terms) {
+      if (manual && re.notesOnly) continue;
       const m = re.exec(line);
       if (m) found.push({ line: i + 1, what: 'terme d\'outil interne ou de gestion du projet, à retirer du texte public (liste : termes-internes.txt)', excerpt: m[0] });
     }
@@ -54,8 +56,11 @@ export function termExamplesProblems(list = internalTermList()) {
   return problems;
 }
 
+/** Manuels publiés (FR et EN) : techniques, ils ont le droit à npm run, aux scripts et à la console du jeu, pas aux outils internes. */
+
 /** Fichiers de notes publiques (le LISEZMOI de changements/ décrit le processus et n'est pas une note). */
 const PUBLIC_NOTES = /^(?:CHANGELOG(?:\.en)?\.md|changements\/(?!LISEZMOI\.md$)[^/]+\.md|packages\/core\/src\/news\.ts)$/;
+export const isPublicManual = (file) => /^docs\/(?:manuel|manual)(?:\/[^/]+)?\.md$/.test(file.replace(/\\/g, '/'));
 export const isPublicNote = (file) => PUBLIC_NOTES.test(file.replace(/\\/g, '/'));
 
 /**
@@ -64,7 +69,7 @@ export const isPublicNote = (file) => PUBLIC_NOTES.test(file.replace(/\\/g, '/')
  */
 export function publicNoteTerms(file, text, list = internalTermList()) {
   const first = /^CHANGELOG/.test(file.replace(/\\/g, '/')) ? text.split(/\r?\n/).findIndex((l) => l.startsWith('## ')) : -1;
-  return internalTerms(text, list).filter((f) => f.line > Math.max(first, 0));
+  return internalTerms(text, list, { manual: isPublicManual(file) }).filter((f) => f.line > Math.max(first, 0));
 }
 
 /**

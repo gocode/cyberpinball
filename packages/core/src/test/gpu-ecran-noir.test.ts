@@ -1,8 +1,8 @@
 // Banc : un vrai processus GPU de Chromium qui tombe sous une fenêtre qui joue une vidéo (gpu-recover.ts).
 //
 // Fenêtre réelle (composition par le GPU, comme les écrans de la borne), posée hors de tous les écrans,
-// sans focus ni bouton dans la barre des tâches. La page joue une vidéo enregistrée sur place (MediaRecorder :
-// décodée comme une vidéo de table) sur un fond animé. Le GPU est arrêté (chrome://gpucrash, sinon tué) ;
+// sans focus ni bouton dans la barre des tâches. La page joue en boucle un fichier vidéo (video-essai.ts :
+// décodé comme une vidéo de table) sur un fond animé. Le GPU est arrêté (chrome://gpucrash, sinon tué) ;
 // une fois relancé, la mesure de gpu-recover.ts dit si la fenêtre se peint encore. En panne : elle est
 // rechargée, et doit alors se peindre. Le banc fixe deux choses : la mesure d'une fenêtre saine dit « ok »
 // (pas de rechargement pour rien), et après l'arrêt du GPU la fenêtre finit par se peindre.
@@ -15,6 +15,7 @@ import { test } from 'node:test';
 import { runElectron } from './electron-run';
 import { REPO_ROOT } from './i18n-scan';
 import { removeTempDir } from './temp-dir';
+import { copyVideoEssai } from './video-essai';
 
 function electronPath(): string | undefined {
   try {
@@ -27,23 +28,15 @@ const electron = process.platform === 'win32' ? electronPath() : undefined;
 
 const PAGE = String.raw`<!doctype html><html><body style="margin:0;background:#000;overflow:hidden">
 <canvas id="c" width="320" height="180" style="position:absolute;left:0;top:0;width:100%;height:100%"></canvas>
-<video id="v" muted playsinline style="position:absolute;left:10%;top:10%;width:80%;height:80%;object-fit:cover"></video>
+<video id="v" muted playsinline loop src="video-essai.webm" style="position:absolute;left:10%;top:10%;width:80%;height:80%;object-fit:cover"></video>
 <script>
 const c = document.getElementById('c');
 const g = c.getContext('2d');
 let t = 0;
 (function draw() { t++; g.fillStyle = 'hsl(' + (t * 3 % 360) + ',80%,50%)'; g.fillRect(0, 0, 320, 180); g.fillStyle = '#fff'; g.fillRect((t * 4) % 320, 60, 40, 60); requestAnimationFrame(draw); })();
-const rec = new MediaRecorder(c.captureStream(30), { mimeType: 'video/webm;codecs=vp9' });
-const parts = [];
-rec.ondataavailable = (e) => parts.push(e.data);
-rec.onstop = () => {
-  const v = document.getElementById('v');
-  v.src = URL.createObjectURL(new Blob(parts, { type: 'video/webm' }));
-  v.addEventListener('playing', () => { window.ready = true; }, { once: true });
-  v.play();
-};
-rec.start(250);
-setTimeout(() => rec.stop(), 9000);
+const v = document.getElementById('v');
+v.addEventListener('playing', () => { window.ready = true; }, { once: true });
+v.play().catch((e) => { window.playError = String(e); });
 </script></body></html>`;
 
 const BENCH = String.raw`
@@ -54,12 +47,18 @@ app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
 app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 app.on('window-all-closed', () => {});
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const say = (line) => console.log('BANC ' + line);
+const started = Date.now();
+const say = (line) => console.log('BANC ' + line + ' (à ' + Math.round((Date.now() - started) / 1000) + ' s)');
 async function ready(win, ms) {
   for (const end = Date.now() + ms; Date.now() < end; await sleep(250)) {
     if (await win.webContents.executeJavaScript('Boolean(window.ready)').catch(() => false)) return true;
   }
   return false;
+}
+// Ce que la page sait de sa vidéo quand elle ne se lance pas : la cause se lit dans l'échec lui-même.
+async function videoState(win) {
+  const state = await Promise.race([win.webContents.executeJavaScript('(() => { const v = document.getElementById("v"); return v && { readyState: v.readyState, networkState: v.networkState, paused: v.paused, time: v.currentTime, error: v.error && v.error.code + " " + v.error.message, playError: window.playError, frames: t }; })()').catch((e) => String(e)), sleep(5000).then(() => 'page sans réponse')]);
+  return JSON.stringify(state);
 }
 app.whenReady().then(async () => {
   try {
@@ -75,7 +74,7 @@ app.whenReady().then(async () => {
     const win = new BrowserWindow({ x: right + 4000, y: 0, width: 480, height: 270, show: false, frame: false, focusable: false, skipTaskbar: true, backgroundColor: '#000000', webPreferences: { backgroundThrottling: false } });
     win.showInactive();
     await win.loadFile(process.env.CP_PAGE);
-    if (!(await ready(win, 30000))) throw Error('vidéo jamais lancée');
+    if (!(await ready(win, 30000))) throw Error('vidéo jamais lancée : ' + await videoState(win));
     // Juste après le lancement de la vidéo, un PC chargé (suite complète) laisse parfois la page sans
     // réponse plus de 4 s : la mesure « avant » est reprise, comme le fait gpu-recover.ts (deux mesures).
     let before = await check('avant', win);
@@ -87,10 +86,11 @@ app.whenReady().then(async () => {
     crasher.loadURL('chrome://gpucrash').catch(() => {});
     let how = await Promise.race([gone, sleep(5000).then(() => undefined)]);
     if (!how) {
+      // Sous charge (vérification de nuit, 25/12/2026), l'arrêt du GPU se signale parfois après ces 5 s : le processus
+      // relevé est déjà mort ou absent, et le tuer levait ESRCH, qui faisait tomber le banc. Il reste à attendre le signal.
       const gpu = app.getAppMetrics().find((m) => m.type === 'GPU');
-      if (!gpu) throw Error('pas de processus GPU');
-      process.kill(gpu.pid);
-      how = await Promise.race([gone, sleep(5000).then(() => undefined)]);
+      if (gpu) try { process.kill(gpu.pid); } catch (e) { if (e.code !== 'ESRCH') throw e; }
+      how = await Promise.race([gone, sleep(20000).then(() => undefined)]);
     }
     if (!how) throw Error('le GPU ne s’est pas arrêté');
     say('GPU arrêté : ' + how);
@@ -105,7 +105,7 @@ app.whenReady().then(async () => {
     if (after !== 'ok' && after !== 'dark') {
       reloaded = true;
       win.webContents.reload();
-      if (!(await ready(win, 30000))) throw Error('vidéo jamais relancée après rechargement');
+      if (!(await ready(win, 30000))) throw Error('vidéo jamais relancée après rechargement : ' + await videoState(win));
       after = await check('après rechargement', win);
     }
     say('rechargée : ' + (reloaded ? 'oui' : 'non'));
@@ -122,6 +122,7 @@ test('GPU de Chromium arrêté sous une fenêtre qui joue une vidéo : mesurée 
     const page = path.join(dir, 'page.html');
     fs.writeFileSync(file, BENCH);
     fs.writeFileSync(page, PAGE);
+    copyVideoEssai(path.join(dir, 'video-essai.webm'));
     const env: NodeJS.ProcessEnv = {
       ...process.env,
       CP_DIR: dir,

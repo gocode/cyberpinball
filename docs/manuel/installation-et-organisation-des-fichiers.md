@@ -204,7 +204,7 @@ Tout se fait depuis le lanceur : double-clic sur `lanceur.cmd` (dossier `D:\wamp
 | --- | --- | --- |
 | Une fois, puis à l'expiration du jeton | `jeton` | Range le jeton GitHub (saisie masquée) dans `%USERPROFILE%\.cyberpinball\jeton-github.txt`, hors du dépôt |
 | Avant une version finale | `version` | Passe à la version suivante (correctif, `mineure` ou `majeure`), rassemble les nouveautés en attente (`changements/`) dans les deux CHANGELOG, les ouvre dans le Bloc-notes pour relecture, vérifie les nouveautés (autant en anglais qu'en français), puis enregistre « Version x.y.z » dans git |
-| Avant de publier, au besoin | `verifier` | `npm run avant-fusion` (contrôle de publication, tests, traductions) et nouveautés de la version |
+| Avant de publier, au besoin | `verifier` | `npm run audit` (contrôle de publication), `npm test` (tests, traductions) et nouveautés de la version |
 | Pour mettre en ligne | `publier` | Les deux installeurs, le flux signé, l'instantané du code sur GitHub, la release, puis la description du dépôt (15 à 20 min). Les bornes voient la version dès la fin |
 | Pour aller plus vite | `publier-leger` | Pareil avec l'installeur léger seul, celui que téléchargent les bornes (deux fois plus rapide) |
 | Après chaque fusion | `publier-rapide` | La préversion suivante, sans refaire les installeurs (1 à 2 min) : numéro pris après la plus haute étiquette de GitHub, nouveautés de `changements/` rassemblées dans les CHANGELOG, commit « Version … », puis l'application seule et le flux ; les bornes au même socle se mettent à jour en quelques secondes, les autres par les installeurs de la dernière publication complète. Refusée si Electron ou l'exécutable ont changé |
@@ -214,8 +214,6 @@ Tout se fait depuis le lanceur : double-clic sur `lanceur.cmd` (dossier `D:\wamp
 | Pour relire avant tout le monde | `publier-brouillon` | Release en brouillon : invisible des bornes jusqu'à « Publish release » sur GitHub |
 | Code seul, sans version | `envoyer` | Instantané du code sur `main`, sans release : les bornes ne voient rien |
 | Description du dépôt | `decrire` | Description et sujets du dépôt, tirés du `package.json` |
-| Avant une version délicate | `essai-maj` | Essai complet hors écran : installe une version, en publie une suivante sur un site local, met à jour et vérifie (15 min environ) |
-| Après un changement de la mise à jour légère | `essai-maj-legere` | Pareil en publication rapide : la borne reçoit le paquet léger, sans installeur (10 min environ) |
 | Sur cette borne, sans publier | `deployer` | Fabrique l'application et la copie dans `<racine>\app` (rapide, sans installeur) |
 
 Chaque publication demande une confirmation (« o ») avant d'envoyer quoi que ce soit, et s'arrête sans rien publier si les nouveautés manquent, si une modification n'est pas enregistrée dans git ou si le contrôle de publication trouve un secret.
@@ -273,7 +271,7 @@ Voir [scripts/telechargement-direct.mjs](../../scripts/telechargement-direct.mjs
 La clé privée n'est jamais dans le dépôt : `%USERPROFILE%\.cyberpinball\cle-publication-maj.pem`, ou `CYBERPINBALL_MAJ_CLE_PRIVEE`.
 **À sauvegarder hors du poste** : perdue, les bornes installées refuseraient toutes les mises à jour suivantes et devraient être réinstallées à la main.
 
-**Contrôle de publication** ([scripts/audit-publication.mjs](../../scripts/audit-publication.mjs), lancé par `npm run avant-fusion`, par l'envoi et par la publication ; `npm test` ne le lance plus depuis le 17/11/2026) : le dépôt étant public, il refuse dans les fichiers suivis, et dans les fichiers neufs pas encore ajoutés (ni ignorés) qui partiront au prochain commit, les clés privées, jetons (GitHub, OpenAI, AWS, Slack, Google), mots de passe écrits en clair, chemins d'un profil Windows (`C:\Users\<nom>`), adresses e-mail hors de sa liste (co-auteur des commits, auteurs des polices, exemples) et les noms d'une liste privée gardée hors du dépôt (`%USERPROFILE%\.cyberpinball\audit-noms.txt`, un par ligne, ou `CYBERPINBALL_AUDIT_NOMS`).
+**Contrôle de publication** ([scripts/audit-publication.mjs](../../scripts/audit-publication.mjs), lancé par `npm run audit`, par l'envoi et par la publication ; `npm test` ne le lance plus depuis le 17/11/2026) : le dépôt étant public, il refuse dans les fichiers suivis, et dans les fichiers neufs pas encore ajoutés (ni ignorés) qui partiront au prochain commit, les clés privées, jetons (GitHub, OpenAI, AWS, Slack, Google), mots de passe écrits en clair, chemins d'un profil Windows (`C:\Users\<nom>`), adresses e-mail hors de sa liste (co-auteur des commits, auteurs des polices, exemples) et les noms d'une liste privée gardée hors du dépôt (`%USERPROFILE%\.cyberpinball\audit-noms.txt`, un par ligne, ou `CYBERPINBALL_AUDIT_NOMS`).
 `--commits <a..b>` vérifie aussi les messages et auteurs de ces commits.
 
 **Mise à jour en bac à sable** : `CYBERPINBALL_MAJ_URL` remplace l'adresse du flux ; `CYBERPINBALL_MAJ_CLE` (fichier PEM) la clé publique, seulement dans un bac à sable (`CYBERPINBALL_HOME`).

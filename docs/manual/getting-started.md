@@ -21,7 +21,7 @@ npm install
 npm test          # builds and runs all the core tests (about fifteen minutes: before each pre-release)
 npm run verifier  # while working: the fast tests, without Electron or Chromium (-- puppack vbs: those test files; -- --modifies: those of the changed files)
 npm run test:electron # only the tests that launch Electron, Chromium or another process
-npm run avant-fusion  # publication check, then npm test: before each merge into the published branch
+npm run audit     # publication check: rejects secrets and personal data in tracked files
 npm run probe     # lists the detected screens and audio outputs, their fingerprint and the name VPX expects
 npm start         # table menu (screen wizard on first startup)
 npm run assistant # full wizard (-- --boutons, --lanceur, --tilt, --ecrans, --playfield, --disposition, --son: a single step)
@@ -31,8 +31,8 @@ npm run sync      # what the application does at every startup: fixes VPinballX.
 npm run vpx-schema # regenerates the VPX settings schema from its source code (-- --check: check only)
 ```
 
-**In a worktree without its own `node_modules`** (`.claude\worktrees\<nom>`), Node and tsc find the dependencies by walking up to the main folder, but its `@cyberpinball\*` links lead to the main folder's code.
-`npm run build` (hence `npm test`) starts with [scripts/liens-espaces.mjs](../../scripts/liens-espaces.mjs), which creates in the worktree the `node_modules\@cyberpinball\*` junctions to its own folders: `app\` builds and runs against the worktree's core.
+**In a second working folder of the repository, without its own `node_modules`**, Node and tsc find the dependencies by walking up to the main folder, but its `@cyberpinball\*` links lead to the main folder's code.
+`npm run build` (hence `npm test`) starts with [scripts/liens-espaces.mjs](../../scripts/liens-espaces.mjs), which creates in that folder the `node_modules\@cyberpinball\*` junctions to its own folders: `app\` builds and runs against that folder's core.
 The script deletes nothing; a link that points elsewhere stops the build with the command to remove it.
 Tests load a dependency file by its package name (`require('hyperdht/testnet.js')`), never through a `node_modules` path (checked by `resolution-depot.test.ts`).
 Before compiling, `npm run build` also removes, through [scripts/sorties-orphelines.mjs](../../scripts/sorties-orphelines.mjs), the `dist\` files whose source was deleted or renamed: `tsc -b` never deletes them, and `npm test` still ran a removed test left in `dist\test\` (`--verifier` lists them without removing anything).

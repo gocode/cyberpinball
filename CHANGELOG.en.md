@@ -13,6 +13,15 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.58 · 2026-12-25
+
+- Trial VPX 10.9: the backglass, DMD and topper windows open on their own screen, even when a table's game uses the trial VPX while Cyber Pinball started on 10.8.1 (the 10.9 VPinballX.ini was getting the 10.8.1 screen names, without their position).
+- The trial VPinballX.ini no longer inherits 10.8.1's screens or plugin activation; those already damaged are repaired once, and Cyber Pinball rewrites the screens in the 10.9 format before the game.
+- VPX 10.9: on a table whose .directb2s has a framed FullDMD image (Attack from Mars, SpongeBob...), the DMD shows in the frame cutout again instead of staying black. The 10.9 B2S plugin no longer overlays the dots on that image; Cyber Pinball hides it and places the DMD in the frame of the table's FullDMD media, as for a table without a .directb2s.
+- The game log says "découpe du DMD vide" (empty DMD cutout) when the .directb2s FullDMD image is shown without a DMD (a saved choice in the displayed elements).
+- PuP-Pack under VPX: when the game is paused, a PuP-Pack's rolling ball sound now stops with the game and starts again on resume, instead of rolling forever. The patched VPX now tells its plugins when the game is paused or resumed (patch set 35). Future Pinball tables whose PuP-Pack is played by Cyber Pup (Masters of the Universe) do not benefit yet: coming later.
+- Future Pinball game log with Cyber Pup: the "Cyber Pup … ready" line (screens, sound) is finally written, and calls that Cyber Pup cannot handle yet show up there as intended. A malformed Cyber Pup event can no longer cause an error in the application: the log says so and the game goes on.
+
 ### 0.3.1-essai.53 · 2026-12-23
 
 - After you send a report (technical report, message to the team, table or crash report), the confirmation screen shows your cabinet number, the same one as in the tech sheet, with a hint to give it if you write to us on Facebook, YouTube or the forum: the team can then find you right away.
