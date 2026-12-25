@@ -40,6 +40,7 @@ import { renameUntil, renameWithRetry, writeFileAtomic } from './atomicwrite';
 import { copyTree } from './copytree';
 import { formatNumber, language, t, type Language } from './i18n';
 import { UPDATE_PUBLIC_KEY } from './update-key';
+import { feedAdvances, isTrialFeed } from './update-essai';
 import { APP_FRESH_SUFFIX, APP_BROKEN_SUFFIX, APP_PREVIOUS_SUFFIX, isAppFolder, repairAppDir } from './update-safe';
 import { fetchTextPatiently, type Patience, type PatientResponse } from './patientfetch';
 import { fetchResumable, ResumableError } from './resumable';
@@ -87,6 +88,12 @@ export interface UpdateManifest {
    * Absent from feeds older than the light update.
    */
   app?: UpdateAsset & { socle: string };
+  /**
+   * Test build put on the one cabinet of the publisher (scripts/publier.mjs --local, local feed only), signed
+   * like any feed: installed as soon as its version DIFFERS from the running one, even a lower one (update-essai.ts).
+   * Never in a feed published on GitHub.
+   */
+  essai?: true;
   /**
    * New features of the previous versions (CHANGELOG), most recent first: a cabinet that has
    * skipped versions sees everything that changed since its own. Absent from older feeds.
@@ -217,6 +224,7 @@ function checkManifest(m: UpdateManifest): void {
   if (!Array.isArray(m.notes) || m.notes.some((n) => typeof n !== 'string')) fail(t('nouveautés absentes'));
   const translated = Object.values(m.notesByLanguage ?? {});
   if (translated.some((notes) => !Array.isArray(notes) || notes.some((n) => typeof n !== 'string'))) fail(t('nouveautés absentes'));
+  if (m.essai !== undefined && m.essai !== true) fail(t('marque d’essai illisible'));
   if (m.history !== undefined) {
     const lists = (e: UpdateHistoryEntry) => [e.notes, ...Object.values(e.notesByLanguage ?? {})];
     const bad = !Array.isArray(m.history) || m.history.some((e) => typeof e?.version !== 'string' || !isVersion(e.version) || lists(e).some((l) => !Array.isArray(l) || l.some((n) => typeof n !== 'string')));
@@ -651,7 +659,9 @@ export async function checkForUpdate(opts: {
     latest.installer = viaApi(latest.installer);
     if (latest.app) latest.app = viaApi(latest.app);
   }
-  return { status: compareAppVersions(latest.version, opts.current) > 0 ? 'available' : 'up-to-date', current: opts.current, latest };
+  // A test feed comes only from the test address (CYBERPINBALL_MAJ_URL) or an explicit feed: never from the releases.
+  if (isTrialFeed(latest) && !opts.feedUrl && !process.env.CYBERPINBALL_MAJ_URL) throw new Error(t('Flux d’essai reçu hors de l’adresse d’essai : ignoré.'));
+  return { status: feedAdvances(latest, compareAppVersions(latest.version, opts.current)) ? 'available' : 'up-to-date', current: opts.current, latest };
 }
 
 // ---------- Light update or installer ----------
@@ -682,7 +692,7 @@ export type UpdatePlan =
 export function updatePlan(manifest: UpdateManifest, current: string, socle: string | undefined): UpdatePlan {
   if (manifest.app && socle && manifest.app.socle === socle) return { kind: 'light', asset: manifest.app };
   const installs = manifest.installer.version ?? manifest.version;
-  if (compareAppVersions(installs, current) <= 0) return { kind: 'none', installs };
+  if (!feedAdvances(manifest, compareAppVersions(installs, current))) return { kind: 'none', installs };
   return { kind: 'installer', asset: manifest.installer, installs, thenLight: installs !== manifest.version };
 }
 

@@ -66,6 +66,7 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('ecrans-simules-orientation.json', SETTINGS),
   machine('positions-dmd.json', SETTINGS),
   machine('dmd-roue.json', SETTINGS),
+  machine('dmd-pinballfx.json', SETTINGS),
   machine('dmdserver.ini'),
   // Dernière partie à DMD sans client VPX au serveur du DMD (dmd-reel-partie.ts) : propre à la borne.
   machine('dmd-reel-partie.json'),

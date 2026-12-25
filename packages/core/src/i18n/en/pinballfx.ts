@@ -213,4 +213,7 @@ export const messages: Record<string, string> = {
   'Archive zip': 'Zip archive',
   'image fabriquée par Cyber Pinball': 'image made by Cyber Pinball',
   'Logo de la table sur son plateau assombri, en attendant un vrai média : le premier trouvé le remplace': 'The table’s logo over its darkened playfield, until a real media arrives: the first one found replaces it',
+  'DMD du jeu en partie': 'Game DMD during play',
+  'Toute la zone du DMD (afficheur couleur du jeu ; sans effet sur un DMD à points classiques)': 'Whole DMD zone (the game\'s colour display; no effect on a classic dot-matrix DMD)',
+  'Bande 4:1 centrée (DMD du jeu en points classiques)': 'Centred 4:1 band (the game\'s classic dot-matrix DMD)',
 };

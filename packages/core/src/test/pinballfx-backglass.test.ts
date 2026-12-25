@@ -6,7 +6,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { applyPinballFxCabinet, IniDocument, PINBALLFX_CABINET_SETTINGS, pinballFxCabinetLayout, pinballFxSettingsWithCabinet } from '..';
+import { applyPinballFxCabinet, IniDocument, PINBALLFX_CABINET_SETTINGS, pinballFxCabinetLayout, pinballFxSettingsWithCabinet, diagnosePinballFxFullDmd, readPinballFxFullDmd, savePinballFxFullDmd } from '..';
 import { REPO_ROOT } from './i18n-scan';
 
 // Settings.ini relevé sur un PinCab le 20/11/2026 (mode borne jamais réglé : désactivé, fenêtres par défaut).
@@ -198,4 +198,43 @@ test('frontend.ts : fronton de Pinball FX déposé d’après le média de la ta
   // Sans image de la table, pas de zone du fronton donnée au mode borne : la fenêtre du jeu reste éteinte.
   assert.match(body, /tableImage = placed\.result === 'placed' \|\| placed\.result === 'present'/);
   assert.match(body, /const backglassRect = tableImage \? rectOf\('backglass'\) : undefined/);
+});
+
+test('Pinball FX sur un FullDMD : toute la zone du DMD pour une table à afficheur couleur, choix gardé par table', () => {
+  const zone = { x: 3840, y: 90, width: 886, height: 508 };
+  assert.deepEqual(pinballFxCabinetLayout({ dmd: zone }, 'fulldmd', true).dmd, zone, 'toute la zone');
+  assert.notDeepEqual(pinballFxCabinetLayout({ dmd: zone }, 'fulldmd', false).dmd, zone, 'bande 4:1 par défaut');
+  assert.deepEqual(pinballFxCabinetLayout({ dmd: zone }, 'fulldmd').dmd, pinballFxCabinetLayout({ dmd: zone }, 'fulldmd', false).dmd);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fxdmd-'));
+  try {
+    assert.deepEqual(readPinballFxFullDmd(dir), []);
+    assert.deepEqual(savePinballFxFullDmd(dir, 'b', true), ['b']);
+    assert.deepEqual(savePinballFxFullDmd(dir, 'a', true), ['a', 'b']);
+    assert.deepEqual(savePinballFxFullDmd(dir, 'b', false), ['a']);
+    assert.deepEqual(readPinballFxFullDmd(dir), ['a']);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('Pinball FX sur un FullDMD : un fichier de réglage du DMD abîmé est dit au journal, jamais ignoré en silence', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'fxdmd-'));
+  const file = path.join(dir, 'dmd-pinballfx.json');
+  try {
+    assert.deepEqual(diagnosePinballFxFullDmd(dir), { full: [] }, 'fichier absent : rien à dire');
+    fs.writeFileSync(file, String.raw`{\"version\":1,\"full\":[\"a\"]}`); // barres obliques inverses littérales : ce que donne une édition à la main ratée
+    const illisible = diagnosePinballFxFullDmd(dir);
+    assert.deepEqual(illisible.full, []);
+    assert.match(illisible.problem ?? '', /dmd-pinballfx\.json illisible/);
+    fs.writeFileSync(file, JSON.stringify({ version: 1, full: 'a' }));
+    assert.match(diagnosePinballFxFullDmd(dir).problem ?? '', /"full" manque ou n'est pas une liste/);
+    fs.writeFileSync(file, JSON.stringify({ version: 1, full: ['a', 3, null] }));
+    const mixte = diagnosePinballFxFullDmd(dir);
+    assert.deepEqual(mixte.full, ['a']);
+    assert.match(mixte.problem ?? '', /2 entrée\(s\) ignorée\(s\)/);
+    fs.writeFileSync(file, JSON.stringify({ version: 1, full: ['a'] }));
+    assert.deepEqual(diagnosePinballFxFullDmd(dir), { full: ['a'] }, 'fichier correct : aucun problème');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

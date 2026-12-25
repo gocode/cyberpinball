@@ -3372,6 +3372,10 @@ export function createLibrary(host: LibraryHost) {
         ? [notFx({ label: t('Régler l’affichage en partie'), detail: t('Cadrage, fronton, DMD, topper : sur la table lancée, dans le menu de VPX (en partie : {combo})', { combo: kept('combinaison', () => inGameMenuPhrase(loadCabinet(host.dataDir)?.buttons)) }), icon: 'frame' as const, door: 'sheet.display' as const, run: () => adjustDisplay(table) }, t('Écrans et cadrage : dans le mode borne de {game}', { game: zenName }), t('Écrans et cadrage : dans les préférences de {game} (Vidéo)', { game: zenName }))]
         : []),
       ...(dofReplace ? [{ ...dofReplace, door: 'sheet.manage' as const }] : []),
+      ...((): SheetAction[] => {
+        const fxDmd = host.pinballFxDmd?.(table, () => openSheet(table));
+        return fxDmd ? [{ ...fxDmd, door: 'sheet.manage' as const }] : [];
+      })(),
     ];
     const onWheel: SheetAction[] = [
       { label: t('Modifier les informations'), detail: t('Titre, fabricant, année'), icon: 'edit', door: 'sheet.edit', opens: false as const, run: () => openEdit(table) },

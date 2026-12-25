@@ -129,6 +129,48 @@ export function vpxDisplayId(display: ObservedDisplay, format: VpxDisplayIdForma
   return format === 'name' ? name : `${name} [${display.bounds.x}, ${display.bounds.y}]`;
 }
 
+/** Un nom d'écran d'un .ini de VPX repris au format de la version qui va le lire. */
+export interface VpxDisplayIdFix {
+  section: string;
+  key: string;
+  from: string;
+  to: string;
+}
+
+export interface VpxDisplayIdCheck {
+  /** Le .ini réparé ; undefined : rien à réécrire. */
+  content?: string;
+  fixed: VpxDisplayIdFix[];
+  /** Noms qui ne désignent aucun écran branché, dans aucun format : VPX ouvrira cette fenêtre sur l'écran principal. */
+  unknown: { section: string; key: string; value: string }[];
+}
+
+/**
+ * Noms d'écran ([Player] PlayfieldDisplay, [Backglass] BackglassDisplay, [ScoreView] ScoreViewDisplay, [Topper]
+ * TopperDisplay) écrits au format d'une autre version de VPX, repris à celui de `format` : la 10.8.1 attend « TYPEC »,
+ * la 10.9 « TYPEC [3840, 0] », et chacune rabat sur l'écran principal un nom qu'elle ne reconnaît pas (22/12/2026, borne :
+ * fronton et DMD de la 10.9 sur le playfield, nom de la 10.8.1 dans le .ini de la table, copié de son .ini commun).
+ * Seul un nom qui désigne un seul écran branché dans l'autre format est repris ; une valeur vide reste.
+ */
+export function checkVpxDisplayIds(iniText: string, observed: readonly ObservedDisplay[], format: VpxDisplayIdFormat): VpxDisplayIdCheck {
+  const doc = IniDocument.parse(iniText);
+  const other: VpxDisplayIdFormat = format === 'name' ? 'name-position' : 'name';
+  const fixed: VpxDisplayIdFix[] = [];
+  const unknown: VpxDisplayIdCheck['unknown'] = [];
+  for (const win of Object.values(VPX_WINDOWS)) {
+    const key = `${win.prefix}Display`;
+    const value = doc.get(win.section, key)?.trim();
+    if (!value || observed.some((d) => vpxDisplayId(d, format) === value)) continue;
+    const matches = observed.filter((d) => vpxDisplayId(d, other) === value);
+    if (matches.length === 1) {
+      const to = vpxDisplayId(matches[0]!, format);
+      doc.set(win.section, key, to);
+      fixed.push({ section: win.section, key, from: value, to });
+    } else if (!win.hasOutput || doc.get(win.section, `${win.prefix}Output`)?.trim() === OUTPUT_FLOATING) unknown.push({ section: win.section, key, value });
+  }
+  return { ...(fixed.length > 0 && { content: doc.toString() }), fixed, unknown };
+}
+
 /**
  * Name SDL gives the screen (SDL_windowsmodes.c, WIN_AddDisplay): the DisplayConfig
  * friendly name, or failing that the EnumDisplayDevicesW description.

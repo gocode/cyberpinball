@@ -180,6 +180,8 @@ export interface LibraryHost {
   popperCollections?: { mine(): readonly MyCollection[]; apply(plans: PopperCollectionPlan[]): PopperCollectionResult[] };
   /** « Table surprise : Peut sortir / Ne sort jamais » (Gérer la table, hors mode invité) ; `refresh` rouvre la fiche. */
   tableSurprise?(table: TableEntry, refresh: () => void): Action;
+  /** Pinball FX sur une borne FullDMD : « DMD du jeu en partie » (bande 4:1 ou toute la zone du DMD), par table ; undefined : sans objet. */
+  pinballFxDmd?(table: TableEntry, refresh: () => void): Action | undefined;
   /** « Effets LED de Cyber Pinball : oui / non » (dof-remplacement.ts) ; undefined : table sans DOF ou borne sans bandes. */
   dofReplace?(table: TableEntry, refresh: () => void): Action | undefined;
   /** « DMD sur la roue » (menu-dmd.ts) : le DMD du menu affiché ou masqué pour cette table, et sa place ; `back` : l'écran d'où on l'a ouvert. */

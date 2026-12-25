@@ -73,19 +73,65 @@ export interface PinballFxCabinetLayout {
 /**
  * Place des fenêtres du jeu d'après la zone de chaque rôle chez Cyber Pinball. Sur un FullDMD
  * (écran 16:9), le DMD du jeu (points en 4:1) prend la bande 4:1 centrée de sa zone, comme le DMD
- * de VPX ; sur un DMD seul, toute sa zone.
+ * de VPX ; sur un DMD seul, toute sa zone. `fullZone` : le joueur a choisi toute la zone pour cette table
+ * (afficheur couleur plein format des tables récentes de Zen, issue n° 31 du 22/12/2026) : la bande est laissée.
  */
-export function pinballFxCabinetLayout(roles: { dmd?: DesktopRect; backglass?: DesktopRect }, dmdKind: DmdKind | undefined): PinballFxCabinetLayout {
+export function pinballFxCabinetLayout(roles: { dmd?: DesktopRect; backglass?: DesktopRect }, dmdKind: DmdKind | undefined, fullZone = false): PinballFxCabinetLayout {
   const out: PinballFxCabinetLayout = {};
   if (roles.dmd) {
     const d = roles.dmd;
-    if (dmdKind === 'fulldmd') {
+    if (dmdKind === 'fulldmd' && !fullZone) {
       const band = zoneRect(centeredDmdBand(d), d);
       out.dmd = { x: d.x + band.x, y: d.y + band.y, width: band.width, height: band.height };
     } else out.dmd = { ...d };
   }
   if (roles.backglass) out.backglass = { ...roles.backglass };
   return out;
+}
+
+/**
+ * Tables de Zen dont le DMD prend toute la zone du DMD de la borne (<données>\\dmd-pinballfx.json, liste de
+ * `table.id`). Seul le joueur sait si l'afficheur d'une table est un écran couleur plein format (Knight Rider,
+ * tables récentes) : aucune source du jeu ne le dit de façon fiable, le défaut reste la bande 4:1.
+ * Le jeu relit Settings.ini à son lancement : le choix est posé avant chaque partie (frontend.ts).
+ */
+export const PINBALLFX_DMD_FILE = 'dmd-pinballfx.json';
+
+export function readPinballFxFullDmd(dataDir: string): string[] {
+  return diagnosePinballFxFullDmd(dataDir).full;
+}
+
+/**
+ * La liste des tables à toute la zone du DMD, et ce qui ne va pas dans le fichier (absent = rien à dire) : un joueur
+ * qui l'édite à la main et se trompe ne doit pas voir son réglage ignoré sans un mot dans le journal.
+ */
+export function diagnosePinballFxFullDmd(dataDir: string): { full: string[]; problem?: string } {
+  const file = path.join(dataDir, PINBALLFX_DMD_FILE);
+  let text: string;
+  try {
+    text = fs.readFileSync(file, 'utf8');
+  } catch {
+    return { full: [] };
+  }
+  let raw: { full?: unknown };
+  try {
+    raw = JSON.parse(text) as { full?: unknown };
+  } catch (error) {
+    return { full: [], problem: `${PINBALLFX_DMD_FILE} illisible (${(error as Error).message}) : aucune table à toute la zone du DMD` }; // i18n-ignore : message de journal
+  }
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.full)) return { full: [], problem: `${PINBALLFX_DMD_FILE} : la liste "full" manque ou n'est pas une liste : aucune table à toute la zone du DMD` }; // i18n-ignore : message de journal
+  const full = raw.full.filter((id): id is string => typeof id === 'string');
+  const ignored = raw.full.length - full.length;
+  return { full, ...(ignored > 0 && { problem: `${PINBALLFX_DMD_FILE} : ${ignored} entrée(s) ignorée(s), ce ne sont pas des identifiants de table (texte)` }) }; // i18n-ignore : message de journal
+}
+
+/** Règle le choix d'une table (true : toute la zone du DMD) et rend la nouvelle liste. */
+export function savePinballFxFullDmd(dataDir: string, tableId: string, full: boolean): string[] {
+  const now = readPinballFxFullDmd(dataDir).filter((id) => id !== tableId);
+  if (full) now.push(tableId);
+  now.sort();
+  writeFileAtomic(path.join(dataDir, PINBALLFX_DMD_FILE), JSON.stringify({ version: 1, full: now }, null, 2) + '\n');
+  return now;
 }
 
 /**

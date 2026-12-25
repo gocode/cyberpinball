@@ -26,7 +26,13 @@
 //   npm run publier -- --local <dossier> --url <adresse> -> flux, installeur et paquet léger dans
 //                                            un dossier servi à cette adresse, sans GitHub (essais ;
 //                                            --leger : sans fabriquer la version complète ;
-//                                            --rapide demande --reference <flux publié>)
+//                                            --rapide demande --reference <flux publié>).
+//                                            Version d'essai de borne : <version de la branche>.<n>, n tiré du
+//                                            compteur partagé (scripts/numero-essai.mjs) ; flux marqué « essai »
+//                                            et paquet marqué (cyberpinball.essai), que seul --local pose.
+//                                            --au-dessus-de <version> : <version>.<n>, pour une borne dont
+//                                            l'application date d'avant ce mécanisme (elle n'installe qu'une
+//                                            version plus haute ; première pose seulement)
 //
 // Étapes : contrôle de publication (scripts/audit-publication.mjs), fabrication des deux
 // installeurs et du paquet léger (CyberPinball-application.zip), flux cyberpinball-maj.json
@@ -64,6 +70,7 @@ import { outilsWindowsEnTete } from './chemin-windows.mjs';
 import { localDate } from './date-locale.mjs';
 import { loadPrivateKey } from './cle-publication.mjs';
 import { lockBuild, PUBLISHED_FILES, windowsTar, zipProblems } from './paquet-application.mjs';
+import { prochainNumeroEssai, versionEssai } from './numero-essai.mjs';
 import { describeRepository } from './decrire-github.mjs';
 import { githubToken, missingTokenMessage } from './jeton-github.mjs';
 import { snapshotAndPush } from './envoyer-github.mjs';
@@ -81,7 +88,7 @@ const require = createRequire(import.meta.url);
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const release = path.join(repo, 'release');
 const pkg = JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf8'));
-let version = process.env.CYBERPINBALL_VERSION_ESSAI || pkg.version;
+let version = pkg.version;
 const argv = process.argv.slice(2);
 const option = (name) => {
   const at = argv.indexOf(name);
@@ -89,6 +96,10 @@ const option = (name) => {
 };
 const local = option('--local');
 const rapid = argv.includes('--rapide');
+// Version d'essai de borne : jamais un numéro posé à la main.
+if (process.env.CYBERPINBALL_VERSION_ESSAI) fail('CYBERPINBALL_VERSION_ESSAI n\'existe plus pour publier : --local donne lui-même le numéro d\'essai (<version de la branche>.<n>).');
+if (!local && (process.env.CYBERPINBALL_PAQUET_ESSAI || option('--au-dessus-de'))) fail('Le marquage « essai » (paquet et flux) est réservé à --local : jamais sur GitHub.');
+if (local && argv.includes('--sans-fabrication')) fail('--sans-fabrication ne va pas avec --local : chaque essai a son numéro et son paquet marqué.');
 // Numéro posé par la publication : sorte de la version suivante (--essai, ou --suivante <sorte>).
 const bump = argv.includes('--essai') ? 'essai' : option('--suivante');
 
@@ -218,6 +229,15 @@ if (bump) {
   }
   version = next;
 }
+if (local) {
+  // Numéro d'essai : jamais une préversion, jamais publié ; le compteur est commun à toutes les sessions.
+  try {
+    version = versionEssai(option('--au-dessus-de') ?? pkg.version, await prochainNumeroEssai());
+  } catch (error) {
+    fail(error.message);
+  }
+  console.log(`Version d'essai de borne : ${version}.`);
+}
 if (!update.isVersion(version)) fail(`version illisible : ${version}`);
 // Le commit que cette publication porte (scripts/publication-figee.mjs) : le commit « Version … »,
 // sinon HEAD au départ. L'instantané envoyé sur GitHub est le sien, jamais HEAD au moment de l'envoi.
@@ -308,7 +328,7 @@ if (!local) {
 if (!argv.includes('--sans-fabrication')) {
   step(rapid ? 'Fabrication de l’application seule (sans electron-builder ni installeurs)' : 'Fabrication des installeurs');
   const args = [path.join(repo, 'scripts', 'fabriquer.mjs'), ...(rapid ? ['--application'] : ['--installeur', ...(argv.includes('--leger') ? ['--leger'] : [])])];
-  const run = spawnSync(process.execPath, args, { cwd: repo, stdio: 'inherit', env: { ...process.env, CYBERPINBALL_FABRICATION_PARENT: String(process.pid) } });
+  const run = spawnSync(process.execPath, args, { cwd: repo, stdio: 'inherit', env: { ...process.env, CYBERPINBALL_FABRICATION_PARENT: String(process.pid), ...(local && { CYBERPINBALL_VERSION_ESSAI: version, CYBERPINBALL_PAQUET_ESSAI: '1' }) } });
   if (run.status !== 0) fail('la fabrication a échoué.');
   // Une fusion d'une autre session pendant la fabrication : les installeurs peuvent mêler deux états.
   const changed = frozenProblem(git, frozen);
@@ -318,6 +338,8 @@ if (!argv.includes('--sans-fabrication')) {
 const appPkg = JSON.parse(fs.readFileSync(path.join(repo, 'build', 'app', 'package.json'), 'utf8'));
 const built = rapid ? appPkg.version : JSON.parse(fs.readFileSync(path.join(release, 'win-unpacked', 'resources', 'app', 'package.json'), 'utf8')).version;
 if (built !== version || appPkg.version !== version) fail(`release\\ contient la version ${built}, pas ${version} : relancez sans --sans-fabrication.`);
+if (!local && appPkg.cyberpinball?.essai) fail('build\\app est marqué « essai » (cyberpinball.essai) : jamais publié sur GitHub ; relancez sans --sans-fabrication.');
+if (local && appPkg.cyberpinball?.essai !== true) fail('build\\app n\'est pas marqué « essai » (cyberpinball.essai) : l\'application ne se protégerait pas d\'une mise à jour automatique pendant l\'essai.');
 const socle = appPkg.cyberpinball?.socle;
 if (!socle) fail('build\\app\\package.json n’a pas de socle (cyberpinball.socle) : relancez sans --sans-fabrication.');
 const installer = path.join(release, update.UPDATE_INSTALLER_NAME);
@@ -351,7 +373,7 @@ if (rapid) {
   if (reference.app.socle !== socle) {
     fail(`le socle a changé (publié : ${reference.app.socle} ; fabriqué : ${socle}) : Electron ou l'exécutable ne sont plus les mêmes, les bornes ont besoin de l'installeur. Publication complète (sans --rapide).`);
   }
-  if (update.compareAppVersions(reference.version, version) >= 0) fail(`la version ${reference.version} est déjà publiée : changez la version de package.json.`);
+  if (!local && update.compareAppVersions(reference.version, version) >= 0) fail(`la version ${reference.version} est déjà publiée : changez la version de package.json.`);
   console.log(`Flux publié : ${reference.version}, socle identique. Installeurs repris : ceux de la ${installs}.`);
 }
 
@@ -419,6 +441,9 @@ const manifest = {
     socle,
   },
 };
+// Un flux d'essai ne part jamais sur GitHub (la borne l'installerait même plus bas) : seul --local le marque.
+if (local) manifest.essai = true;
+if (!local && (manifest.essai || appPkg.cyberpinball?.essai)) fail('flux ou paquet marqué « essai » dans une publication GitHub : refusé.');
 const envelope = update.signManifest(manifest, privateKey);
 // Relu comme le ferait une borne, avec la clé livrée dans l'application.
 update.openEnvelope(JSON.stringify(envelope), update.updatePublicKey({}));

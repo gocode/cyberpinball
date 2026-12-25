@@ -436,6 +436,9 @@ import {
   applyPinballFxRotation,
   applyPinballFxCabinet,
   pinballFxCabinetLayout,
+  readPinballFxFullDmd,
+  diagnosePinballFxFullDmd,
+  savePinballFxFullDmd,
   pinballFxMidnightCabinetDir,
   PINBALLFX_CABINET_SETTINGS,
   mediaKind,
@@ -547,6 +550,7 @@ import { locations, ownVpxIni, vpxInstall, vpxProfile } from './paths';
 import { lendTrialMemory, recoverTrialMemory, returnTrialMemory, trialMemoryStore } from './vpx-essai-memoire';
 import { createVpxTrialMenu } from './vpx-essai-menu';
 import { currentGameVpx, installedTrialVpx, setGameVpx, trialVpxInUse } from './vpx-essai';
+import { createOffScreenWatch, repairVpxDisplayIds } from './vpx-ecrans-partie';
 import { decideTableVpx, launchedVpxKind } from './vpx-par-table';
 import { activeComponent } from '@cyberpinball/installer';
 import { createVpxPresetsMenu, prepareQuality, qualityMachine, qualitySummary } from './qualite-vpx';
@@ -2563,6 +2567,22 @@ const library = createLibrary({
   // Les listes de lecture de Popper en collections (popper-collections-menu.ts).
   popperCollections: { mine: () => collections.mine(), apply: (plans) => collections.importPopper(plans) },
   tableSurprise: (table, refresh) => surpriseCatalog.tableAction(table, refresh),
+  // Pinball FX, borne FullDMD : le DMD du jeu en bande 4:1 (défaut) ou sur toute la zone du DMD, par table (issue n° 31).
+  pinballFxDmd: (table, refresh) => {
+    const model = loadCabinet(loc.dataDir);
+    if (!model || dmdKindOf(model) !== 'fulldmd' || (table.emulator !== 'pinballfx' && table.emulator !== 'pinballfxmidnight')) return undefined;
+    const full = readPinballFxFullDmd(loc.dataDir).includes(table.id);
+    return {
+      label: t('DMD du jeu en partie'),
+      icon: 'dmd',
+      door: 'sheet.manage',
+      detail: full ? t('Toute la zone du DMD (afficheur couleur du jeu ; sans effet sur un DMD à points classiques)') : t('Bande 4:1 centrée (DMD du jeu en points classiques)'),
+      run: () => {
+        savePinballFxFullDmd(loc.dataDir, table.id, !full);
+        refresh();
+      },
+    };
+  },
   dofReplace: (table, refresh) => dofReplace.tableAction(table, refresh),
   favorite: (table, on) => {
     if (!loc.root) return;
@@ -8232,7 +8252,11 @@ async function playPinballFxGame(table: TableEntry, autoStopAfterMs: number | un
     const dmdRect = rectOf('dmd');
     const backglassRect = tableImage ? rectOf('backglass') : undefined;
     const cabinetModel = loadCabinet(loc.dataDir);
-    const layout = pinballFxCabinetLayout({ ...(dmdRect ? { dmd: dmdRect } : {}), ...(backglassRect ? { backglass: backglassRect } : {}) }, cabinetModel ? dmdKindOf(cabinetModel) : undefined);
+    const fullDmd = diagnosePinballFxFullDmd(loc.dataDir);
+    if (fullDmd.problem) console.log(`${zenName} (${table.id}) : ${fullDmd.problem}.`); // i18n-ignore : journal
+    const fullZone = fullDmd.full.includes(table.id);
+    if (cabinetModel && dmdKindOf(cabinetModel) === 'fulldmd') console.log(`${zenName} (${table.id}) : fenêtre DMD du jeu ${fullZone ? 'sur toute la zone du DMD (réglage de la table ; le DMD virtuel de dmdext, à points classiques, garde son format 4:1)' : 'en bande 4:1 centrée (défaut)'}${!fullZone && fullDmd.full.length ? ` ; ${fullDmd.full.length} autre(s) table(s) réglée(s) à toute la zone, aucune n'est celle-ci` : ''}.`); // i18n-ignore : journal
+    const layout = pinballFxCabinetLayout({ ...(dmdRect ? { dmd: dmdRect } : {}), ...(backglassRect ? { backglass: backglassRect } : {}) }, cabinetModel ? dmdKindOf(cabinetModel) : undefined, fullZone);
     try {
       const written = applyPinballFxCabinet(cabinetInstall.cabinetDir, layout);
       if (!written && !fs.existsSync(path.join(cabinetInstall.cabinetDir, PINBALLFX_CABINET_SETTINGS))) console.log(`${zenName} (${table.id}) : pas de Settings.ini dans ${cabinetInstall.cabinetDir} ; activer une fois « Cabinet Mode » dans les réglages du jeu pour que les écrans du DMD et du fronton soient placés.`); // i18n-ignore : journal
@@ -9095,6 +9119,9 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
       if (placed) console.log(placed);
       // Tables Stern Spike : la fenêtre DMD de VPinSPA est à elle, placée par le registre de sa ROM.
       if (spa) console.log(prepareSpaDmdPlace(table, spa, context));
+      // Noms d'écran des .ini que ce VPX va lire, au format de sa version (vpx-ecrans-partie.ts) : l'ini de la table
+      // (.vpx109.ini copié du .ini commun, écrit par la 10.8.1) en garde sinon le seul nom, que la 10.9 ne reconnaît pas.
+      for (const line of repairVpxDisplayIds([activeVpxIni(loc), findTableIni(table.file).path], context.displays, context.format)) console.log(line);
       if (decision) {
         const applied = applyDisplayDecision(table, decision, activeVpxIni(loc));
         dmdPark = applied.settings.parkDmd;
@@ -10451,6 +10478,8 @@ let dressing: TableDressing | undefined;
 let vpxDmdSilent = false;
 /** Fenêtres annexes de VPX vues réduites pendant cette partie (signalées une fois chacune, minimizedVpxWindows). */
 let minimizedSeen = new Set<string>();
+/** Fenêtres annexes de VPX ouvertes hors de l'écran de leur rôle (signalées une fois par partie, vpx-ecrans-partie.ts). */
+const offScreenWatch = createOffScreenWatch({ label: (role) => roleLabel(role), log: (line) => console.log(line) });
 /** Le DMD de VPX a déjà été vu sur l'habillage pendant cette partie (signalé une fois). */
 let dressCoveredSeen = false;
 /** Convertisseur hors écran : images des vidéos FullDMD, pour y chercher le cadre du DMD. */
@@ -10486,6 +10515,7 @@ function watchOccupied(simulated: RoleId[] | undefined, other?: { name: string; 
   };
   occupiedThisGame = new Set();
   minimizedSeen = new Set();
+  offScreenWatch.reset();
   if (simulated) return update(simulated);
   dressCoveredSeen = false;
   sternCoveredSeen = false;
@@ -10496,6 +10526,7 @@ function watchOccupied(simulated: RoleId[] | undefined, other?: { name: string; 
       let stack = listWindows((w) => w.visible);
       if (other) return update(watchGameWindows({ zones: roleRects, stack, ownPid: process.pid, gamePids: other.pids(), game: other.name, seen, label: roleLabel, log: (line) => console.log(line), ignored: other.ignored }));
       if (realignVpxWindows(stack)) stack = listWindows((w) => w.visible);
+      offScreenWatch.check(stack, roleScreens(), observedDisplays().map((d) => d.bounds));
       minimizedVpxWindows(stack);
       uncoverVpxWindows({ stack, ownPid: process.pid, seen, label: roleLabel, log: (line) => console.log(line) });
       update(occupiedRoles(roleRects, stack, process.pid));
@@ -10711,6 +10742,13 @@ function minimizedVpxWindows(stack: ReturnType<typeof listWindows>): void {
     const role = VPX_ANCILLARY_WINDOWS[w.title as keyof typeof VPX_ANCILLARY_WINDOWS];
     console.log(`[avertissement] Partie : « ${w.title} » est réduite par Windows : l'écran du rôle ${role} ne montre pas ce que VPX y dessine (fronton, DMD ou PuP-Pack). Deux fenêtres plein écran de VPX sur un même écran ?`);
   }
+}
+
+/** Écran de chaque rôle de la partie en cours (menuAssignments), pour le guet des fenêtres hors écran. */
+function roleScreens(): Partial<Record<RoleId, Rect>> {
+  const screens: Partial<Record<RoleId, Rect>> = {};
+  for (const [role, display] of Object.entries(menuAssignments) as [RoleId, ObservedDisplay | undefined][]) if (display) screens[role] = display.bounds;
+  return screens;
 }
 
 /** Nom d'un rôle dans le journal : celui que lui donne la borne (« Backglass », « FullDMD »…). */

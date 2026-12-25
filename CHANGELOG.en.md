@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.63 · 2026-12-26
+
+- Pinball FX on a FullDMD cabinet: "Manage the table..." > "Game DMD during play" picks, table by table, the centred 4:1 band (default) or the whole DMD zone, for the full-size colour displays of Zen's recent tables (Knight Rider...). The choice is written before every launch; it only applies to the game's own DMD window (not the classic dot-matrix DMD from dmdext), and the log says when a settings file is unreadable.
+- Trial VPX 10.9: before the game, Cyber Pinball also rewrites in the 10.9 format the screen names of the table's own INI (the one created for 10.9 from the table's 10.8.1 INI). A table already set up under 10.8.1 no longer opens its DMD or backglass behind the table, on the playfield screen.
+- If a VPX window (backglass, DMD, topper) still opens on another screen than its own, the log says so during the game, with the window, the screen it is on and the likely reason.
+
 ### 0.3.1-essai.62 · 2026-12-25
 
 - With the latest trial VPX (10.9, revision 7468), the game starts again: Cyber Pinball recognizes its game window, removes the loading screen and no longer closes VPX after 90 s. If a game window is not recognized, the failure message says which VPX windows were visible.

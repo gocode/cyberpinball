@@ -40,6 +40,10 @@ const rootPkg = JSON.parse(fs.readFileSync(path.join(repo, 'package.json'), 'utf
 // CYBERPINBALL_VERSION_ESSAI : autre numéro de version, pour les essais de la mise à jour
 // (deux installeurs de versions différentes sans toucher au package.json).
 const version = process.env.CYBERPINBALL_VERSION_ESSAI || rootPkg.version;
+// CYBERPINBALL_PAQUET_ESSAI=1 (posé par publier.mjs --local seulement) : paquet d'essai de borne, marqué dans son
+// package.json (cyberpinball.essai) ; l'application qui le porte n'installe aucune mise à jour d'elle-même
+// (packages/core/src/update-essai.ts).
+const paquetEssai = process.env.CYBERPINBALL_PAQUET_ESSAI === '1';
 
 function step(text) {
   console.log(`\n> ${text}`);
@@ -374,7 +378,8 @@ fs.writeFileSync(
       main: 'dist/main.js',
       author: 'Cyber Pinball',
       dependencies: { koffi: versionOf('koffi'), [koffiNative]: versionOf(koffiNative), ...Object.fromEntries(NATIVE_NET.map((pkg) => [pkg, versionOf(pkg)])) },
-      cyberpinball: { socle },
+      // essaiMaj : cette application installe un flux d'essai de version différente (l'outil d'essai de la borne la lit).
+      cyberpinball: { socle, essaiMaj: 1, ...(paquetEssai && { essai: true }) },
     },
     null,
     2,

@@ -346,3 +346,33 @@ export function vpxWindowMoves<W extends PlacedVpxWindow>(
   }
   return moves;
 }
+
+/** Fenêtre annexe de VPX ouverte hors de l'écran de son rôle, et le rôle de l'écran où elle est (undefined : écran sans rôle). */
+export interface VpxWindowOffScreen<W extends PlacedVpxWindow> {
+  window: W;
+  role: RoleId;
+  /** Le rôle dont l'écran la porte, le playfield d'abord : c'est l'écran où VPX se rabat sur un écran qu'il ne reconnaît pas. */
+  on: RoleId | undefined;
+}
+
+/**
+ * Fenêtres annexes de VPX (fronton, DMD, topper) dont le centre n'est pas sur l'écran de leur rôle (`screens`), quelle
+ * que soit la version de VPX : VPX qui ne reconnaît pas l'écran demandé se rabat sur l'écran principal, celui du
+ * playfield (Window::Window, « The selected display … is not available », 22/12/2026 sur la borne : fronton et DMD de la
+ * 10.9 derrière la table). Une fenêtre réduite, vide ou hors de tout écran (DMD masqué, rangé) n'est pas comptée.
+ */
+export function vpxWindowsOffScreen<W extends PlacedVpxWindow>(windows: readonly W[], screens: Partial<Record<RoleId, Rect>>, displays: readonly Rect[]): VpxWindowOffScreen<W>[] {
+  const off: VpxWindowOffScreen<W>[] = [];
+  for (const window of windows) {
+    // Titre canonique (vpxgamewindow.ts) : la 10.9.0-7468 préfixe ses annexes du nom du fichier.
+    const canonical = vpxCanonicalTitle(window);
+    const role = canonical !== undefined && Object.hasOwn(VPX_ANCILLARY_WINDOWS, canonical) ? VPX_ANCILLARY_WINDOWS[canonical as keyof typeof VPX_ANCILLARY_WINDOWS] : undefined;
+    const target = role ? screens[role] : undefined;
+    if (!role || role === 'playfield' || !target || window.minimized || window.rect.width <= 0 || window.rect.height <= 0) continue;
+    const center = centerOf(window.rect);
+    if (holds(target, center) || !displays.some((d) => holds(d, center))) continue;
+    const on = ROLES.map((r) => r.id).find((r) => r !== role && screens[r] && holds(screens[r]!, center));
+    off.push({ window, role, on });
+  }
+  return off;
+}

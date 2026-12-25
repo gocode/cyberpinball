@@ -41,6 +41,8 @@ import {
   formatDate,
   formatMebibytes,
   installedSocle,
+  trialBlocksAutoUpdate,
+  installedVersionLabel,
   effectiveUpdateSource,
   layoutOf,
   loadPrivateChannel,
@@ -173,6 +175,8 @@ export function createUpdatesMenu(host: UpdatesHost) {
     const s = source();
     return { prereleases: s !== 'finales', fetch: get, ...(s === 'essais' && { channel: channel() }) };
   };
+  /** Version affichée : « (essai de borne) » quand l'application qui tourne est un essai posé par le guichet (update-essai.ts). */
+  const shown = () => installedVersionLabel(host.version, host.appDir);
   const plan = (latest: UpdateManifest): UpdatePlan => updatePlan(latest, host.version, socle());
 
   /**
@@ -211,7 +215,7 @@ export function createUpdatesMenu(host: UpdatesHost) {
       return {
         icon: 'upgrade',
         heading: t('Versions reçues'),
-        subheading: t('Version installée : {version}', { version: host.version }),
+        subheading: t('Version installée : {version}', { version: shown() }),
         lead: t('Une borne ne revient jamais à une version plus ancienne : en changeant de source, elle garde la sienne jusqu’à ce que la source choisie en publie une plus récente.'),
         sections: lost ? [{ rows: [{ text: t('Canal d’essai privé introuvable sur ce poste'), detail: t('Fichier {file} absent ou incomplet : les préversions publiques sont suivies', { file: 'canal-essai.json' }), tone: 'warning' }] }] : [],
         actions: [
@@ -275,10 +279,10 @@ export function createUpdatesMenu(host: UpdatesHost) {
       const s = source();
       const installed =
         s === 'essais'
-          ? t('Version {version} installée, essais privés reçus', { version: host.version })
+          ? t('Version {version} installée, essais privés reçus', { version: shown() })
           : s === 'preversions'
-            ? t('Version {version} installée, préversions reçues', { version: host.version })
-            : t('Version {version} installée', { version: host.version });
+            ? t('Version {version} installée, préversions reçues', { version: shown() })
+            : t('Version {version} installée', { version: shown() });
       if (state.kind === 'available' || state.kind === 'downloading') return t('{installed} · {version} disponible', { installed, version: state.latest.version });
       if (failed) return t('{installed} · la mise à jour vers {to} n’a pas abouti', { installed, to: failed.to });
       if (state.kind === 'up-to-date') return t('{installed}, la dernière', { installed });
@@ -357,6 +361,11 @@ export function createUpdatesMenu(host: UpdatesHost) {
    */
   function autoInstallAllowed(latest: UpdateManifest): boolean {
     if (!loadAutoUpdate(host.loc.dataDir) || failed || !installedRoot() || plan(latest).kind === 'none') return false;
+    // Un essai posé sur la borne n'est interrompu par aucune mise à jour automatique (relance du veilleur, de Start) : seule la remise le fait.
+    if (trialBlocksAutoUpdate(host.appDir, latest)) {
+      console.log('Mise à jour automatique au lancement : version d\'essai de borne, rien n\'est installé d\'elle-même.'); // i18n-ignore : journal
+      return false;
+    }
     // Échecs mémorisés sur disque : sans eux, chaque démarrage retenterait la mise à jour qui a échoué.
     const held = autoUpdateHeldBack(host.loc.dataDir);
     if (held) {

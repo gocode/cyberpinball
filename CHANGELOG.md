@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.63 · 2026-12-26
+
+- Pinball FX sur une borne FullDMD : « Gérer la table… » > « DMD du jeu en partie » choisit, table par table, la bande 4:1 centrée (par défaut) ou toute la zone du DMD, pour les afficheurs couleur plein format des tables récentes de Zen (Knight Rider…). Le choix est posé avant chaque lancement ; il ne vaut que pour la fenêtre DMD du jeu (pas pour le DMD à points classiques de dmdext), et le journal dit si un fichier de réglage est illisible.
+- VPX d'essai 10.9 : avant la partie, Cyber Pinball reprend aussi au format de la 10.9 les noms d'écran de l'INI propre à la table (celui créé pour la 10.9 à partir de l'INI de la table en 10.8.1). Une table déjà réglée sous la 10.8.1 n'ouvre plus son DMD ni son fronton derrière la table, sur l'écran du plateau.
+- Si une fenêtre de VPX (fronton, DMD, topper) s'ouvre quand même sur un autre écran que le sien, le journal le dit pendant la partie, avec la fenêtre, l'écran où elle est et la raison probable.
+
 ### 0.3.1-essai.62 · 2026-12-25
 
 - Avec la dernière version de VPX d'essai (10.9, révision 7468), la partie démarre de nouveau : Cyber Pinball reconnaît sa fenêtre de jeu, retire l'écran de chargement et ne ferme plus VPX après 90 s. Si une fenêtre de jeu n'est pas reconnue, le message d'échec dit quelles fenêtres de VPX étaient visibles.

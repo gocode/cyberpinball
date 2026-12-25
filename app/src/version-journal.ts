@@ -2,7 +2,7 @@
 // (CHANGELOG, core/changelog.ts), lisibles sans réseau. Une ligne par version ; ouverte, elle montre
 // ses préversions d'essai une par une, la plus récente d'abord, pour suivre l'évolution.
 
-import { changelogCount, formatDate, language, readChangelog, sectionOf, t, tn, type ChangelogVersion } from '@cyberpinball/core';
+import { changelogCount, formatDate, language, readChangelog, sectionOf, t, tn, installedVersionLabel, type ChangelogVersion } from '@cyberpinball/core';
 import type { Action, Built, Row, Section } from './library';
 import { opening } from './system-index';
 
@@ -27,7 +27,7 @@ export function createVersionJournal(host: VersionJournalHost) {
     if (!versions) cache.set(lang, (versions = readChangelog(host.appDir, lang)));
     return versions;
   };
-  const subheading = () => t('Version installée : {version}', { version: host.version });
+  const subheading = () => t('Version installée : {version}', { version: installedVersionLabel(host.version, host.appDir) });
 
   const summary = (version: ChangelogVersion): string => {
     const essais = version.essais.filter((e) => e.notes.length).length;
