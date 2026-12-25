@@ -55,6 +55,7 @@ import {
   serialPortCandidates,
   stripLedCount,
   stripOutputSpan,
+  stripPartLeds,
   stripParts,
   t,
   tLater,
@@ -1143,7 +1144,7 @@ export function createDofMenu(host: DofMenuHost) {
         : [
             {
               label: t('Sorties couvertes : {label}', { label: spanLabel(span) }),
-              detail: span > 1 ? tn(Math.floor(stripLedCount(s) / span), '{n} LED par sortie', '{n} LED par sortie') : t('Matrice en plusieurs dalles, une par sortie : choisis-en le nombre'),
+              detail: span > 1 ? (stripPartLeds(s) ? t('{list} LED : la répartition du Cabinet.xml, gardée telle quelle', { list: stripPartLeds(s)!.join(' + ') }) : tn(Math.floor(stripLedCount(s) / span), '{n} LED par sortie', '{n} LED par sortie')) : t('Matrice en plusieurs dalles, une par sortie : choisis-en le nombre'),
               icon: 'layout',
               run: () =>
                 choose(
@@ -1153,6 +1154,7 @@ export function createDofMenu(host: DofMenuHost) {
                   spanLabel,
                   span,
                   (v) => {
+                    if (v !== span) delete s.partLeds; // une autre étendue : retour au partage égal
                     if (v > 1) s.outputs = v;
                     else delete s.outputs;
                   },

@@ -179,13 +179,17 @@ export function createMixerVolumes(deps: MixerVolumesDeps) {
       for (const bar of chosen) apply(bar, levels[bar.key]!);
       deps.log(`Mixeur des sorties : volumes posés (${chosen.map((b) => `${b.label} ${levels[b.key]} %`).join(', ')}).`); // i18n-ignore : journal
     },
-    /** À la fermeture normale : rend les volumes de Windows notés, efface la note. */
+    /**
+     * À la fermeture normale : rend les niveaux de Windows notés (maître et canaux), efface la note. Le muet n'est jamais
+     * rendu : Cyber Pinball ne le change pas, il reste tel que le joueur l'a laissé (relu ici, réécrit tel quel).
+     */
     restoreAtExit(): void {
       const note = parseWindowsNote(readText(noteFile()));
       if (!note) return;
       for (const output of note.outputs) {
         try {
-          system.write([{ id: output.id, level: output.level, muted: output.muted }]);
+          const muted = system.read([output.id])[0]?.muted ?? false;
+          system.write([{ id: output.id, level: output.level, muted }]);
           output.channels?.forEach((level, channel) => system.writeChannel(output.id, channel, level));
         } catch (error) {
           deps.log(`Mixeur des sorties : ${output.id} n'a pas pu être rétablie (${(error as Error).message}).`); // i18n-ignore : journal

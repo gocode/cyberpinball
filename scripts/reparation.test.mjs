@@ -30,6 +30,15 @@ test('reparation : la décision ne lance qu\'une réparation à la fois et jamai
   assert.equal(decisionReparation({ etat, rep: { ...enCours, limite: iso(now - 8 * HEURE) }, now, vivant }).decision, 'attendre', 'réveil après une nuit de veille');
   assert.match(decisionReparation({ etat, rep: { ...enCours, limite: iso(now - 25 * HEURE) }, now, vivant }).raison, /délai de 2 h/, 'superviseur figé');
   assert.match(decisionReparation({ etat, rep: { ...enCours, limite: iso(now - HEURE) }, now, vivant: mort }).raison, /délai de 2 h/);
+  // Limite en temps d'éveil du poste : une nuit de veille ne compte pas, et un superviseur vivant mais figé est jugé
+  // sans attendre la marge de 24 h.
+  const eveil = 50 * HEURE;
+  const veille = { ...enCours, limite: iso(now - 8 * HEURE), limiteEveil: eveil + HEURE };
+  assert.equal(decisionReparation({ etat, rep: veille, now, vivant, eveil }).decision, 'attendre', 'limite du mur passée pendant la veille');
+  assert.match(decisionReparation({ etat, rep: { ...veille, limiteEveil: eveil - HEURE }, now, vivant, eveil }).raison, /délai de 2 h/, 'figé depuis 1 h d\'éveil');
+  assert.equal(decisionReparation({ etat, rep: { ...veille, limiteEveil: eveil - 5 * 60_000 }, now, vivant, eveil }).decision, 'attendre', 'dans la marge');
+  assert.equal(decisionReparation({ etat, rep: veille, now, vivant, eveil: null }).decision, 'attendre', 'hors de Windows : temps du mur, marge large');
+  assert.match(decisionReparation({ etat, rep: { ...veille, limite: iso(now - 25 * HEURE) }, now, vivant, eveil: null }).raison, /délai de 2 h/, 'hors de Windows, figé');
   // Sans pid : quelques minutes pour démarrer, puis échec.
   assert.equal(decisionReparation({ etat, rep: { ...enCours, pid: undefined, debut: iso(now - 30_000) }, now, vivant }).decision, 'attendre');
   assert.equal(decisionReparation({ etat, rep: { ...enCours, pid: undefined }, now, vivant }).decision, 'echec');

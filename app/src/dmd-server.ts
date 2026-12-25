@@ -423,6 +423,22 @@ export function handDmdToVpx(): Promise<void> {
 }
 
 /**
+ * Juste avant de lancer un jeu qui n'est pas VPX (Pinball FX, FX3, Midnight, Future Pinball) : ces jeux ouvrent
+ * le DMD réel eux-mêmes (dmdext, DmdDevice.ini, DOFLinx) et ne passent jamais par dmdserver : le serveur lâche
+ * l'afficheur et s'arrête, sa fin attendue, sinon il tient la carte (PIN2DMD, ZeDMD, Pixelcade) et le jeu reste
+ * muet. Rapports du 20 au 22/12/2026.
+ */
+export function handDmdToGame(): Promise<void> {
+  return menuDmdServer().handOver(false);
+}
+
+/** Fin d'une partie (VPX ou autre jeu) : le menu reprend le DMD réel ; un DMD branché ou débranché pendant la partie est pris en compte. */
+export function takeDmdBack(): void {
+  menuDmdServer().resume();
+  applyMenuDmdServer();
+}
+
+/**
  * Pourquoi l'image du menu ne marche pas (programme absent, VPX d'une autre version, aucun afficheur
  * trouvé) ; undefined sinon.
  */

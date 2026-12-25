@@ -260,3 +260,34 @@ test('Mixeur : les volumes sont posés à l\'ouverture, avant toute partie (la c
     assert.ok(!/mixerHost|applyAtStart|restoreAtExit/.test(body), `${launcher} ne touche pas aux volumes du mixeur`);
   }
 });
+
+test('mixeur : un muet posé pendant la session reste posé à la sortie, avec le niveau d\'origine rendu', () => {
+  const { system, volumes, done } = fixture();
+  try {
+    system.write([{ id: 'B', level: 0.8, muted: false }, { id: 'P', level: 0.3, muted: false }]);
+    const [front, play] = volumes.bars();
+    volumes.set(front, 60);
+    volumes.set(play, 25);
+    // Le joueur coupe le son de Windows pendant que Cyber Pinball tourne (la nuit, par exemple).
+    system.write([{ id: 'B', level: 0.6, muted: true }, { id: 'P', level: 0.25, muted: true }]);
+    volumes.restoreAtExit();
+    assert.deepEqual([system.read(['B'])[0].level, system.read(['P'])[0].level], [0.8, 0.3], 'les niveaux d\'origine sont rendus');
+    assert.deepEqual([system.read(['B'])[0].muted, system.read(['P'])[0].muted], [true, true], 'le muet du joueur n\'est pas défait');
+  } finally {
+    done();
+  }
+});
+
+test('mixeur : un muet enlevé pendant la session ne revient pas à la sortie (même si la note d\'avant le disait muet)', () => {
+  const { system, volumes, done } = fixture();
+  try {
+    system.write([{ id: 'B', level: 0.8, muted: true }, { id: 'P', level: 0.3, muted: false }]);
+    volumes.set(volumes.bars()[0], 50); // note : B muet
+    system.write([{ id: 'B', level: 0.5, muted: false }]); // le joueur remet le son
+    volumes.restoreAtExit();
+    assert.equal(system.read(['B'])[0].level, 0.8);
+    assert.equal(system.read(['B'])[0].muted, false, 'Cyber Pinball ne rend que ce qu\'il a changé : le muet n\'est pas à lui');
+  } finally {
+    done();
+  }
+});

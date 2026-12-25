@@ -9,7 +9,9 @@
 // Chaque série de tests prend ici des jetons (un par fichier lancé en même temps) avant de lancer node --test, et lui
 // passe --test-concurrency du nombre obtenu. Le total du poste est plafonné (jetonsMax). Une série qui arrive quand les
 // jetons manquent tourne avec ceux qui restent (au moins `min`), sinon attend. Les jetons d'un processus mort, ou dont
-// l'échéance est passée (PID réutilisé, processus figé), sont repris : jamais d'attente sans fin.
+// l'échéance est passée (PID réutilisé, processus figé), sont repris : jamais d'attente sans fin. L'échéance se compte en
+// temps d'éveil du poste (eveil.mjs) : le 24/12/2026, après une nuit de veille, les jetons de suites encore vivantes
+// étaient repris au réveil par d'autres, et le poste faisait tourner plus de processus que de jetons.
 //
 // Le train de fusion passe avant les branches : tant qu'il attend des jetons, il le dit (train-attend.json, coordination.mjs)
 // et les séries des branches n'en prennent plus. Avant le 23/12/2026, le premier arrivé prenait les 10 jetons et le train
@@ -22,6 +24,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { alive, coordinationDir, currentBranch, estReparation, markTrainWaiting, readJson, trainWaiting } from './coordination.mjs';
+import { echeancePassee, heureEcheance, tempsEveilMs } from './eveil.mjs';
 
 /** Variable que pose le train de fusion (scripts/publication-groupee.mjs) : son PID. Ses séries de tests passent avant les autres. */
 export const TRAIN_PID = 'CYBERPINBALL_TRAIN';
@@ -114,10 +117,11 @@ function verrouiller(dir) {
 }
 
 /**
- * Les jetons en cours : [{ file, pid, n, quoi, depuis, echeance }]. Ceux d'un processus mort ou à l'échéance passée sont
- * effacés au passage et ajoutés à `repris`.
+ * Les jetons en cours : [{ file, pid, n, quoi, depuis, echeance, eveil, echeanceEveil }]. Ceux d'un processus mort ou à
+ * l'échéance passée (en temps d'éveil du poste quand le jeton l'a : la veille ne compte pas) sont effacés au passage et
+ * ajoutés à `repris`.
  */
-export function jetonsTenus(dir, { maintenant = Date.now(), repris = [] } = {}) {
+export function jetonsTenus(dir, { maintenant = Date.now(), eveil = tempsEveilMs(), repris = [] } = {}) {
   const tenus = [];
   let noms = [];
   try {
@@ -132,7 +136,7 @@ export function jetonsTenus(dir, { maintenant = Date.now(), repris = [] } = {}) 
       if ((ageMs(file) ?? 0) > VERROU_MAX_MS) fs.rmSync(file, { force: true });
       continue;
     }
-    if (!alive(j.pid) || (j.echeance && maintenant > j.echeance)) {
+    if (!alive(j.pid) || echeancePassee(j, { maintenant, eveil })) {
       fs.rmSync(file, { force: true });
       repris.push({ ...j, file });
       continue;
@@ -180,7 +184,9 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
           const n = Math.min(souhait, libres);
           const file = path.join(dossier, `${process.pid}-${++compteur}.json`);
           const maintenant = Date.now();
-          fs.writeFileSync(file, JSON.stringify({ pid: process.pid, n, quoi, depuis: maintenant, echeance: maintenant + echeanceMs }));
+          const eveil = tempsEveilMs();
+          const echeanceEveil = Number.isFinite(eveil) ? { eveil, echeanceEveil: eveil + echeanceMs } : {};
+          fs.writeFileSync(file, JSON.stringify({ pid: process.pid, n, quoi, depuis: maintenant, echeance: maintenant + echeanceMs, ...echeanceEveil }));
           pris = { n, file };
         }
       } finally {
@@ -207,7 +213,8 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
       }
       const cle = `${cede}:${tenus.map((j) => `${j.pid}:${j.n}`).join(',')}`;
       if (dit !== cle) {
-        const fin = tenus.length ? Math.min(...tenus.map((j) => j.echeance ?? Date.now())) : Date.now();
+        const eveil = tempsEveilMs();
+        const fin = tenus.length ? Math.min(...tenus.map((j) => heureEcheance(j, { eveil }))) : Date.now();
         say(cede ? `Tests en attente : le train de fusion ou la réparation de son arrêt attend des jetons de processus, il passe d'abord (${totalTenu(tenus)} des ${plafond} pris : ${resume(tenus)}).` : `Tests en attente : ${totalTenu(tenus)} des ${plafond} jetons de processus du poste sont pris (${resume(tenus)}), il en faut ${minimum} ; reprise au plus tard vers ${hhmm(fin)}.`);
         dit = cle;
       }

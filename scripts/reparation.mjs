@@ -35,6 +35,7 @@ import {
   readDurations, readFlaky, readJson, writeJson,
 } from './coordination.mjs';
 import { SANS_TESTS_RAPIDES } from './avant-fusion.mjs';
+import { tempsEveilMs } from './eveil.mjs';
 import { installer as installerDependances } from './dependances.mjs';
 
 export const REPARATION = FICHIER_REPARATION;
@@ -52,8 +53,9 @@ export const DUREE_REPARATION_PREVUE_MS = 45 * 60_000;
 /** Le train ne conclut au délai dépassé qu'après cette marge (le superviseur s'arrête lui-même à la limite). */
 const MARGE_MS = 10 * 60_000;
 /**
- * Superviseur vivant : c'est lui qui juge son délai, temps de veille du poste déduit ; le train ne le tient pour figé
- * qu'au-delà de cette marge. Au réveil, le train passe souvent avant que le superviseur ait repoussé sa limite.
+ * Réparation sans limite en temps d'éveil (lancée par une version antérieure, ou hors de Windows), superviseur vivant :
+ * c'est lui qui juge son délai, temps de veille du poste déduit ; le train ne le tient pour figé qu'au-delà de cette
+ * marge. Au réveil, le train passe souvent avant que le superviseur ait repoussé sa limite.
  */
 const MARGE_SUPERVISEUR_VIVANT_MS = 24 * 3600_000;
 /**
@@ -141,11 +143,15 @@ export function arretTrain(dir) {
  *   levee    : le mainteneur a levé l'arrêt pour ce même rouge
  *   lancer   : lancer une réparation
  */
-export function decisionReparation({ etat, rep, manuelle, now = Date.now(), vivant = alive }) {
+export function decisionReparation({ etat, rep, manuelle, now = Date.now(), vivant = alive, eveil = tempsEveilMs() }) {
   if (rep?.etat === 'fusionnee') return { decision: 'echec', raison: `${rep.branche} est fusionnée mais ${BASE} reste rouge (${(etat.echecs ?? []).join(', ')})` };
   if (rep?.etat === 'en-cours') {
-    const marge = rep.pid && vivant(rep.pid) ? MARGE_SUPERVISEUR_VIVANT_MS : MARGE_MS;
-    if (now > Date.parse(rep.limite) + marge) return { decision: 'echec', raison: `délai de ${DELAI_REPARATION_MS / 3600_000} h dépassé` };
+    // Limite en temps d'éveil (veille du poste non comptée) : juste, que le superviseur vive ou non. Sans elle (réparation
+    // lancée par une version antérieure, ou hors de Windows), en temps du mur, avec une marge large si le superviseur vit.
+    const depasse = Number.isFinite(rep.limiteEveil) && Number.isFinite(eveil)
+      ? eveil > rep.limiteEveil + MARGE_MS
+      : now > Date.parse(rep.limite) + (rep.pid && vivant(rep.pid) ? MARGE_SUPERVISEUR_VIVANT_MS : MARGE_MS);
+    if (depasse) return { decision: 'echec', raison: `délai de ${DELAI_REPARATION_MS / 3600_000} h dépassé` };
     if (rep.pid ? !vivant(rep.pid) : now - Date.parse(rep.debut) > DEMARRAGE_MAX_MS) return { decision: 'echec', raison: 'le superviseur de la réparation s\'est arrêté sans conclure' };
     return { decision: 'attendre' };
   }
@@ -230,7 +236,10 @@ async function demarrer({ main, dir, etat, lancer, notifier, dire, now }) {
   const id = branche.replace(/^claude\//, '');
   git(['branch', branche, BASE], main);
   const echecs = (etat.echecs ?? []).map((f) => path.basename(String(f)));
+  // La même limite en temps d'éveil du poste : le train la juge sans compter une veille (decisionReparation).
+  const eveil = tempsEveilMs();
   const rep = {
+    ...(Number.isFinite(eveil) ? { limiteEveil: eveil + DELAI_REPARATION_MS } : {}),
     mode: 'auto', etat: 'en-cours', id, branche, cle: cleRouge(echecs), echecs, sha: etat.sha, origine: etat.origine ?? 'porte',
     suspects: etat.suspects ?? [], suspectsCertains: Boolean(etat.suspectsCertains), instableConnu: Boolean(etat.instableConnu),
     debut: iso(now), limite: iso(now + DELAI_REPARATION_MS), budgetUsd: BUDGET_REPARATION_USD, journal: path.join(main, 'tmp', `${id}.txt`),

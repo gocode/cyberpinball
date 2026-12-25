@@ -310,6 +310,7 @@ export * from './devkey';
 export * from './i18n';
 export * from './icons';
 export * from './scriptpatch';
+export * from './journal-table';
 export * from './scriptcompat';
 export * from './vpxclr';
 export * from './vbscript';

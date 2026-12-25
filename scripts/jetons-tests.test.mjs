@@ -20,8 +20,8 @@ function pidMort() {
 }
 
 /** Jeton écrit comme par une autre suite (autre processus). */
-function jetonDe(dir, { pid, n, echeance = Date.now() + 60_000, quoi = 'autre' }) {
-  fs.writeFileSync(path.join(dir, `${pid}-1.json`), JSON.stringify({ pid, n, quoi, depuis: Date.now(), echeance }));
+function jetonDe(dir, { pid, n, echeance = Date.now() + 60_000, quoi = 'autre', ...eveil }) {
+  fs.writeFileSync(path.join(dir, `${pid}-1.json`), JSON.stringify({ pid, n, quoi, depuis: Date.now(), echeance, ...eveil }));
 }
 
 test('plafond : 10 processus de tests sur 16 cœurs, réglable', () => {
@@ -79,6 +79,30 @@ test('jeton échu : repris même si son PID vit encore (PID réutilisé, suite f
     jetonDe(dir, { pid: process.ppid || process.pid, n: 10, echeance: Date.now() - 1 });
     const j = await prendreJetons({ dir, voulu: 3, max: 10, pause: 20, ...sansParent });
     assert.equal(j.n, 3);
+    j.rendre();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('veille du poste : l échéance d un jeton se compte en temps d éveil, la nuit de veille ne le fait pas reprendre', async () => {
+  const dir = dossier();
+  try {
+    const vivant = process.ppid || process.pid;
+    const eveil = 50 * 3600_000;
+    // Pris à 18 h pour 2 h, poste en veille jusqu'à 3 h : l'échéance du mur est passée, pas celle de l'éveil.
+    jetonDe(dir, { pid: vivant, n: 10, echeance: Date.now() - 7 * 3600_000, eveil: eveil - 60_000, echeanceEveil: eveil + 3600_000 });
+    assert.equal(totalTenu(jetonsTenus(dir, { eveil })), 10, 'la suite vivante garde ses jetons au réveil');
+    // Échu en temps d'éveil (suite vraiment figée) : repris, même si l'échéance du mur n'est pas passée.
+    const repris = [];
+    assert.equal(totalTenu(jetonsTenus(dir, { eveil: eveil + 2 * 3600_000, maintenant: Date.now() - 8 * 3600_000, repris })), 0);
+    assert.equal(repris.length, 1);
+    // Un jeton pris ici porte l'échéance en temps d'éveil quand le poste la donne (Windows).
+    const j = await prendreJetons({ dir, voulu: 2, max: 10, quoi: 'ici', ...sansParent });
+    const ecrit = jetonsTenus(dir).find((t) => t.quoi === 'ici');
+    if (process.platform === 'win32') {
+      assert.ok(Number.isFinite(ecrit.eveil) && ecrit.echeanceEveil - ecrit.eveil === ecrit.echeance - ecrit.depuis, JSON.stringify(ecrit));
+    }
     j.rendre();
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

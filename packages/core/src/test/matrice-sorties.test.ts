@@ -16,7 +16,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { cabinetXml, ledProblems, ledsFromCabinet, ledsPerOutput, planLedWrite, readCabinetXml, stripFirstLeds, stripParts, type CabinetLeds, type LedStripSpec } from '../dof';
+import { cabinetXml, ledProblems, ledsFromCabinet, ledsPerOutput, planLedWrite, readCabinetXml, stripFirstLeds, stripPartLeds, stripParts, type CabinetLeds, type LedStripSpec } from '../dof';
 import { ledWireOutputs, stripSerialConfig } from '../led-live';
 
 function tmp(): string {
@@ -133,7 +133,7 @@ test('Cabinet.xml écrit à la main : une matrice 96 × 16 sur les sorties 1 à 
   assert.deepEqual(stripFirstLeds(leds), [1, 1537]);
 });
 
-test('Cabinet.xml écrit à la main : une bande qui déborde de façon inégale reste sur une sortie', () => {
+test('Cabinet.xml écrit à la main : des sorties inégales mais pleines sont reconnues, longueurs gardées', () => {
   const dir = tmp();
   const file = path.join(dir, 'Cabinet.xml');
   fs.writeFileSync(
@@ -142,7 +142,95 @@ test('Cabinet.xml écrit à la main : une bande qui déborde de façon inégale 
 <Toys><LedStrip><Name>M</Name><Width>64</Width><Height>16</Height><FirstLedNumber>1</FirstLedNumber><OutputControllerName>Teensy</OutputControllerName></LedStrip></Toys></Cabinet>`,
   );
   const leds = ledsFromCabinet(readCabinetXml(file))!;
-  assert.equal(leds.strips[0]!.outputs, undefined, 'une répartition que l’éditeur ne sait pas décrire n’est pas inventée');
+  assert.equal(leds.strips[0]!.outputs, 2);
+  assert.deepEqual(leds.strips[0]!.partLeds, [600, 424]);
+  assert.deepEqual(ledsPerOutput(leds), [600, 424]);
+});
+
+test('Cabinet.xml écrit à la main : une bande qui ne remplit pas ses sorties jusqu’au bout reste sur une sortie', () => {
+  const dir = tmp();
+  const file = path.join(dir, 'Cabinet.xml');
+  fs.writeFileSync(
+    file,
+    `<Cabinet><OutputControllers><TeensyStripController><Name>Teensy</Name><NumberOfLedsStrip1>600</NumberOfLedsStrip1><NumberOfLedsStrip2>424</NumberOfLedsStrip2><ComPortName>COM3</ComPortName></TeensyStripController></OutputControllers>
+<Toys><LedStrip><Name>M</Name><Width>60</Width><Height>16</Height><FirstLedNumber>1</FirstLedNumber><OutputControllerName>Teensy</OutputControllerName></LedStrip></Toys></Cabinet>`,
+  );
+  const leds = ledsFromCabinet(readCabinetXml(file))!;
+  assert.equal(leds.strips[0]!.outputs, undefined, '960 LED sur 600 + 424 : la deuxième sortie n’est pas remplie, rien n’est inventé');
+  assert.equal(leds.strips[0]!.partLeds, undefined);
+});
+
+// Cas réel (19/12/2026, rapport d'un joueur en 0.3.0) : Wemos D1 MP, sorties 144, 144, 512, 512, 512, 256,
+// 202, 202 ; Back Panel 112 × 16 = 1792 LED sur les sorties 3 à 6. DOF marche (numérotation à plat) ;
+// Cyber Pinball retombait sur une sortie (1792 LED) et refusait de piloter : « au plus 1024 LED par sortie ».
+const joueur = `<?xml version="1.0" encoding="utf-8"?>
+<Cabinet>
+  <Name>Borne</Name>
+  <OutputControllers>
+    <WemosD1MPStripController>
+      <Name>Wemos</Name>
+      <NumberOfLedsStrip1>144</NumberOfLedsStrip1><NumberOfLedsStrip2>144</NumberOfLedsStrip2>
+      <NumberOfLedsStrip3>512</NumberOfLedsStrip3><NumberOfLedsStrip4>512</NumberOfLedsStrip4>
+      <NumberOfLedsStrip5>512</NumberOfLedsStrip5><NumberOfLedsStrip6>256</NumberOfLedsStrip6>
+      <NumberOfLedsStrip7>202</NumberOfLedsStrip7><NumberOfLedsStrip8>202</NumberOfLedsStrip8>
+      <ComPortName>COM3</ComPortName>
+    </WemosD1MPStripController>
+  </OutputControllers>
+  <Toys>
+    <LedStrip><Name>Right Side</Name><Width>1</Width><Height>144</Height><FirstLedNumber>1</FirstLedNumber><OutputControllerName>Wemos</OutputControllerName></LedStrip>
+    <LedStrip><Name>Left Side</Name><Width>1</Width><Height>144</Height><FirstLedNumber>145</FirstLedNumber><OutputControllerName>Wemos</OutputControllerName></LedStrip>
+    <LedStrip><Name>Back Panel</Name><Width>112</Width><Height>16</Height><FirstLedNumber>289</FirstLedNumber><OutputControllerName>Wemos</OutputControllerName></LedStrip>
+    <LedStrip><Name>R Speaker</Name><Width>1</Width><Height>202</Height><FirstLedNumber>2081</FirstLedNumber><OutputControllerName>Wemos</OutputControllerName></LedStrip>
+    <LedStrip><Name>L Speaker</Name><Width>1</Width><Height>202</Height><FirstLedNumber>2283</FirstLedNumber><OutputControllerName>Wemos</OutputControllerName></LedStrip>
+  </Toys>
+</Cabinet>
+`;
+
+test('Matrice sur des sorties inégales (512, 512, 512, 256) : reconnue, pilotable, réécrite à l’identique', () => {
+  const dir = tmp();
+  const file = path.join(dir, 'Cabinet.xml');
+  fs.writeFileSync(file, joueur);
+  const leds = ledsFromCabinet(readCabinetXml(file))!;
+  const back = leds.strips.find((s) => s.name === 'Back Panel')!;
+  assert.deepEqual([back.output, back.outputs, back.partLeds], [3, 4, [512, 512, 512, 256]]);
+  assert.deepEqual(
+    leds.strips.map((s) => [s.name, s.output, s.outputs ?? 1]),
+    [['Right Side', 1, 1], ['Left Side', 2, 1], ['Back Panel', 3, 4], ['R Speaker', 7, 1], ['L Speaker', 8, 1]],
+  );
+  assert.deepEqual(ledProblems(leds, { dofOutputs: false }), [], 'plus de « 1792 LED sur une sortie »');
+  assert.deepEqual(ledsPerOutput(leds), [144, 144, 512, 512, 512, 256, 202, 202]);
+  assert.deepEqual(stripFirstLeds(leds), [1, 145, 289, 2081, 2283], 'FirstLedNumber du fichier d’origine');
+  assert.equal(Math.max(...stripSerialConfig(leds).ledsPerStrip), 512, 'le contrôle des 1024 LED porte sur chaque sortie');
+  // Les octets : la 513e LED de la matrice est la première de la sortie 4, la dernière est au bout de la sortie 6.
+  const frame = [new Uint8Array(144 * 3), new Uint8Array(144 * 3), new Uint8Array(1792 * 3), new Uint8Array(202 * 3), new Uint8Array(202 * 3)];
+  frame[2]!.set([1, 2, 3], 512 * 3);
+  frame[2]!.set([4, 5, 6], 1791 * 3);
+  const out = ledWireOutputs(leds, frame);
+  assert.deepEqual(out.map((o) => o.length / 3), [144, 144, 512, 512, 512, 256, 202, 202]);
+  assert.deepEqual([...out[3]!.slice(0, 3)], [1, 2, 3]);
+  assert.deepEqual([...out[5]!.slice(255 * 3, 256 * 3)], [4, 5, 6]);
+  // Aller-retour : écrit, relu, réécrit ; les longueurs des sorties ne changent pas.
+  const dir2 = tmp();
+  for (const f of planLedWrite(dir2, leds).files) fs.writeFileSync(f.file, f.content);
+  const again = readCabinetXml(path.join(dir2, 'Cabinet.xml'));
+  assert.deepEqual(again.controllers[0]!.ledsPerOutput, [144, 144, 512, 512, 512, 256, 202, 202]);
+  assert.deepEqual(again.strips.map((s) => s.firstLed), [1, 145, 289, 2081, 2283]);
+  const second = ledsFromCabinet(again)!;
+  assert.deepEqual(second.strips, leds.strips);
+  const now = new Date('2026-12-19T12:00:00Z');
+  assert.equal(cabinetXml({ ...second, port: 'COM3' }, now), cabinetXml(leds, now));
+});
+
+test('partLeds : ignoré s’il ne décrit plus la bande, partage égal alors', () => {
+  const s = strip('Back', 3, 112, 16, 1, { outputs: 4, partLeds: [512, 512, 512, 256] });
+  assert.deepEqual(stripPartLeds(s), [512, 512, 512, 256]);
+  assert.deepEqual(ledProblems({ controller: 'WemosD1MPStripController', port: 'COM3', strips: [s] }), []);
+  const resized = { ...s, width: 96 }; // 1536 LED : la somme ne tombe plus juste
+  assert.equal(stripPartLeds(resized), undefined);
+  assert.deepEqual(stripParts(resized).map((p) => p.count), [384, 384, 384, 384]);
+  const wrongSpan = { ...s, outputs: 3 };
+  assert.equal(stripPartLeds(wrongSpan), undefined);
+  assert.match(ledProblems({ controller: 'TeensyStripController', port: 'COM3', strips: [{ ...s, width: 111, height: 15 }] }).join('\n'), /ne se partagent pas également/);
 });
 
 test('Matrice sur plusieurs sorties : ce qui empêche d’enregistrer', () => {

@@ -189,6 +189,7 @@ export const messages: Record<string, string> = {
   '« {name} » : une bande ne passe pas d’un univers Art-Net au suivant. Décris une bande par univers.': '“{name}”: a strip can’t run from one Art-Net universe into the next. Describe one strip per universe.',
   '« {name} » : sorties {from} à {to}, hors de 1 à {max}.': '“{name}”: outputs {from} to {to}, outside 1 to {max}.',
   '« {name} » : {n} LED ne se partagent pas également entre {span} sorties.': '“{name}”: {n} LEDs can’t be split evenly across {span} outputs.',
+  '{list} LED : la répartition du Cabinet.xml, gardée telle quelle': '{list} LEDs: the split from Cabinet.xml, kept as is',
   '« {name} » couvre les sorties {from} à {to} : « {other} » ne peut pas s’y brancher aussi.': '“{name}” covers outputs {from} to {to}: “{other}” can’t be connected there too.',
   'Sorties {from} à {to}': 'Outputs {from} to {to}',
   '{n} sorties : {from} à {to}': '{n} outputs: {from} to {to}',

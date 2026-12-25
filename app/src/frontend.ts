@@ -305,6 +305,7 @@ import {
   knownB2sDmdScore,
   pupDrawsDmdUnlessHidden,
   repairPupForPlay,
+  repairPupForPlayChecked,
   repairScriptAfterStop,
   trashDirFor,
   accelerator,
@@ -515,7 +516,7 @@ import { emulatorsFolder } from './emulateurs';
 import { readVpxLogTail, vpxLogPath } from './dmd-hints';
 import { analyseDressing, mediaFrame, prepareDressing } from './fulldmd';
 import { LiveDmd, type LiveDmdAnimationHandle } from './live-dmd';
-import { applyMenuDmdServer, handDmdToVpx, menuDmdServer } from './dmd-server';
+import { applyMenuDmdServer, handDmdToGame, handDmdToVpx, menuDmdServer, takeDmdBack } from './dmd-server';
 import { dmdClientMark, dmdReelAfterGame } from './dmd-reel-partie';
 import { DmdWheels } from './dmd-wheel';
 import { createConverter } from './media-convert';
@@ -7918,13 +7919,15 @@ function preparePupPack(table: TableEntry): void {
   if (!loc.root || table.emulator === 'futurepinball') return; // son pack se publie au lancement (fp-pack-launch.ts)
   const layout = layoutOf(loc.root);
   try {
-    const done = repairPupForPlay(
+    const { done, unsettled } = repairPupForPlayChecked(
       table,
       // Le journal de la partie précédente : un appel refusé par un plugin (fronton B2S) y réclame un correctif du script.
       { tablesDir: layout.tables, script: cachedScript(table.file, loc.dataDir), cabinet: pupCabinet(loadCabinet(loc.dataDir)), orientation: currentPlayfieldOrientation(), dmdHidden: dmdHiddenFor(loc.dataDir, loadCabinet(loc.dataDir)?.id, table.id), b2sDmdScore: knownB2sDmdScore(table, loc.dataDir, cachedScript(table.file, loc.dataDir)), vpxLog: readVpxLogTail(vpxLogPath(loc)) },
       { trashDir: trashDirFor(layout.trash, `Avant la partie ${path.basename(table.folder)}`) }, // i18n-ignore : nom de dossier
     );
     for (const f of done) console.log(`PuP-Pack (${table.id}) : ${f.title} → ${f.fix!.label}`);
+    // Une réparation qui laisse son constat en place n'en est pas une : dit au journal (et repris par le Diagnostic).
+    for (const f of unsettled) console.log(`[avertissement] PuP-Pack (${table.id}) : ${f.title} : réparation sans effet, le constat revient aussitôt.`); // i18n-ignore : journal
   } catch (error) {
     console.log(`PuP-Pack (${table.id}) : réparation avant la partie impossible (${(error as Error).message}).`);
   }
@@ -8031,6 +8034,20 @@ const SIMULATED_MANUAL = OFFSCREEN && !!process.env.CYBERPINBALL_PARTIE_SIMULEE_
  * statistiques de la table ; son score n'est pas lisible, ni tableau ni classement.
  */
 async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefined, mode: 'display' | undefined, simulated: string | undefined, firstRunSeen = false, fxGameMode?: PinballFxGameMode): Promise<PlayReport | undefined> {
+  // Le DMD réel : lâché avant le jeu (il l'ouvre lui-même par dmdext, DmdDevice.ini ou DOFLinx), repris à la fin,
+  // quelle que soit la sortie (échec, arrêt au chargement, exception).
+  const dmd = { handed: false };
+  try {
+    return await playPinballFxGame(table, autoStopAfterMs, mode, simulated, firstRunSeen, fxGameMode, dmd);
+  } finally {
+    if (dmd.handed) {
+      dmd.handed = false;
+      takeDmdBack();
+    }
+  }
+}
+
+async function playPinballFxGame(table: TableEntry, autoStopAfterMs: number | undefined, mode: 'display' | undefined, simulated: string | undefined, firstRunSeen: boolean, fxGameMode: PinballFxGameMode | undefined, dmd: { handed: boolean }): Promise<PlayReport | undefined> {
   // Les jeux de Zen suivent le même parcours, chacun avec sa détection et sa commande.
   // Future Pinball (19/11/2026) aussi : sa détection, sa commande et ses messages dans futurepinball-play.ts.
   const fpInstalled = table.emulator === 'futurepinball' && simulated === undefined ? detectFuturePinball(loc.dataDir, loc.root) : undefined;
@@ -8149,6 +8166,10 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
     broadcast();
     return undefined;
   }
+
+  // Le DMD réel passe au jeu (dmdext, DOFLinx) : dmdserver le lâche et s'arrête avant que le jeu ne l'ouvre (dmd-server.ts).
+  dmd.handed = true;
+  await handDmdToGame();
 
   // Un jeu resté ouvert (partie précédente quittée dans son menu) ouvrirait sa table à lui : fermé
   // d'abord. Pinball FX3 déjà ouvert ignorerait même la table demandée (Steam ne fait que le montrer).
@@ -8600,6 +8621,11 @@ async function playPinballFx(table: TableEntry, autoStopAfterMs: number | undefi
   }
   if (simulated === undefined) globalShortcut.register(accelerator(SHORTCUTS.forceStop), () => rights.peut('game.force-stop') && game.stop());
   const result = await game.done;
+  // Le menu reprend le DMD réel dès la fin du jeu (même chemin que VPX) ; le garde de playPinballFx reprend sinon.
+  if (dmd.handed) {
+    dmd.handed = false;
+    takeDmdBack();
+  }
   fpDof?.finish();
   fpSound?.finish();
   for (const line of fpLoad?.stop() ?? []) console.log(`${zenName} (${table.id}) : ${line}`); // i18n-ignore : journal
@@ -9892,8 +9918,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   socialNet.setPresence({ status: 'menu', since: new Date().toISOString() });
   playing = undefined;
   // Le menu reprend le DMD réel ; un DMD branché ou débranché pendant la partie est pris en compte.
-  menuDmdServer().resume();
-  applyMenuDmdServer();
+  takeDmdBack();
   dressing = undefined;
   displayMode = false;
 

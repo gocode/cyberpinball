@@ -98,7 +98,10 @@ export interface DevReport {
  * une signature qui regroupe les mêmes constats sur la même table. Sans constat, le joueur décrit ce
  * qu'il voit (needsText).
  */
-export function doctorReport(table: { id: string; title: string }, findings: readonly { code: string; title: string; detail?: string }[], repaired: readonly string[] = []): DevReport {
+export function doctorReport(table: { id: string; title: string }, findings: readonly { code: string; title: string; detail?: string }[], repaired: readonly string[] = [], launch: readonly { code: string; title: string; detail?: string }[] = []): DevReport {
+  // `launch` : ce que le journal dit des parties récentes (journal-table.ts) ; il compte comme des constats, le Diagnostic d'aujourd'hui
+  // ne voyant plus ce qu'une réparation avant la partie a déjà corrigé.
+  findings = [...findings, ...launch];
   const codes = [...new Set(findings.map((f) => f.code))].sort();
   return {
     about: [table.title, t('Diagnostic'), findings.length ? tn(findings.length, '{n} constat', '{n} constats') : t('Aucun problème détecté')].join(' · '),

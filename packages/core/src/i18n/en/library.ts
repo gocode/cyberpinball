@@ -649,4 +649,7 @@ export const messages: Record<string, string> = {
   'Copie finie pour {n} tables': 'Copy finished for {n} tables',
   'Restent à faire : cadrage d’origine, réparations des PuP-Packs, médias et collections': 'Still to do: original framing, PuP-Pack repairs, media and collections',
   'Les tables restantes sont installées, avec leur cadrage d’origine, leurs médias et leurs collections.': 'The remaining tables are installed, with their original framing, media and collections.',
+  'Script périmé refait avant une partie récente': 'Outdated script rebuilt before a recent game',
+  'Erreur du script répétée en boucle dans une partie récente': 'Script error repeated in a loop in a recent game',
+  'Erreur du script dans une partie récente': 'Script error in a recent game',
 };

@@ -1082,6 +1082,13 @@ export interface LedStripSpec {
    * libdof numérote les LED d'une sortie à l'autre : un seul toy les couvre toutes.
    */
   outputs?: number;
+  /**
+   * LED de chaque sortie couverte, quand le partage n'est pas égal (NumberOfLedsStrip du Cabinet.xml :
+   * 512, 512, 512 puis 256 pour 1792 LED sur quatre sorties). Absent : parts égales. Ignoré s'il ne
+   * décrit pas exactement la bande (stripPartLeds) : changer la taille ou le nombre de sorties revient
+   * au partage égal.
+   */
+  partLeds?: number[];
   /** Colonnes × lignes : une bande simple est width × 1. */
   width: number;
   height: number;
@@ -1165,15 +1172,35 @@ export interface StripPart {
   count: number;
 }
 
+/** Longueurs des parts d'une bande si `partLeds` la décrit exactement (une par sortie couverte, toutes non nulles, somme = LED de la bande). */
+export function stripPartLeds(s: Pick<LedStripSpec, 'outputs' | 'width' | 'height' | 'partLeds'>): number[] | undefined {
+  const p = s.partLeds;
+  const span = stripOutputSpan(s);
+  if (!p || span < 2 || p.length !== span) return undefined;
+  if (!p.every((x) => Number.isInteger(x) && x > 0) || p.reduce((a, b) => a + b, 0) !== stripLedCount(s)) return undefined;
+  return p;
+}
+
 /**
  * Parts d'une bande sur les sorties du contrôleur : une seule, ou une par sortie couverte, à parts
- * égales (ledProblems exige un partage exact ; le reste irait sinon à la dernière). Source unique de la
+ * égales (ledProblems exige un partage exact ; le reste irait sinon à la dernière) ou aux longueurs
+ * données par `partLeds` (DOF numérote les LED à plat : une sortie peut finir au milieu d'une ligne
+ * de la matrice, et les sorties n'ont pas à être de même longueur). Source unique de la
  * répartition : NumberOfLedsStrip du Cabinet.xml, FirstLedNumber et les octets envoyés par Cyber
  * Pinball au contrôleur (led-live.ts) en dépendent tous.
  */
-export function stripParts(s: Pick<LedStripSpec, 'output' | 'outputs' | 'width' | 'height'>): StripPart[] {
+export function stripParts(s: Pick<LedStripSpec, 'output' | 'outputs' | 'width' | 'height' | 'partLeds'>): StripPart[] {
   const n = stripLedCount(s);
   const span = stripOutputSpan(s);
+  const custom = stripPartLeds(s);
+  if (custom) {
+    let from = 0;
+    return custom.map((count, k) => {
+      const part = { output: s.output + k, from, count };
+      from += count;
+      return part;
+    });
+  }
   const each = Math.floor(n / span);
   return Array.from({ length: span }, (_, k) => ({ output: s.output + k, from: k * each, count: k === span - 1 ? n - each * (span - 1) : each }));
 }
@@ -1271,7 +1298,7 @@ export function ledProblems(leds: CabinetLeds, options: { dofOutputs?: boolean }
       const last = s.output + span - 1;
       if (leds.controller === 'ArtNet') problems.push(t('« {name} » : une bande ne passe pas d’un univers Art-Net au suivant. Décris une bande par univers.', { name: s.name }));
       else if (last > max) problems.push(t('« {name} » : sorties {from} à {to}, hors de 1 à {max}.', { name: s.name, from: s.output, to: last, max }));
-      if (stripLedCount(s) % span) problems.push(t('« {name} » : {n} LED ne se partagent pas également entre {span} sorties.', { name: s.name, n: stripLedCount(s), span }));
+      if (!stripPartLeds(s) && stripLedCount(s) % span) problems.push(t('« {name} » : {n} LED ne se partagent pas également entre {span} sorties.', { name: s.name, n: stripLedCount(s), span }));
       // Ses LED doivent se suivre d'une sortie à l'autre : aucune autre bande sur les sorties qu'elle couvre.
       const other = leds.strips.find((o) => o !== s && stripParts(o).some((p) => p.output >= s.output && p.output <= last));
       if (other) problems.push(t('« {name} » couvre les sorties {from} à {to} : « {other} » ne peut pas s’y brancher aussi.', { name: s.name, from: s.output, to: last, other: other.name }));
@@ -1480,17 +1507,21 @@ export function ledsFromCabinet(cabinet: DofCabinetFile): CabinetLeds | undefine
   };
   /**
    * Sorties que couvre une bande : une matrice qui commence au début d'une sortie et remplit
-   * exactement plusieurs sorties de même longueur (trois dalles 32 × 16 de 512 LED sur les sorties 1
-   * à 3). Sinon 1, comme avant : une répartition que l'éditeur ne sait pas décrire.
+   * exactement plusieurs sorties pleines (trois dalles 32 × 16 de 512 LED sur les sorties 1 à 3), de
+   * même longueur ou non : DOF numérote les LED à plat, un Back Panel 112 × 16 = 1792 LED sur des
+   * sorties de 512, 512, 512 et 256 marche en partie (cas réel, 19/12/2026). Sinon 1 : une bande qui
+   * déborde d'une sortie sans la remplir jusqu'au bout.
    */
-  const spanOf = (s: DofCabinetStrip, output: number): number => {
+  const spanOf = (s: DofCabinetStrip, output: number): { span: number; parts?: number[] } => {
     const n = Math.max(0, Math.round(s.width)) * Math.max(0, Math.round(s.height));
-    if (s.firstLed !== starts[output - 1]) return 1;
+    if (s.firstLed !== starts[output - 1]) return { span: 1 };
     let total = 0;
     let k = 0;
     while (output - 1 + k < counts.length && total < n) total += counts[output - 1 + k++]!;
     const covered = counts.slice(output - 1, output - 1 + k);
-    return k > 1 && total === n && covered.every((x) => x === n / k) ? k : 1;
+    if (k < 2 || total !== n || !covered.every((x) => x > 0)) return { span: 1 };
+    // Sorties de même longueur : partage égal (le cas d'avant, sans champ en plus) ; sinon les longueurs réelles.
+    return covered.every((x) => x === covered[0]) ? { span: k } : { span: k, parts: covered };
   };
   return {
     controller: c.type as LedControllerType,
@@ -1499,8 +1530,8 @@ export function ledsFromCabinet(cabinet: DofCabinetFile): CabinetLeds | undefine
       .filter((s) => !s.controller || s.controller === c.name)
       .map((s) => {
         const output = outputOf(s.firstLed);
-        const span = spanOf(s, output);
-        return { ...spec(s, output), ...(span > 1 ? { outputs: span } : {}) };
+        const { span, parts } = spanOf(s, output);
+        return { ...spec(s, output), ...(span > 1 ? { outputs: span } : {}), ...(parts ? { partLeds: parts } : {}) };
       }),
     ...(c.settings ? { settings: { ...c.settings } } : {}),
   };

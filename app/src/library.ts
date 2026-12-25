@@ -57,6 +57,8 @@ import { repairMojibake,
   type TablePupPack,
   findTableIni,
   readTextIfExists,
+  launchTroubles,
+  type LaunchTrouble,
   OUTPUT_VOLUMES_FILE,
   RELATIVE_VOLUMES_FILE,
   tableSoundAttachments,
@@ -4366,6 +4368,37 @@ export function createLibrary(host: LibraryHost) {
     host.broadcast();
   }
 
+  /** Ce que le journal dit des lancements récents de la table (journal-table.ts) : lu une fois par écran du Diagnostic. */
+  const launchNotesOf = new WeakMap<object, LaunchTrouble[]>();
+  function launchNotes(s: Extract<Screen, { kind: 'doctor' }>, id: string): LaunchTrouble[] {
+    let notes = launchNotesOf.get(s);
+    if (!notes) {
+      let text = '';
+      try {
+        const file = path.join(host.dataDir, 'logs', 'journal.txt');
+        const size = fs.statSync(file).size;
+        const fd = fs.openSync(file, 'r');
+        try {
+          const length = Math.min(size, 1_500_000); // la fin du journal suffit : les lancements récents
+          const buffer = Buffer.alloc(length);
+          fs.readSync(fd, buffer, 0, length, size - length);
+          text = buffer.toString('utf8');
+        } finally {
+          fs.closeSync(fd);
+        }
+      } catch {
+        // Pas de journal : rien à ajouter.
+      }
+      notes = launchTroubles(text, id, Date.now() - 7 * 24 * 3600_000);
+      launchNotesOf.set(s, notes);
+    }
+    return notes;
+  }
+
+  function launchTroubleTitle(n: LaunchTrouble): string {
+    return n.kind === 'stale' ? t('Script périmé refait avant une partie récente') : n.kind === 'loop' ? t('Erreur du script répétée en boucle dans une partie récente') : t('Erreur du script dans une partie récente');
+  }
+
   function buildDoctor(s: Extract<Screen, { kind: 'doctor' }>): Built {
     const table = find(s.file);
     const next = () => {
@@ -4439,7 +4472,7 @@ export function createLibrary(host: LibraryHost) {
         icon: 'report',
         key: 'doctor:report',
         sends: true,
-        opens: false as const, run: () => feedback.openSendReport(doctorReport(table, findings, s.log), () => go(s)),
+        opens: false as const, run: () => feedback.openSendReport(doctorReport(table, findings, s.log, launchNotes(s, table.id).map((n) => ({ code: n.kind, title: launchTroubleTitle(n), detail: n.text }))), () => go(s)),
       });
     }
     // Besoin d'aide pour un constat : les tutoriels vidéo et les questions, une ligne discrète.
@@ -4455,7 +4488,13 @@ export function createLibrary(host: LibraryHost) {
     actions.push({ label: s.queue.length ? t('Table suivante') : s.back ? t('Retour') : t('Retour à la fiche'), key: 'doctor:next', run: next });
     // Hors de son dossier, la ROM n'est pas vérifiée (PinMAME la cherche alors ailleurs).
     const romChecked = !findings.some((f) => f.code === 'outsideFolder');
-    if (s.findings && !findings.length) rows.push({ text: t('Aucun problème détecté'), detail: scriptNote(s.script), tone: 'ok' });
+    // Le journal des lancements : une réparation faite avant la partie ou une erreur de script ne s'effacent pas du Diagnostic
+    // parce que la réparation a été faite ; jamais « Aucun problème détecté » sur une table dont la partie vient d'échouer.
+    const trouble = s.findings ? launchNotes(s, table.id) : [];
+    if (trouble.length) {
+      for (const n of trouble) rows.push({ text: launchTroubleTitle(n), detail: n.text, tone: 'warning' });
+    }
+    if (s.findings && !findings.length && !trouble.length) rows.push({ text: t('Aucun problème détecté'), detail: scriptNote(s.script), tone: 'ok' });
     else if (s.findings && romChecked && s.script && !('error' in s.script) && !findings.some((f) => f.code.startsWith('rom'))) {
       rows.push({ text: 'ROM', detail: scriptNote(s.script), tone: 'ok' });
     }

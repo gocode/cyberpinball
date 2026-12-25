@@ -6,6 +6,7 @@ import * as path from 'node:path';
 import { enqueueMerge, finaleBloquee, readTrainState, trainStatus } from './publication-groupee.mjs';
 import { readJson, writeJson } from './coordination.mjs';
 import { leverArret } from './reparation.mjs';
+import { tempsEveilMs } from './eveil.mjs';
 import { cleanup, commitSur, isAncestor, lenteReparable, trainBench } from './train-banc.mjs';
 
 test('train : réparation fusionnée mais toujours rouge, ou superviseur disparu : abandon, le train reste arrêté sans relance ; levée à la main, la file reprend', async () => {
@@ -55,16 +56,18 @@ test('train : superviseur de la réparation disparu ou délai dépassé : abando
     assert.equal(await runTrain(), 1, bench.said.join('\n'));
     const rep = readJson(path.join(dir, 'reparation.json'));
     const limite = new Date(Date.now() - 3600_000).toISOString();
-    // Limite passée, superviseur vivant : c'est lui qui juge son délai, temps de veille du poste déduit (au réveil, le
-    // train passe souvent avant qu'il ait repoussé sa limite). Le train attend, sans conclure ni relancer.
+    // Limite du mur passée pendant une veille du poste, superviseur vivant : celle en temps d'éveil ne l'est pas (ou, hors
+    // de Windows, le superviseur juge lui-même son délai). Le train attend, sans conclure ni relancer.
     writeJson(path.join(dir, 'reparation.json'), { ...rep, limite, pid: process.pid });
     const b = branch('b', [['b1.txt', 'b\n']]);
     enqueueMerge({ branche: 'b', head: b }, dir);
     assert.equal(await runTrain(), 1, bench.said.join('\n'));
     assert.equal(readJson(path.join(dir, 'reparation.json')).etat, 'en-cours');
     assert.equal(lancements.length, 1);
-    // Superviseur disparu et délai dépassé (2 h, plus la marge) : le train conclut l'échec.
-    writeJson(path.join(dir, 'reparation.json'), { ...readJson(path.join(dir, 'reparation.json')), pid: 2 ** 22 + 12345 });
+    // Délai dépassé en temps d'éveil aussi (2 h, plus la marge), superviseur disparu : le train conclut l'échec.
+    const eveil = tempsEveilMs();
+    const depasse = Number.isFinite(eveil) ? { limiteEveil: eveil - 3600_000 } : {};
+    writeJson(path.join(dir, 'reparation.json'), { ...readJson(path.join(dir, 'reparation.json')), ...depasse, pid: 2 ** 22 + 12345 });
     assert.equal(await runTrain(), 1, bench.said.join('\n'));
     assert.equal(readJson(path.join(dir, 'reparation.json')).etat, 'echec');
     assert.match(readJson(path.join(dir, 'reparation.json')).raison, /délai/);

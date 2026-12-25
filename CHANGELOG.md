@@ -15,6 +15,13 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.60 · 2026-12-25
+
+- DMD réel (PIN2DMD, ZeDMD, Pixelcade) resté muet pendant les parties de Pinball FX, FX3, Midnight et Future Pinball : le serveur du DMD gardait l'afficheur pendant que le jeu essayait de l'ouvrir lui-même. Il le lâche maintenant avant le lancement de ces jeux, comme pour VPX, et le reprend à la fin de la partie, même après un échec ou un arrêt pendant le chargement.
+- Couper le son de Windows pendant que Cyber Pinball tourne n'est plus annulé quand tu le quittes.
+- LED : une matrice répartie sur des sorties de longueurs différentes (par exemple un Back Panel de 1792 LED sur des sorties de 512, 512, 512 et 256) est reconnue comme DOF la lit. Tes animations de LED au repos démarrent même si ton Cabinet.xml ne partage pas les LED à parts égales, et la répartition est gardée telle quelle à l'enregistrement.
+- Correctif : le Diagnostic d'une table ne dit plus "Aucun problème détecté" quand le journal montre un script de table périmé refait avant une partie récente ou des erreurs de script (y compris "en boucle") ; ces lignes s'affichent et partent dans le rapport aux développeurs. Une réparation faite avant la partie qui laisse son constat en place est maintenant signalée au journal.
+
 ### 0.3.1-essai.59 · 2026-12-25
 
 - Postes à écrans secondaires de même nom mais de définitions différentes (fronton 1920 × 1080 et DMD 1360 × 768) : quand VPX ouvre le fronton sur le mauvais écran, sa fenêtre est maintenant ramenée sur le bon écran et prend la taille de cet écran. Le fronton ne s'affiche plus petit, entouré de morceaux décalés.

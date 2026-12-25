@@ -13,6 +13,13 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.60 · 2026-12-25
+
+- The real DMD (PIN2DMD, ZeDMD, Pixelcade) stayed blank during Pinball FX, FX3, Midnight and Future Pinball games: the DMD server kept the display while the game tried to open it itself. It now lets go of it before these games start, as it does for VPX, and takes it back when the game ends, even after a failure or a stop during loading.
+- Muting Windows sound while Cyber Pinball is running is no longer undone when you quit it.
+- LEDs: a matrix spread over outputs of different lengths (for example a 1792-LED Back Panel on outputs of 512, 512, 512 and 256) is now recognised the way DOF reads it. Your idle LED animations start even when your Cabinet.xml does not split the LEDs evenly, and the split is kept as is when saved.
+- Fix: a table's Diagnostic no longer says "No problem detected" when the log shows an outdated table script rebuilt before a recent game or script errors (including "in a loop"); these lines are shown and sent in the report to the developers. A repair done before the game that leaves its finding in place is now flagged in the log.
+
 ### 0.3.1-essai.59 · 2026-12-25
 
 - Cabinets whose secondary screens share a name but not a resolution (1920 × 1080 backglass and 1360 × 768 DMD): when VPX opens the backglass on the wrong screen, its window is now moved to the right screen and resized to that screen. The backglass no longer shows small, surrounded by offset fragments.

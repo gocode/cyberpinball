@@ -16,9 +16,10 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { copyTree } from '../copytree';
-import { diagnose, repairPupForPlay, scriptFacts, type DoctorContext, type ScriptFacts } from '../doctor';
+import { diagnose, repairPupForPlay, repairPupForPlayChecked, scriptFacts, type DoctorContext, type ScriptFacts } from '../doctor';
 import { PUP_HEALTH_FINDINGS } from '../health';
 import { addPupLoader, captureTriggers, expectedPackNames, isPlaceholderPackName, pupLoaderNeeded, type PupCabinet } from '../puppack';
+import { launchTroubles } from '../journal-table';
 import { readScriptPatch } from '../scriptpatch';
 import { scanTables } from '../tables';
 import { readVpxScript, readVpxTableName } from '../vpxinfo';
@@ -466,4 +467,43 @@ test('parties en VPX 10.7 ou 10.6 : l’application ne prépare les packs que po
   // PinUP Player de l'autre installation joue alors le pack : preparePupPack n'est appelé que sans « otherVpx ».
   const source = fs.readFileSync(path.resolve(__dirname, '../../../../app/src/frontend.ts'), 'utf8');
   assert.match(source, /if \(!otherVpx\) preparePupPack\(table\);/);
+});
+
+test('.vbs périmé de Cyber Pinball : refait avant la partie, rien ne reste en suspens ; un .vbs étranger n\'est pas touché', () => {
+  const tablesDir = tempTables();
+  const folder = gameOfThrones(tablesDir, GOT, 'gameofthrones');
+  const ctx: DoctorContext = { tablesDir, script: scriptFacts(GOT), cabinet: CABINET };
+  repairPupForPlay(scanTables(tablesDir)[0]!, ctx, { trashDir: `${tablesDir}-corbeille` });
+  const vbs = path.join(folder, VPX.replace(/\.vpx$/i, '.vbs'));
+  assert.ok(readScriptPatch(fs.readFileSync(vbs, 'latin1')), 'le .vbs est marqué comme celui de Cyber Pinball');
+  // La table est mise à jour : son .vbs est périmé.
+  const updated = GOT.replace('Const myGameName', "' 1.2.2\r\nConst myGameName");
+  fs.writeFileSync(path.join(folder, VPX), vpxWithScript(updated));
+  const fresh: DoctorContext = { ...ctx, script: scriptFacts(updated) };
+  const before = fs.readFileSync(vbs, 'latin1');
+  const { done, unsettled } = repairPupForPlayChecked(scanTables(tablesDir)[0]!, fresh, { trashDir: `${tablesDir}-corbeille` });
+  assert.ok(done.some((d) => d.code === 'scriptPatchStale'), 'le .vbs périmé est refait avant la partie');
+  assert.deepEqual(unsettled, []);
+  assert.notEqual(fs.readFileSync(vbs, 'latin1'), before);
+  assert.ok(!diagnose(scanTables(tablesDir)[0]!, fresh).some((d) => d.code === 'scriptPatchStale'));
+  // Un .vbs venu d'ailleurs reste tel quel.
+  fs.writeFileSync(vbs, "' script de l'auteur\r\nDim x\r\n");
+  const foreign = repairPupForPlayChecked(scanTables(tablesDir)[0]!, fresh, { trashDir: `${tablesDir}-corbeille` });
+  assert.ok(!foreign.done.some((d) => d.code === 'scriptPatchStale'), 'jamais refait d\'après la table');
+  assert.ok(fs.readFileSync(vbs, 'latin1').startsWith("' script de l'auteur\r\nDim x\r\n"), 'le texte de l\'auteur reste en place');
+});
+
+test('journal des lancements : script périmé refait et erreurs de script, par table, sur les derniers jours', () => {
+  const id = 'Star Wars (Stern 2017) (UnSpike)/star wars.vpx';
+  const journal = [
+    `2026-12-20T15:30:01.305Z PuP-Pack (${id}) : Script adapté pour une ancienne version de la table → Refaire star wars.vbs d’après le nouveau script`,
+    `2026-12-20T15:30:02.000Z PuP-Pack (${id}) : Option du PuP-Pack incomplète → Réappliquer`,
+    `2026-12-20T15:30:41.718Z Erreur du script pendant la partie (${id}) : ligne 68 : « '=' attendu ».`,
+    `2026-12-20T15:49:14.031Z Erreur du script répétée en boucle pendant la partie (${id}) : ligne 298 : « Objet requis: 'Cor' », 6956 fois`,
+    `2026-12-20T15:49:14.031Z Erreur du script répétée en boucle pendant la partie (Autre/table.vpx) : ligne 1`,
+    `2026-11-01T10:00:00.000Z Erreur du script pendant la partie (${id}) : trop ancien`,
+  ].join('\n');
+  const found = launchTroubles(journal, id, Date.parse('2026-12-18T00:00:00Z'));
+  assert.deepEqual(found.map((n) => n.kind), ['stale', 'scriptError', 'loop']);
+  assert.deepEqual(launchTroubles(journal, 'Inconnue/x.vpx', 0), []);
 });

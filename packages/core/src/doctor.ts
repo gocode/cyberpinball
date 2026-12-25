@@ -2232,6 +2232,15 @@ export function pupPlayRepairs(entry: TableEntry, ctx: DoctorContext): Finding[]
  * Returns the settled findings, for the log.
  */
 export function repairPupForPlay(entry: TableEntry, ctx: DoctorContext, ops: OpContext): Finding[] {
+  return repairPupForPlayChecked(entry, ctx, ops).done;
+}
+
+/**
+ * repairPupForPlay, plus what is still reported after the repair (`unsettled`): a repair that leaves its own finding in
+ * place (the rebuilt .vbs is judged outdated again, or its content is refused) is no repair; the caller says so instead of
+ * playing as if all was well (report srCbjKvGFo: outdated .vbs "repaired" at each launch, the game failing every time).
+ */
+export function repairPupForPlayChecked(entry: TableEntry, ctx: DoctorContext, ops: OpContext): { done: Finding[]; unsettled: Finding[] } {
   const done: Finding[] = [];
   for (let round = 0; round < 10; round++) {
     const next = pupPlayRepairs(entry, ctx).find((f) => !done.some((d) => d.code === f.code && d.fix!.label === f.fix!.label));
@@ -2242,7 +2251,8 @@ export function repairPupForPlay(entry: TableEntry, ctx: DoctorContext, ops: OpC
     // the option it has just recorded would look different from the one in place.
     if (fs.existsSync(entry.infoFile)) entry = { ...entry, info: readInfo(entry.infoFile) };
   }
-  return done;
+  const unsettled = done.length ? pupPlayRepairs(entry, ctx).filter((f) => done.some((d) => d.code === f.code)) : [];
+  return { done, unsettled };
 }
 
 /** The .vbs that replaces the table script, and whether it comes from Cyber Pinball. */
