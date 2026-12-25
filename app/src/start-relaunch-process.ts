@@ -3,11 +3,9 @@
 
 import { spawnSync } from 'node:child_process';
 import * as path from 'node:path';
-import { relaunchProcessRole } from '@cyberpinball/core';
+import { isVpxPlayerWindow, relaunchProcessRole } from '@cyberpinball/core';
 import { listWindows, processCommandLine } from '@cyberpinball/win-displays';
 
-/** Titre de la fenêtre de jeu de VPX 10.8.1 (Window.cpp), comme in-game-menu.ts. */
-const PLAYER_TITLE = 'Visual Pinball Player';
 
 /** Script du veilleur, à côté de ce module (dist\veilleur.js, regroupé à part par la fabrication). */
 export function watcherScript(): string {
@@ -17,7 +15,7 @@ export function watcherScript(): string {
 /** Une partie de VPX est à l'écran : Start y est un bouton du jeu. */
 export function vpxPlaying(): boolean {
   try {
-    return listWindows((w) => w.title === PLAYER_TITLE && w.visible).length > 0;
+    return listWindows((w) => w.visible && isVpxPlayerWindow(w)).length > 0;
   } catch {
     return false;
   }

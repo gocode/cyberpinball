@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.62 · 2026-12-25
+
+- Avec la dernière version de VPX d'essai (10.9, révision 7468), la partie démarre de nouveau : Cyber Pinball reconnaît sa fenêtre de jeu, retire l'écran de chargement et ne ferme plus VPX après 90 s. Si une fenêtre de jeu n'est pas reconnue, le message d'échec dit quelles fenêtres de VPX étaient visibles.
+- La page VPMU (Menu système > Ma borne > Émulateurs) dit ce qu'il y a réellement sur ta borne : prêt, ou ce qui manque dans le VPX d'essai (le plugin, spike2.vbs, cgc.vbs). L'entrée « Émulateurs » porte une pastille quand VPMU est incomplet.
+
 ### 0.3.1-essai.60 · 2026-12-25
 
 - DMD réel (PIN2DMD, ZeDMD, Pixelcade) resté muet pendant les parties de Pinball FX, FX3, Midnight et Future Pinball : le serveur du DMD gardait l'afficheur pendant que le jeu essayait de l'ouvrir lui-même. Il le lâche maintenant avant le lancement de ces jeux, comme pour VPX, et le reprend à la fin de la partie, même après un échec ou un arrêt pendant le chargement.

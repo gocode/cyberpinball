@@ -15,17 +15,10 @@ import { t, tn } from './i18n';
 import { ROLES, type ObservedDisplay, type Rect, type RoleId } from './model';
 import { VPX_PLAY_SETTINGS, vpxDisplayName, type VpxDisplayIdFormat } from './vpx';
 
-/** Fenêtres de jeu de VPX (Window.cpp). */
-export const VPX_GAME_TITLES = [
-  'Visual Pinball Player',
-  'Visual Pinball Backglass',
-  'Visual Pinball Score View',
-  'Visual Pinball Topper',
-  'Visual Pinball VR Preview',
-] as const;
+import { DIALOG_CLASS, isVpxGameWindow, VPX_ANCILLARY_TITLES, VPX_VR_PREVIEW_TITLE, vpxCanonicalTitle } from './vpxgamewindow';
 
-/** Classe des boîtes de dialogue Windows (MessageBox, CDialog). */
-export const DIALOG_CLASS = '#32770';
+// Fenêtres de jeu de VPX et classe des boîtes de dialogue : vpxgamewindow.ts (seul endroit où un titre de VPX est écrit).
+export { DIALOG_CLASS, VPX_GAME_TITLES } from './vpxgamewindow';
 
 /** Contrôle d'une boîte de dialogue : sa classe Windows, son style (GWL_STYLE), son numéro (GetDlgCtrlID), son texte. */
 export interface ObservedControl {
@@ -157,7 +150,7 @@ function setting(key: string): string {
 export function classifyVpxWindow(w: ObservedVpxWindow): VpxWindowVerdict {
   const className = w.className.trim();
   const title = w.title.trim();
-  if ((VPX_GAME_TITLES as readonly string[]).includes(title) && className !== DIALOG_CLASS) return { kind: 'game' };
+  if (isVpxGameWindow({ title, className })) return { kind: 'game' };
 
   const editor = Object.hasOwn(EDITOR_CLASSES, className) ? EDITOR_CLASSES[className] : undefined;
   if (editor) return { kind: 'editor', action: 'hide', notice: t("Fenêtre de l'{editor} de VPX masquée (« {title} »).", { editor, title }) };
@@ -260,11 +253,9 @@ export function classifyVpxWindow(w: ObservedVpxWindow): VpxWindowVerdict {
 
 /** Fenêtres annexes de VPX (Window.cpp), et le rôle dont chacune occupe l'écran. Le playfield n'en est pas : sa fenêtre, celle du rendu, n'est jamais déplacée ; l'aperçu de la VR, simple copie de ce que voit le casque, peut l'être. */
 export const VPX_ANCILLARY_WINDOWS = {
-  'Visual Pinball Backglass': 'backglass',
-  'Visual Pinball Score View': 'dmd',
-  'Visual Pinball Topper': 'topper',
+  ...VPX_ANCILLARY_TITLES,
   // En VR, l'aperçu de ce que voit le casque remplace la fenêtre de jeu sur l'écran du plateau (vr.ts, vrPreviewSettings).
-  'Visual Pinball VR Preview': 'playfield',
+  [VPX_VR_PREVIEW_TITLE]: 'playfield',
 } as const satisfies Record<string, RoleId>;
 
 /**
@@ -288,6 +279,7 @@ export function confusableRoles(assignments: Partial<Record<RoleId, ObservedDisp
 /** Fenêtre de VPX lue dans la pile de Windows (GetWindowRect : pixels physiques du bureau). */
 export interface PlacedVpxWindow {
   title: string;
+  className?: string;
   rect: Rect;
   minimized?: boolean;
 }
@@ -327,7 +319,8 @@ export function vpxWindowMoves<W extends PlacedVpxWindow>(
 ): VpxWindowMove<W>[] {
   const moves: VpxWindowMove<W>[] = [];
   for (const window of windows) {
-    const role = Object.hasOwn(VPX_ANCILLARY_WINDOWS, window.title) ? VPX_ANCILLARY_WINDOWS[window.title as keyof typeof VPX_ANCILLARY_WINDOWS] : undefined;
+    const canonical = vpxCanonicalTitle(window);
+    const role = canonical !== undefined && Object.hasOwn(VPX_ANCILLARY_WINDOWS, canonical) ? VPX_ANCILLARY_WINDOWS[canonical as keyof typeof VPX_ANCILLARY_WINDOWS] : undefined;
     const target = role && confused.includes(role) ? screens[role] : undefined;
     if (!role || !target || window.minimized || window.rect.width <= 0 || window.rect.height <= 0) continue;
     const center = centerOf(window.rect);

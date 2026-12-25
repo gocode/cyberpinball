@@ -10,7 +10,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { REPO_ROOT } from './i18n-scan';
-import { coverAbovePlayer, coverReleaseMove, holdLoadingScreen, holeLine, loadingVerdict, vpxDrawsOwnLoading, vpxLaunchLog, vpxLoadFinished, VPX_LOAD_HOLD_BLIND_MS, VPX_LOAD_HOLD_MAX_MS } from '../index';
+import { coverAbovePlayer, coverReleaseMove, holdLoadingScreen, isVpxPlayWindow, holeLine, loadingVerdict, vpxDrawsOwnLoading, vpxLaunchLog, vpxLoadFinished, VPX_LOAD_HOLD_BLIND_MS, VPX_LOAD_HOLD_MAX_MS } from '../index';
 
 const at = (s: number) => new Date(2026, 11, 19, 18, 55, s, 0).getTime();
 const line = (s: number, text: string) => `2026-12-19 18:55:${String(s).padStart(2, '0')}.000 INFO  [Main] [X::Y@1] ${text}`;
@@ -86,6 +86,7 @@ function fakeStack(initial: Win[]) {
   };
   return { api, moves, order: () => stack.map((w) => w.handle), stack: () => stack };
 }
+const PLAY = (w: { title: string; className?: string }) => isVpxPlayWindow(w);
 const cover = (): Win => ({ handle: COVER, title: 'Cyber Pinball — Playfield', visible: true, minimized: false, topmost: false });
 const player = (topmost = false): Win => ({ handle: PLAYER, title: 'Visual Pinball Player', visible: true, minimized: false, topmost });
 const other = (): Win => ({ handle: OTHER, title: 'Bureau', visible: true, minimized: false, topmost: false });
@@ -99,14 +100,14 @@ test('couverture : devant VPX dès le lancement, rangée sous lui au repère, VP
   assert.equal(s.order()[0], COVER, 'devant tout dès le lancement, avant que VPX existe');
   // La fenêtre de VPX paraît, au premier plan ordinaire : elle ne passe pas devant la couverture.
   s.stack().splice(1, 0, player());
-  c.keep(['Visual Pinball Player']);
+  c.keep(PLAY);
   assert.deepEqual(s.order().slice(0, 2), [COVER, PLAYER]);
   assert.deepEqual(s.moves.filter((m) => m.includes(String(PLAYER))), [], 'VPX n\'est jamais déplacé');
   // Le repère du journal : la couverture se range juste sous VPX et perd le premier plan permanent.
-  c.release(['Visual Pinball Player']);
+  c.release(PLAY);
   assert.deepEqual(s.order().slice(0, 2), [PLAYER, COVER]);
   assert.equal(s.stack().find((w) => w.handle === COVER)!.topmost, false);
-  assert.equal(c.verify(['Visual Pinball Player']).above, true);
+  assert.equal(c.verify(PLAY).above, true);
   assert.deepEqual(s.moves.filter((m) => m.includes(String(PLAYER)) && !m.includes('sous')), [], 'aucun appel sur la fenêtre de VPX lui-même');
 });
 
@@ -117,11 +118,11 @@ test('couverture : VPX passé devant pendant le chargement est dépassé de nouv
   c.start();
   // VPX se met au premier plan permanent, devant la couverture.
   s.stack().unshift(player(true));
-  c.keep(['Visual Pinball Player']);
+  c.keep(PLAY);
   assert.equal(s.order()[0], COVER, 'la couverture est repassée devant');
   // Au repère, VPX est au premier plan permanent : la couverture le quitte (sinon elle resterait devant).
   assert.equal(coverReleaseMove({ topmost: true }), 'untop');
-  c.release(['Visual Pinball Player']);
+  c.release(PLAY);
   assert.equal(s.stack().find((w) => w.handle === COVER)!.topmost, false);
   assert.ok(s.order().indexOf(PLAYER) < s.order().indexOf(COVER));
 });
@@ -131,11 +132,11 @@ test('couverture : une couverture encore devant VPX après la libération est re
   // Windows ne tient pas l'ordre demandé : la couverture reste devant.
   const stuck = fakeStack([cover(), player()]);
   const c = createLoadCover(COVER, () => {}, { ...stuck.api, placeBelow: () => true, setTopmost: () => true } as never);
-  c.release(['Visual Pinball Player']);
-  let last = c.verify(['Visual Pinball Player']);
-  for (let i = 1; i < COVER_VERIFY_TRIES - 1; i++) last = c.verify(['Visual Pinball Player']);
+  c.release(PLAY);
+  let last = c.verify(PLAY);
+  for (let i = 1; i < COVER_VERIFY_TRIES - 1; i++) last = c.verify(PLAY);
   assert.equal(last.giveUp, false);
-  assert.equal(c.verify(['Visual Pinball Player']).giveUp, true, 'dernier recours : ramener VPX au premier plan');
+  assert.equal(c.verify(PLAY).giveUp, true, 'dernier recours : ramener VPX au premier plan');
 });
 
 test('couverture : annulée (partie finie avant la libération), elle quitte le premier plan permanent', async () => {
@@ -171,7 +172,7 @@ test('le launcher couvre le chargement sans jamais déplacer la fenêtre de VPX'
   assert.doesNotMatch(src, /setTopmost\(player/);
   // Pas de reprise du premier plan, de « partie à l'écran » ni de relais avant la fin de la retenue.
   assert.match(src, /player && !playingSince && !failure/);
-  assert.match(src, /player && !failure && !cover\?\.active && player\.title !== VR_PREVIEW_TITLE/);
+  assert.match(src, /player && !failure && !cover\?\.active && !isVpxVrWindow\(player\)/);
   assert.match(src, /player && playingSince && !foreground && !failure/);
   // Une partie qui finit pendant la retenue rend le premier plan permanent.
   assert.match(src.slice(src.indexOf('const finish = (exitCode')), /^[^]{0,200}cover\?\.cancel\(\)/);
@@ -219,10 +220,10 @@ test('invariant : table UnSpike, aucun instant sans écran de chargement devant 
       if (t === 25_000) sternHolding = false; // la machine Stern lit ses boutons
       if (!released) {
         const verdict = t < 3_900 ? 'hold' : loadingVerdict({ sternHolding, vpxOwnLoading: own, sinceMs: t - 3_900, log: own ? (t > 10_000 ? DONE : GAME) : '' });
-        if (verdict === 'hold') c.keep(['Visual Pinball Player']);
+        if (verdict === 'hold') c.keep(PLAY);
         else {
           if (own || true) assert.equal(sternHolding, false, 'jamais libérée avant les boutons');
-          c.release(['Visual Pinball Player']);
+          c.release(PLAY);
           released = true;
           playing = true;
         }
@@ -244,7 +245,7 @@ test('un trou (VPX passé devant en premier plan permanent) est remis devant et 
   const c = createLoadCover(COVER, () => {}, s.api as never);
   c.start();
   s.stack().unshift(player(true));
-  c.keep(['Visual Pinball Player']);
+  c.keep(PLAY);
   assert.equal(c.holes, 1);
   assert.equal(s.order()[0], COVER);
   assert.match(holeLine(c.holes, 4000), /^\[avertissement\] Chargement : 1 instant\(s\) sans écran/);

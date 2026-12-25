@@ -15,7 +15,7 @@ import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { adminRefusalMessage, ADDBALL_GUARD_ENV, addBallNotice, closeCanal, isElevationRefusal, classifyVpxWindow, DIALOG_CLASS, findCoreVbs, IniDocument, installAddBallGuard, installSpikeCore, loadCabinet, openCanal, PINUP_PLAYER_PROCESSES, resolveLocations, spikeAction, spikeTableScript, repairMojibake, readTextIfExists, t, vpxClosing, vpxClosingLogged, VPX_CLOSING_REACT_MS, holeLine, loadingVerdict, vpxDrawsOwnLoading, vpxLaunchLog, vpxExitName, vpxMissingLibrary, vpxPupStopSilenceMs, vpxStuckInPup, VR_PREVIEW_TITLE, VPX_HUNG_EXIT_CODE, vpxCrashFile, watchVpxShutdown, type SpikeAction, type WindowsFault } from '@cyberpinball/core';
+import { adminRefusalMessage, ADDBALL_GUARD_ENV, addBallNotice, closeCanal, isElevationRefusal, classifyVpxWindow, DIALOG_CLASS, findCoreVbs, IniDocument, installAddBallGuard, installSpikeCore, loadCabinet, openCanal, PINUP_PLAYER_PROCESSES, resolveLocations, spikeAction, spikeTableScript, repairMojibake, readTextIfExists, t, vpxClosing, vpxClosingLogged, VPX_CLOSING_REACT_MS, holeLine, loadingVerdict, vpxDrawsOwnLoading, vpxLaunchLog, vpxExitName, vpxMissingLibrary, vpxPupStopSilenceMs, vpxStuckInPup, isVpxPlayWindow, isVpxVrWindow, VPX_HUNG_EXIT_CODE, vpxCrashFile, watchVpxShutdown, type SpikeAction, type WindowsFault } from '@cyberpinball/core';
 import { readWindowsFault } from './windows-fault';
 import { checkResidualAudio } from './audio-residual';
 import { createRetakeGuard, FOCUS_RETAKE_LIMIT } from './focus-guard';
@@ -39,9 +39,7 @@ import {
 import { findPlayerWindow, newRelatedPids, playerWindowTimeoutHints } from './vpx-player-window';
 import { createLoadCover, COVER_VERIFY_MS, type LoadCover } from './vpx-cover';
 
-const PLAYER_TITLE = 'Visual Pinball Player';
-/** En VR, la fenêtre de jeu est celle de l'aperçu (vr.ts) : la partie est dans le casque. */
-const GAME_TITLES = [PLAYER_TITLE, VR_PREVIEW_TITLE];
+// Fenêtre de jeu : isVpxPlayWindow (vpxgamewindow.ts), jamais un titre écrit ici. En VR, c'est l'aperçu : la partie est dans le casque.
 const POLL_MS = 250;
 /** Écart entre deux relevés des processus du même exécutable, tant que la fenêtre de jeu manque. */
 const RELATED_POLL_MS = 1000;
@@ -289,7 +287,7 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
   const focusGuard = createRetakeGuard(FOCUS_RETAKE_LIMIT);
 
   const stop = () => {
-    const target = player ?? visibleWindowsOf(child.pid ?? -1).find((w) => GAME_TITLES.includes(w.title));
+    const target = player ?? visibleWindowsOf(child.pid ?? -1).find((w) => isVpxPlayWindow(w));
     if (target) closeWindow(target);
     killTimer ??= setTimeout(() => {
       stopKilled = true;
@@ -375,13 +373,13 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
         opts.onWindows?.();
       }
       if (!player) {
-        player = windows.find((w) => GAME_TITLES.includes(w.title));
+        player = windows.find((w) => isVpxPlayWindow(w));
         if (!player && Date.now() - relatedAt >= RELATED_POLL_MS) {
           // Fenêtre de jeu chez un autre processus VPX né depuis le lancement (VPX qui se relance) : c'est la partie.
           relatedAt = Date.now();
           const related = newRelatedPids(processIdsByName(exeName), exeBefore, child.pid ?? -1);
           if (related.size) {
-            const adopted = findPlayerWindow(listWindows((w) => w.visible && related.has(w.pid)), { childPid: child.pid ?? -1, relatedPids: related, titles: GAME_TITLES });
+            const adopted = findPlayerWindow(listWindows((w) => w.visible && related.has(w.pid)), { childPid: child.pid ?? -1, relatedPids: related });
             if (adopted) {
               player = adopted.window;
               notices.push(t("La fenêtre de jeu appartient à un autre processus VPX ({pid}) que celui lancé ({child}) : c'est elle qui est suivie.", { pid: adopted.window.pid, child: child.pid ?? 0 }));
@@ -394,7 +392,8 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
           message = t("La fenêtre de jeu n'est pas apparue après {n} s.", { n: Math.round(timeoutMs / 1000) });
           // Ce qui a été vu à la place : le journal dit la cause probable au lieu du seul délai.
           const hints = playerWindowTimeoutHints({
-            foreign: listWindows((w) => w.visible && w.pid !== child.pid && GAME_TITLES.includes(w.title)),
+            visible: visibleWindowsOf(child.pid ?? -1).map((w) => ({ title: w.title, className: w.className })),
+            foreign: listWindows((w) => w.visible && w.pid !== child.pid && isVpxPlayWindow(w)),
             pinupBefore,
           });
           if (hints.length) message += ` (${hints.join(' ; ')})`;
@@ -403,13 +402,13 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
       }
 
       // Avant la fenêtre de jeu : la couverture reste au premier plan permanent (VPX a pu se mettre au sien).
-      if (!player && cover?.active) cover.keep(GAME_TITLES);
+      if (!player && cover?.active) cover.keep(isVpxPlayWindow);
 
       // La fenêtre de jeu est là : la partie commence, sauf si la couverture tient encore le chargement de VPX 10.9.
       if (player && !playingSince && !failure) {
         if (cover?.active) {
           let verdict: 'hold' | 'release' = 'hold';
-          if (player.title === VR_PREVIEW_TITLE) verdict = 'release';
+          if (isVpxVrWindow(player)) verdict = 'release';
           else {
             let log = '';
             try {
@@ -424,10 +423,10 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
               opts.sternHold?.held();
             }
           }
-          if (verdict === 'hold') cover.keep(GAME_TITLES);
+          if (verdict === 'hold') cover.keep(isVpxPlayWindow);
           else {
             console.log(holeLine(cover.holes, Date.now() - cover.since));
-            const how = cover.release(GAME_TITLES);
+            const how = cover.release(isVpxPlayWindow);
             console.log(`Chargement de VPX : ${Math.round((Date.now() - playerSeenAt) / 100) / 10} s après l'apparition de sa fenêtre, l'écran de Cyber Pinball rend la main (${how}).`);
             verifyAt = Date.now() + COVER_VERIFY_MS;
           }
@@ -440,14 +439,14 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
             mute.reset();
           }
           if (foregroundWindow()?.pid !== child.pid) bringToFront(player);
-          if (player.title === VR_PREVIEW_TITLE) opts.onVr?.();
+          if (isVpxVrWindow(player)) opts.onVr?.();
           opts.onPlaying?.();
         }
       }
 
       // Après la libération : VPX doit être devant la couverture, sinon la table tournerait derrière l'écran de Cyber Pinball.
       if (cover && verifyAt && !cover.active && Date.now() >= verifyAt) {
-        const check = cover.verify(GAME_TITLES);
+        const check = cover.verify(isVpxPlayWindow);
         console.log(`Chargement de VPX : ${check.note}.`);
         if (check.above || check.giveUp) {
           verifyAt = 0;
@@ -464,7 +463,7 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
       // compte pas) : Cyber Pinball le ferme, au lieu de laisser Windows proposer « Fermer le
       // programme ». Casque retiré sans sortie demandée, VPX lit toujours ses messages : il n'est pas
       // fermé. Le journal de fin de partie dit le cas (vrQuitWithoutHeadset, vr-cadence.ts).
-      if (player?.title === VR_PREVIEW_TITLE && playingSince && Date.now() - playingSince > HUNG_GRACE_MS && !hungKilled) {
+      if (player && isVpxVrWindow(player) && playingSince && Date.now() - playingSince > HUNG_GRACE_MS && !hungKilled) {
         let hung = false;
         try {
           hung = isHung(player);
@@ -537,7 +536,7 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
       // boutons (DirectInput) que fenêtre de jeu au premier plan : plus de crédit ni de Start (PinCab,
       // 29/11/2026, Halloween avec VPX 10.7, PuP-Pack sur le FullDMD). Popper fait de même
       // (PopperKeepFocus). Jamais devant une boîte de dialogue de VPX ni une fenêtre de Cyber Pinball.
-      if (player && !failure && !cover?.active && player.title !== VR_PREVIEW_TITLE && !closingReacted && child.pid !== undefined) {
+      if (player && !failure && !cover?.active && !isVpxVrWindow(player) && !closingReacted && child.pid !== undefined) {
         const front = foregroundWindow();
         if (front && front.handle !== player.handle && front.className.trim() !== DIALOG_CLASS) {
           if (Date.now() - helperPidsAt > 2000) {
@@ -597,7 +596,7 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
         exitCode,
         seconds: playingSince ? (Date.now() - playingSince) / 1000 : 0,
         loadSeconds: playingSince ? (playingSince - t0) / 1000 : undefined,
-        ...(player?.title === VR_PREVIEW_TITLE && { vr: true }),
+        ...(player && isVpxVrWindow(player) && { vr: true }),
         notices,
         logTail: failure && logWritten ? readLogTail(opts.vpxPrefDir) : [],
         logWritten,

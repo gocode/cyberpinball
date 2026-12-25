@@ -96,6 +96,8 @@ import {
   TABLE_QUALITY_CHOICES,
   type TableEntry,
   type VpxDisplayIdFormat,
+  isVpxPlayerWindow,
+  vpxAncillaryRole,
 } from '@cyberpinball/core';
 import { bringToFront, hkcuSetValue, keysDown, listWindows, readProcessChannelVolumes, setProcessChannelVolumes, setProcessSessionVolume, setWindowBounds, tapKey, type WindowInfo } from '@cyberpinball/win-displays';
 import { app, BrowserWindow, ipcMain, type Input } from 'electron';
@@ -119,8 +121,7 @@ import { startGainVolume, startRelativeVolumes, type GainSession, type RelativeS
 export { prepareSoundDirect } from './table-mix';
 
 /** Titres des fenêtres de VPX 10.8.1 (Window.cpp). */
-const PLAYER_TITLE = 'Visual Pinball Player';
-const SCORE_VIEW_TITLE = 'Visual Pinball Score View';
+// Fenêtres de VPX : reconnues par vpxgamewindow.ts (isVpxPlayerWindow, vpxAncillaryRole), jamais par un titre écrit ici.
 /** VPX classique (10.6, 10.7) : pas de ScoreView ; le DMD est la fenêtre de dmdext (virtual-dmd-placement.ts). */
 const CLASSIC_DMD_TITLE = VIRTUAL_DMD_TITLE;
 /** Sondage de la combinaison pendant la partie. */
@@ -451,10 +452,10 @@ export function createInGameMenu(opts: {
     opts.log(`Réglages en partie (${game.table.id}) : partie dans le casque, menu de VPX ouvert.`); // i18n-ignore : journal
   }
 
-  function vpxWindow(title: string): WindowInfo | undefined {
+  function vpxWindow(match: (w: WindowInfo) => boolean): WindowInfo | undefined {
     if (!game?.pid || OFFSCREEN) return undefined;
     try {
-      return listWindows((w) => w.pid === game!.pid && w.title === title)[0];
+      return listWindows((w) => w.pid === game!.pid && match(w))[0];
     } catch {
       return undefined;
     }
@@ -523,7 +524,7 @@ export function createInGameMenu(opts: {
     const packScore = dmdScreen >= 0 && Boolean(score?.placesScore);
     const { own, general, stored } = placeFor(g, screens, packScore);
     // Table VPinSPA : le ScoreView de VPX est rangé (spaExtraDmdWindows), le menu ne le ramène pas. Plugin muet : la fenêtre du pack ne bouge pas.
-    const vpx = g.spa || (packScore && !score?.live) ? undefined : vpxWindow(g.classic ? CLASSIC_DMD_TITLE : SCORE_VIEW_TITLE);
+    const vpx = g.spa || (packScore && !score?.live) ? undefined : vpxWindow(g.classic ? (w) => w.title === CLASSIC_DMD_TITLE : (w) => vpxAncillaryRole(w) === 'dmd');
     const desktop = g.displays.map((d) => d.bounds);
     // Fenêtre du DMD rangée hors des écrans (ou encore d'un pixel) : le DMD est masqué. Invisible sur
     // un écran, elle attend sa première image : la table n'envoie pas de DMD, il n'est pas masqué.
@@ -900,7 +901,7 @@ export function createInGameMenu(opts: {
     menu = undefined;
     closing.rules?.end();
     for (const sw of closing.windows) if (!sw.win.isDestroyed()) sw.win.close();
-    const player = vpxWindow(PLAYER_TITLE);
+    const player = vpxWindow(isVpxPlayerWindow);
     if (player) {
       try {
         bringToFront(player);
@@ -990,7 +991,7 @@ export function createInGameMenu(opts: {
     parkTimer = setInterval(() => {
       let w: WindowInfo | undefined;
       try {
-        w = listWindows((x) => x.pid === pid && x.title === SCORE_VIEW_TITLE)[0];
+        w = listWindows((x) => x.pid === pid && vpxAncillaryRole(x) === 'dmd')[0];
       } catch {
         w = undefined;
       }

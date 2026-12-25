@@ -9,6 +9,7 @@ import * as path from 'node:path';
 import { networkInterfaces } from 'node:os';
 import { firewallStateText, pickLanAddress, tapAppliesTo } from '@cyberpinball/core';
 import { backdropWorld, type FullDmdWorld } from '@cyberpinball/core';
+import { vpxAncillaryRole } from '@cyberpinball/core';
 import { app, BrowserWindow, clipboard, contentTracing, globalShortcut, ipcMain, net,powerMonitor, safeStorage, screen as electronScreen, session, shell, webContents, type Input, type Rectangle, type WebContents } from 'electron';
 import { completeFromOrigins, completeVp10Registry, createManagedPort, migrateToManagedVpx, type ManagedHost } from './vpx-gere';
 import {
@@ -9442,7 +9443,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
       ? setInterval(() => {
           let w: WindowInfo | undefined;
           try {
-            w = listWindows((x) => x.pid === game.pid && x.title === 'Visual Pinball Score View')[0];
+            w = listWindows((x) => x.pid === game.pid && vpxAncillaryRole(x) === 'dmd')[0];
           } catch {
             w = undefined;
           }

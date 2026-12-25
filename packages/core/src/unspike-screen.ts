@@ -6,7 +6,7 @@
 // noires autour de l'image (retour d'essai, 21/12/2026 : la Grille du fronton se voyait derrière du noir).
 
 import { currentFlipperEdge } from './layout';
-import { VPX_SCORE_VIEW_TITLE } from './vpinspa-dmd';
+import { vpxAncillaryRole } from './vpxgamewindow';
 import type { Cabinet, FlipperEdge, ObservedDisplay, Rect, ScreenZone } from './model';
 import { FULL_ZONE, isFullZone, roleZone, zoneRect } from './zones';
 
@@ -18,8 +18,8 @@ export const SPIKE_WINDOW_CLASS = 'unspike-display';
  * celle de la partie seulement (son processus) : c'est elle que la lecture du score copie. Même titre en 10.8
  * et en 10.9 (lu dans VPinballX_BGFX64.exe 10.9.0-7328).
  */
-export function vpmuScoreWindow(pid: number): (w: { pid?: number; title?: string }) => boolean {
-  return (w) => w.pid === pid && w.title === VPX_SCORE_VIEW_TITLE;
+export function vpmuScoreWindow(pid: number): (w: { pid?: number; title?: string; className?: string }) => boolean {
+  return (w) => w.pid === pid && vpxAncillaryRole({ title: w.title ?? '', className: w.className }) === 'dmd';
 }
 
 /** En deçà, UnSpike ignore la place enregistrée (restore_placement). */

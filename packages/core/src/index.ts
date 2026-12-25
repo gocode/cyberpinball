@@ -5,6 +5,7 @@ export * from './match';
 export * from './ini';
 export * from './vpx';
 export * from './vpxwindows';
+export * from './vpxgamewindow';
 export * from './vr';
 export * from './vr-profil';
 export * from './vision3d';

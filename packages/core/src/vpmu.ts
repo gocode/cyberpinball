@@ -82,6 +82,34 @@ export function vpmuNvFile(pinmamePath: string, rom: string): string {
 }
 
 /**
+ * Fichiers de VPMU qui manquent dans le dossier d'un VPX : le plugin (plugins\\vpmu), puis ceux des scripts
+ * (spike2.vbs, cgc.vbs) que `scripts` demande. Lus sur le disque, jamais supposés : aucun VPX ne livre VPMU et Cyber Pinball
+ * ne l'installe pas (24/12/2026, borne de Davidaames : « Rien à installer ici » alors que rien n'y était).
+ */
+export function vpmuMissingFiles(vpxDir: string, scripts: readonly string[] = VPMU_SCRIPTS): { plugin: boolean; scripts: string[] } {
+  return {
+    plugin: !fs.existsSync(path.join(vpxDir, VPMU_PLUGIN_FILE)),
+    scripts: scripts.filter((f) => !fs.existsSync(path.join(vpxDir, 'scripts', f))),
+  };
+}
+
+/** L'état de VPMU sur la borne, sans table : le VPX d'essai installé et ce qui manque dans son dossier. */
+export type VpmuHostState =
+  | { kind: 'no-vpx' }
+  | { kind: 'too-old'; version: string }
+  | { kind: 'ready'; version: string }
+  | { kind: 'missing'; version: string; plugin: boolean; scripts: string[]; folder: string };
+
+/** Jamais « prêt » sans le plugin ni les scripts sur le disque (invariant testé). `vpxDir` : le dossier du VPX d'essai installé. */
+export function vpmuHostState(host: { vpxDir: string | undefined; version?: string | undefined }): VpmuHostState {
+  if (!host.vpxDir) return { kind: 'no-vpx' };
+  const version = host.version ?? '';
+  if (!vpxHasPluginApi(version)) return { kind: 'too-old', version };
+  const missing = vpmuMissingFiles(host.vpxDir);
+  return missing.plugin || missing.scripts.length ? { kind: 'missing', version, ...missing, folder: host.vpxDir } : { kind: 'ready', version };
+}
+
+/**
  * Ce qui manque pour jouer une table VPMU ; vide : rien. La règle : une table qui a besoin de VPMU ne part que si la
  * partie activera le plugin (VPX d'essai 10.9 et plus, plugin présent, dossier PinMAME connu, ROM et mémoire là) ;
  * sinon elle démarrerait sans machine (20/12/2026, version sans VPMU : « Variable is undefined: 'vpmInit' », table qui
@@ -94,10 +122,9 @@ export function vpmuProblems(facts: SpikeFacts, setup: VpmuSetup): VpmuProblem[]
   if (setup.vpxVersion !== undefined && !vpxHasPluginApi(setup.vpxVersion)) return [{ code: 'vpmuNeedsVpx109', version: setup.vpxVersion }];
   const vpxDir = path.dirname(setup.vpxExe);
   const problems: VpmuProblem[] = [];
-  if (!fs.existsSync(path.join(vpxDir, VPMU_PLUGIN_FILE))) problems.push({ code: 'vpmuPluginMissing', vpx: vpxDir });
-  const scripts = path.join(vpxDir, 'scripts');
-  const missing = facts.vbs ? VPMU_SCRIPTS.filter((f) => !fs.existsSync(path.join(scripts, f))) : [];
-  if (missing.length) problems.push({ code: 'vpmuScriptMissing', folder: scripts, files: missing });
+  const absent = vpmuMissingFiles(vpxDir, facts.vbs ? VPMU_SCRIPTS : []);
+  if (absent.plugin) problems.push({ code: 'vpmuPluginMissing', vpx: vpxDir });
+  if (absent.scripts.length) problems.push({ code: 'vpmuScriptMissing', folder: path.join(vpxDir, 'scripts'), files: absent.scripts });
   if (!setup.pinmamePath) return [...problems, { code: 'vpmuNoPinmame' }];
   if (facts.rom) {
     const roms = path.join(setup.pinmamePath, 'roms');

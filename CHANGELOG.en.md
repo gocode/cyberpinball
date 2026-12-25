@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.62 · 2026-12-25
+
+- With the latest trial VPX (10.9, revision 7468), the game starts again: Cyber Pinball recognizes its game window, removes the loading screen and no longer closes VPX after 90 s. If a game window is not recognized, the failure message says which VPX windows were visible.
+- The VPMU page (System menu > My cabinet > Emulators) now tells what is really on your cabinet: ready, or what is missing from the trial VPX (the plugin, spike2.vbs, cgc.vbs). The "Emulators" entry shows a badge when VPMU is incomplete.
+
 ### 0.3.1-essai.60 · 2026-12-25
 
 - The real DMD (PIN2DMD, ZeDMD, Pixelcade) stayed blank during Pinball FX, FX3, Midnight and Future Pinball games: the DMD server kept the display while the game tried to open it itself. It now lets go of it before these games start, as it does for VPX, and takes it back when the game ends, even after a failure or a stop during loading.

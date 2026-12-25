@@ -3,7 +3,7 @@
 // côté. Cyber Pinball ne l'installe pas à part ; cette page dit seulement ce qu'il faut et mène au VPX d'essai (10.9),
 // qui l'héberge. Une page simple, sans bouton d'installation, tant que le lancement d'une table VPMU n'est pas livré.
 
-import { t } from '@cyberpinball/core';
+import { t, vpmuHostState, type VpmuHostState } from '@cyberpinball/core';
 
 import type { Action, Built, ProvidedSystemItem } from './library-types';
 
@@ -14,6 +14,30 @@ export interface VpmuMenuHost {
   };
   /** Ouvre « VPX d'essai (bêta) » : la préversion 10.9 qui porte le plugin. `back` y ramène. */
   openTrial(back: () => void): void;
+  /** Le VPX d'essai installé (dossier et version), lu sur le disque ; undefined : aucun. */
+  trial(): { dir: string; version: string } | undefined;
+}
+
+/** L'état réel de VPMU sur la borne : lu dans le dossier du VPX d'essai installé, jamais supposé. */
+export function vpmuState(host: Pick<VpmuMenuHost, 'trial'>): VpmuHostState {
+  const trial = host.trial();
+  return vpmuHostState({ vpxDir: trial?.dir, version: trial?.version });
+}
+
+/** La phrase de la ligne « Sur la borne » : ce qui est présent ou ce qui manque. */
+export function vpmuStateText(state: VpmuHostState): string {
+  switch (state.kind) {
+    case 'no-vpx':
+      return t('VPMU n’est pas installé : le VPX d’essai (10.9) n’est pas installé, et aucun VPX ne livre VPMU');
+    case 'too-old':
+      return t('VPX d’essai {version} : trop ancien pour VPMU (il faut la 10.9)', { version: state.version });
+    case 'ready':
+      return t('Prêt : le plugin et les scripts (spike2.vbs, cgc.vbs) sont dans le VPX d’essai {version}', { version: state.version });
+    case 'missing': {
+      const parts = [...(state.plugin ? [t('le plugin (dossier plugins\\vpmu)')] : []), ...state.scripts];
+      return t('Il manque dans le VPX d’essai {version} : {list}. Cyber Pinball ne les installe pas : à copier dans {folder}', { version: state.version, list: parts.join(', '), folder: state.folder });
+    }
+  }
 }
 
 /** Le plugin et sa source : une constante, pour que la page, ses tests et le manuel disent la même chose. */
@@ -45,7 +69,7 @@ export function createVpmuMenu(host: VpmuMenuHost): { item: ProvidedSystemItem; 
             { label: t('Auteur'), text: VPMU_INFO.author },
             { label: t('Version'), text: t('Celle du plugin livré avec VPX {version}', { version: VPMU_INFO.minVpx }) },
             { label: t('Source'), text: url.hostname + url.pathname },
-            { label: t('Sur la borne'), text: t('Rien à installer ici : le plugin est celui du VPX d’essai') },
+            { label: t('Sur la borne'), text: vpmuStateText(vpmuState(host)) },
           ],
         },
       ],
@@ -63,7 +87,12 @@ export function createVpmuMenu(host: VpmuMenuHost): { item: ProvidedSystemItem; 
     item: {
       screen: build,
       get detail() {
-        return t('Essai · plugin du VPX d’essai {version} · machines Stern SPIKE 2', { version: '10.9' });
+        const state = vpmuState(host);
+        return state.kind === 'ready' ? t('Essai · prêt · machines Stern SPIKE 2') : state.kind === 'missing' ? t('Essai · à compléter : plugin ou scripts absents du VPX d’essai') : t('Essai · demande le VPX d’essai 10.9 et le plugin VPMU');
+      },
+      // Un VPX d'essai installé sans le plugin ou ses scripts : quelque chose attend le joueur ici (pastille jusqu'à « Émulateurs »).
+      get attention() {
+        return vpmuState(host).kind === 'missing';
       },
       run: open,
     },

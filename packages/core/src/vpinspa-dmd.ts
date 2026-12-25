@@ -6,6 +6,7 @@
 // (28/11/2026). Même place que celle des autres tables, écrite ici avant le lancement.
 
 import { dmdParkedRect, type DmdPlace } from './dmdplace';
+import { vpxAncillaryRole } from './vpxgamewindow';
 import type { Cabinet, ObservedDisplay } from './model';
 import { roleZone, zoneRect } from './zones';
 
@@ -48,8 +49,6 @@ export function spaDmdValues(
   return { dmd_pos_x: at.x, dmd_pos_y: at.y, dmd_width: at.width, dmd_height: at.height, dmd_only: 1, dmd_title: 0, dmd_border: 0, dmd_doublesize: 0 };
 }
 
-/** Fenêtre de VPX qui dessine son DMD (plugin ScoreView, VPX 10.8). */
-export const VPX_SCORE_VIEW_TITLE = 'Visual Pinball Score View';
 /** Fenêtre du DMD virtuel de dmdext (DmdDevice.dll, chargé aussi par VPinSPA). */
 export const DMDEXT_VIRTUAL_DMD_TITLE = 'Virtual DMD';
 
@@ -60,11 +59,11 @@ export const DMDEXT_VIRTUAL_DMD_TITLE = 'Virtual DMD';
  * place. Ghostbusters LE, borne réelle le 29/11/2026 : trois DMD à l'écran, dont un sur le fronton.
  * Rend celles encore visibles sur un écran, à ranger hors des écrans (rangées : plus rien à faire).
  */
-export function spaExtraDmdWindows<W extends { pid: number; title: string; visible: boolean; rect: { x: number; y: number; width: number; height: number } }>(
+export function spaExtraDmdWindows<W extends { pid: number; title: string; className?: string; visible: boolean; rect: { x: number; y: number; width: number; height: number } }>(
   windows: readonly W[],
   vpxPid: number,
   desktop: readonly { x: number; y: number; width: number; height: number }[],
 ): W[] {
   const onScreen = (r: W['rect']) => r.width > 0 && r.height > 0 && desktop.some((d) => r.x < d.x + d.width && r.x + r.width > d.x && r.y < d.y + d.height && r.y + r.height > d.y);
-  return windows.filter((w) => w.visible && onScreen(w.rect) && ((w.pid === vpxPid && w.title === VPX_SCORE_VIEW_TITLE) || w.title === DMDEXT_VIRTUAL_DMD_TITLE));
+  return windows.filter((w) => w.visible && onScreen(w.rect) && ((w.pid === vpxPid && vpxAncillaryRole(w) === 'dmd') || w.title === DMDEXT_VIRTUAL_DMD_TITLE));
 }

@@ -380,6 +380,7 @@ import { activeVpxIni, audioOutputs, usbDevices, vpxFrontRearSound } from './vpx
 import { cachedScript, holdScriptCache, readScript, rememberScript, type ScriptResult } from './vbs';
 import { registeredUnspike } from './unspike';
 import { createVpmuMenu } from './vpmu-menu';
+import { installedTrialVpx } from './vpx-essai';
 import { createSpikeScreens, spikeOriginal, spikeServices, spikeCopyOf, spikeTargetOf } from './unspike-menu';
 import { OFFSCREEN } from './offscreen';
 import { diagnoseQuickly, otherPackNamesOf, surveyInWorker, type QuickDoctorInput, type SurveyResult } from './table-survey';
@@ -1698,7 +1699,7 @@ export function createLibrary(host: LibraryHost) {
     // opens: false : la page d'UnSpike est faite à l'ouverture (unspike-menu.ts), ses lignes ne sont pas dans l'index.
     run: () => spikeUi.openEmulator(() => openSystem()),
   });
-  provideSystemItem('vpmu', createVpmuMenu({ library: { openCustom: (build, at) => openCustom(build, at), openSystem: () => openSystem() }, openTrial: (back) => runSystemItem('vpx-trial', back) }).item);
+  provideSystemItem('vpmu', createVpmuMenu({ library: { openCustom: (build, at) => openCustom(build, at), openSystem: () => openSystem() }, openTrial: (back) => runSystemItem('vpx-trial', back), trial: () => { const found = installedTrialVpx(host.root, host.dataDir); return found && { dir: found.dir, version: found.version }; } }).item);
 
   // Mises à jour des tables installées : comparées à la base VPS en cache, en arrière-plan (table-updates.ts).
   const tableUpdates = createTableUpdates({

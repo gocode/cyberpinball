@@ -34,6 +34,7 @@
 import * as path from 'node:path';
 import { codeOfScancode, keyboardKeys, mappingKey } from './buttons';
 import { t } from './i18n';
+import { VPX_VR_PREVIEW_TITLE } from './vpxgamewindow';
 import { IniDocument } from './ini';
 import { applyVpxSettings, iniBool, type VpxChange, type VpxSetting } from './vpx';
 
@@ -47,7 +48,7 @@ export type VrMode = 'off' | 'auto';
 export const VPX_HUNG_EXIT_CODE = 0xcfffffff;
 
 /** Titre de la fenêtre que VPX 10.8.1 ouvre sur le bureau à la place de celle du jeu, en VR (Window.cpp). */
-export const VR_PREVIEW_TITLE = 'Visual Pinball VR Preview';
+export const VR_PREVIEW_TITLE = VPX_VR_PREVIEW_TITLE;
 
 /** Section des réglages de la VR dans VPinballX.ini. */
 export const VR_SECTION = 'PlayerVR';

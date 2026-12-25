@@ -9,7 +9,10 @@
 // premier plan ne la remonte pas) : la table tournait derrière le « PARTIE EN COURS », figée aux yeux du joueur
 // (borne d'essai, 20/12/2026, journal des écrans). Ici, VPX n'est ni déplacé, ni réactivé, ni redimensionné.
 
-import { coverAbovePlayer, coverReleaseMove } from '@cyberpinball/core';
+import { coverAbovePlayer, coverReleaseMove, type VpxWindowLike } from '@cyberpinball/core';
+
+/** Reconnaît la fenêtre de jeu de VPX (isVpxPlayWindow) : jamais une liste de titres. */
+export type PlayerMatcher = (w: VpxWindowLike) => boolean;
 import { listWindows, placeWindowBelow, setTopmost, type WindowInfo } from '@cyberpinball/win-displays';
 
 /** Les appels de Windows de la couverture, remplaçables pour les essais. */
@@ -41,15 +44,15 @@ export interface LoadCover {
   /** Depuis quand elle est en place (ms epoch), 0 si jamais. */
   readonly since: number;
   /** À chaque tour de l'interrogation : remet la couverture devant si VPX l'a dépassée. */
-  keep(playerTitles: readonly string[]): void;
+  keep(isPlayer: PlayerMatcher): void;
   /** Rend la main : la couverture passe sous VPX (jamais l'inverse). */
-  release(playerTitles: readonly string[]): string;
+  release(isPlayer: PlayerMatcher): string;
   /**
    * Relecture de l'ordre après la libération : VPX est-il devant la couverture ? Sinon, la couverture est remise
    * sous lui (jusqu'à COVER_VERIFY_TRIES fois). Renvoie le constat à journaliser, et si VPX doit être ramené au
    * premier plan (dernier recours, seulement si la couverture ne veut pas descendre).
    */
-  verify(playerTitles: readonly string[]): { above: boolean; note: string; giveUp: boolean };
+  verify(isPlayer: PlayerMatcher): { above: boolean; note: string; giveUp: boolean };
   /** La partie finit sans avoir été libérée : la couverture quitte le premier plan permanent. */
   cancel(): void;
 }
@@ -61,8 +64,8 @@ export function createLoadCover(handle: bigint, log: (line: string) => void, api
   let holes = 0;
   let since = 0;
 
-  const find = (titles: readonly string[]) => {
-    const stack = api.list((w) => w.handle === handle || (w.visible && titles.includes(w.title)));
+  const find = (isPlayer: PlayerMatcher) => {
+    const stack = api.list((w) => w.handle === handle || (w.visible && isPlayer(w)));
     const cover = stack.find((w) => w.handle === handle);
     const player = stack.find((w) => w.handle !== handle);
     return { stack, cover, player };
@@ -86,9 +89,9 @@ export function createLoadCover(handle: bigint, log: (line: string) => void, api
       since = Date.now();
       return true;
     },
-    keep(titles) {
+    keep(isPlayer) {
       if (!active) return;
-      const { stack, cover, player } = find(titles);
+      const { stack, cover, player } = find(isPlayer);
       if (!cover) {
         active = false;
         return;
@@ -99,8 +102,8 @@ export function createLoadCover(handle: bigint, log: (line: string) => void, api
       holes++;
       if (raised++ === 0) log(`Chargement de VPX : l'écran de Cyber Pinball est repassé devant la fenêtre de VPX (relevé ${raised}).`);
     },
-    release(titles) {
-      const { cover, player } = find(titles);
+    release(isPlayer) {
+      const { cover, player } = find(isPlayer);
       active = false;
       tries = 0;
       if (!cover) return 'couverture disparue';
@@ -112,8 +115,8 @@ export function createLoadCover(handle: bigint, log: (line: string) => void, api
       api.setTopmost(cover, false);
       return move === 'untop' ? 'premier plan permanent retiré (VPX y est aussi)' : 'premier plan permanent retiré';
     },
-    verify(titles) {
-      const { stack, cover, player } = find(titles);
+    verify(isPlayer) {
+      const { stack, cover, player } = find(isPlayer);
       if (!cover || !player) return { above: true, note: 'rien à relever', giveUp: false };
       const coverFront = coverAbovePlayer(stack, handle, player.handle);
       if (!coverFront) return { above: true, note: 'la fenêtre de VPX est devant l\'écran de Cyber Pinball', giveUp: false };
