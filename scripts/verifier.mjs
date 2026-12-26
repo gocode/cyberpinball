@@ -113,6 +113,9 @@ const DOSSIER_SOURCES = String.raw`path\.join\(\s*(?:REPO_ROOT|REPO|repo|here|__
 export function relitLeDepot(source) {
   const text = source ?? '';
   if (/['"]ls-files['"]|readdirSync\(\s*(?:APP_SRC|SOURCES|RENDERER|path\.join\(REPO)/.test(text)) return true;
+  // Le relevé des textes de tout le dépôt (i18n-scan) : une branche qui ajoute un texte codé en dur ne cite pas ce test
+  // (25/12/2026 : deux lots du train rouges sur i18n, que la vérification de la branche n'avait pas passé).
+  if (/\bscanAll\(/.test(text)) return true;
   if (new RegExp(String.raw`readdirSync\(\s*` + DOSSIER_SOURCES).test(text)) return true;
   const noms = [];
   for (const m of text.matchAll(new RegExp(String.raw`(?:const|let)\s+(\w+)\s*=\s*` + DOSSIER_SOURCES + String.raw`\s*;`, 'g'))) noms.push(m[1]);

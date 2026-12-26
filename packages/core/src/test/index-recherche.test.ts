@@ -1,3 +1,4 @@
+// garde-depot : relit tous les écrans de app/src ; passée à chaque vérification de branche (scripts/verifier.mjs)
 // Index vivant de la recherche du Menu système (app/src/system-index.ts, 17/12/2026). « score » ne
 // trouvait pas « Scores de la table » (écran de la Roue) : la liste écrite à la main des réglages
 // rangés dans les écrans en oubliait la plupart. Désormais l'index se relève sur les écrans eux-mêmes,

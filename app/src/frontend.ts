@@ -10012,7 +10012,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     // Les scores de la partie, datés, au tableau des scores de la table ; sans retarder le retour au menu.
     if ((!autoStopAfterMs || SIMULATED_SCORES) && scoresAtEnd) {
       tableScores
-        .finish(table, scoresAtEnd, double ? { live: { ...(live?.score ? { score: live.score } : {}) } } : { recordsBefore, recordsAfter, ...(trackedGames?.length ? { tracked: trackedGames } : {}) })
+        .finish(table, scoresAtEnd, double ? { live: { ...(live?.score ? { score: live.score } : {}) } } : { recordsBefore, recordsAfter, ...(trackedGames?.length ? { tracked: trackedGames, ...(soloWatch?.via && { trackedVia: soloWatch.via }) } : {}) })
         .then(async (kept) => {
           if (kept.length) broadcast();
           // Le relevé en direct a pu manquer les joueurs que la mémoire de la ROM donne.

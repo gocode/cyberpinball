@@ -8,9 +8,9 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { readJson, writeJson, TRAIN_ATTEND } from './coordination.mjs';
+import { readJson, writeJson, TRAIN_ATTEND, TRAIN_ATTEND_PLACE } from './coordination.mjs';
 import { prendrePlace, suiteSlots } from './avant-fusion.mjs';
-import { placeFigee } from './veilleur-places.mjs';
+import { PLACE_ENV, placeFigee } from './veilleur-places.mjs';
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));
 const MIN = 60_000;
@@ -159,6 +159,59 @@ test('la branche à qui le train reprend sa place en attend une autre, derrière
   } finally {
     if (fille) arreter([fille]);
     arreter(autres);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('25/12/2026, 21 h 41 rejoué : le train attend une place, une vérification sans place laisse les jetons à la branche qui en tient une', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'veilleur-devant-'));
+  const jetons = path.join(dir, 'jetons');
+  fs.mkdirSync(jetons);
+  const tient = detenteur();
+  const script = path.join(dir, 'verifier.mjs');
+  fs.writeFileSync(script, [
+    `import { prendreJetons } from ${JSON.stringify(pathToFileURL(path.join(ICI, 'jetons-tests.mjs')).href)};`,
+    'const [jetons] = process.argv.slice(2);',
+    "const j = await prendreJetons({ dir: jetons, voulu: 2, max: 10, pause: 20, parent: false, train: false, say: (l) => console.log(l) });",
+    "console.log('jetons ' + j.n);",
+    'j.rendre();',
+  ].join('\n'));
+  const enfants = [];
+  const lancer = (place) => {
+    const env = { ...process.env };
+    delete env.CYBERPINBALL_TRAIN;
+    delete env.CYBERPINBALL_JETONS_PARENT;
+    delete env[PLACE_ENV];
+    if (place) env[PLACE_ENV] = place;
+    const e = spawn(process.execPath, [script, jetons], { cwd: dir, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    e.sortie = '';
+    e.stdout.on('data', (d) => (e.sortie += d));
+    e.stderr.on('data', (d) => (e.sortie += d));
+    e.fin = new Promise((r) => e.on('exit', r));
+    enfants.push(e);
+    return e;
+  };
+  const voir = async (e, motif, quoi) => {
+    for (let i = 0; i < 250 && !motif.test(e.sortie); i++) await attendre(20);
+    assert.match(e.sortie, motif, `${quoi}\n${e.sortie}`);
+  };
+  try {
+    const slots = suiteSlots(dir);
+    writeJson(slots[0], { pid: tient.pid, since: iso(Date.now()), branche: 'claude/tient', finPrevue: iso(Date.now() + 10 * MIN), attend: 'jetons', attendDepuis: iso(Date.now()) });
+    writeJson(path.join(dir, TRAIN_ATTEND_PLACE), { pid: process.pid, pour: 'place', debut: iso(Date.now()), since: iso(Date.now()), maj: iso(Date.now()) });
+    const sansPlace = lancer();
+    // Un fils de la branche qui tient une place (tests relancés à part) n'attend pas : il travaille pour elle.
+    const fils = lancer(slots[1]);
+    assert.equal(await avant(fils.fin, 10_000, 'le fils de la branche'), 0, fils.sortie);
+    assert.match(fils.sortie, /^jetons 2$/m);
+    await voir(sansPlace, /le train attend une place de vérification ; claude\/tient en tient une et attend des jetons pour la libérer, elle passe d'abord/, 'la vérification sans place le dit');
+    assert.doesNotMatch(sansPlace.sortie, /^jetons/m, 'aucun jeton pris devant la branche');
+    // La branche a pris ses jetons (plus d'attente dans sa place) : la vérification sans place passe à son tour.
+    writeJson(slots[0], { pid: tient.pid, since: iso(Date.now()), branche: 'claude/tient', finPrevue: iso(Date.now() + 10 * MIN), progres: iso(Date.now()) });
+    assert.equal(await avant(sansPlace.fin, 10_000, 'la vérification sans place'), 0, sansPlace.sortie);
+    assert.match(sansPlace.sortie, /^jetons 2$/m);
+  } finally {
+    arreter([...enfants, tient]);
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

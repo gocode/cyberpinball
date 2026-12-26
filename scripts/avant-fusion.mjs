@@ -29,7 +29,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   APRES_TESTS_MS, DUREE_FUSION_MS, REPO, BASE, announce, coordinationDir, currentBranch, estReparation, expectedSuiteMs, git, lockHolder,
-  markTrainWaiting, readDurations, readFlaky, recordDuration, sleep, trainWaiting, tryLock, withdraw, workFingerprint, writeCertificate,
+  markTrainWaiting, readDurations, readFlaky, recordDuration, sleep, trainWaiting, tryLock, withdraw, workFingerprint, writeCertificate, writeJson,
 } from './coordination.mjs';
 import { TEST_TIMEOUT_MS, printControles, rerunAlone, runControles, runSerie } from './controles.mjs';
 import { GENRES, avertissementsLents, lireDurees } from './durees-tests.mjs';
@@ -52,6 +52,23 @@ export function suiteSlots(dir, n = SUITES_SIMULTANEES) {
 }
 
 /**
+ * La place que le train garde d'un lot à l'autre, publication comprise (25/12/2026, 22 h 26 : rendue à la fin de la porte
+ * rapide, une branche l'a prise deux secondes plus tard, et les deux places libérées pendant la publication aussi ; le
+ * lot suivant a attendu la fin d'une vérification de branche, jusqu'à 30 min par lot). Le train la prend à sa première
+ * vérification (prendrePlace, `garde`), la réutilise aux suivantes, et la rend quand il n'a plus rien à vérifier
+ * (`rendre`) ; elle se libère aussi à sa sortie. Les branches se partagent les autres places.
+ */
+export function placeGardee() {
+  const garde = {};
+  garde.rendre = () => {
+    const release = garde.release;
+    garde.release = garde.file = undefined;
+    release?.();
+  };
+  return garde;
+}
+
+/**
  * Attend une place de vérification et rend sa libération. Le train passe avant les branches : tant qu'il attend (marqueur
  * de place posé ici), une branche ne prend pas la place qui se libère (coordination.mjs, trainWaiting). Le train n'attend
  * ainsi que la fin des vérifications en cours, jamais derrière celles qui arrivent ; celles-ci, qui tiennent les places,
@@ -59,12 +76,27 @@ export function suiteSlots(dir, n = SUITES_SIMULTANEES) {
  * Le train qui attend regarde aussi ses détenteurs : une branche qui attend le train (cycle) ou figée lui rend sa place
  * (veilleur-places.mjs). Une branche note la place qu'elle tient (noterPlace) : reprise par le train, elle en attend une
  * autre avant sa série de tests suivante (jetons-tests.mjs), et la fonction rendue libère celle qu'elle tient à la fin.
+ * `garde` (le train, placeGardee) : la place prise reste au train après la vérification, et la suivante la réutilise.
  * `veilleur` (essais) : { graceMs, retardMs }.
  */
-export async function prendrePlace({ dir, branche, expected, train = false, say = () => {}, note = () => {}, pause = 10_000, veilleur = {}, place: aRemplir }) {
+export async function prendrePlace({ dir, branche, expected, train = false, say = () => {}, note = () => {}, pause = 10_000, veilleur = {}, place: aRemplir, garde }) {
   const options = { dir, branche, expected, train, say, note, pause, veilleur };
   const slots = suiteSlots(dir);
   const debut = Date.now();
+  // La place gardée par le train, toujours à lui : elle porte la vérification qui commence (branche, fin prévue).
+  if (garde?.release) {
+    const held = lockHolder(garde.file);
+    if (held?.pid === process.pid) {
+      writeJson(garde.file, { ...held, branche, finPrevue: iso(Date.now() + expected) });
+      return () => {};
+    }
+    garde.release = garde.file = undefined;
+  }
+  const garder = (file, release) => {
+    if (!garde) return release;
+    Object.assign(garde, { file, release });
+    return () => {};
+  };
   let release;
   let told;
   let anormal;
@@ -73,7 +105,7 @@ export async function prendrePlace({ dir, branche, expected, train = false, say 
       const laisse = !train && trainWaiting(dir, Date.now(), 'place');
       let file;
       if (!laisse) for (file of slots) if ((release = tryLock(file, { branche, finPrevue: iso(Date.now() + expected) }))) break;
-      if (release && train) return release;
+      if (release && train) return garder(file, release);
       if (release) {
         // La place est notée pour ce processus : si le train la reprend, la branche en attend une autre (jetons-tests.mjs),
         // rangée dans le même objet ; la fonction rendue libère toujours celle qu'elle tient au moment de finir.
@@ -98,7 +130,7 @@ export async function prendrePlace({ dir, branche, expected, train = false, say 
             continue;
           }
           say(`Attente figée défaite : ${figee.texte}. Je reprends sa place de vérification ; elle en reprendra une après moi, sans rien perdre.`);
-          return reprise;
+          return garder(file, reprise);
         }
         markTrainWaiting(dir, true, 'place');
         // Rien à reprendre, mais une attente anormalement longue : dite une fois dans le journal du train.
@@ -150,8 +182,9 @@ export const PORTE_CERTIFIEE = 'porte-certifiee';
  * `testsRapides: false` : contrôles express sans les tests rapides (compilation, traductions, audit
  * gardés), pour un arbre qu'une branche a déjà passé aux contrôles express complets (le train).
  * `lents: false` : la porte du train, sans aucun test lent : le lot part, la suite lente passe ensuite sur proto/ecrans.
+ * `garde` (le train, placeGardee) : la place de vérification lui reste à la fin, pour le lot suivant.
  */
-export async function runAvantFusion({ cwd = REPO, say = console.log, complete = false, train = false, testsRapides = true, lents = true } = {}) {
+export async function runAvantFusion({ cwd = REPO, say = console.log, complete = false, train = false, testsRapides = true, lents = true, garde } = {}) {
   const dir = coordinationDir(cwd);
   const branche = currentBranch(cwd);
   const durations = complete ? 'durees.json' : 'durees-branche.json';
@@ -171,7 +204,7 @@ export async function runAvantFusion({ cwd = REPO, say = console.log, complete =
   // Au plus SUITES_SIMULTANEES vérifications à la fois sur la machine, contrôles express compris :
   // trois ou quatre suites menées ensemble mettaient le processeur à 100 % (21/11/2026).
   // La branche de réparation du train à l'arrêt passe avant les autres, comme le train (coordination.mjs, estReparation).
-  const release = await prendrePlace({ dir, branche, expected, train: train || estReparation(cwd, dir), say, note, pause: 10_000 });
+  const release = await prendrePlace({ dir, branche, expected, train: train || estReparation(cwd, dir), say, note, pause: 10_000, garde: train ? garde : undefined });
   const started = Date.now();
   // Le travail vérifié est fixé ICI, avant tout contrôle : le certificat porte sur ce commit et cette empreinte, jamais
   // sur ce que HEAD est devenu à la fin. Un commit ou une intégration de proto/ecrans faits pendant les tests étaient

@@ -18,6 +18,8 @@ export interface SoloScoreWatch {
   readable(): boolean;
   /** Arrêt de la lecture ; la partie en cours est gardée, non finie. */
   stop(): TrackedGame[];
+  /** D'où vient le relevé, pour le journal des scores (table-scores.ts) : les afficheurs à segments. */
+  via?: 'afficheurs';
 }
 
 export interface SoloScoreWatchOptions {

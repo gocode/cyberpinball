@@ -37,6 +37,7 @@ export function watchSegmentScores(opts: SegmentScoreWatchOptions): SoloScoreWat
   let playing = false;
   let layout = '';
   let missing = false;
+  let lastRejected = '';
 
   async function poll(): Promise<void> {
     if (stopped || busy) return;
@@ -62,6 +63,15 @@ export function watchSegmentScores(opts: SegmentScoreWatchOptions): SoloScoreWat
         opts.log?.(`Relevé des afficheurs : ${displays.length} afficheurs (${all}), ${blocks.length} de score (${blocks.map((b) => b.id).join('/')}).`); // i18n-ignore : journal
       }
       if (!seen) return;
+      if (seen.rejected) {
+        // Une fois par nombre rejeté : les masques bruts, de quoi caler le relevé au prochain rapport.
+        const rej = seen.rejected;
+        const rk = `${rej.value}:${rej.masks.map((m) => m.masks.join(',')).join('|')}`;
+        if (rk !== lastRejected) {
+          lastRejected = rk;
+          opts.log?.(`Relevé des afficheurs (${opts.tableId ?? '?'}) : lecture écartée, pas un score (${rej.reason}, ${rej.value}). Masques : ${rej.masks.map((m) => `${m.id}=[${m.masks.map((x) => '0x' + x.toString(16)).join(' ')}]`).join(' ')}.`); // i18n-ignore : journal
+        }
+      }
       read = true;
       const sample = seen.sample;
       const ended = tracker.feed(sample);
@@ -80,6 +90,7 @@ export function watchSegmentScores(opts: SegmentScoreWatchOptions): SoloScoreWat
   const timer = setInterval(() => void poll(), POLL_MS);
   void poll();
   return {
+    via: 'afficheurs',
     games: () => tracker.games(),
     readable: () => read,
     stop() {

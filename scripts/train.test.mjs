@@ -109,6 +109,61 @@ test('train : la branche fautive est trouvée sur les préfixes du lot, écarté
   }
 });
 
+test('train : deux branches fautives dans un lot (25/12/2026, 23 h 33 rejoué) : chacune est écartée avec ses seuls échecs, en une recherche qui garde ses jetons', async () => {
+  const bench = trainBench();
+  const { root, main, branch, dir, publishes, runTrain } = bench;
+  // Chaque branche fautive casse son propre fichier de test (faute-<x>.txt fait tomber <x>.test.mjs).
+  const tombes = (cwd) => ['a', 'c'].filter((x) => fs.existsSync(path.join(cwd, `faute-${x}.txt`))).map((x) => `${x}.test.mjs`);
+  const portes = [];
+  // Les jetons de la recherche : gardés d'une étape à l'autre, rendus avant la porte suivante et la publication.
+  const reserves = [];
+  let tenus = false;
+  const reserverJetons = async (options) => {
+    reserves.push(options);
+    tenus = true;
+    return { n: options.voulu, rendre: () => (tenus = false) };
+  };
+  const pendant = { porte: [], recherche: [] };
+  const verify = async (options) => {
+    if (options.lents !== false) return { ok: true, failures: [], flaky: [] };
+    pendant.porte.push(tenus);
+    const failures = tombes(options.cwd);
+    portes.push(failures);
+    return { ok: !failures.length, failures, flaky: [], details: failures.map((file) => ({ file, details: [{ name: 'tient', error: `attendu vert (${file})` }] })) };
+  };
+  const recheck = async ({ cwd, failures }) => {
+    pendant.recherche.push(tenus);
+    return tombes(cwd).filter((f) => failures.includes(f));
+  };
+  try {
+    const a = branch('a', [['faute-a.txt', 'a\n']]);
+    const b = branch('b', [['b1.txt', 'b\n']]);
+    const c = branch('c', [['faute-c.txt', 'c\n']]);
+    const d = branch('d', [['d1.txt', 'd\n']]);
+    for (const [branche, head] of [['a', a], ['b', b], ['c', c], ['d', d]]) enqueueMerge({ branche, head }, dir);
+    assert.equal(await runTrain({ deps: { verify, recheck, reserverJetons } }), 0, bench.said.join('\n'));
+    // Une porte rouge (les deux échecs), puis le lot sans a ni c, vert du premier coup.
+    assert.deepEqual(portes, [['a.test.mjs', 'c.test.mjs'], []], bench.said.join('\n'));
+    // Une réserve pour toute la recherche (deux fichiers en échec), tenue à chaque étape, rendue avant la porte suivante.
+    assert.equal(reserves.length, 1);
+    assert.equal(reserves[0].voulu, 2);
+    assert.ok(pendant.recherche.length >= 4 && pendant.recherche.every(Boolean), `étapes de la recherche sans les jetons : ${pendant.recherche}`);
+    assert.deepEqual(pendant.porte, [false, false]);
+    assert.equal(tenus, false, 'rendus à la fin');
+    const refus = readRefus(dir);
+    assert.deepEqual(refus.map((r) => [r.branche, r.fichiers]).sort(), [['a', ['a.test.mjs']], ['c', ['c.test.mjs']]], 'chaque fautive porte ses seuls échecs');
+    assert.match(refus.find((r) => r.branche === 'a').message, /a\.test\.mjs/);
+    assert.match(refus.find((r) => r.branche === 'c').message, /c\.test\.mjs/);
+    assert.equal(isAncestor(main, a), false);
+    assert.equal(isAncestor(main, c), false);
+    assert.equal(isAncestor(main, b), true);
+    assert.equal(isAncestor(main, d), true);
+    assert.equal(publishes.length, 1);
+  } finally {
+    cleanup(root);
+  }
+});
+
 test('train : un échec qui passe seul sur le lot entier (charge) n\'écarte personne : instable noté, le lot part', async () => {
   // Rouge à la suite complète, mais le lot (sans cassee.txt) passe quand l'échec est rejoué seul.
   const bench = trainBench({ verdict: (n) => n > 1 });

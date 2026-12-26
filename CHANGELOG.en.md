@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.65 · 2026-12-26
+
+- Tables whose score is read from the segment displays (Canasta 86 and similar): the same number shown on every player display (2000000 on all four) is no longer taken for a score. It no longer reaches the scoreboard, XP or rankings, and the log keeps the raw segments to tune the reading. The scoreboard log now names "afficheurs" (displays) as the source of those games instead of "rom".
+
 ### 0.3.1-essai.64 · 2026-12-26
 
 - Real DMD: with "ZeDMD: yes", an LED board (Wemos D1 with a CH340 chip…) whose port is in DOF's Cabinet.xml no longer shows up as a second ZeDMD and is no longer handed to VPX. The screen says this port belongs to a DOF controller and that your ZeDMD is on another port.

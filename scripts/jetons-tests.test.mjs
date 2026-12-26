@@ -1,13 +1,13 @@
 // Jetons de processus de tests (jetons-tests.mjs) : le plafond est partagé par toutes les suites du poste, et les jetons
 // d'un processus mort ou échu sont repris. Dossier temporaire passé en `dir` (git seulement pour le nom d'une branche de
-// réparation, dans un dépôt vide) ; lance un node qui s'arrête aussitôt.
+// réparation, dans un dépôt vide) ; lance des node de courte durée (PID mort, branche qui attend des jetons).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { estTrain, jetonsMax, jetonsTenus, prendreJetons, sousSuite, totalTenu, JETONS_PARENT, TRAIN_PID } from './jetons-tests.mjs';
+import { estTrain, jetonsMax, jetonsTenus, partDuTrain, prendreJetons, reserverJetons, sousSuite, totalTenu, JETONS_PARENT, TRAIN_PID, VERROU_TRAIN } from './jetons-tests.mjs';
 import { estReparation, trainWaiting, tryLock, writeJson, TRAIN_ATTEND } from './coordination.mjs';
 
 const dossier = () => fs.mkdtempSync(path.join(os.tmpdir(), 'jetons-'));
@@ -28,6 +28,49 @@ test('plafond : 10 processus de tests sur 16 cœurs, réglable', () => {
   assert.equal(jetonsMax({}, 16), 10);
   assert.equal(jetonsMax({}, 2), 2);
   assert.equal(jetonsMax({ CYBERPINBALL_JETONS: '4' }, 16), 4);
+});
+
+test('part du train (26/12/2026, 00 h 04 rejoué) : tant qu il tourne, les branches lui laissent toujours 3 jetons', async () => {
+  const coordination = dossier();
+  const dir = path.join(coordination, 'jetons');
+  fs.mkdirSync(dir);
+  // Le train : un autre processus vivant, qui tient le verrou du train.
+  const chef = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', windowsHide: true });
+  try {
+    const dits = [];
+    const say = (l) => dits.push(l);
+    // Sans train vivant, une branche prend tout.
+    const seule = await prendreJetons({ dir, voulu: 10, max: 10, quoi: 'seule', train: false, ...sansParent });
+    assert.equal(seule.n, 10);
+    seule.rendre();
+    // Train vivant : la série lente d'une branche n'en prend que 7, sans attendre.
+    fs.writeFileSync(path.join(coordination, VERROU_TRAIN), JSON.stringify({ pid: chef.pid, branche: 'train' }));
+    const lente = await prendreJetons({ dir, voulu: 10, min: 10, max: 10, quoi: 'lente', say, train: false, ...sansParent });
+    assert.equal(lente.n, 7, 'la part du train reste libre, sans que la branche attende');
+    let obtenu;
+    const autre = prendreJetons({ dir, voulu: 2, max: 10, quoi: 'autre', say, pause: 20, train: false, ...sansParent }).then((r) => (obtenu = r));
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(obtenu, undefined, 'une autre branche attend : la part du train n est pas à elle');
+    assert.match(dits.join('\n'), /3 des 10 jetons de processus du poste restent au train de fusion/);
+    // Le train les trouve tout de suite.
+    const train = await prendreJetons({ dir, voulu: 3, max: 10, quoi: 'train', train: true, pause: 20, ...sansParent });
+    assert.equal(train.n, 3);
+    lente.rendre();
+    await autre;
+    assert.equal(obtenu.n, 2);
+    train.rendre();
+    obtenu.rendre();
+    // Les jetons que le train tient déjà comptent dans sa part.
+    assert.equal(partDuTrain(coordination, [{ pid: chef.pid, n: 2 }], 10), 1);
+    assert.equal(partDuTrain(coordination, [{ pid: chef.pid, n: 5 }], 10), 0);
+    assert.equal(partDuTrain(coordination, [], 2), 1, 'un poste à deux jetons en laisse un aux branches');
+    // Train arrêté (PID mort) : plus de part.
+    fs.writeFileSync(path.join(coordination, VERROU_TRAIN), JSON.stringify({ pid: pidMort(), branche: 'train' }));
+    assert.equal(partDuTrain(coordination, [], 10), 0);
+  } finally {
+    chef.kill();
+    fs.rmSync(coordination, { recursive: true, force: true });
+  }
 });
 
 test('plafond partagé : la deuxième suite tourne avec ce qui reste, la troisième attend la fin de la première', async () => {
@@ -256,4 +299,51 @@ test('controles et verifier passent les jetons obtenus à node --test, en priori
   assert.match(verifier, /prioriteBasse\(\)/);
   const pkg = JSON.parse(lire('../package.json'));
   assert.doesNotMatch(pkg.scripts.test, /--test\b/, 'npm test passe par verifier (jetons), pas par node --test directement');
+});
+
+test('réserve (25/12/2026, 23 h 27 rejoué) : la recherche du train garde ses jetons entre deux étapes, une branche ne les prend pas', async () => {
+  // Dossier de coordination à part : le marqueur du train (train-attend.json) vit à côté du dossier des jetons.
+  const base = dossier();
+  const dir = path.join(base, 'jetons');
+  fs.mkdirSync(dir);
+  let reserve;
+  try {
+    reserve = await reserverJetons({ dir, voulu: 3, max: 4, quoi: 'train (recherche)', ...sansParent, train: true });
+    assert.equal(reserve.n, 3);
+    // Première étape : la série reprend la réserve, sans nouveau jeton ; sa fin ne rend rien.
+    const etape = await prendreJetons({ dir, voulu: 2, max: 4, quoi: 'étape 1', ...sansParent, train: true });
+    assert.equal(etape.n, 2);
+    assert.ok(etape.reserve);
+    etape.rendre();
+    assert.equal(totalTenu(jetonsTenus(dir)), 3, 'la réserve reste tenue entre deux étapes');
+    // Entre deux étapes (préparation de l'état suivant), une branche (autre processus) ne trouve que ce que la réserve laisse.
+    const code = [
+      `import { prendreJetons } from ${JSON.stringify(new URL('./jetons-tests.mjs', import.meta.url).href)};`,
+      "const j = await prendreJetons({ dir: process.argv[1], voulu: 2, min: 2, max: 4, quoi: 'branche', pause: 20, parent: false, train: false });",
+      "console.log('pris ' + j.n);",
+      'j.rendre();',
+    ].join('\n');
+    const branche = spawn(process.execPath, ['--input-type=module', '-e', code, dir], { windowsHide: true });
+    let sortie = '';
+    branche.stdout.on('data', (d) => (sortie += d));
+    const finie = new Promise((r) => branche.on('exit', r));
+    await new Promise((r) => setTimeout(r, 1500));
+    assert.equal(sortie, '', 'la branche attend : les jetons de la recherche ne sont pas libres');
+    // Étape suivante, plus large que la réserve : réduite à la réserve, toujours sans attendre.
+    const suivante = await prendreJetons({ dir, voulu: 10, max: 4, quoi: 'étape 2', ...sansParent, train: true });
+    assert.equal(suivante.n, 3);
+    assert.equal((await reserverJetons({ dir, voulu: 1, max: 4, ...sansParent })).n, 3, 'une réserve déjà tenue est reprise telle quelle');
+    reserve.rendre();
+    reserve.rendre();
+    const fin = await Promise.race([finie, new Promise((r) => setTimeout(() => r('délai'), 15_000))]);
+    if (fin === 'délai') branche.kill();
+    assert.match(sortie, /pris 2/, 'rendue, la réserve libère la branche');
+    assert.equal(totalTenu(jetonsTenus(dir)), 0);
+    const apres = await prendreJetons({ dir, voulu: 1, max: 4, ...sansParent, train: true });
+    assert.equal(apres.reserve, undefined, 'après la réserve, une série reprend ses propres jetons');
+    apres.rendre();
+  } finally {
+    reserve?.rendre();
+    fs.rmSync(base, { recursive: true, force: true });
+  }
 });

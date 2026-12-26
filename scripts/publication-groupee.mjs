@@ -73,9 +73,9 @@ import {
   readFlaky, recordFlaky, recordPublication, sleep, tryLock, writeJson,
 } from './coordination.mjs';
 import { outilsWindowsEnTete } from './chemin-windows.mjs';
-import { TRAIN_PID } from './jetons-tests.mjs';
+import { TRAIN_PID, nomSuite, reserverJetons } from './jetons-tests.mjs';
 import { versionOnlyDiff } from './compilation-faite.mjs';
-import { NIVEAU_CIBLE, PORTE, PORTE_CERTIFIEE, SANS_TESTS_RAPIDES } from './avant-fusion.mjs';
+import { NIVEAU_CIBLE, PORTE, PORTE_CERTIFIEE, SANS_TESTS_RAPIDES, placeGardee } from './avant-fusion.mjs';
 import { shortReport } from './sortie-tests.mjs';
 import { githubToken } from './jeton-github.mjs';
 import { resoudreNotesSupprimees } from './conflit-notes.mjs';
@@ -690,6 +690,13 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
   const published = deps.published ?? releaseEnLigne;
   const pause = deps.pause ?? sleep;
   const cand = deps.candidat ?? candidateDir(main);
+  // La place de vérification du train lui reste d'un lot à l'autre, publication et suite lente comprises : une branche ne
+  // la prend plus pendant qu'il publie (avant-fusion.mjs, placeGardee). Rendue quand il n'a plus rien à vérifier.
+  const placeTrain = placeGardee();
+  // Les jetons de la recherche d'une branche fautive, gardés d'une étape à l'autre (jetons-tests.mjs, reserverJetons) ;
+  // jamais pris dans les essais qui ne donnent pas de quoi les réserver.
+  const reserver = deps.reserverJetons ?? (deps.recheck ? async () => ({ n: 0, rendre: () => {} }) : reserverJetons);
+  let jetonsRecherche;
   // Relance avec le nouveau code quand un lot change l'outillage (entre deux lots) ; jamais dans les essais qui ne la donnent pas.
   const outillageDe = deps.outillage ?? empreinteOutillage;
   const relancer = deps.relancer ?? (deps.verify ? undefined : (args) => launchTrain(main, { args, dir }));
@@ -708,6 +715,8 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
   const key = (f) => path.basename(String(f));
   /** proto/ecrans rouge et le train à l'arrêt : la réparation est lancée (une seule à la fois) ou conclue (scripts/reparation.mjs). */
   const surRouge = async () => {
+    // Le train s'arrête : sa place va à la réparation et aux branches.
+    placeTrain.rendre();
     try {
       await reagirAuRouge({ main, dir, say, ...(deps.lancerSuperviseur ? { lancer: deps.lancerSuperviseur } : {}), ...(deps.notifier ? { notifier: deps.notifier } : {}) });
     } catch (error) {
@@ -806,7 +815,7 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
       setState('publication', 'verification', { finPrevue: new Date(Date.now() + expected).toISOString(), envoi: envoi?.version, lot: noms, candidat: candSha.slice(0, 8) });
       if (certified) say(`Arbre déjà certifié vert par ${certified.branche} (${certified.head.slice(0, 8)}, tous les tests rapides passés) : tests rapides sautés.`);
       say(`Candidat ${candSha.slice(0, 8)} (${noms.join(', ')} sur ${base.slice(0, 8)}) : porte rapide${certified ? ' sans tests rapides' : ''} (sans les tests lents), fin prévue vers ${hhmm(Date.now() + expected)}${envoi ? `, pendant l'envoi de la ${envoi.version}` : ''}. ${BASE} n'avance qu'une fois elle verte ; la suite lente passe ensuite.`);
-      const result = await verify({ cwd: cand, say, complete: true, train: true, testsRapides: !certified, lents: false });
+      const result = await verify({ cwd: cand, say, complete: true, train: true, testsRapides: !certified, lents: false, garde: placeTrain });
       if (result.ok) {
         const avance = await advance({ merged, base, candSha });
         if (avance.refaire) continue;
@@ -825,6 +834,11 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
       }
       // Échec confirmé : qui l'a causé ?
       let echecs = [...new Set(result.failures.map(key))];
+      // Les jetons de la recherche sont gardés d'un état à l'autre : chaque état se prépare quelques minutes sans test, et
+      // une branche qui prenait alors les jetons rendus faisait attendre la fin de sa série à l'état suivant (25/12/2026).
+      // Rendus avant toute avance de proto/ecrans (publication) et à la fin de la dichotomie.
+      const fichiersEchec = echecs.filter((f) => /\.test\.m?js$/.test(f)).length;
+      jetonsRecherche = await reserver({ cwd: cand, voulu: Math.min(3, Math.max(1, fichiersEchec)), min: 1, quoi: nomSuite(cand, 'recherche'), say });
       const cache = new Map();
       /**
        * Parmi les échecs du lot, ceux qui tombent encore sur le préfixe k (k branches fusionnées), jamais la suite entière.
@@ -855,6 +869,7 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
         echecs = echecs.filter((f) => reproduits.includes(f));
         say(`${instables.join(', ')} : tombé pendant la suite, passé seul sur le lot entier : instable (charge), non bloquant, aucune branche écartée.`);
         if (!echecs.length) {
+          jetonsRecherche.rendre();
           const avance = await advance({ merged, base, candSha });
           if (avance.refaire) continue;
           return avance;
@@ -867,29 +882,48 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
       if (!restants.length) {
         // Rouge avant le lot, identiquement : le lot n'a rien cassé. Il avance, la suite reste rouge (correction à venir).
         say(`Les échecs (${echecs.join(', ')}) existent déjà sur ${BASE} sans le lot : aucune branche n'est écartée.`);
+        jetonsRecherche.rendre();
         const avance = await advance({ merged, base, candSha, rouge: { echecs, anterieur: true } });
         if (avance.refaire) continue;
         return { ...avance, rouge: true };
       }
       // Recherche par dichotomie : le préfixe 0 passe (sur ces fichiers), le lot entier tombe ; la première branche dont
-      // l'ajout fait tomber l'un des échecs est la fautive.
-      let lo = 0;
-      let hi = merged.length;
-      while (hi - lo > 1) {
-        const mid = (lo + hi) >> 1;
-        if ((await encore(mid)).some((f) => restants.includes(f))) hi = mid;
-        else lo = mid;
+      // l'ajout fait tomber l'un des échecs est la fautive, de CES échecs seulement (ceux qui tombent sur son préfixe).
+      // Les autres viennent d'une branche plus loin : la recherche reprend après elle, et toutes les fautives sont écartées
+      // en un seul passage. Le 25/12/2026 à 23 h 33, deux branches fautives dans un lot : la première a reçu les deux
+      // échecs, la seconde est restée dans le lot refait, qui est retombé (une porte et une recherche de plus).
+      const fautives = [];
+      let reste = restants;
+      let depuis = 0;
+      while (reste.length) {
+        let lo = depuis;
+        let hi = merged.length;
+        while (hi - lo > 1) {
+          const mid = (lo + hi) >> 1;
+          if ((await encore(mid)).some((f) => reste.includes(f))) hi = mid;
+          else lo = mid;
+        }
+        const siens = (await encore(hi)).filter((f) => reste.includes(f));
+        // Rien de reproduit sur son préfixe (cas qui ne devrait pas arriver : le préfixe complet est la confirmation) :
+        // tout le reste lui revient, la recherche s'arrête.
+        const fichiers = siens.length ? siens : reste;
+        fautives.push({ entry: merged[hi - 1].entry, fichiers });
+        reste = reste.filter((f) => !fichiers.includes(f));
+        depuis = hi;
       }
-      const fautive = merged[hi - 1].entry;
-      const detail = (result.details ?? []).find((d) => restants.includes(key(d.file)));
-      const probleme = (result.problems ?? []).find((p) => restants.includes(p.etape) || (p.fichiers ?? []).some((f) => restants.includes(key(f))));
-      const message = detail ? shortReport(detail.details, 4) : (probleme?.lignes ?? []).slice(0, 6).join('\n');
-      recordRefus({ branche: fautive.branche, head: fautive.head, utile: dernierCommitUtile(main), lot: noms, fichiers: restants, etape: probleme?.etape, message: String(message ?? '').slice(0, 1200) }, dir);
-      refusesCeTour.add(fautive.branche);
-      markMerge(fautive.branche, { etat: 'refusee', fichiers: restants, message: String(message ?? '').slice(0, 800), refuseeLe: new Date().toISOString() }, dir);
-      say(`\nBranche écartée du lot : ${refusLine(readRefus(dir).find((r) => r.branche === fautive.branche))}. Elle ne part pas ; le reste du lot est refait et revérifié en entier.`);
-      if (++recherches >= RECHERCHES_MAX) {
-        say(`Train arrêté : ${RECHERCHES_MAX} branches écartées de suite dans ce lot. Le reste de la file n'est pas touché ; npm run publication-groupee le relance.`);
+      jetonsRecherche.rendre();
+      for (const { entry: fautive, fichiers } of fautives) {
+        const detail = (result.details ?? []).find((d) => fichiers.includes(key(d.file)));
+        const probleme = (result.problems ?? []).find((p) => fichiers.includes(p.etape) || (p.fichiers ?? []).some((f) => fichiers.includes(key(f))));
+        const message = detail ? shortReport(detail.details, 4) : (probleme?.lignes ?? []).slice(0, 6).join('\n');
+        recordRefus({ branche: fautive.branche, head: fautive.head, utile: dernierCommitUtile(main), lot: noms, fichiers, etape: probleme?.etape, message: String(message ?? '').slice(0, 1200) }, dir);
+        refusesCeTour.add(fautive.branche);
+        markMerge(fautive.branche, { etat: 'refusee', fichiers, message: String(message ?? '').slice(0, 800), refuseeLe: new Date().toISOString() }, dir);
+        say(`\nBranche écartée du lot : ${refusLine(readRefus(dir).find((r) => r.branche === fautive.branche))}. Elle ne part pas ; le reste du lot est refait et revérifié en entier.`);
+      }
+      recherches += fautives.length;
+      if (recherches >= RECHERCHES_MAX) {
+        say(`Train arrêté : ${recherches} branches écartées de suite dans ce lot. Le reste de la file n'est pas touché ; npm run publication-groupee le relance.`);
         return { arret: true };
       }
     }
@@ -970,7 +1004,7 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
     say(`Suite lente complète sur ${BASE} (${sha.slice(0, 8)}, ${due.lots} lot(s) publiés depuis ${hhmm(due.depuis)}), fin prévue vers ${hhmm(Date.now() + expected)}${envoi ? `, pendant l'envoi de la ${envoi.version}` : ''}. Les préversions ne l'attendent pas.`);
     let result;
     for (let essai = 1; ; essai++) {
-      result = await verify({ cwd: cand, say, complete: true, train: true, testsRapides: false });
+      result = await verify({ cwd: cand, say, complete: true, train: true, testsRapides: false, garde: placeTrain });
       if (!result.illisible || essai >= ILLISIBLE_MAX) break;
       say(`Sortie des tests illisible (essai ${essai}/${ILLISIBLE_MAX}) : la suite lente est refaite.`);
       await pause(30_000);
@@ -1207,7 +1241,9 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
           continue;
         }
         if (envoi) {
-          // Rien de neuf pour l'instant : la fin de l'envoi, puis un dernier regard sur la file.
+          // Rien de neuf pour l'instant : la fin de l'envoi, puis un dernier regard sur la file. Plus rien à vérifier
+          // d'ici là : la place du train va aux branches (il en reprendra une pour le prochain lot).
+          placeTrain.rendre();
           if (!(await finishEnvoi())) return 1;
           continue;
         }
@@ -1229,7 +1265,7 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
         setState('publication', 'verification', { finPrevue: new Date(Date.now() + expected).toISOString(), envoi: envoi?.version });
         if (certified) say(`Arbre déjà certifié vert par ${certified.branche} (${certified.head.slice(0, 8)}, tous les tests rapides passés) : tests rapides sautés.`);
         say(`Porte rapide${certified ? ' sans tests rapides' : ''} sur ${BASE} (${before.slice(0, 8)}, ${pending} commit(s) à publier), fin prévue vers ${hhmm(Date.now() + expected)}${envoi ? `, pendant l'envoi de la ${envoi.version}` : ''}.`);
-        const result = await verify({ cwd: main, say, complete: true, train: true, testsRapides: !certified, lents: false });
+        const result = await verify({ cwd: main, say, complete: true, train: true, testsRapides: !certified, lents: false, garde: placeTrain });
         if (!result.ok) {
           const since = depuisDernierVert(state);
           const { suspects, certain, instableConnu } = await suspectsFor(result.failures, main, dir, since);
@@ -1284,6 +1320,8 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
     }
     return (await finishEnvoi()) ? 0 : 1;
   } finally {
+    placeTrain.rendre();
+    jetonsRecherche?.rendre();
     // Jamais de publier.mjs laissé sans lecteur : sa sortie coupée arrêterait l'envoi.
     if (envoi) await envoi.done.catch(() => undefined);
     veille.rendre();

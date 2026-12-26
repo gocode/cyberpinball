@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.65 · 2026-12-26
+
+- Tables dont le score se lit sur les afficheurs à segments (Canasta 86 et semblables) : un même nombre affiché sur tous les afficheurs des joueurs (2000000 sur les quatre) n'est plus pris pour un score. Il ne va plus au tableau des scores, ni à l'XP, ni aux classements, et le journal garde les segments bruts pour caler le relevé. Le tableau des scores indique maintenant "afficheurs" comme source de ces parties, et non plus "rom".
+
 ### 0.3.1-essai.64 · 2026-12-26
 
 - DMD réel : avec "ZeDMD : oui", une carte de LED (Wemos D1 à puce CH340…) dont le port est dans le Cabinet.xml de DOF n'apparaît plus comme un second ZeDMD et n'est plus donnée à VPX. L'écran dit que ce port est celui d'un contrôleur de DOF et que ton ZeDMD est sur un autre port.

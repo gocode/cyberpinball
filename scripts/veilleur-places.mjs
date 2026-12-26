@@ -34,22 +34,58 @@ const date = (iso, defaut) => {
 let tenue;
 
 /**
+ * Posée tant que ce processus tient une place : ses processus fils (tests relancés à part, sous-vérifications) héritent
+ * de la variable et savent qu'ils travaillent pour une branche qui en tient une (avecPlace).
+ */
+export const PLACE_ENV = 'CYBERPINBALL_PLACE_TENUE';
+
+/**
  * Note la place prise par ce processus (avant-fusion.mjs, prendrePlace). `reprendre()` attend une nouvelle place et la
  * range dans le même objet (file, release), noté à son tour : appelée quand le train a repris celle-ci.
  */
 export function noterPlace(place) {
   tenue = place;
+  if (place?.file) process.env[PLACE_ENV] = place.file;
 }
 
 export function placeTenue() {
   return tenue;
 }
 
+/** Ce processus, ou celui qui l'a lancé, tient-il une place de vérification ? */
+export function avecPlace(env = process.env) {
+  return Boolean(tenue || env[PLACE_ENV]);
+}
+
 /** Libère la place (par défaut celle notée), si elle est encore à ce processus, et l'oublie. */
 export function rendrePlace(place = tenue) {
   if (!place) return;
-  if (tenue === place) tenue = undefined;
+  if (tenue === place) {
+    tenue = undefined;
+    delete process.env[PLACE_ENV];
+  }
   place.release?.();
+}
+
+/**
+ * Les branches qui tiennent une place et attendent des jetons pour avancer (`attend: 'jetons'`, processus vivant), lues
+ * dans le dossier de coordination `dir`. Tant que le train attend une place, une vérification sans place (controles ou
+ * verifier d'une session) leur laisse les jetons : le 25/12/2026 à 21 h 41, le train attendait une place, ses trois
+ * détenteurs attendaient des jetons, et deux vérifications sans place les ont pris l'une après l'autre (10, puis 9).
+ */
+export function placesEnAttenteDeJetons(dir, { saufPid = process.pid } = {}) {
+  let noms = [];
+  try {
+    noms = fs.readdirSync(dir).filter((f) => /^suite-\d+\.lock$/.test(f));
+  } catch {
+    return [];
+  }
+  const branches = [];
+  for (const nom of noms.sort()) {
+    const j = readJson(path.join(dir, nom));
+    if (j?.attend === 'jetons' && j.pid !== saufPid && alive(j.pid)) branches.push(j.branche ?? `processus ${j.pid}`);
+  }
+  return branches;
 }
 
 /** Le train a-t-il repris la place de ce processus ? Rend le verrou qui l'a remplacée, ou undefined. */

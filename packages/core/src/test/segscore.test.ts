@@ -3,7 +3,7 @@
 
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { GameTracker, SEG_LAYOUT, inspectorSegs, SegScoreReader, segDigit, segNumber, segScoreBlocks, type SegDisplayFrame } from '../index';
+import { GameTracker, SEG_LAYOUT, inspectorSegs, SegScoreReader, segDigit, segNumber, segScoreBlocks, uniformScore, type SegDisplayFrame } from '../index';
 
 const SEVEN = [0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f];
 const NINE = [0x3f, 0x300, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f];
@@ -191,4 +191,69 @@ test('la page /api/segs de l\'inspector : lue telle quelle, une réponse bancale
   assert.deepEqual(inspectorSegs(page), [{ id: '12', types: [0, 0, 1], masks: [0x3f, 0x06, 0x5b] }]);
   for (const bad of [null, undefined, 'x', [], {}, { segs: 3 }, { segs: [null, 7, { id: 'a' }] }]) assert.deepEqual(inspectorSegs(bad), []);
   assert.deepEqual(inspectorSegs({ segs: [{ id: 'a', types: [0], masks: [-1] }] }), []);
+});
+
+// Rapport p8Fz65tjW6 (Canasta 86) : quatre afficheurs de sept chiffres qui montrent tous 2000000, un état d'affichage de la ROM.
+function playWide(frames: readonly { at: number; show: (number | null)[] }[], opts?: { warmupMs?: number }) {
+  const reader = new SegScoreReader({ warmupMs: 0, ...opts });
+  const tracker = new GameTracker();
+  const reads: NonNullable<ReturnType<SegScoreReader['read']>>[] = [];
+  for (const f of frames) {
+    const r = reader.read(f.show.map((v, i) => display(`p${i + 1}`, 7, v)), f.at);
+    assert.ok(r);
+    reads.push(r);
+    tracker.feed(r.sample);
+  }
+  return { tracker, reads };
+}
+
+test('quatre afficheurs à 2000000 pendant 10 s : aucun score, et les masques bruts sont rendus pour le journal', () => {
+  const frames = [...twice(0, [null, null, null, null]), ...twice(3000, [0, 0, 0, 0])];
+  for (let t = 5000; t <= 15000; t += 1000) frames.push(...twice(t, [2_000_000, 2_000_000, 2_000_000, 2_000_000]));
+  for (const warmupMs of [0, 6000]) {
+    const { tracker, reads } = playWide(frames, { warmupMs });
+    assert.deepEqual(tracker.games(), [], `warmup ${warmupMs}`);
+    const rejected = reads.filter((r) => r.rejected);
+    assert.ok(rejected.length > 0);
+    assert.equal(rejected[0]!.rejected!.value, 2_000_000);
+    assert.equal(rejected[0]!.rejected!.masks.length, 4);
+    assert.deepEqual(rejected[0]!.rejected!.masks[0]!.masks, display('p1', 7, 2_000_000).masks);
+    assert.ok(reads.every((r) => r.sample.scores.every((s) => s === 0)));
+  }
+});
+
+test('1017610 / 0 / 1017610 : un vrai score, deux joueurs qui n\'ont pas le même', () => {
+  const { tracker } = playWide([
+    ...twice(0, [null, null, null]),
+    ...twice(3000, [0, 0, 0]),
+    ...twice(6000, [50_000, 0, 0]),
+    ...twice(9000, [50_000, 0, 1_017_610]),
+    ...twice(12000, [1_017_610, 0, 1_017_610]),
+  ]);
+  assert.deepEqual(tracker.games().map((g) => g.scores), [[1_017_610, 0, 1_017_610]]);
+});
+
+test('2000000 sur tous les afficheurs après une vraie partie : le score tenu ne bouge pas', () => {
+  const { tracker } = playWide([
+    ...twice(0, [null, null]),
+    ...twice(3000, [0, 0]),
+    ...twice(6000, [300, 0]),
+    ...twice(9000, [1_017_610, 0]),
+    ...twice(12000, [2_000_000, 2_000_000]),
+    ...twice(15000, [2_000_000, 2_000_000]),
+  ]);
+  assert.deepEqual(tracker.games().map((g) => g.scores[0]), [1_017_610]);
+});
+
+test('un seul joueur à 2000000 : un score comme un autre (rien à comparer)', () => {
+  const { tracker } = playWide([...twice(0, [null]), ...twice(3000, [0]), ...twice(6000, [10]), ...twice(9000, [2_000_000])]);
+  assert.deepEqual(tracker.games().map((g) => g.scores), [[2_000_000]]);
+});
+
+test('uniformScore : plusieurs afficheurs au même nombre, au-dessus de zéro', () => {
+  assert.equal(uniformScore([5, 5]), 5);
+  assert.equal(uniformScore([5]), undefined);
+  assert.equal(uniformScore([0, 0, 0]), undefined);
+  assert.equal(uniformScore([5, 5, null]), undefined);
+  assert.equal(uniformScore([5, 6]), undefined);
 });

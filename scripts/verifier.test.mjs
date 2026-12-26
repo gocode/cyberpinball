@@ -116,10 +116,10 @@ test('verifier : la suite rapide et test:electron se partagent tous les tests, l
   // Arbre déjà certifié (25/11/2026) : sans tests rapides, mais toujours compilation et tests lents.
   // Le comportement est fixé dans scripts/train.test.mjs (jamais de publication d'un commit non vérifié).
   assert.match(train, /deps\.verify \?\? \(async \(options\) => \(await import\('\.\/avant-fusion\.mjs'\)\)\.runAvantFusion\(options\)\)/, 'la vérification du train est runAvantFusion');
-  assert.match(train, /await verify\(\{ cwd: main, say, complete: true, train: true, testsRapides: !certified, lents: false \}\)[\s\S]*publish\(main, args/, 'la porte rapide avant la publication');
+  assert.match(train, /await verify\(\{ cwd: main, say, complete: true, train: true, testsRapides: !certified, lents: false, garde: placeTrain \}\)[\s\S]*publish\(main, args/, 'la porte rapide avant la publication');
   assert.match(train, /if \(!result\.ok\) \{[\s\S]*return 1;/, 'suite rouge : pas de préversion');
   // 26/11/2026 : proto/ecrans n'avance que sur un lot vert, vérifié dans le candidat, jamais l'inverse.
-  assert.match(train, /await verify\(\{ cwd: cand, say, complete: true, train: true, testsRapides: !certified, lents: false \}\)[\s\S]*if \(result\.ok\) \{[\s\S]*await advance\(/, 'la porte rapide sur le candidat avant d\'avancer proto/ecrans');
+  assert.match(train, /await verify\(\{ cwd: cand, say, complete: true, train: true, testsRapides: !certified, lents: false, garde: placeTrain \}\)[\s\S]*if \(result\.ok\) \{[\s\S]*await advance\(/,'la porte rapide sur le candidat avant d\'avancer proto/ecrans');
   assert.match(train, /const advance = async[\s\S]*gitRun\(\['merge', '--ff-only', candSha\], main\)[\s\S]*writeTrainState/, 'proto/ecrans n\'avance qu\'en avance rapide sur le candidat vert');
   assert.doesNotMatch(train, /gitRun\(\['merge', '--no-ff'[^\n]*\], main\)/, 'aucune fusion directe dans le dossier principal');
 });
@@ -156,6 +156,8 @@ test('gardes du dépôt : un dossier de sources lu par une variable ou une liste
   assert.ok(relitLeDepot(`for (const d of [${src}]) fs.${lit}(d, { recursive: true });`));
   assert.ok(!relitLeDepot(`const dir = fs.mkdtempSync('x');\nfs.${lit}(dir);`), 'dossier temporaire');
   assert.ok(!relitLeDepot(`const main = path.join(REPO_ROOT, 'app', 'src', 'main.ts');\nfs.${lit}(tmp);`), 'un fichier cité, pas un dossier relu');
+  // Le relevé des textes de tout le dépôt (25/12/2026 : deux lots rouges sur i18n, jamais passée par la branche).
+  assert.ok(relitLeDepot(`import { scan${'All'} } from './i18n-scan';\ndescribeReport(scan${'All'}());`));
 });
 
 test('vérification de branche : seulement les tests lents que la branche touche ; la suite complète, tous', async () => {

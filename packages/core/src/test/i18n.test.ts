@@ -1,3 +1,4 @@
+// garde-depot : relit les sources de tout le dépôt (scanAll) ; passée à chaque vérification de branche, où qu'elle soit rangée (scripts/verifier.mjs)
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as os from 'node:os';

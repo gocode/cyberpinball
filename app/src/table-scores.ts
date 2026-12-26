@@ -93,6 +93,8 @@ export interface GameScores {
   live?: { score?: number };
   /** Les parties relevées en direct pendant la session (gametracker.ts), horloge Date.now. */
   tracked?: readonly TrackedGame[];
+  /** D'où viennent les parties relevées, pour le journal seulement (le score garde la source « rom ») : les afficheurs à segments. */
+  trackedVia?: 'afficheurs';
 }
 
 /**
@@ -277,7 +279,7 @@ export function createTableScores(opts: TableScoresOptions): TableScores {
    * Les parties lues par un autre relevé que la mémoire d'une ROM (Future Pinball, futurepinball-scores.ts) : mêmes
    * règles, gardées au journal des scores de la table. Rendu : ce qui a été gardé.
    */
-  function keep(table: TableEntry, scores: PlayedScore[]): PlayedScore[] {
+  function keep(table: TableEntry, scores: PlayedScore[], via?: string): PlayedScore[] {
     let played = scores;
     // Rendu à l'appelant, qui publie et compte les niveaux : rien qui ne soit un score (score.ts).
     const refused = played.filter((p) => !isScore(p.score));
@@ -286,7 +288,7 @@ export function createTableScores(opts: TableScoresOptions): TableScores {
     if (!played.length) return [];
     if (opts.profile) played = played.map((p) => ({ ...p, profile: opts.profile }));
     if (addPlayed(load(), table.id, played, now())) save();
-    log(`Tableau des scores (${table.id}) : ${played.map((p) => `${p.score}${p.initials ? ` ${p.initials}` : ''}`).join(', ')} (${played[0]!.how}).`); // i18n-ignore : journal
+    log(`Tableau des scores (${table.id}) : ${played.map((p) => `${p.score}${p.initials ? ` ${p.initials}` : ''}`).join(', ')} (${via ?? played[0]!.how}).`); // i18n-ignore : journal
     return played;
   }
 
@@ -364,7 +366,7 @@ export function createTableScores(opts: TableScoresOptions): TableScores {
       if (game.tracked?.length) played = mergeTracked(game.tracked, played, at);
       else if (!game.live) silent.push(game.tracked ? 'relevé en direct : aucune partie lue' : 'pas de relevé en direct'); // i18n-ignore : journal
       const refused = played.some((p) => !isScore(p.score));
-      const kept = keep(table, played);
+      const kept = keep(table, played, game.trackedVia === 'afficheurs' && played.every((p) => p.how === 'rom') ? 'afficheurs' : undefined);
       // Toute partie sans score dit pourquoi.
       if (!kept.length) log(`Tableau des scores (${table.id}) : aucun score relevé${silent.length ? ` : ${silent.join(' ; ')}` : refused ? ' (valeurs écartées)' : ''}.`); // i18n-ignore : journal
       return kept;

@@ -262,6 +262,56 @@ test('train : en attente, il pose son marqueur ; une fois la place prise, il le 
   }
 });
 
+test('25/12/2026, 22 h 26 rejoué : le train garde sa place d’un lot à l’autre, une branche ne la prend pas pendant qu’il publie', async () => {
+  const { placeGardee, prendrePlace, suiteSlots } = await import('./avant-fusion.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-train-garde-'));
+  try {
+    const slots = suiteSlots(dir);
+    const garde = placeGardee();
+    // Porte du lot : la place prise, puis la vérification finie (sa fonction de fin ne la rend pas).
+    const finPorte = await prendrePlace({ dir, branche: 'train/candidat', expected: 60_000, train: true, pause: 20, garde });
+    finPorte();
+    assert.equal(readJson(slots[0])?.pid, process.pid, 'la place reste au train après la porte');
+    // Pendant la publication, les deux autres places sont prises et une branche en demande une : elle attend.
+    const autres = [tryLock(slots[1]), tryLock(slots[2])];
+    const branche = prendrePlace({ dir, branche: 'claude/arrivee', expected: 60_000, pause: 20 });
+    let prise = false;
+    branche.then(() => (prise = true));
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(prise, false, 'la branche ne prend pas la place du train');
+    // Lot suivant (ou suite lente) : la même place, sans attente, à son nom.
+    const finLot = await prendrePlace({ dir, branche: 'train/lot-2', expected: 60_000, train: true, pause: 20, garde });
+    assert.equal(readJson(slots[0])?.branche, 'train/lot-2');
+    assert.equal(trainWaiting(dir, Date.now(), 'place'), false, 'aucune attente de place');
+    finLot();
+    // Plus rien à vérifier : la place va à la branche.
+    garde.rendre();
+    const libre = await branche;
+    assert.equal(readJson(slots[0])?.branche, 'claude/arrivee');
+    libre();
+    // Place gardée perdue (verrou retiré) : la vérification suivante en reprend une.
+    (await prendrePlace({ dir, branche: 'train/lot-3', expected: 60_000, train: true, pause: 20, garde }))();
+    fs.rmSync(slots[0]);
+    (await prendrePlace({ dir, branche: 'train/lot-4', expected: 60_000, train: true, pause: 20, garde }))();
+    assert.equal(readJson(slots[0])?.branche, 'train/lot-4');
+    assert.equal(garde.file, slots[0]);
+    garde.rendre();
+    assert.equal(fs.existsSync(slots[0]), false, 'rendue');
+    autres.forEach((f) => f());
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('train : chaque vérification passe la place gardée, rendue au rouge, quand plus rien n’est à vérifier et à la sortie', () => {
+  const source = fs.readFileSync(new URL('./publication-groupee.mjs', import.meta.url), 'utf8');
+  const verifications = source.match(/await verify\(\{[^}]*\}\)/g) ?? [];
+  assert.ok(verifications.length >= 3, verifications.join('\n'));
+  for (const v of verifications) assert.match(v, /garde: placeTrain/, `vérification du train sans sa place gardée : ${v}`);
+  assert.match(source, /const surRouge = async \(\) => \{[^]*?placeTrain\.rendre\(\);[^]*?reagirAuRouge/, 'rendue au rouge');
+  assert.match(source, /\} finally \{\s*placeTrain\.rendre\(\);/, 'rendue à la sortie du train');
+});
+
 test('relance des fichiers en échec : trois à la fois au plus', async () => {
   const { RELANCE_CONCURRENCE } = await import('./controles.mjs');
   assert.ok(RELANCE_CONCURRENCE >= 1 && RELANCE_CONCURRENCE <= 4, 'ni dix fichiers Electron ensemble, ni un par un (5 à 10 min de plus)');

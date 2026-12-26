@@ -121,6 +121,23 @@ export interface SegRead {
   sample: GameSample;
   /** Ce que montre chaque afficheur de score (null : éteint ; undefined : pas un nombre). */
   shown: readonly (number | null | undefined)[];
+  /**
+   * Lecture écartée (rapport p8Fz65tjW6, Canasta 86 : 2000000 sur les quatre afficheurs, un état d'affichage de la ROM) :
+   * jamais un score. Les masques bruts de chaque afficheur de score, pour le journal.
+   */
+  rejected?: { reason: string; value: number; masks: readonly { id: string; masks: readonly number[] }[] };
+}
+
+/**
+ * Plusieurs afficheurs de score qui montrent tous le même nombre, au-dessus de zéro : un état d'affichage de la ROM
+ * (test, message, remplissage), pas des joueurs à égalité exacte. Rend ce nombre, sinon undefined. Un seul afficheur ne
+ * s'y prête jamais, ni deux nombres qui diffèrent, ni un zéro (la remise à zéro du Start).
+ */
+export function uniformScore(vals: readonly (number | null | undefined)[]): number | undefined {
+  const shown = vals.filter((v): v is number => typeof v === 'number');
+  if (shown.length < 2 || shown.length !== vals.length) return undefined;
+  const first = shown[0]!;
+  return first > 0 && shown.every((v) => v === first) ? first : undefined;
 }
 
 /**
@@ -174,6 +191,21 @@ export class SegScoreReader {
       }
     });
     const vals = this.committed.map((v) => v ?? null);
+    // Une lecture où tous les afficheurs montrent le même nombre n'est pas une lecture de score : ni base, ni départ de
+    // partie, ni score tenu. Le temps passe quand même (fin de partie au silence).
+    const same = uniformScore(vals);
+    if (same !== undefined) {
+      if (this.inGame && at - this.lastActivity > this.idleMs) {
+        this.inGame = false;
+        this.armed = false;
+        this.before = this.held.map((v) => v ?? 0);
+      }
+      return {
+        sample: { at, inGame: this.inGame && !warm, ball: 0, scores: this.held.map((v) => v ?? 0) },
+        shown: raw,
+        rejected: { reason: `même nombre sur les ${vals.length} afficheurs`, value: same, masks: blocks.map((b) => ({ id: b.id, masks: b.masks })) }, // i18n-ignore : journal
+      };
+    }
 
     const total = (list: readonly (number | undefined)[]) => list.reduce<number>((a, b) => a + (b ?? 0), 0);
     const clear = vals.every((v) => v === null || v === 0);

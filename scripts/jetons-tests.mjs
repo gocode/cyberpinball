@@ -16,6 +16,8 @@
 // Le train de fusion passe avant les branches : tant qu'il attend des jetons, il le dit (train-attend.json, coordination.mjs)
 // et les séries des branches n'en prennent plus. Avant le 23/12/2026, le premier arrivé prenait les 10 jetons et le train
 // attendait la fin de la suite rapide d'une branche (« reprise au plus tard vers 12:47 »).
+// Tant qu'il attend une place, les branches qui en tiennent une passent avant les vérifications sans place (controles,
+// verifier d'une session) : leur fin libère la place du train (veilleur-places.mjs, placesEnAttenteDeJetons).
 //
 // Fichiers : <dossier git commun>/coordination/jetons/<pid>-<n°>.json, et le verrou jetons.lock le temps d'un relevé.
 
@@ -25,7 +27,7 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { alive, coordinationDir, currentBranch, estReparation, markTrainWaiting, readJson, trainWaiting } from './coordination.mjs';
 import { echeancePassee, heureEcheance, tempsEveilMs } from './eveil.mjs';
-import { marquerPlace, placePerdue, placeTenue } from './veilleur-places.mjs';
+import { avecPlace, marquerPlace, placePerdue, placesEnAttenteDeJetons, placeTenue } from './veilleur-places.mjs';
 
 /** Variable que pose le train de fusion (scripts/publication-groupee.mjs) : son PID. Ses séries de tests passent avant les autres. */
 export const TRAIN_PID = 'CYBERPINBALL_TRAIN';
@@ -164,6 +166,8 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
   const souhait = Math.max(1, Math.min(Math.floor(voulu) || 1, plafond));
   const minimum = Math.max(1, Math.min(Math.floor(min) || 1, souhait));
   if (parent) return { n: souhait, rendre: () => {}, attenteMs: 0, reduit: false, imbrique: true };
+  // Jetons gardés par ce processus pour toute une suite d'étapes (reserverJetons) : la série les reprend sans attendre.
+  if (reserve) return { n: Math.min(souhait, reserve.n), rendre: () => {}, attenteMs: 0, reduit: false, reserve: true };
   const dossier = dir ?? dossierJetons(cwd);
   // Le marqueur du train vit à côté des jetons (dossier de coordination).
   const coordination = path.dirname(dossier);
@@ -183,15 +187,22 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
     }
     const deverrouiller = verrouiller(dossier);
     let cede = false;
+    let devant = [];
+    let part = 0;
     if (deverrouiller) {
       let pris;
       let tenus = [];
       const repris = [];
       try {
         tenus = jetonsTenus(dossier, { repris });
-        const libres = plafond - totalTenu(tenus);
+        part = train ? 0 : partDuTrain(coordination, tenus, plafond);
+        const libres = plafond - totalTenu(tenus) - part;
         cede = !train && trainWaiting(coordination);
-        if (libres >= minimum && !cede) {
+        // Le train attend une place : une vérification sans place laisse passer les branches qui en tiennent une et
+        // attendent des jetons, puisque leur fin libère la place du train (veilleur-places.mjs, placesEnAttenteDeJetons).
+        devant = !train && !cede && !avecPlace() && trainWaiting(coordination, Date.now(), 'place') ? placesEnAttenteDeJetons(coordination) : [];
+        // Une branche qui en voudrait plus que ce que la part du train lui laisse partirait avec moins, jamais attendre sans fin.
+        if (libres >= Math.min(minimum, plafond - part) && libres > 0 && !cede && !devant.length) {
           const n = Math.min(souhait, libres);
           const file = path.join(dossier, `${process.pid}-${++compteur}.json`);
           const maintenant = Date.now();
@@ -229,11 +240,14 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
       const attend = cede ? 'train' : 'jetons';
       const tenue = !train && placeTenue() && readJson(placeTenue().file);
       if (tenue?.pid === process.pid && tenue.attend !== attend) marquerPlace({ attend, attendDepuis: new Date().toISOString() });
-      const cle = `${cede}:${tenus.map((j) => `${j.pid}:${j.n}`).join(',')}`;
+      const cle = `${cede}:${devant.join(',')}:${tenus.map((j) => `${j.pid}:${j.n}`).join(',')}`;
       if (dit !== cle) {
         const eveil = tempsEveilMs();
         const fin = tenus.length ? Math.min(...tenus.map((j) => heureEcheance(j, { eveil }))) : Date.now();
-        say(cede ? `Tests en attente : le train de fusion ou la réparation de son arrêt attend des jetons de processus, il passe d'abord (${totalTenu(tenus)} des ${plafond} pris : ${resume(tenus)}).` : `Tests en attente : ${totalTenu(tenus)} des ${plafond} jetons de processus du poste sont pris (${resume(tenus)}), il en faut ${minimum} ; reprise au plus tard vers ${hhmm(fin)}.`);
+        if (cede) say(`Tests en attente : le train de fusion ou la réparation de son arrêt attend des jetons de processus, il passe d'abord (${totalTenu(tenus)} des ${plafond} pris : ${resume(tenus)}).`);
+        else if (devant.length) say(`Tests en attente : le train attend une place de vérification ; ${devant.join(', ')} en ${devant.length > 1 ? 'tiennent' : 'tient'} une et ${devant.length > 1 ? 'attendent' : 'attend'} des jetons pour la libérer, ${devant.length > 1 ? 'elles passent' : 'elle passe'} d'abord.`);
+        else if (part && plafond - totalTenu(tenus) >= minimum) say(`Tests en attente : ${part} des ${plafond} jetons de processus du poste restent au train de fusion, toujours prêts pour lui ; ${totalTenu(tenus)} sont pris (${resume(tenus) || 'aucun'}), il en faut ${minimum}.`);
+        else say(`Tests en attente : ${totalTenu(tenus)} des ${plafond} jetons de processus du poste sont pris (${resume(tenus)}), il en faut ${minimum} ; reprise au plus tard vers ${hhmm(fin)}.`);
         dit = cle;
       }
     }
@@ -241,6 +255,50 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
     if (train) markTrainWaiting(coordination, true);
     await sleep(pause);
   }
+}
+
+/** Le verrou du train de fusion, dans le dossier de coordination (publication-groupee.mjs, LEADER). */
+export const VERROU_TRAIN = 'chef-publication.lock';
+/** Les jetons que les branches laissent toujours au train qui tourne. */
+export const PART_TRAIN = 3;
+
+/**
+ * Ce qu'une branche doit laisser libre pour le train : tant qu'il tourne, les branches ne prennent jamais ses PART_TRAIN
+ * derniers jetons (moins ceux qu'il tient déjà). Le 26/12/2026 à 00 h 04 puis 00 h 10, la série lente d'une branche a pris
+ * les 10 jetons pendant que la recherche du train préparait son état suivant : le train a attendu la fin de cette série
+ * (« reprise au plus tard vers 06:18 »). L'attente prioritaire ne suffit pas, elle n'arrête que les prises qui suivent.
+ */
+export function partDuTrain(coordination, tenus, plafond = jetonsMax()) {
+  const chef = readJson(path.join(coordination, VERROU_TRAIN));
+  if (!chef?.pid || !alive(chef.pid)) return 0;
+  const siens = tenus.filter((j) => j.pid === chef.pid).reduce((s, j) => s + (j.n || 0), 0);
+  // Un poste à très peu de cœurs laisse toujours un jeton aux branches.
+  return Math.max(0, Math.min(PART_TRAIN, plafond - 1) - siens);
+}
+
+/** Les jetons que garde ce processus d'une étape à l'autre (reserverJetons), ou undefined. */
+let reserve;
+
+/**
+ * Garde des jetons d'un bout à l'autre d'une suite d'étapes : la recherche du train, où chaque état se prépare quelques
+ * minutes sans test avant de rejouer ses fichiers en échec. Les séries de ce processus les reprennent sans attendre
+ * (prendreJetons), et les branches ne les prennent pas entre deux étapes. Le 25/12/2026, de 23 h 27 à 23 h 33, chaque étape
+ * de la recherche a attendu la fin de la série d'une branche, qui avait pris pendant la préparation les jetons rendus.
+ * Mêmes options que prendreJetons ; rend { n, rendre }, `rendre()` étant sans effet la seconde fois (fait aussi à la sortie
+ * du processus). Une réserve déjà tenue est reprise telle quelle, sans rien prendre de plus.
+ */
+export async function reserverJetons(options) {
+  if (reserve) return { n: reserve.n, rendre: () => {} };
+  const pris = await prendreJetons({ echeanceMs: 4 * 60 * 60_000, ...options });
+  const tenue = {
+    n: pris.n,
+    rendre: () => {
+      if (reserve === tenue) reserve = undefined;
+      pris.rendre();
+    },
+  };
+  reserve = tenue;
+  return tenue;
 }
 
 function resume(tenus) {
