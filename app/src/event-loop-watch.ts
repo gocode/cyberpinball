@@ -47,6 +47,11 @@ export function loopTask(name: string): () => void {
   return () => void running.delete(key);
 }
 
+/** Les tâches longues en cours du processus principal (démarrage, relevés) : vide quand l'application est au calme. */
+export function loopBusyNames(): string[] {
+  return [...running.values()];
+}
+
 /** Un arrêt constaté : de `from` à `to` sur l'horloge performance.now. */
 export interface LoopStall {
   from: number;

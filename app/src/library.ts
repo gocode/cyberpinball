@@ -448,6 +448,7 @@ import { createPending } from './pending-action';
 import { isShown, primaryRect, refuseOffscreen } from './offscreen';
 import { installationHints } from './installation-hints';
 import { countDiskReads, describeDiskReads, diskWatchEnabled, type DiskReads } from './build-guard';
+import { loopBusyNames, onLoopStall } from './event-loop-watch';
 import {
   GUEST_SCREENS,
   menuBadgeLabel,
@@ -8080,7 +8081,9 @@ export function createLibrary(host: LibraryHost) {
    * ne dépend pas du rang des actions, qui change quand on en ajoute une), et
    * « until:phase » (attendre que le menu passe à cette phase, playing ou menu par
    * exemple, deux minutes au plus : une démonstration ne parie pas sur la durée des
-   * étapes, qui varie avec le nombre d'écrans et leur définition), « until-action:libellé »
+   * étapes, qui varie avec le nombre d'écrans et leur définition), « until-calme » (attendre que le démarrage soit fini : menu
+   * affiché, « skip-if-action:libellé:n » saute n étapes si l'écran a déjà cette action, aucune tâche longue en cours, aucun arrêt du processus principal depuis 1,5 s ; deux minutes au
+   * plus, et le journal dit ce qui manquait : un délai fixe parie sur la vitesse de la machine), « until-action:libellé »
    * (attendre que l'écran affiché ait cette action, deux minutes au plus : une invitation d'ami
    * arrive quand sa liaison est faite), « copy:source|destination »
    * et « remove:chemin » (fichier posé ou retiré pendant que le menu tourne, comme à la main :
@@ -8123,7 +8126,12 @@ export function createLibrary(host: LibraryHost) {
         }
       }
     };
+    let skip = 0;
     for (const [i, step] of ['depart', ...steps].entries()) {
+      if (skip > 0) {
+        skip--;
+        continue;
+      }
       // Une étape que l'hôte joue lui-même (frontend.ts : « captures-ecrans », la capture du menu en partie).
       if (i > 0 && !(await extra?.(step))) {
         if (step.startsWith('type:')) for (const ch of step.slice(5)) key(ch === ' ' ? 'Space' : `Key${ch.toUpperCase()}`, ch);
@@ -8136,6 +8144,29 @@ export function createLibrary(host: LibraryHost) {
           const wanted = step.slice(6);
           for (let waited = 0; phase() !== wanted && waited < 120_000; waited += 100) await delay(100);
           if (phase() !== wanted) console.log(`Autopilote : phase « ${wanted} » jamais atteinte (encore « ${phase()} » après deux minutes).`);
+        } else if (step === 'until-calme') {
+          // Une touche envoyée pendant le démarrage est perdue (fiche non ouverte, essai 66.2 du 25/12/2026) : on attend un état, pas un délai.
+          let quietSince = performance.now();
+          const stopListening = onLoopStall(() => void (quietSince = performance.now()));
+          const started = performance.now();
+          const ready = () => phase() === 'menu' && loopBusyNames().length === 0 && performance.now() - quietSince >= 1500;
+          for (let waited = 0; !ready() && waited < 120_000; waited += 100) {
+            if (loopBusyNames().length) quietSince = performance.now();
+            await delay(100);
+          }
+          stopListening();
+          const took = ((performance.now() - started) / 1000).toFixed(1);
+          if (ready()) console.log(`Autopilote : calme atteint après ${took} s (roue affichée, rien en cours).`); // i18n-ignore : journal des essais
+          else console.log(`Autopilote : calme jamais atteint en deux minutes (phase « ${phase()} », écran ouvert : ${screen ? 'oui' : 'non'}, tâches en cours : ${loopBusyNames().join(', ') || 'aucune'}).`); // i18n-ignore : journal des essais
+        } else if (step.startsWith('skip-if-action:')) {
+          // « skip-if-action:Jouer:1 » : saute l'étape suivante si l'écran affiché a déjà cette action (la fiche rouverte par « Reprise du menu
+          // après la relance » : l'Entrée de l'essai 66.2 serait tombée sur la fiche déjà ouverte). Une application plus ancienne l'ignore.
+          const at = step.lastIndexOf(':');
+          const wanted = step.slice('skip-if-action:'.length, at);
+          if (screen && actionIndex(build().actions, wanted) >= 0) {
+            skip = Number(step.slice(at + 1)) || 1;
+            console.log(`Autopilote : « ${wanted} » déjà affichée, ${skip} étape(s) sautée(s).`); // i18n-ignore : journal des essais
+          }
         } else if (step.startsWith('until-action:')) {
           // Une action qui dépend du réseau (l'invitation d'un ami, sa liaison faite) : attendue, pas pariée.
           const wanted = step.slice('until-action:'.length);
