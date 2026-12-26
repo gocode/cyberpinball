@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.64 · 2026-12-26
+
+- DMD réel : avec "ZeDMD : oui", une carte de LED (Wemos D1 à puce CH340…) dont le port est dans le Cabinet.xml de DOF n'apparaît plus comme un second ZeDMD et n'est plus donnée à VPX. L'écran dit que ce port est celui d'un contrôleur de DOF et que ton ZeDMD est sur un autre port.
+- LED : les animations de la borne n'ouvrent plus jamais le port d'un ZeDMD (un ZeDMD à USB natif, ou un port où il a répondu à la dernière partie) : la poignée de main des LED le faisait taire ("handshake response error" le lendemain). Le port proposé par défaut pour les bandes évite aussi ce port, et la liste des ports série signale ton ZeDMD.
+
 ### 0.3.1-essai.63 · 2026-12-26
 
 - Pinball FX sur une borne FullDMD : « Gérer la table… » > « DMD du jeu en partie » choisit, table par table, la bande 4:1 centrée (par défaut) ou toute la zone du DMD, pour les afficheurs couleur plein format des tables récentes de Zen (Knight Rider…). Le choix est posé avant chaque lancement ; il ne vaut que pour la fenêtre DMD du jeu (pas pour le DMD à points classiques de dmdext), et le journal dit si un fichier de réglage est illisible.

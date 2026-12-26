@@ -145,18 +145,26 @@ export interface ZedmdDoubt {
 
 /**
  * Pourquoi ce ZeDMD reconnu à un pont USB-série courant n'en est sans doute pas un ; undefined : rien
- * ne s'y oppose. Ne vaut qu'en automatique (« ZeDMD : oui » passe outre).
+ * ne s'y oppose. « ZeDMD : oui » passe outre, sauf pour un port que Cabinet.xml donne à DOF (raison
+ * dof) : c'est celui d'un contrôleur de LED, le choix « oui » ne l'a jamais visé (rapport PzCsw2TVsD
+ * du 20/12/2026 : Wemos D1 à puce CH340 sur COM4 listée comme second ZeDMD).
  */
 export function zedmdDoubt(d: DetectedDmd, hints: DmdPortHints | undefined, setup?: HardwareDmdSetup): ZedmdDoubt | undefined {
-  if (d.model !== 'ZeDMD' || !d.generic || !hints || hardwareDmdChoice(setup, d.model) !== 'auto') return undefined;
+  if (d.model !== 'ZeDMD' || !d.generic || !hints) return undefined;
+  const choice = hardwareDmdChoice(setup, d.model);
+  if (choice === 'off') return undefined;
   const port = d.device.port?.toUpperCase();
   if (!port) return undefined;
   const has = (list: string[] | undefined) => Boolean(list?.some((p) => p.toUpperCase() === port));
   if (has(hints.confirmed)) return undefined;
   const yes = t('« ZeDMD : oui » si c’en est bien un');
   if (has(hints.dof)) {
+    if (choice === 'on') {
+      return { reason: 'dof', message: t('{port} est le port d’un contrôleur de DOF (Cabinet.xml) : même avec « ZeDMD : oui », ZeDMD n’y est pas allumé. Ton ZeDMD est sur un autre port.', { port }) };
+    }
     return { reason: 'dof', message: t('{port} est le port d’un contrôleur de DOF (Cabinet.xml) : ZeDMD n’y est pas allumé d’office ({yes}).', { port, yes }) };
   }
+  if (choice !== 'auto') return undefined;
   if (has(hints.failed)) {
     return {
       reason: 'failed',
@@ -173,6 +181,33 @@ export function zedmdDoubt(d: DetectedDmd, hints: DmdPortHints | undefined, setu
     };
   }
   return undefined;
+}
+
+/**
+ * Ports série que la borne tient pour ceux d'un ZeDMD (reconnu, allumé, sans doute écarté par
+ * zedmdDoubt) : un ZeDMD d'identifiant sans équivoque (ESP32-S3), ou un pont courant où un ZeDMD
+ * a répondu. Les LED n'y ouvrent jamais de liaison : la poignée de main des LED (2 000 000 bauds)
+ * le fait taire (rapport PzCsw2TVsD : « handshake response error » le lendemain d'un essai sur COM3).
+ */
+export function zedmdPorts(devices: ObservedUsbDevice[], hints: DmdPortHints | undefined, setup?: HardwareDmdSetup): string[] {
+  const out: string[] = [];
+  for (const d of detectHardwareDmds(devices)) {
+    const port = d.device.port?.toUpperCase();
+    if (d.model !== 'ZeDMD' || !port || hardwareDmdChoice(setup, 'ZeDMD') === 'off' || zedmdDoubt(d, hints, setup)) continue;
+    const answered = Boolean(hints?.confirmed?.some((p) => p.toUpperCase() === port));
+    // Un port que Cabinet.xml donne à DOF reste à lui tant qu'aucun ZeDMD n'y a répondu (carte de LED
+    // à ESP32-S3 : même identifiant USB que le ZeDMD à USB natif).
+    const declared = Boolean(hints?.dof?.some((p) => p.toUpperCase() === port));
+    if ((answered || (!d.generic && !declared)) && !out.includes(port)) out.push(port);
+  }
+  return out;
+}
+
+/** Pourquoi les LED ne doivent pas ouvrir ce port (c'est celui d'un ZeDMD) ; undefined : rien ne s'y oppose. */
+export function ledPortRefusal(port: string, devices: ObservedUsbDevice[], hints: DmdPortHints | undefined, setup?: HardwareDmdSetup): string | undefined {
+  const p = port.trim().toUpperCase();
+  if (!zedmdPorts(devices, hints, setup).includes(p)) return undefined;
+  return t('{port} est le port de ton ZeDMD, pas celui des LED : il n’est pas ouvert. Choisis le port de la carte de LED dans « Port série », ou « ZeDMD : non » si ce port n’est pas un ZeDMD.', { port: p });
 }
 
 /**

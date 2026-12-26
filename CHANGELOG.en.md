@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.64 · 2026-12-26
+
+- Real DMD: with "ZeDMD: yes", an LED board (Wemos D1 with a CH340 chip…) whose port is in DOF's Cabinet.xml no longer shows up as a second ZeDMD and is no longer handed to VPX. The screen says this port belongs to a DOF controller and that your ZeDMD is on another port.
+- LEDs: the cabinet's animations never open a ZeDMD's port any more (a native-USB ZeDMD, or a port where it answered in the last game): the LED handshake made it go silent ("handshake response error" the next day). The default port suggested for the strips also avoids that port, and the serial port list flags your ZeDMD.
+
 ### 0.3.1-essai.63 · 2026-12-26
 
 - Pinball FX on a FullDMD cabinet: "Manage the table..." > "Game DMD during play" picks, table by table, the centred 4:1 band (default) or the whole DMD zone, for the full-size colour displays of Zen's recent tables (Knight Rider...). The choice is written before every launch; it only applies to the game's own DMD window (not the classic dot-matrix DMD from dmdext), and the log says when a settings file is unreadable.

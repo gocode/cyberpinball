@@ -250,10 +250,11 @@ export function isSerialBridge(d: Pick<ObservedUsbDevice, 'vid' | 'pid'>): boole
  * Port série probable du contrôleur des LED adressables, sans rien ouvrir : celui d'un Teensy
  * reconnu, sinon celui d'un pont USB-série de Wemos D1 ou d'ESP32 ; undefined sans candidat.
  */
-export function addressablePortGuess(devices: ObservedUsbDevice[], detected: DetectedDofController[]): string | undefined {
+export function addressablePortGuess(devices: ObservedUsbDevice[], detected: DetectedDofController[], zedmdPorts: string[] = []): string | undefined {
   const teensy = detected.find((d) => d.type === 'TeensyStripController' && d.device.port);
   if (teensy) return teensy.device.port;
-  return serialPortCandidates(devices.filter(isSerialBridge))[0]?.port;
+  // Jamais le port d'un ZeDMD reconnu (dmd.ts, zedmdPorts) : la poignée de main des LED le ferait taire.
+  return serialPortCandidates(devices.filter(isSerialBridge)).find((c) => !zedmdPorts.includes(c.port.toUpperCase()))?.port;
 }
 
 function comNumber(port: string): number {

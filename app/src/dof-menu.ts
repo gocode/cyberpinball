@@ -102,6 +102,8 @@ export interface DofMenuHost {
   rescanLegacy?(): Promise<unknown>;
   /** Périphériques USB présents ; undefined : illisibles. */
   usb(): ObservedUsbDevice[] | undefined;
+  /** Ports série tenus pour ceux d'un ZeDMD (dmd.ts, zedmdPorts) : jamais proposés comme port des LED. */
+  zedmdPorts?(): string[];
   /** Noms HID connus (joysticks relevés) : départagent Pinscape et LedWiz. */
   hidNames(): HidName[];
   /** Dossier des sauvegardes de Cyber Pinball : l'ancienne configuration y est mise de côté. */
@@ -571,9 +573,9 @@ export function createDofMenu(host: DofMenuHost) {
     const onBoard = !teensy ? detected.find((d) => d.type === 'DudesCab' || d.type === 'PinscapePico') : undefined;
     if (onBoard) return { controller: onBoard.type as LedControllerType, port: '', strips: [] };
     // Sans Teensy, un pont USB-série (CH340, CP210x) est sans doute une Wemos D1 ou un ESP32.
-    const guess = addressablePortGuess(devices, detected);
+    const guess = addressablePortGuess(devices, detected, host.zedmdPorts?.());
     const bridge = !teensy && guess !== undefined && devices.some((d) => d.port === guess && isSerialBridge(d));
-    return { controller: bridge ? 'WemosD1MPStripController' : 'TeensyStripController', port: guess ?? serialPortCandidates(devices)[0]?.port ?? '', strips: [] };
+    return { controller: bridge ? 'WemosD1MPStripController' : 'TeensyStripController', port: guess ?? serialPortCandidates(devices).find((c) => !(host.zedmdPorts?.() ?? []).includes(c.port.toUpperCase()))?.port ?? '', strips: [] };
   }
 
   function openEditor(at = 0): void {
@@ -819,6 +821,7 @@ export function createDofMenu(host: DofMenuHost) {
   function openPorts(): void {
     const d = (draft ??= initialDraft());
     const ports = serialPortCandidates(read(true).devices);
+    const zedmd = host.zedmdPorts?.() ?? [];
     library.openCustom(() => ({
       heading: t('Port série du contrôleur'),
       icon: 'link',
@@ -829,7 +832,7 @@ export function createDofMenu(host: DofMenuHost) {
           (p): Action => ({
             key: p.port,
             label: p.port,
-            detail: [p.name, p.usb, p.port === d.port ? t('choix actuel') : undefined].filter(Boolean).join(' · '),
+            detail: [p.name, p.usb, zedmd.includes(p.port.toUpperCase()) ? t('ton ZeDMD : refusé pour les LED') : undefined, p.port === d.port ? t('choix actuel') : undefined].filter(Boolean).join(' · '),
             tone: p.port === d.port ? 'ok' : undefined,
             run: () => {
               d.port = p.port;

@@ -517,7 +517,7 @@ import { prepareSpikeBeforeGame, restoreSpikePreparationScreen, spikeGameKey, sp
 import { sternMachines, type SternMachineGame, type SternMachineOutcome, type SternMachines } from './unspike-machines';
 import { placeSpikeScreen } from './unspike-screen';
 import { emulatorsFolder } from './emulateurs';
-import { readVpxLogTail, vpxLogPath } from './dmd-hints';
+import { dmdHints, readVpxLogTail, vpxLogPath } from './dmd-hints';
 import { analyseDressing, mediaFrame, prepareDressing } from './fulldmd';
 import { LiveDmd, type LiveDmdAnimationHandle } from './live-dmd';
 import { applyMenuDmdServer, handDmdToGame, handDmdToVpx, menuDmdServer, takeDmdBack } from './dmd-server';
@@ -537,6 +537,7 @@ import { joystickAxes, onJoystickInput, retryJoysticks, watchJoystickButtons } f
 import { createApplicationsMenu } from './applications-menu';
 import { createRootAccess } from './root-access';
 import { RootAccessLeds, rootAccessAnimation } from '@cyberpinball/core';
+import { ledPortRefusal } from '@cyberpinball/core';
 import { createInGameHint } from '@cyberpinball/core';
 import { SCREENS_WAIT_MS, ScreensBlockWatch, waitForScreens } from '@cyberpinball/core';
 import { createAppsBrowser, watchAppButtons } from './applications-browser';
@@ -2247,6 +2248,8 @@ let dudesCabMxRetryAt = 0;
 let dofLinxClosing: Promise<void> | undefined;
 const ledService = createLedService({
   log: (line) => console.warn(line),
+  // Jamais le port d'un ZeDMD : sa poignée de main n'a rien de celle des LED, et il se tait ensuite (dmd.ts, ledPortRefusal).
+  portRefusal: (port) => ledPortRefusal(port, usbDevices() ?? [], dmdHints(loc), loadCabinet(loc.dataDir)?.hardwareDmd),
   openDudesCabMx: (leds) => {
     if (!dudesCabMxDevice || JSON.stringify(dudesCabMxDevice.leds) !== JSON.stringify(leds)) throw new Error(t('Les bandes de la DudesCab ont changé : elles seront relues dans un instant.'));
     return dudesCabMxDevice.open();

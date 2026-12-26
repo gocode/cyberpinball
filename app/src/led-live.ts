@@ -135,6 +135,8 @@ export interface LedServiceOptions {
   manual?: boolean;
   /** Journal (une ligne). */
   log?: (line: string) => void;
+  /** Pourquoi ce port série ne doit pas être ouvert (c'est celui d'un ZeDMD) ; undefined : on l'ouvre. */
+  portRefusal?: (port: string) => string | undefined;
 }
 
 export interface LedService {
@@ -362,6 +364,8 @@ export function createLedService(options: LedServiceOptions = {}): LedService {
 
   async function connectSerial(current: CabinetLeds): Promise<void> {
     const config = stripSerialConfig(current);
+    const refusal = options.portRefusal?.(config.port);
+    if (refusal) throw new LedError('port-denied', refusal, `port ${config.port} is a ZeDMD port`);
     const link = await transports.openSerial(config);
     try {
       await sleep(config.openWaitMs);

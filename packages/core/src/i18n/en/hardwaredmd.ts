@@ -138,8 +138,11 @@ export const messages: Record<string, string> = {
   'Le serveur du DMD ne trouve pas l’afficheur (aucune réponse en {seconds} s), sans cause trouvée : envoie un rapport (Menu système > Aide et infos > Retours et propositions)':
     'The DMD server cannot find the display (no answer within {seconds} s), and no cause was found: send a report (System menu > Help and info > Feedback and ideas)',
   // Pont USB-série qui n'est sans doute pas un ZeDMD (contrôleur de LED…)
+  'ton ZeDMD : refusé pour les LED': 'your ZeDMD: refused for the LEDs',
   '« ZeDMD : oui » si c’en est bien un': '“ZeDMD: yes” if it really is one',
   '{port} est le port d’un contrôleur de DOF (Cabinet.xml) : ZeDMD n’y est pas allumé d’office ({yes}).': '{port} is the port of a DOF controller (Cabinet.xml): ZeDMD is not turned on there by default ({yes}).',
+  '{port} est le port d’un contrôleur de DOF (Cabinet.xml) : même avec « ZeDMD : oui », ZeDMD n’y est pas allumé. Ton ZeDMD est sur un autre port.': '{port} is the port of a DOF controller (Cabinet.xml): even with “ZeDMD: yes”, ZeDMD is not turned on there. Your ZeDMD is on another port.',
+  '{port} est le port de ton ZeDMD, pas celui des LED : il n’est pas ouvert. Choisis le port de la carte de LED dans « Port série », ou « ZeDMD : non » si ce port n’est pas un ZeDMD.': '{port} is your ZeDMD’s port, not the LEDs’: it is not opened. Pick the LED board’s port in “Serial port”, or set “ZeDMD: no” if this port is not a ZeDMD.',
   '{port} ne répond pas comme un ZeDMD (dernière partie : « handshake response error ») : c’est peut-être ton contrôleur de LED. ZeDMD n’y est plus allumé d’office ({yes}).':
     '{port} does not answer like a ZeDMD (last game: “handshake response error”): it may be your LED controller. ZeDMD is no longer turned on there by default ({yes}).',
   'Si c’est bien ton ZeDMD, son firmware est peut-être trop ancien (4.x) : mets-le à jour, puis choisis « ZeDMD : oui ».':
