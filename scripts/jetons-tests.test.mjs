@@ -30,7 +30,7 @@ test('plafond : 10 processus de tests sur 16 cœurs, réglable', () => {
   assert.equal(jetonsMax({ CYBERPINBALL_JETONS: '4' }, 16), 4);
 });
 
-test('part du train (26/12/2026, 00 h 04 rejoué) : tant qu il tourne, les branches lui laissent toujours 3 jetons', async () => {
+test('part du train (26/12/2026, 00 h 04 et 01 h 06 rejoués) : tant qu il tourne, les branches lui laissent toujours 4 jetons', async () => {
   const coordination = dossier();
   const dir = path.join(coordination, 'jetons');
   fs.mkdirSync(dir);
@@ -43,27 +43,35 @@ test('part du train (26/12/2026, 00 h 04 rejoué) : tant qu il tourne, les branc
     const seule = await prendreJetons({ dir, voulu: 10, max: 10, quoi: 'seule', train: false, ...sansParent });
     assert.equal(seule.n, 10);
     seule.rendre();
-    // Train vivant : la série lente d'une branche n'en prend que 7, sans attendre.
+    // Train vivant : la série lente d'une branche n'en prend que 6, sans attendre.
     fs.writeFileSync(path.join(coordination, VERROU_TRAIN), JSON.stringify({ pid: chef.pid, branche: 'train' }));
     const lente = await prendreJetons({ dir, voulu: 10, min: 10, max: 10, quoi: 'lente', say, train: false, ...sansParent });
-    assert.equal(lente.n, 7, 'la part du train reste libre, sans que la branche attende');
+    assert.equal(lente.n, 6, 'la part du train reste libre, sans que la branche attende');
     let obtenu;
     const autre = prendreJetons({ dir, voulu: 2, max: 10, quoi: 'autre', say, pause: 20, train: false, ...sansParent }).then((r) => (obtenu = r));
     await new Promise((r) => setTimeout(r, 150));
     assert.equal(obtenu, undefined, 'une autre branche attend : la part du train n est pas à elle');
-    assert.match(dits.join('\n'), /3 des 10 jetons de processus du poste restent au train de fusion/);
-    // Le train les trouve tout de suite.
-    const train = await prendreJetons({ dir, voulu: 3, max: 10, quoi: 'train', train: true, pause: 20, ...sansParent });
-    assert.equal(train.n, 3);
+    assert.match(dits.join('\n'), /4 des 10 jetons de processus du poste restent au train de fusion/);
+    // Le train les trouve tout de suite, même avec la demande de sa série lente (10, au moins 4 : controles.mjs).
+    const train = await prendreJetons({ dir, voulu: 10, min: 4, max: 10, quoi: 'train', train: true, pause: 20, ...sansParent });
+    assert.equal(train.n, 4);
     lente.rendre();
     await autre;
     assert.equal(obtenu.n, 2);
     train.rendre();
     obtenu.rendre();
-    // Les jetons que le train tient déjà comptent dans sa part.
-    assert.equal(partDuTrain(coordination, [{ pid: chef.pid, n: 2 }], 10), 1);
+    // Le train part avec sa part même quand son minimum la dépasse (série de 12 fichiers à la fois, au moins 6).
+    const grande = await prendreJetons({ dir, voulu: 10, min: 10, max: 10, quoi: 'lente', train: false, ...sansParent });
+    const trainGrand = await prendreJetons({ dir, voulu: 10, min: 6, max: 10, quoi: 'train', train: true, pause: 20, ...sansParent });
+    assert.equal(trainGrand.n, 4);
+    trainGrand.rendre();
+    grande.rendre();
+    // Les jetons que le train tient déjà comptent dans sa part, aussi ceux d'une série lancée par un de ses sous-processus.
+    assert.equal(partDuTrain(coordination, [{ pid: chef.pid, n: 2 }], 10), 2);
     assert.equal(partDuTrain(coordination, [{ pid: chef.pid, n: 5 }], 10), 0);
+    assert.equal(partDuTrain(coordination, [{ pid: pidMort(), n: 3, train: true }], 10), 1, 'série du train dans un sous-processus');
     assert.equal(partDuTrain(coordination, [], 2), 1, 'un poste à deux jetons en laisse un aux branches');
+    assert.equal(partDuTrain(coordination, [], 1), 0, 'un poste à un jeton le laisse à qui le demande');
     // Train arrêté (PID mort) : plus de part.
     fs.writeFileSync(path.join(coordination, VERROU_TRAIN), JSON.stringify({ pid: pidMort(), branche: 'train' }));
     assert.equal(partDuTrain(coordination, [], 10), 0);

@@ -53,6 +53,18 @@ const SUIVI_MAX_MS = 120 * 60_000;
 export const ARRET_MAX_MS = 4 * 3600_000;
 
 const isAncestor = (sha, ref, cwd) => spawnSync('git', ['merge-base', '--is-ancestor', sha, ref], { cwd, windowsHide: true }).status === 0;
+/** Le train relancé (outillage changé) reprend son verrou en quelques secondes : sans lui, on attend au plus ceci. */
+export const SANS_TRAIN_MAX_MS = 3 * 60_000;
+
+/**
+ * Une préversion contient ce commit : le dernier commit « Version … » de BASE le contient. Le 26/12/2026 à 01 h 38, le
+ * train s'est relancé (outillage changé) avant de publier le lot : sans verrou du train pendant cinq secondes, fusionner
+ * a annoncé « la préversion contenant cette branche est publiée », alors qu'elle ne l'était pas.
+ */
+export function dansUnePreversion(head, main) {
+  const version = spawnSync('git', ['log', '-1', '--format=%H', '--extended-regexp', '--grep=^Version [0-9]', BASE], { cwd: main, encoding: 'utf8', windowsHide: true }).stdout?.trim();
+  return Boolean(version) && isAncestor(head, version, main);
+}
 
 /** Réponse de `verifier` : l'intégration de proto/ecrans a changé l'outillage, la vérification se fait par un nouveau processus. */
 const RELANCER = Symbol('relancer');
@@ -151,8 +163,9 @@ async function verifier({ cwd, dir, branche, say }) {
  * La branche est en file : le train est lancé s'il ne tourne pas, puis la session attend la fusion,
  * tant que le train est libre et au plus ATTENTE_FUSION_MS. Rend le code de sortie.
  */
-export async function confier({ dir, main, branche, head, say, publier = true, wait = ATTENTE_FUSION_MS, suivi = SUIVI_MAX_MS, pas = 3000, arretMax = ARRET_MAX_MS }) {
+export async function confier({ dir, main, branche, head, say, publier = true, wait = ATTENTE_FUSION_MS, suivi = SUIVI_MAX_MS, pas = 3000, arretMax = ARRET_MAX_MS, sansTrainMax = SANS_TRAIN_MAX_MS }) {
   const started = Date.now();
+  let sansTrainDepuis = 0;
   let launches = 0;
   let lastLaunch = 0;
   let toldOld = false;
@@ -209,6 +222,18 @@ export async function confier({ dir, main, branche, head, say, publier = true, w
       if (etat.publication === 'echec' && Date.parse(etat.date) >= fusionneeA - 60_000) {
         say(`La publication de la préversion a ÉCHOUÉ après la fusion de ${branche} (la branche, elle, est bien dans ${BASE}). Lance npm run publication-groupee depuis le dossier principal ; journal : .git/coordination/train.txt.`);
         return 1;
+      }
+      // Publiée seulement si une préversion la contient : un train qui se relance, ou une suite lente d'un lot d'avant,
+      // ne le disent pas.
+      if (!dansUnePreversion(head, main)) {
+        sansTrainDepuis = chef ? 0 : sansTrainDepuis || Date.now();
+        const attendre = ecoule() < suivi && (chef || Date.now() - sansTrainDepuis < sansTrainMax);
+        if (attendre) {
+          await sleep(pas);
+          continue;
+        }
+        say(`La branche est fusionnée dans ${BASE}, mais aucune préversion ne la contient encore : ${chef ? 'le train tourne encore' : 'le train ne tourne plus'}. Le prochain lot l'emporte ; s'il n'y en a pas, lance npm run publication-groupee depuis le dossier principal (journal : .git/coordination/train.txt).`);
+        return 0;
       }
       say(chef && !lenteSeule ? `Le train tourne encore après ${Math.round(suivi / 60_000)} min : la branche est fusionnée, je n'attends pas plus (journal : .git/coordination/train.txt).` : `${lenteSeule ? 'La préversion contenant cette branche est publiée ; la suite lente complète passe maintenant sur ' + BASE + ' (si elle tombe, le train s\'arrête, lance la réparation et le dit en tête de chaque npm run fusionner).' : 'Le train a fini : la préversion contenant cette branche est publiée.'} Rien d'autre à faire ici.`);
       return 0;

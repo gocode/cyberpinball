@@ -152,6 +152,7 @@ test('suivi : la commande attend en file puis rend le vrai résultat (conflit lu
     assert.ok(said.some((t) => /Conflit avec ce qui vient d'arriver/.test(t)));
 
     // 2. En file, fusionnée, puis publiée (le train rend son verrou) : code 0, après l'attente de la publication.
+    // Le train se relance d'abord (outillage changé, 26/12/2026 à 01 h 38) : sans verrou ni préversion, la commande attend.
     enqueueMerge({ branche: 'x', head }, dir);
     said = [];
     fin = confier(options(said));
@@ -160,8 +161,24 @@ test('suivi : la commande attend en file puis rend le vrai résultat (conflit lu
     await wait(100);
     assert.equal(said.some((t) => /^Fusionnée/.test(t)), true);
     fs.rmSync(lock, { force: true });
+    let rendu;
+    fin.then((code) => (rendu = code));
+    await wait(150);
+    assert.equal(rendu, undefined, 'train relancé, lot pas encore publié : la commande attend');
+    occupe();
+    await wait(60);
+    commit('CHANGELOG.md', '## 0.0.1-essai.1\n', 'Version 0.0.1-essai.1');
+    fs.rmSync(lock, { force: true });
     assert.equal(await fin, 0);
     assert.ok(said.some((t) => /est publiée/.test(t)), said.join('\n'));
+    assert.ok(!said.some((t) => /aucune préversion/.test(t)), said.join('\n'));
+
+    // 2 bis. Fusionnée, train parti sans publier : dit honnêtement qu'aucune préversion ne la contient.
+    const seul = commit('b.txt', '2\n', 'fusion d\'une autre branche');
+    said = [];
+    assert.equal(await confier({ ...options(said), head: seul, sansTrainMax: 100 }), 0);
+    assert.ok(said.some((t) => /aucune préversion ne la contient encore/.test(t)), said.join('\n'));
+    assert.ok(!said.some((t) => /est publiée/.test(t)), said.join('\n'));
 
     // 3. Fusionnée, mais la publication échoue : code 1, dit clairement.
     occupe();

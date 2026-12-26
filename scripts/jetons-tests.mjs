@@ -202,13 +202,17 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
         // attendent des jetons, puisque leur fin libère la place du train (veilleur-places.mjs, placesEnAttenteDeJetons).
         devant = !train && !cede && !avecPlace() && trainWaiting(coordination, Date.now(), 'place') ? placesEnAttenteDeJetons(coordination) : [];
         // Une branche qui en voudrait plus que ce que la part du train lui laisse partirait avec moins, jamais attendre sans fin.
-        if (libres >= Math.min(minimum, plafond - part) && libres > 0 && !cede && !devant.length) {
+        // Le train part dès qu'il a sa part, même s'il en voulait plus (26/12/2026, 01 h 06 : il en demandait 4, les branches
+        // lui en laissaient 3, il attendait la fin de leur série lente).
+        const seuil = train ? Math.min(minimum, partReservee(plafond)) : Math.min(minimum, plafond - part);
+        if (libres >= seuil && libres > 0 && !cede && !devant.length) {
           const n = Math.min(souhait, libres);
           const file = path.join(dossier, `${process.pid}-${++compteur}.json`);
           const maintenant = Date.now();
           const eveil = tempsEveilMs();
           const echeanceEveil = Number.isFinite(eveil) ? { eveil, echeanceEveil: eveil + echeanceMs } : {};
-          fs.writeFileSync(file, JSON.stringify({ pid: process.pid, n, quoi, depuis: maintenant, echeance: maintenant + echeanceMs, ...echeanceEveil }));
+          // `train` : les jetons d'une série du train (lancée par un sous-processus) comptent dans sa part (partDuTrain).
+          fs.writeFileSync(file, JSON.stringify({ pid: process.pid, n, quoi, depuis: maintenant, echeance: maintenant + echeanceMs, ...(train ? { train: true } : {}), ...echeanceEveil }));
           pris = { n, file };
         }
       } finally {
@@ -259,8 +263,16 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
 
 /** Le verrou du train de fusion, dans le dossier de coordination (publication-groupee.mjs, LEADER). */
 export const VERROU_TRAIN = 'chef-publication.lock';
-/** Les jetons que les branches laissent toujours au train qui tourne. */
-export const PART_TRAIN = 3;
+/**
+ * Les jetons que les branches laissent toujours au train qui tourne : le minimum de ses séries (controles.mjs : le tiers
+ * de 10, arrondi au-dessus), pour qu'il n'attende jamais une branche.
+ */
+export const PART_TRAIN = 4;
+
+/** La part du train sur ce poste : un poste à très peu de cœurs laisse toujours un jeton aux branches. */
+export function partReservee(plafond = jetonsMax()) {
+  return Math.max(1, Math.min(PART_TRAIN, plafond - 1));
+}
 
 /**
  * Ce qu'une branche doit laisser libre pour le train : tant qu'il tourne, les branches ne prennent jamais ses PART_TRAIN
@@ -271,9 +283,9 @@ export const PART_TRAIN = 3;
 export function partDuTrain(coordination, tenus, plafond = jetonsMax()) {
   const chef = readJson(path.join(coordination, VERROU_TRAIN));
   if (!chef?.pid || !alive(chef.pid)) return 0;
-  const siens = tenus.filter((j) => j.pid === chef.pid).reduce((s, j) => s + (j.n || 0), 0);
-  // Un poste à très peu de cœurs laisse toujours un jeton aux branches.
-  return Math.max(0, Math.min(PART_TRAIN, plafond - 1) - siens);
+  const siens = tenus.filter((j) => j.train || j.pid === chef.pid).reduce((s, j) => s + (j.n || 0), 0);
+  if (plafond <= 1) return 0;
+  return Math.max(0, partReservee(plafond) - siens);
 }
 
 /** Les jetons que garde ce processus d'une étape à l'autre (reserverJetons), ou undefined. */
