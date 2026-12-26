@@ -143,3 +143,18 @@ test('MX: a failed write cancels queued traffic and closes the handle once', asy
   await new Promise(resolve => setImmediate(resolve));
   assert.deepEqual(calls, [104, -1]);
 });
+
+test('MX 104: exact multiples, final byte, maximum report count and overflow', () => {
+  for (const n of [0, 1, 58, 59, 60, 117, 118, 119, 59 * 45, 59 * 46 - 1, 59 * 255 - 1]) {
+    const data = Buffer.from(Array.from({ length: n }, (_, i) => i % 251));
+    const reports: Buffer[] = [...mx.dudesCabMxReports(104, data)];
+    assert.equal(reports.length, Math.floor(n / 59) + 1);
+    reports.forEach((report, index) => {
+      const expected = data.subarray(index * 59, (index + 1) * 59);
+      assert.deepEqual([...report.subarray(0, 5)], [5, 104, index, reports.length, expected.length]);
+      assert.deepEqual(report.subarray(5), expected);
+      assert.ok(report.length <= 64);
+    });
+  }
+  assert.throws(() => [...mx.dudesCabMxReports(104, Buffer.alloc(59 * 255))], /overflow/);
+});
