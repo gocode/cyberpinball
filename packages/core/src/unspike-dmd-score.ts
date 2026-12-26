@@ -73,7 +73,9 @@ export function scoreCandidates(lines: readonly OcrLine[]): ScoreCandidate[] {
       tainted = false;
     };
     // Un mot qui suit le nombre et commence par un chiffre, ou un fragment de une ou deux lettres (zéro barré lu « e »), est la fin mal lue du nombre : doute.
-    const fragment = (w: OcrWord) => /^\d/.test(w.text) || /^\S{1,2}$/.test(w.text);
+    // Windows OCR may read a whole group of three zeros as "ooo". Reject the
+    // truncated prefix without assuming that any letter actually means zero.
+    const fragment = (w: OcrWord) => /^\d/.test(w.text) || /^\S{1,2}$/.test(w.text) || /^[oO][oO0]{2}$/.test(w.text);
     let tainted = false;
     for (const word of line.words) {
       if (/^[\d ,.'  ]+$/.test(word.text)) {

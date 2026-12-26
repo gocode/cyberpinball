@@ -156,5 +156,10 @@ test('image : la préparation agrandit, met une marge, rend du noir sur du blanc
 test('readDmdScore : un nombre collé à un fragment mal lu (zéro barré) est un doute, jamais un score tronqué', () => {
   assert.deepEqual(readDmdScore([line('12', '345', '67e')]), { kind: 'ambiguous', values: [] });
   assert.deepEqual(readDmdScore([line('12', '345', 'e')]), { kind: 'ambiguous', values: [] });
+  for (const suffix of ['ooo', 'OOO', 'o0O', 'O00']) {
+    assert.deepEqual(readDmdScore([line('100', '200', suffix)]), { kind: 'ambiguous', values: [] });
+  }
+  assert.deepEqual(readDmdScore([line('100', '200', '000')]), score(100200000));
+  assert.deepEqual(readDmdScore([line('100', '200', 'PTS')]), score(100200));
   assert.deepEqual(readDmdScore([line('PLAYER', '12', '345', '670')]), score(12345670));
 });
