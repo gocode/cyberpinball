@@ -75,7 +75,7 @@ export function scoreCandidates(lines: readonly OcrLine[]): ScoreCandidate[] {
     // Un mot qui suit le nombre et commence par un chiffre, ou un fragment de une ou deux lettres (zéro barré lu « e »), est la fin mal lue du nombre : doute.
     // Windows OCR may read a whole group of three zeros as "ooo". Reject the
     // truncated prefix without assuming that any letter actually means zero.
-    const fragment = (w: OcrWord) => /^\d/.test(w.text) || /^\S{1,2}$/.test(w.text) || /^[oO][oO0]{2}$/.test(w.text);
+    const fragment = (w: OcrWord) => /^\d/.test(w.text) || /^\S{1,2}$/.test(w.text) || /^[eEoO][eEoO0]{2}$/.test(w.text);
     let tainted = false;
     for (const word of line.words) {
       if (/^[\d ,.'  ]+$/.test(word.text)) {
@@ -328,7 +328,7 @@ export function prepareForOcr(src: BgraImage, variant: OcrVariant): GrayImage {
     const lightInk = above < gray.length / 2; // le texte est la couleur la plus rare
     const bin = new Uint8Array(gray.length);
     for (let i = 0; i < gray.length; i++) bin[i] = (gray[i]! > t) === lightInk ? 0 : 255;
-    return enlarge(bin, src.width, src.height, scale);
+    return tightenThousands(enlarge(bin, src.width, src.height, scale));
   }
   const span = Math.max(1, hi - lo);
   let mean = 0;
@@ -340,7 +340,63 @@ export function prepareForOcr(src: BgraImage, variant: OcrVariant): GrayImage {
     const n = Math.round(((gray[i]! - lo) * 255) / span);
     out[i] = dark ? 255 - n : n;
   }
-  return enlarge(out, src.width, src.height, scale);
+  return tightenThousands(enlarge(out, src.width, src.height, scale));
+}
+
+// Sur les deux passes, rapprocher les milliers à chasse fixe.
+// Aucun remplacement O → 0. Une ponctuation, un grand vide entre joueurs,
+// une ligne décalée ou des groupes irréguliers interdisent la transformation.
+export function tightenThousands(img: GrayImage): GrayImage {
+  const { width, height, data } = img;
+  const spans: { left: number; right: number; top: number; bottom: number }[] = [];
+  for (let x = 0; x < width; x++) {
+    let top = height;
+    let bottom = -1;
+    for (let y = 0; y < height; y++) {
+      if (data[y * width + x]! >= 128) continue;
+      top = Math.min(top, y);
+      bottom = y;
+    }
+    if (bottom < 0) continue;
+    const prev = spans[spans.length - 1];
+    if (prev && prev.right === x) {
+      prev.right++;
+      prev.top = Math.min(prev.top, top);
+      prev.bottom = Math.max(prev.bottom, bottom);
+    } else spans.push({ left: x, right: x + 1, top, bottom });
+    if (spans.length > MAX_DIGITS) return img;
+  }
+  if (spans.length < 7) return img;
+  const first = spans[0]!;
+  const pitch = spans[spans.length - 1]!.left - spans[spans.length - 2]!.left;
+  const h = first.bottom - first.top + 1;
+  if (pitch < 8 || h < pitch * 0.65 || h > pitch * 1.6) return img;
+  const cuts: number[] = [];
+  for (const [i, s] of spans.entries()) {
+    const w = s.right - s.left;
+    if (w < pitch * 0.45 || w > pitch * 0.9 || Math.abs(s.top - first.top) > h * 0.1 || Math.abs(s.bottom - first.bottom) > h * 0.1) return img;
+    if (!i) continue;
+    const space = (spans.length - i) % 3 === 0;
+    const prev = spans[i - 1]!;
+    if (Math.abs(s.left - prev.left - (space ? 2 : 1) * pitch) > pitch * 0.08) return img;
+    if (space) {
+      if (s.left - prev.right < pitch + 4) return img;
+      cuts.push(prev.right + 2);
+    }
+  }
+  const compact = width - cuts.length * pitch;
+  const pixels = new Uint8Array(compact * height);
+  for (let y = 0; y < height; y++) {
+    let start = y * width;
+    let dest = y * compact;
+    for (const end of [...cuts, width]) {
+      const row = data.subarray(start, y * width + end);
+      pixels.set(row, dest);
+      dest += row.length;
+      start = y * width + end + pitch;
+    }
+  }
+  return { width: compact, height, data: pixels };
 }
 
 // ───────────────────────── Bande des cadres de score ─────────────────────────
@@ -495,8 +551,18 @@ export function linesByFrame(lines: readonly OcrLine[], rows: readonly { top: nu
  * doute (plusieurs joueurs : un score par joueur n'est pas lu, jamais celui d'un autre pris pour le premier).
  */
 export function readBandScore(lines: readonly OcrLine[], rows: readonly { top: number; bottom: number }[]): DmdReading {
-  const frames = linesByFrame(lines, rows).map((l) => readDmdScore(l));
+  const groups = linesByFrame(lines, rows);
+  const frames = groups.map((l) => readDmdScore(l));
   const first = frames[0] ?? { kind: 'none' as const };
+  // Un compteur ou une date sur une animation peut se répéter assez longtemps
+  // pour être confirmé. Deux chiffres isolés au milieu du texte ne suffisent pas.
+  if (first.kind === 'score' && first.value < 100 && groups[0]?.some((line) => line.words.some((w) => /[a-z]/i.test(w.text)))) {
+    return { kind: 'ambiguous', values: [] };
+  }
+  // Une partie du score d'un autre joueur peut avoir été lue comme des lettres.
+  if (first.kind === 'score' && groups.slice(1).some((group) => group.some((line) => line.words.some((w) => /[.,][0-9]{3}$/.test(w.text))))) {
+    return { kind: 'ambiguous', values: [first.value] };
+  }
   if (frames.slice(1).some((r) => r.kind !== 'none')) return first.kind === 'none' ? first : { kind: 'ambiguous', values: first.kind === 'score' ? [first.value] : first.values };
   return first;
 }

@@ -1,7 +1,7 @@
 import * as assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { DMD_RESUME_MS, DMD_SETTLE_MS, DmdScoreTracker, encodeGrayPng, otsu, parseDmdScore, prepareForOcr, readDmdScore, type DmdReading, type OcrLine } from '../unspike-dmd-score';
+import { tightenThousands, DMD_RESUME_MS, DMD_SETTLE_MS, DmdScoreTracker, encodeGrayPng, otsu, parseDmdScore, prepareForOcr, readDmdScore, type DmdReading, type OcrLine } from '../unspike-dmd-score';
 
 const word = (text: string, height = 60, top = 10) => ({ text, left: 0, top, width: text.length * 20, height });
 const line = (...texts: string[]): OcrLine => ({ words: texts.map((t) => word(t)) });
@@ -156,10 +156,26 @@ test('image : la préparation agrandit, met une marge, rend du noir sur du blanc
 test('readDmdScore : un nombre collé à un fragment mal lu (zéro barré) est un doute, jamais un score tronqué', () => {
   assert.deepEqual(readDmdScore([line('12', '345', '67e')]), { kind: 'ambiguous', values: [] });
   assert.deepEqual(readDmdScore([line('12', '345', 'e')]), { kind: 'ambiguous', values: [] });
-  for (const suffix of ['ooo', 'OOO', 'o0O', 'O00']) {
+  for (const suffix of ['ooo', 'OOO', 'o0O', 'O00', 'eee', 'E0e']) {
     assert.deepEqual(readDmdScore([line('100', '200', suffix)]), { kind: 'ambiguous', values: [] });
   }
   assert.deepEqual(readDmdScore([line('100', '200', '000')]), score(100200000));
   assert.deepEqual(readDmdScore([line('100', '200', 'PTS')]), score(100200));
   assert.deepEqual(readDmdScore([line('PLAYER', '12', '345', '670')]), score(12345670));
+});
+
+test('milliers à chasse fixe : ne jamais rapprocher deux scores ni masquer un séparateur', () => {
+  const make = (units: number[]) => {
+    const data = new Uint8Array(160 * 20).fill(255);
+    for (const x of units) for (let y = 4; y < 14; y++) data.fill(0, y * 160 + x * 10, y * 160 + x * 10 + 6);
+    return { data, width: 160, height: 20 };
+  };
+  const clean = make([1, 2, 3, 5, 6, 7, 9, 10, 11]);
+  assert.equal(tightenThousands(clean).width, 140);
+  clean.data[12 * 160 + 41] = 0;
+  assert.equal(tightenThousands(clean), clean);
+  for (const units of [[1, 2, 3, 5, 6, 7], [1, 2, 3, 5, 6, 7, 11, 12, 13], [1, 2, 4, 5, 7, 8, 9]]) {
+    const image = make(units);
+    assert.equal(tightenThousands(image), image);
+  }
 });
