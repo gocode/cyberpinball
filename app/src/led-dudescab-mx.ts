@@ -18,8 +18,10 @@ const GET_INFO = 101;
 const GET_CONFIG = 102;
 const ALL_OFF = 103;
 const FRAME = 104;
-// Au-delà, la carte est tenue pour muette : une partie ne doit jamais attendre ses LED.
+// Bound both silence between reports and the total duration of a multi-report frame.
 export const DUDESCAB_MX_TIMEOUT_MS = 800;
+const FRAME_INTERVALS = 3;
+export const DUDESCAB_MX_FRAME_LIMIT_MS = FRAME_INTERVALS * DUDESCAB_MX_TIMEOUT_MS;
 const COLOR_ORDERS: readonly LedColorOrder[] = ['RGB', 'RBG', 'GRB', 'GBR', 'BRG', 'BGR'];
 
 interface Segment { line: number; pixels: number }
@@ -177,23 +179,46 @@ export interface DudesCabMxPipe {
  */
 export function createDudesCabMxChannel(pipe: DudesCabMxPipe, timeoutMs = DUDESCAB_MX_TIMEOUT_MS) {
   let queue: Promise<void> = Promise.resolve();
-  let closed = false;
+  let closed = false, failed = false;
   const mute = () => new Error(t('La DudesCab ne répond pas : débranche puis rebranche son câble USB.'));
   function send(command: number, payload: Buffer = Buffer.alloc(0)): Promise<void> {
-    let expired = false;
+    if (closed || failed) return Promise.reject(mute());
+    const frame = command === FRAME;
+    const started = performance.now();
+    const budget = frame ? FRAME_INTERVALS * timeoutMs : timeoutMs;
+    let last = started;
+    // A native callback can run before overdue timers after a main-thread stall.
+    function checkDeadline() {
+      const now = performance.now();
+      if (failed || now - started >= budget || now - last >= timeoutMs) throw mute();
+      return now;
+    }
+    let idle: NodeJS.Timeout;
+    let limit: NodeJS.Timeout | undefined;
     const run = queue.then(async () => {
       for (const report of dudesCabMxReports(command, payload)) {
-        if (closed || expired) throw mute();
+        if (closed) throw mute();
+        checkDeadline();
         await pipe.write(report);
+        // Only a completed write is progress. Never replay a partial frame.
+        last = checkDeadline();
+        if (frame && !closed) idle.refresh();
       }
     });
-    queue = run.catch(() => undefined);
+    queue = run.catch(() => { failed = true; });
     return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        expired = true;
+      function clear() {
+        clearTimeout(idle);
+        clearTimeout(limit);
+      }
+      function expire() {
+        failed = true;
+        clear();
         reject(mute());
-      }, timeoutMs);
-      run.then(resolve, reject).finally(() => clearTimeout(timer));
+      }
+      idle = setTimeout(expire, timeoutMs);
+      if (frame) limit = setTimeout(expire, budget);
+      run.then(resolve, reject).finally(clear);
     });
   }
   function close(): void {

@@ -95,3 +95,51 @@ test('sans DudesCab branchée, rien n’est cherché ni chargé', () => {
   assert.equal(mx.dudesCabPlugged([{ vid: 0x1209, pid: 0xeaea }]), false);
   assert.equal(mx.dudesCabPlugged([{ vid: 0x2e8a, pid: 0x106f }]), true);
 });
+
+test('MX 104: progress extends the idle deadline, with a separate hard limit', async (ctx) => {
+  let now = 0;
+  ctx.mock.method(performance, 'now', () => now);
+  const parts: number[] = [];
+  const channel = mx.createDudesCabMxChannel({
+    async write(report: Buffer) { parts.push(report[2]!); now += 300; },
+    close() {},
+  });
+  try {
+    await channel.send(104, Buffer.alloc(6 * 59));
+    assert.deepEqual(parts, [0, 1, 2, 3, 4, 5, 6]);
+    parts.length = 0;
+    await assert.rejects(channel.send(104, Buffer.alloc(10 * 59)));
+    assert.deepEqual(parts, [0, 1, 2, 3, 4, 5, 6, 7]);
+    await assert.rejects(channel.send(104));
+  } finally { channel.close(); }
+});
+
+test('MX: late callbacks cannot send another fragment, even before timers run', async (ctx) => {
+  let now = 0;
+  ctx.mock.method(performance, 'now', () => now);
+  for (const [command, delay, count] of [[104, 2409, 1], [104, 801, 1], [103, 450, 2]] as const) {
+    let calls = 0;
+    const channel = mx.createDudesCabMxChannel({
+      async write() { calls++; now += delay; },
+      close() {},
+    });
+    try {
+      await assert.rejects(channel.send(command, Buffer.alloc(200)));
+      assert.equal(calls, count);
+    } finally { channel.close(); }
+  }
+});
+
+test('MX: a failed write cancels queued traffic and closes the handle once', async () => {
+  const calls: number[] = [];
+  const channel = mx.createDudesCabMxChannel({
+    async write(report: Buffer) { calls.push(report[1]!); throw new Error('short write'); },
+    close() { calls.push(-1); },
+  });
+  const result = await Promise.allSettled([channel.send(104, Buffer.alloc(118)), channel.send(103)]);
+  assert.deepEqual(result.map(r => r.status), ['rejected', 'rejected']);
+  channel.close();
+  channel.close();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(calls, [104, -1]);
+});
