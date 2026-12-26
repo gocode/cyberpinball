@@ -15,7 +15,7 @@ import { diagnose, scriptFacts } from '../doctor';
 import { IniDocument } from '../ini';
 import { findInstallation, tableCompanions } from '../installation';
 import { scanTables } from '../tables';
-import { flexAssetsJournal, musicNotFound, mutedAudioSettings, vpxAudioJournal } from '../vpxgamelog';
+import { flexAssetsJournal, musicNotFound, mutedAudioSettings, vpxAudioDetails, vpxAudioJournal } from '../vpxgamelog';
 
 const LOG = (table: string) => [
   `2026-11-19 10:16:00.000 INFO  [Main] [VPinball::LoadFileName@1] LoadGameFromFilename ${table}`,
@@ -114,4 +114,24 @@ test('reprise d’une installation : la musique jouée suit la table, ou elle es
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+test('son VPX : distinguer choix par défaut, sortie disparue, flux ouverts et échantillons manquants', () => {
+  const stream = "Audio device initialized. Device: 'USB (Audio)', Freq : 48000, Format: SDL_AUDIO_F32LE, Channels: 8, Driver: wasapi";
+  const lines = [
+    'Table sound device was not found (), using default: USB (Audio)',
+    stream, stream,
+    'Request to stop "Roll", but sound was not found.',
+    'Request to play "Drain", but sound was not found.',
+    'Request to play "drain", but sound was not found.',
+  ];
+  const opened = { device: 'USB (Audio)', channels: 8, hz: 48000 };
+  assert.deepEqual(vpxAudioDetails(lines), { streams: [opened, opened], missingSounds: ['Drain'] });
+  const result = vpxAudioJournal('x', lines)!;
+  assert.match(result, /8 canaux, 48000 Hz/);
+  assert.match(result, /Drain/);
+  assert.doesNotMatch(result, /sortie absente|Roll/);
+  assert.match(vpxAudioJournal('x', ['Backglass sound device was not found (USB (Audio)), using default: HDMI'])!, /sortie absente/);
+  assert.equal(vpxAudioJournal('x', [lines[3]!]), undefined);
+  assert.match(vpxAudioJournal('x', [lines[4]!])!, /Drain/);
 });

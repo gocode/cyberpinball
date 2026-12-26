@@ -35,21 +35,37 @@ export function vpxAudioDevices(lines: readonly string[]): { devices: string[]; 
   for (const line of lines) {
     const device = /Audio device initialized\. Device: '([^']*)'/.exec(line);
     if (device) push(devices, device[1]!);
-    const missing = /(Table|Backglass) sound device was not found \(([^)]*)\), using default: (.+?)\s*$/.exec(line);
-    if (missing) push(notFound, `${missing[1]} : « ${missing[2]} » → « ${missing[3]} »`); // i18n-ignore : journal
+    const missing = /(Table|Backglass) sound device was not found \((.*?)\), using default: (.+?)\s*$/.exec(line);
+    if (missing && missing[2]!.trim()) push(notFound, `${missing[1]} : « ${missing[2]} » → « ${missing[3]} »`); // i18n-ignore : journal
     const error = /(Failed to open (?:default )?SDL (?:audio )?device.*|Failed to initialize miniaudio.*|SDL Init Audio failed.*|Failed to set audio stream format.*)$/.exec(line);
     if (error) push(errors, error[1]!.trim());
   }
   return { devices, notFound, errors };
 }
 
+/** Flux réellement ouverts et sons de table demandés en lecture. Un StopSound seul ne prouve pas une perte audible. */
+export function vpxAudioDetails(lines: readonly string[]): { streams: { device: string; channels: number; hz: number }[]; missingSounds: string[] } {
+  const streams: { device: string; channels: number; hz: number }[] = [];
+  const sounds = new Map<string, string>();
+  for (const line of lines) {
+    const stream = /Audio device initialized[.] Device: '(.*?)', Freq *: *([0-9]+),.*?Channels: *([0-9]+)/.exec(line);
+    if (stream) streams.push({ device: stream[1]!, hz: Number(stream[2]), channels: Number(stream[3]) });
+    const name = /Request to play "([^"]+)", but sound was not found[.]/.exec(line)?.[1];
+    if (name && !sounds.has(name.toLowerCase())) sounds.set(name.toLowerCase(), name);
+  }
+  return { streams, missingSounds: [...sounds.values()] };
+}
+
 /** Une ligne du journal de la borne sur le son de la partie ; undefined s'il n'y a rien d'utile à dire. */
 export function vpxAudioJournal(table: string, lines: readonly string[]): string | undefined {
   const { devices, notFound, errors } = vpxAudioDevices(lines);
+  const { streams, missingSounds } = vpxAudioDetails(lines);
   const music = musicNotFound(lines);
-  if (!devices.length && !notFound.length && !errors.length && !music.length) return undefined;
+  if (!devices.length && !notFound.length && !errors.length && !music.length && !missingSounds.length) return undefined;
   const parts = [
-    devices.length ? `sorties ${devices.map((d) => `« ${d} »`).join(', ')}` : 'aucune sortie ouverte', // i18n-ignore : journal
+    devices.length ? `sorties ${devices.map((d) => `« ${d} »`).join(', ')}` : 'aucune ouverture de sortie relevée', // i18n-ignore : journal
+    ...streams.map((s) => `${s.device} (${s.channels} canaux, ${s.hz} Hz)`), // i18n-ignore : journal
+    ...(missingSounds.length ? [`sons demandés introuvables (${missingSounds.length}) : ${missingSounds.slice(0, 10).join(', ')}${missingSounds.length > 10 ? '…' : ''}`] : []), // i18n-ignore : journal
     ...notFound.map((n) => `sortie absente, remplacée : ${n}`), // i18n-ignore : journal
     ...errors.map((e) => `erreur : ${e}`), // i18n-ignore : journal
     ...(music.length ? [`musique introuvable (cherchée dans le dossier « music » de la table, puis celui de VPX) : ${music.map((m) => `« ${m} »`).join(', ')}`] : []), // i18n-ignore : journal
