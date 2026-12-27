@@ -311,6 +311,7 @@ import { repairMojibake,
   dofControllerLabel,
   dofControllerLabels,
   dofHealthFacts,
+  dofLinxProblemText,
   SCORE_PERIODS,
   JUKEBOX_AUDIO_EXTENSIONS,
   JUKEBOX_VIDEO_EXTENSIONS,
@@ -375,6 +376,7 @@ import { applyMenuDmdServer, dmdServerForVpx, dmdServerProblem, dmdServerReady, 
 import { onPin2dmdProbe } from './pin2dmd-probe';
 import { dofDir, knownLegacyDof, dofSources, readDof, scanLegacyDof, vpxWorkDir } from './dof-files';
 import { dmdHints } from './dmd-hints';
+import { zenDmdFx3Info, zenDmdProblems } from './zen-dmd-partie';
 import { backupDir, locations } from './paths';
 import { vpxCorrigeInPlace } from './vpx-corrige';
 import { activeVpxIni, audioOutputs, usbDevices, vpxFrontRearSound } from './vpx-ini';
@@ -424,6 +426,7 @@ import { createFuturePinballUi } from './futurepinball-ui';
 import { openPathForUser } from './open-path';
 import { createPinballFx3FolderUi } from './pinballfx3-folder-ui';
 import { createPinballFxFolderUi } from './pinballfx-folder-ui';
+import { dofLinxState } from './doflinx-run';
 import { createDofLinxUi } from './doflinx-ui';
 import { createPinballFxBackglassUi } from './pinballfx-backglass-ui';
 import { fetchBackglassCatalog } from './pinballfx3-backglass';
@@ -1934,9 +1937,13 @@ export function createLibrary(host: LibraryHost) {
     media: (pause) => mediaDownload.offlineSurvey(pause),
     dof: () => {
       const setup = readDofQuiet();
-      if (!setup) return undefined;
       const devices = usbDevices() ?? [];
-      return dofHealthFacts(setup, detectDofControllers(devices, cabinetJoystickHids(loadCabinet(host.dataDir))), devices);
+      const facts = setup ? dofHealthFacts(setup, detectDofControllers(devices, cabinetJoystickHids(loadCabinet(host.dataDir))), devices) : undefined;
+      // DOFLinx que le DOF inscrit ferait tomber (Pinball FX, Midnight, FX3) : dit ici aussi.
+      const dofLinx = dofLinxState('pinballfx', undefined, host.dofLinx.dir());
+      if (!dofLinx?.wrongDll) return facts;
+      const problem = dofLinxProblemText('wrong-bits', dofLinx);
+      return { controllers: facts?.controllers ?? [], ini: facts?.ini ?? 0, problems: [...(facts?.problems ?? []), problem] };
     },
     sound: () => {
       const audio = loadCabinet(host.dataDir)?.audio;
@@ -1951,7 +1958,7 @@ export function createLibrary(host: LibraryHost) {
       if (!devices) return undefined;
       const facts = hardwareDmdFacts(devices, loadCabinet(host.dataDir)?.hardwareDmd, dmdServerProblem(), dmdHints(locations()));
       // VPinballX.ini face au serveur du DMD, et la dernière partie sans client VPX (dmd-reel-partie.ts).
-      return { ...facts, problems: [...facts.problems, ...dmdReelHealthProblems()] };
+      return { ...facts, problems: [...facts.problems, ...dmdReelHealthProblems(), ...zenDmdProblems()] };
     },
     vr: () => host.vrNetwork?.(),
     glasses3d: () => host.glasses3d?.(),
@@ -2276,6 +2283,8 @@ export function createLibrary(host: LibraryHost) {
       void health.refresh();
     },
     dmdReel: { problems: () => dmdReelHealthProblems(), restore: () => restoreDmdUtilSettings() },
+    zenDmd: () => zenDmdProblems(),
+    zenDmdFx3: () => zenDmdFx3Info(),
     menuServer: {
       problem: () => dmdServerProblem(),
       ready: () => dmdServerReady(),

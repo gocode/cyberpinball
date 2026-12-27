@@ -17,6 +17,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileDigest } from './boundedread';
+import type { DofDll } from './doflinx-dof';
 import { t } from './i18n';
 import { IniDocument } from './ini';
 import { rewriteCabinetIni } from './pinballfx-cabinet';
@@ -156,7 +157,7 @@ export function parseDofLinxIni(text: string): Map<string, string[]> {
 }
 
 /** Un manque de la configuration, pour un jeu. */
-export type DofLinxProblem = 'no-ini' | 'no-process' | 'no-trigger' | 'other-trigger' | 'game-off';
+export type DofLinxProblem = 'no-ini' | 'no-process' | 'no-trigger' | 'other-trigger' | 'game-off' | 'wrong-bits';
 
 export interface DofLinxCheck {
   dir: string;
@@ -169,6 +170,8 @@ export interface DofLinxCheck {
   process?: string;
   key?: string;
   triggerDir?: string;
+  /** La DirectOutput.dll qui ferait tomber DOFLinx, et ce qu'il lui faudrait ('wrong-bits', doflinx-dof.ts). */
+  wrongDll?: DofDll & { bits: 32 | 64 };
 }
 
 const hasValue = (values: string[] | undefined, wanted: string) => (values ?? []).some((v) => v.replace(/\.exe$/i, '').toLowerCase() === wanted.toLowerCase());
@@ -209,5 +212,11 @@ export function dofLinxProblemText(problem: DofLinxProblem, check: DofLinxCheck)
       return t('{dll} de {dir} n’est pas celle de ce DOFLinx : « Activer », sur l’écran DOFLinx, la remplace.', { dll: DOFLINX_TRIGGER_DLL, dir: check.triggerDir ?? '' });
     case 'game-off':
       return t('DOFLinx est coupé dans les réglages du jeu : « Activer », sur l’écran DOFLinx, le rallume.');
+    case 'wrong-bits':
+      return t('DOFLinx n’est pas lancé, il afficherait une erreur : {dll} est en {found} bits et il lui en faut {needed}. Installe la dernière version de DOF (DirectOutput), qui contient les deux.', {
+        dll: check.wrongDll?.path ?? '',
+        found: check.wrongDll?.bits === 32 ? 64 : 32,
+        needed: check.wrongDll?.bits ?? 64,
+      });
   }
 }

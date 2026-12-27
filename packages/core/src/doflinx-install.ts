@@ -4,7 +4,8 @@
 // DOFLinx n'a pas de licence déclarée, Cyber Pinball ne le redistribue donc pas.
 //
 // Relevé sur la publication V10.12 (fichier DOFLinx_V10.13.zip, 53 098 668 octets, environ 105 Mo extraits) :
-// archive à plat, avec sa propre DirectOutput.dll (aucun DOF à installer à part), Colours.ini et DOFLinx.INI
+// archive à plat, avec sa propre DirectOutput.dll (aucun DOF à installer à part ; DOFLinx
+// préfère pourtant un DOF déjà inscrit dans Windows : voir doflinx-dof.ts), Colours.ini et DOFLinx.INI
 // dans config\, les effets des jeux dans FX\, FX3\ et Linx\. Essai du même jour sur une borne : ce DOFLinx lit
 // tels quels le GlobalConfig, le Cabinet.xml et les ini du dossier DOF de VPX.
 //

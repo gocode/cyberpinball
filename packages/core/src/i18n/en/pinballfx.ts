@@ -216,4 +216,11 @@ export const messages: Record<string, string> = {
   'DMD du jeu en partie': 'Game DMD during play',
   'Toute la zone du DMD (afficheur couleur du jeu ; sans effet sur un DMD à points classiques)': 'Whole DMD zone (the game\'s colour display; no effect on a classic dot-matrix DMD)',
   'Bande 4:1 centrée (DMD du jeu en points classiques)': 'Centred 4:1 band (the game\'s classic dot-matrix DMD)',
+  // packages/core/src/zen-dmd-externe.ts : DMD réel noir pendant un jeu de Zen
+  'Pinball FX : « External DMD Device » est désactivé dans le jeu, qui n’envoie donc rien au {model} : il reste noir. Dans Pinball FX : Réglages > Cabinet Support > Dotmatrix Window, choisis « External DMD Device ».':
+    'Pinball FX: “External DMD Device” is turned off in the game, so it sends nothing to the {model}: it stays black. In Pinball FX: Settings > Cabinet Support > Dotmatrix Window, choose “External DMD Device”.',
+  'Pinball FX : {file} n’allume pas le {model}, qui reste noir avec DMD Extensions. Dans ce fichier, mets « enabled = true » sous {sections}, puis relance la table.':
+    'Pinball FX: {file} doesn’t turn on the {model}, which stays black with DMD Extensions. In that file, set “enabled = true” under {sections}, then start the table again.',
+  'Pinball FX3 n’allume pas lui-même le {model} : il faut DMD Extensions à côté du jeu ({command}), et Cyber Pinball ne le lance pas. Si tu le lances déjà, rien à faire.':
+    'Pinball FX3 doesn’t drive the {model} itself: it takes DMD Extensions running alongside the game ({command}), and Cyber Pinball doesn’t start it. If you already start it, there is nothing to do.',
 };

@@ -13,6 +13,13 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.84 · 2026-12-28
+
+- DOFLinx (Pinball FX, Midnight, FX3): a 32-bit DOF present in Windows no longer triggers the .NET error "Could not load file or assembly DirectOutput.dll". Cyber Pinball starts DOFLinx with its own copy of DOF, without touching yours or VPX.
+- When DOFLinx has no usable copy, it isn't started: the DOFLinx screen and the cabinet health page say which file is the problem.
+- Real DMD and Pinball FX: when the game or DMD Extensions is not set to drive your PIN2DMD, ZeDMD or Pixelcade, Health and the "Real DMD" screen say so, with the steps to fix it.
+- Real DMD and Pinball FX3: the "Real DMD" screen notes, without any warning, that this game needs DMD Extensions running alongside, which Cyber Pinball does not start.
+
 ### 0.3.1-essai.83 · 2026-12-28
 
 - DudesCab in MX mode: a large LED frame sent slowly but steadily is no longer cut off after 800 ms, which turned off the front-end animations. When a game starts, the frame being sent finishes and the LEDs turn off before the board is handed back to DOF. If the board really stops responding, the log says where sending stopped. Thanks to lechable472-cloud for this contribution (PR 38).

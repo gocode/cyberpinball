@@ -520,6 +520,7 @@ import { sternMachines, type SternMachineGame, type SternMachineOutcome, type St
 import { placeSpikeScreen } from './unspike-screen';
 import { emulatorsFolder } from './emulateurs';
 import { dmdHints, readVpxLogTail, vpxLogPath } from './dmd-hints';
+import { logZenDmd } from './zen-dmd-partie';
 import { analyseDressing, mediaFrame, prepareDressing } from './fulldmd';
 import { LiveDmd, type LiveDmdAnimationHandle } from './live-dmd';
 import { applyMenuDmdServer, handDmdToGame, handDmdToVpx, menuDmdServer, takeDmdBack } from './dmd-server';
@@ -8280,6 +8281,8 @@ async function playPinballFxGame(table: TableEntry, autoStopAfterMs: number | un
   // Le DMD réel passe au jeu (dmdext, DOFLinx) : dmdserver le lâche et s'arrête avant que le jeu ne l'ouvre (dmd-server.ts).
   dmd.handed = true;
   await handDmdToGame();
+  // Ce que le jeu trouvera pour allumer la carte, au journal (zen-dmd-externe.ts).
+  if (simulated === undefined && (zenKey === 'pinballfx' || zenKey === 'pinballfx3')) logZenDmd(zenKey, `${zenName} (${table.id})`, loc);
 
   // Un jeu resté ouvert (partie précédente quittée dans son menu) ouvrirait sa table à lui : fermé
   // d'abord. Pinball FX3 déjà ouvert ignorerait même la table demandée (Steam ne fait que le montrer).

@@ -60,7 +60,7 @@ export function createDofLinxUi(host: DofLinxUiHost) {
   function summary(game?: DofLinxGame, dir?: string): { text: string; tone: 'ok' | 'warning' | 'quiet' } {
     const state = stateOf(game ?? 'pinballfx', dir);
     if (!state) return { text: t('Pas installé : sans lui, ces jeux n’allument ni LED, ni solénoïdes, ni moteurs'), tone: 'quiet' };
-    if (game && state.problems.length) return { text: dofLinxProblemText(state.problems[0]!, state), tone: 'warning' };
+    if (state.problems.length && (game || state.problems[0] === 'wrong-bits')) return { text: dofLinxProblemText(state.problems[0]!, state), tone: 'warning' };
     return { text: state.running ? t('Déjà lancé : Cyber Pinball le laisse tourner') : t('Lancé avant chaque partie, fermé après'), tone: 'ok' };
   }
 
@@ -103,17 +103,19 @@ export function createDofLinxUi(host: DofLinxUiHost) {
     if (!state) {
       main.push({ text: t('DOFLinx n’est pas installé'), detail: t('Environ {size} à télécharger depuis {site}, vérifiés par empreinte SHA-256 ; {disk} sur le disque.', { size: formatSize(DOFLINX_SIZE_HINT), site: DOFLINX_HOME, disk: formatSize(DOFLINX_DISK_HINT) }), tone: 'quiet', icon: 'download' });
       actions.push({ label: t('Installer DOFLinx'), detail: t('Programme gratuit, pris chez ses auteurs ; Cyber Pinball le règle avec les LED et retours de la borne'), icon: 'download', key: 'doflinx:install', run: () => void install(back) });
-    } else
+    } else {
+      const { text, tone } = summary();
       main.push({
         text: managed ? `DOFLinx ${ours!.version}` : 'DOFLinx', // i18n-ignore : nom du programme
-        detail: [state.dir, managed ? t('installé et réglé par Cyber Pinball') : t('installé par toi : Cyber Pinball n’y change rien'), summary().text].join(' · '),
-        tone: 'ok',
-        icon: 'check',
+        detail: [state.dir, managed ? t('installé et réglé par Cyber Pinball') : t('installé par toi : Cyber Pinball n’y change rien'), text].join(' · '),
+        tone: tone === 'warning' ? 'warning' : 'ok',
+        icon: tone === 'warning' ? 'alert' : 'check',
       });
+    }
 
     const cabinet: Row[] = [
       names.length
-        ? { text: names.join(', '), detail: t('DOFLinx a sa propre copie de DOF : rien d’autre à installer'), icon: 'chip' }
+        ? { text: names.join(', '), detail: state?.problems.includes('wrong-bits') ? t('Le DOF inscrit dans Windows ne convient pas à DOFLinx : voir plus haut') : t('DOFLinx a sa propre copie de DOF : rien d’autre à installer'), icon: 'chip' }
         : { text: t('Aucun contrôleur de retours reconnu'), detail: t('Branche la carte des LED ou des solénoïdes, puis rouvre cet écran.'), tone: 'warning', icon: 'chip' },
       ready
         ? { text: t('Configuration de « LED et retours (DOF) »'), detail: managed || !state ? t('DOFLinx s’en sert telle quelle, relue avant chaque partie') : t('À indiquer toi-même à ton DOFLinx (DIRECTOUTPUTGLOBAL=)'), icon: 'bulb' }
@@ -144,7 +146,7 @@ export function createDofLinxUi(host: DofLinxUiHost) {
     if (!state) return { text: g.name, detail: t('À activer une fois DOFLinx installé'), tone: 'quiet', icon: 'flipper' };
     const trigger = host.kept(`doflinx:dll:${g.game}`, () => dofLinxTriggerState(state.dir, g.game, g.dir));
     const check = stateOf(g.game, g.dir);
-    const config = check?.problems.find((p) => p === 'no-ini' || p === 'no-process');
+    const config = check?.problems.find((p) => p === 'wrong-bits' || p === 'no-ini' || p === 'no-process');
     if (trigger === undefined) {
       if (config && check) return { text: g.name, detail: dofLinxProblemText(config, check), tone: 'warning', icon: 'flipper' };
       return { text: g.name, detail: t('Rien à copier dans le jeu : DOFLinx le suit tout seul'), tone: 'ok', icon: 'flipper' };

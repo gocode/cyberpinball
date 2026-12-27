@@ -15,6 +15,13 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.84 · 2026-12-28
+
+- DOFLinx (Pinball FX, Midnight, FX3) : un DOF 32 bits présent dans Windows ne provoque plus l'erreur .NET "Impossible de charger le fichier ou l'assembly DirectOutput.dll". Cyber Pinball lance DOFLinx avec sa propre copie de DOF, sans toucher à la tienne ni à VPX.
+- Quand DOFLinx n'a aucune copie utilisable, il n'est pas lancé : l'écran DOFLinx et la santé de la borne disent quel fichier pose problème.
+- DMD réel et Pinball FX : quand le jeu ou DMD Extensions n'est pas réglé pour allumer ton PIN2DMD, ZeDMD ou Pixelcade, la Santé et l'écran « DMD réel » le signalent, avec la marche à suivre.
+- DMD réel et Pinball FX3 : l'écran « DMD réel » rappelle, sans alerte, que ce jeu a besoin de DMD Extensions à côté, que Cyber Pinball ne lance pas.
+
 ### 0.3.1-essai.83 · 2026-12-28
 
 - DudesCab en mode MX : une grande image de LED envoyée lentement mais régulièrement n'est plus coupée au bout de 800 ms, ce qui éteignait les animations du front-end. Au lancement d'une partie, l'envoi en cours se termine et les LED s'éteignent avant que la carte soit rendue à DOF. Si la carte ne répond vraiment plus, le journal dit où l'envoi s'est arrêté. Merci à lechable472-cloud pour cette contribution (PR 38).

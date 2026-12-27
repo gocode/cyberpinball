@@ -9,6 +9,8 @@ export const messages: Record<string, string> = {
   '{dll} de {dir} n’est pas celle de ce DOFLinx : « Activer », sur l’écran DOFLinx, la remplace.': '{dll} in {dir} isn’t the one from this DOFLinx: "Turn on", on the DOFLinx screen, replaces it.',
   'DOFLinx est coupé dans les réglages du jeu : « Activer », sur l’écran DOFLinx, le rallume.': 'DOFLinx is switched off in the game’s settings: "Turn on", on the DOFLinx screen, switches it back on.',
 
+  'DOFLinx n’est pas lancé, il afficherait une erreur : {dll} est en {found} bits et il lui en faut {needed}. Installe la dernière version de DOF (DirectOutput), qui contient les deux.': 'DOFLinx isn’t started, it would show an error: {dll} is {found}-bit and it needs {needed}-bit. Install the latest version of DOF (DirectOutput), which contains both.',
+
   // packages/core/src/doflinx-install.ts
   'Ce DOFLinx n’a pas été installé par Cyber Pinball : sa configuration n’est pas modifiée.': 'This DOFLinx wasn’t installed by Cyber Pinball: its configuration is left as is.',
   'Ce jeu n’a pas besoin de {dll}.': 'This game doesn’t need {dll}.',
@@ -44,6 +46,7 @@ export const messages: Record<string, string> = {
   'La borne': 'The cabinet',
   'Les jeux': 'The games',
   'DOFLinx a sa propre copie de DOF : rien d’autre à installer': 'DOFLinx has its own copy of DOF: nothing else to install',
+  'Le DOF inscrit dans Windows ne convient pas à DOFLinx : voir plus haut': 'The DOF registered in Windows doesn’t suit DOFLinx: see above',
   'Branche la carte des LED ou des solénoïdes, puis rouvre cet écran.': 'Plug in the LED or solenoid board, then open this screen again.',
   'Configuration de « LED et retours (DOF) »': 'Setup from "LED and feedback (DOF)"',
   'DOFLinx s’en sert telle quelle, relue avant chaque partie': 'DOFLinx uses it as is, read again before each game',

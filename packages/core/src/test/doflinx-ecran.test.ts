@@ -39,7 +39,7 @@ const write = (file: string, text: string) => {
 };
 
 /** Une borne d'essai. `installed` : par Cyber Pinball, par le joueur, ou pas du tout. */
-function bench(opts: { installed?: 'nous' | 'joueur'; controllers?: string[]; cabinet?: boolean; install?: () => Promise<string> } = {}) {
+function bench(opts: { installed?: 'nous' | 'joueur'; controllers?: string[]; cabinet?: boolean; install?: () => Promise<string>; wrongDll?: string } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-doflinx-ecran-'));
   const ours = path.join(root, 'tools', 'DOFLinx');
   const dir = opts.installed === 'joueur' ? path.join(root, 'DOFLinx') : ours;
@@ -76,7 +76,12 @@ function bench(opts: { installed?: 'nous' | 'joueur'; controllers?: string[]; ca
     games: () => games,
     setup: () => (opts.cabinet ? ({ ini: [], cabinet: {} } as unknown as DofSetup) : undefined),
     controllers: () => opts.controllers ?? [],
-    state: (game: DofLinxGame, gameDir: string | undefined) => (present ? { ...checkDofLinx(dir, game, gameDir), running: false } : undefined),
+    state: (game: DofLinxGame, gameDir: string | undefined) => {
+      if (!present) return undefined;
+      const check = checkDofLinx(dir, game, gameDir);
+      const wrong = opts.wrongDll ? { problems: ['wrong-bits' as const, ...check.problems], wrongDll: { path: opts.wrongDll, kind: 'x86' as const, bits: 64 as const } } : {};
+      return { ...check, ...wrong, running: false };
+    },
   });
   const screen = () => shown!();
   const press = (key: string) => {
@@ -189,6 +194,20 @@ test('installation en échec : la raison est dite, et on peut recommencer', asyn
     await new Promise((resolve) => setImmediate(resolve));
     assert.ok(b.texts().some((x) => x.includes('réseau coupé')), b.texts().join('\n'));
     assert.ok(b.keys().includes('doflinx:install'));
+  } finally {
+    b.clean();
+  }
+});
+
+test('DOF 32 bits que DOFLinx ne peut pas éviter : dit sur sa ligne, sur la borne et pour le jeu', () => {
+  const b = bench({ installed: 'nous', controllers: ['Pinscape'], wrongDll: 'C:\\DirectOutput\\DirectOutput.dll' });
+  try {
+    b.ui.open(() => undefined);
+    const rows = b.screen().sections.flatMap((s) => s.rows);
+    assert.equal(rows[0]!.tone, 'warning');
+    assert.match(rows[0]!.detail!, /il afficherait une erreur/);
+    assert.ok(!b.texts().some((x) => x.includes('rien d’autre à installer')), b.texts().join('\n'));
+    assert.match(b.ui.rows('pinballfx', b.games[0]!.dir)[0]!.detail!, /32 bits/);
   } finally {
     b.clean();
   }

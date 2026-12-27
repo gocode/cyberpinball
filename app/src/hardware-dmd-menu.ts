@@ -62,6 +62,10 @@ export interface HardwareDmdMenuHost {
     /** Remet les valeurs de Cyber Pinball ; les clés remises. */
     restore(): string[];
   };
+  /** Pinball FX et FX3 face au DMD réel (zen-dmd-partie.ts) : constats à signaler, rien à remettre. */
+  zenDmd?(): string[];
+  /** Pinball FX3 installé : ce qu'il demande, en information. */
+  zenDmdFx3?(): string | undefined;
   /** Image du menu sur le DMD réel (bêta, dmd-server.ts). */
   menuServer: {
     /** Pourquoi le serveur du DMD ne peut pas tourner sur cette borne ; undefined s'il le peut. */
@@ -222,6 +226,8 @@ export function createHardwareDmdMenu(host: HardwareDmdMenuHost) {
       );
     }
     if (!found.length) found.push({ icon: 'info', text: t('Aucun DMD réel branché en USB'), detail: t('ZeDMD, PIN2DMD, Pixelcade : branche-le, puis « Vérifier de nouveau ».'), tone: 'quiet' });
+    const fx3 = host.zenDmdFx3?.();
+    if (fx3) found.push({ icon: 'info', text: 'Pinball FX3', detail: fx3, tone: 'info' });
     sections.push({ title: t('Reconnus'), rows: found });
 
     // À vérifier : les pilotes d'abord (ils laissent le DMD noir), puis les puces USB-série courantes.
@@ -241,6 +247,7 @@ export function createHardwareDmdMenu(host: HardwareDmdMenuHost) {
     }
     const dmdReelProblems = host.dmdReel?.problems() ?? [];
     for (const text of dmdReelProblems) checks.push({ icon: 'alert', text, tone: 'warning' });
+    for (const text of host.zenDmd?.() ?? []) checks.push({ icon: 'alert', text, tone: 'warning' });
     if (checks.length) sections.push({ title: t('À vérifier'), rows: checks });
 
     const actions: Action[] = [];

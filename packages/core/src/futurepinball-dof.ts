@@ -132,8 +132,12 @@ export function userRegFile(text: string): string | undefined {
 /** Le CodeBase lu par « reg query » (`CodeBase    REG_SZ    file:///C:\DirectOutput\x86\DirectOutputComObject.dll`), en chemin Windows. */
 export function parseRegCodeBase(output: string): string | undefined {
   const m = /^\s*CodeBase\s+REG_SZ\s+(.+?)\s*$/im.exec(output);
-  if (!m) return undefined;
-  let value = m[1]!;
+  return m ? codeBasePath(m[1]!) : undefined;
+}
+
+/** La valeur CodeBase (« file:///C:/… » ou un chemin) en chemin Windows. */
+export function codeBasePath(codeBase: string): string {
+  let value = codeBase;
   if (/^file:\/\//i.test(value)) value = value.replace(/^file:\/\/\//i, '').replace(/^file:\/\//i, '\\\\');
   try {
     value = decodeURIComponent(value);
