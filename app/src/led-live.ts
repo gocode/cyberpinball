@@ -19,7 +19,7 @@
 // (animations du front-end) et « test » (outil de configuration, passe devant).
 
 import * as dgram from 'node:dgram';
-import { isDudesCabMx, type DudesCabMxLeds, type DudesCabMxLink } from './led-dudescab-mx';
+import { DUDESCAB_MX_FRAME_LIMIT_MS, isDudesCabMx, type DudesCabMxLeds, type DudesCabMxLink } from './led-dudescab-mx';
 import {
   ARTNET_PORT,
   LED_ALL,
@@ -582,7 +582,8 @@ export function createLedService(options: LedServiceOptions = {}): LedService {
     if (timer) clearInterval(timer);
     timer = undefined;
     let waited = 0;
-    while (sending && waited < 1000) {
+    const drainMs = mx ? DUDESCAB_MX_FRAME_LIMIT_MS + 200 : 1000;
+    while (sending && waited < drainMs) {
       await sleep(5);
       waited += 5;
     }
