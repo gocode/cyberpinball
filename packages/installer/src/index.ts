@@ -123,6 +123,18 @@ export function installedComponents(root: string, installDir: string): Component
     .flatMap((e) => readInstalledComponent(path.join(base, e.name)) ?? []);
 }
 
+/**
+ * Le dossier de cette version contient-il une autre construction que celle du manifeste ? Une préversion d'essai garde son
+ * numéro quand l'éditeur propose deux archives (la 10.9.0-7328 « standalone », VBScript libwinevbs, et la « Legacy_BGFX »,
+ * VBScript de Windows) : même dossier, autre empreinte. Réservé aux essais : ailleurs, un marqueur d'une autre empreinte
+ * (série voisine, copie de secours) n'est pas une raison de retélécharger.
+ */
+export function componentBuildDiffers(versionDir: string, component: Component): boolean {
+  if (!component.trial || !component.sha256) return false;
+  const installed = readInstalledComponent(versionDir);
+  return installed?.sha256 !== undefined && installed.sha256.toLowerCase() !== component.sha256.toLowerCase();
+}
+
 /** État d'un composant dans la racine, sans rien modifier. */
 export function componentStatus(root: string, component: Component) {
   const paths = componentPaths(root, component.installDir, component.version);
@@ -131,6 +143,8 @@ export function componentStatus(root: string, component: Component) {
   return {
     paths,
     installed: Boolean(executable),
+    /** Installé, mais d'une autre construction que le manifeste (componentBuildDiffers) : à remplacer pour l'essai. */
+    outdated: Boolean(executable) && componentBuildDiffers(paths.version, component),
     executable,
     active: currentTarget !== undefined && path.resolve(currentTarget) === path.resolve(paths.version),
   };
@@ -155,7 +169,8 @@ export async function installComponent(root: string, wanted: Component, onProgre
   }
 
   let archive: string | undefined;
-  if (!status.installed) {
+  // Déjà là mais d'une autre construction du même numéro (essai) : retéléchargée, puis remplace l'ancienne plus bas.
+  if (!status.installed || status.outdated) {
     // Adresse connue, copie de secours, puis la porte qui s'adapte : la version voisine de la série qu'elle prend
     // s'installe dans son propre dossier, avec sa propre empreinte (series.ts).
     const got = await acquireComponent(component, layout.downloads, onProgress, opts.fetchImpl ? { fetchImpl: opts.fetchImpl } : {});
@@ -165,7 +180,8 @@ export async function installComponent(root: string, wanted: Component, onProgre
   }
 
   // Une version voisine déjà installée (la porte l'a reprise) n'est pas extraite une seconde fois.
-  if (archive && !componentStatus(root, component).installed) {
+  const again = componentStatus(root, component);
+  if (archive && (!again.installed || again.outdated)) {
     const staging = `${paths.version}.extraction`;
     fs.rmSync(staging, { recursive: true, force: true });
     extractZip(archive, staging);
@@ -182,17 +198,29 @@ export async function installComponent(root: string, wanted: Component, onProgre
     );
     fs.mkdirSync(paths.base, { recursive: true });
     // L'antivirus tient souvent l'exécutable qui vient d'être extrait : renommage réessayé (atomicwrite.ts).
-    renameWithRetry(staging, paths.version);
+    // L'ancienne construction du même numéro s'écarte le temps du renommage, puis disparaît ; si le renommage échoue, elle revient.
+    const old = fs.existsSync(paths.version) ? `${paths.version}.ancienne` : undefined;
+    if (old) {
+      fs.rmSync(old, { recursive: true, force: true });
+      renameWithRetry(paths.version, old);
+    }
+    try {
+      renameWithRetry(staging, paths.version);
+    } catch (error) {
+      if (old) renameWithRetry(old, paths.version);
+      throw error;
+    }
+    if (old) fs.rmSync(old, { recursive: true, force: true });
   }
 
   // Une version d'essai s'installe à côté sans devenir active : « current » reste sur l'habituelle.
   if (opts.activate === false) {
     const executable = findExecutable(paths.version, component.executablePattern, component.executable)!;
-    return { component, dir: paths.version, current: paths.current, executable, alreadyInstalled: status.installed };
+    return { component, dir: paths.version, current: paths.current, executable, alreadyInstalled: status.installed && !status.outdated };
   }
   pointJunction(paths.current, paths.version);
   const executable = findExecutable(paths.current, component.executablePattern, component.executable)!;
-  return { component, dir: paths.version, current: paths.current, executable, alreadyInstalled: status.installed };
+  return { component, dir: paths.version, current: paths.current, executable, alreadyInstalled: status.installed && !status.outdated };
 }
 
 export interface InstallOptions {

@@ -54,15 +54,18 @@ test('le choix de la table : cyberpinball et essai se lisent, se montrent, s’�
 test('décision : le choix de la table passe avant le mode de la borne ; une table UnSpike sans choix reste en 10.8.1', () => {
   const d = parTable.decideTableVpx;
   const base = { globalTrial: false, trialVersion: '10.9.0-7328', unspike: false };
+  // La 10.9.0-7328 d'essai est le build Windows classique (Legacy_BGFX) : à l'essai sur la borne, elle démarre UnSpike ; un
+  // VPX 10.9 sans cette garantie (une 10.9.1) ne le démarre pas.
+  assert.deepEqual(d({ ...base, choice: 'trial', unspike: true }).game, { kind: 'trial', version: '10.9.0-7328' }, 'build classique : la table UnSpike peut partir avec lui');
   assert.deepEqual(d({ ...base, choice: undefined }), { game: undefined }, 'sans choix, borne en 10.8.1 : rien ne change');
   assert.deepEqual(d({ ...base, choice: undefined, globalTrial: true }), { game: undefined }, 'sans choix, mode d’essai de la borne : il s’applique');
   assert.deepEqual(d({ ...base, choice: 'trial' }), { game: { kind: 'trial', version: '10.9.0-7328' } });
   assert.deepEqual(d({ ...base, choice: 'own', globalTrial: true }), { game: { kind: 'own' } });
-  const spike = d({ ...base, choice: undefined, globalTrial: true, unspike: true });
+  const spike = d({ ...base, trialVersion: '10.9.1-8000', choice: undefined, globalTrial: true, unspike: true });
   assert.deepEqual(spike.game, { kind: 'own' });
   assert.match(spike.note ?? '', /UnSpike/, 'journalisé');
   assert.deepEqual(d({ ...base, choice: undefined, unspike: true }), { game: undefined }, 'borne en 10.8.1 : déjà le bon VPX');
-  const chosenTrial = d({ ...base, choice: 'trial', unspike: true, globalTrial: true });
+  const chosenTrial = d({ ...base, trialVersion: '10.9.1-8000', choice: 'trial', unspike: true, globalTrial: true });
   assert.deepEqual(chosenTrial.game, { kind: 'own' }, 'choix explicite de l’essai : jamais, la 10.9 ne démarre pas UnSpike');
   assert.equal(chosenTrial.unspikeKept, true, 'la fiche le dit');
   assert.match(chosenTrial.note ?? '', /UnSpike\.Controller/, 'journalisé avec la raison');
@@ -75,8 +78,9 @@ test('invariant : une table UnSpike ne part jamais sur un VPX sans UnSpike.Contr
   // vpxStartsUnspike : la 10.9 (API de plugins) ne crée pas UnSpike.Controller (Guardians, borne, 19 et 21/12/2026).
   assert.equal(vpxStartsUnspike('10.8.1-5436'), true);
   assert.equal(vpxStartsUnspike(undefined), true, 'version du VPX de Cyber Pinball inconnue : la 10.8');
-  for (const v of ['10.9.0-7328', '10.9.1', '10.10.0', '11.0']) assert.equal(vpxStartsUnspike(v), false, v);
-  for (const trialVersion of ['10.9.0-7328', '10.9.1-8000', undefined]) {
+  for (const v of ['10.9.0-7267', '10.9.1', '10.10.0', '11.0']) assert.equal(vpxStartsUnspike(v), false, v);
+  assert.equal(vpxStartsUnspike('10.9.0-7328'), true, 'build Windows classique Legacy_BGFX (hypothèse à confirmer sur la borne)');
+  for (const trialVersion of ['10.9.0-7267', '10.9.1-8000', undefined]) {
     for (const choice of ['own', 'trial', undefined] as const) {
       for (const globalTrial of [false, true]) {
         // tableVpxPlan : `unspike` vaut vrai quand l'essai jouerait la table (son choix ou le mode de la borne).
@@ -136,10 +140,12 @@ test('le VPX annoncé est celui qui se lance : choix, mode de la borne et règle
       }
     }
   }
-  const trialGlobal = (unspike: boolean, choice?: 'own' | 'trial') => parTable.launchedVpxKind(parTable.decideTableVpx({ choice, globalTrial: true, trialVersion: '10.9.0-7328', unspike }), true);
+  const trialGlobal = (unspike: boolean, choice?: 'own' | 'trial', trialVersion = '10.9.1-8000') => parTable.launchedVpxKind(parTable.decideTableVpx({ choice, globalTrial: true, trialVersion, unspike }), true);
   assert.equal(trialGlobal(true), 'own', 'UnSpike sans choix, mode d’essai : 10.8.1');
   assert.equal(trialGlobal(false), 'trial', 'autre table sans choix : le mode de la borne');
   assert.equal(trialGlobal(true, 'trial'), 'own', 'UnSpike : même le choix explicite de la 10.9 reste en 10.8.1');
+  // Le build Windows classique (Legacy_BGFX, 10.9.0-7328) à l'essai sur la borne : il démarre UnSpike, la table part avec lui.
+  assert.equal(trialGlobal(true, undefined, '10.9.0-7328'), 'trial', 'build classique : UnSpike part avec la 10.9');
   assert.equal(parTable.launchedVpxKind(parTable.decideTableVpx({ choice: 'trial', globalTrial: false, trialVersion: undefined, unspike: false }), false), 'own', 'essai choisi mais non installé : 10.8.1');
 });
 

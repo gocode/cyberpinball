@@ -43,7 +43,8 @@ export async function acquireComponent(
       // L'adresse déjà essayée ne se redemande pas : c'est la même archive.
       if (candidate.url === component.url) continue;
       try {
-        console.log(`Composants : ${component.name} ${component.version} introuvable, version voisine ${candidate.version}.`); // i18n-ignore : journal
+        // La raison de l'échec de l'adresse connue est dite : sans elle, un antivirus qui retient l'archive (25/12/2026 : Defender retient la 7328 Legacy_BGFX) passe pour une version « introuvable ».
+        console.log(`Composants : ${component.name} ${component.version} introuvable (${failures[0]?.split('\n')[0] ?? 'raison inconnue'}), version voisine ${candidate.version}.`); // i18n-ignore : journal
         return { file: await downloadComponent(candidate, downloadsDir, onProgress, opts.fetchImpl), component: candidate };
       } catch (error) {
         failures.push((error as Error).message);

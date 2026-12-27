@@ -264,14 +264,26 @@ export function spikeProblems(facts: SpikeFacts, setup: SpikeSetup): SpikeProble
 }
 
 /**
+ * Le VPX d'essai 10.9 que Cyber Pinball installe est le build Windows classique de l'éditeur (« Legacy_BGFX », depuis la
+ * 10.9.0-7328, components.json), dont le VBScript est celui de Windows. Le build « standalone » du même numéro (VBScript
+ * libwinevbs) est celui qui ne créait ni UnSpike.Controller ni l'objet Shell de Windows. HYPOTHÈSE à confirmer sur la borne (essai
+ * « Essai VPX 10.9 Legacy_BGFX ») : si UnSpike ne démarre pas non plus avec lui,
+ * revenir à « jamais en 10.9 » en vidant cette fonction.
+ */
+export function vpxIsClassicBuild(version: string): boolean {
+  const m = /^10\.9\.0-(\d+)$/.exec(version.trim());
+  return m !== null && Number(m[1]) >= 7328;
+}
+
+/**
  * Ce VPX peut-il créer `UnSpike.Controller`, donc démarrer la machine Stern d'une table UnSpike ? Pas un VPX à API de
- * plugins (10.9 et plus) : sous la 10.9.0-7328, « could not create object UnSpike.Controller », puis le script retombe
+ * plugins (10.9 et plus) dont le VBScript est libwinevbs : sous la 10.9.0-7328 standalone, « could not create object UnSpike.Controller », puis le script retombe
  * sur le PinMAME du plugin, qui ne connaît pas le jeu (« Game name not found: 'guardians' »), et la table ne finit
  * jamais de charger (Guardians sur la borne, 19/12 et 21/12/2026). Version inconnue (le VPX de Cyber Pinball dont la
  * version n'est pas lue) : oui, la 10.8 le fait. Une seule règle pour le choix du VPX, la fiche et le refus.
  */
 export function vpxStartsUnspike(version: string | undefined): boolean {
-  return version === undefined || version.trim() === '' || !vpxHasPluginApi(version);
+  return version === undefined || version.trim() === '' || !vpxHasPluginApi(version) || vpxIsClassicBuild(version);
 }
 
 /** Le refus d'une partie UnSpike sur un VPX qui ne la démarre pas (dernier recours : le choix du VPX l'écarte avant). */

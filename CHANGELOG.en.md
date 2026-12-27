@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.81 · 2026-12-27
+
+- 10.9.0-7482 trial VPX: Cyber Pinball now installs the classic Windows build of VPX (Legacy_BGFX) instead of the "standalone" build, whose replacement VBScript engine cannot create UnSpike.Controller or WScript.Shell. The older 10.9.0-7328 builds (the standalone one, and the Legacy build wrongly held back by the Windows antivirus) are replaced automatically when Cyber Pinball starts, outside of any game (the download is verified before the old one is touched; if it fails, the old one stays in place and a journal line says so). Your settings and tables are not touched. If that version's archive is withdrawn or held back by the antivirus, the neighbouring version of the series takes its place (the trial choice follows it) and the reason is written to the log.
+
 ### 0.3.1-essai.80 · 2026-12-27
 
 - Stern tables (UnSpike, VPMU): when Windows misreads the last digits of the on-screen score ("3 350 eee") or skips them, Cyber Pinball no longer keeps a truncated score. It waits for a reliable reading, and the log says so.

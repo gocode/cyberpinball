@@ -157,6 +157,8 @@ export function createProfileScreens(host: ProfileScreensHost) {
     view: () => picker.view(),
     /** Le joueur n'a pas encore choisi son profil : les écrans ne montrent aucune table. */
     choosing: () => picker.pending(),
+    /** Essai sans opérateur : valide le dernier joueur à « Qui joue ? » (profile-picker.ts). */
+    validateActive: () => picker.validateActive(),
     pinView: () => pin.view(),
     /** Demande un PIN à l'écran (celui du maître, par exemple). */
     askPin: (request: PinRequest) => pin.ask(request),

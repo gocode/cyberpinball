@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.81 · 2026-12-27
+
+- VPX d'essai 10.9.0-7482 : Cyber Pinball installe maintenant le build Windows classique de VPX (Legacy_BGFX) à la place du build "standalone", dont le VBScript de remplacement ne sait pas créer UnSpike.Controller ni WScript.Shell. Les anciennes constructions de la 10.9.0-7328 (le standalone, et le build Legacy retenu à tort par l'antivirus de Windows) sont remplacées tout seul au démarrage de Cyber Pinball, hors partie (le téléchargement est vérifié avant de toucher à l'ancien ; en cas d'échec, l'ancien reste en place et une ligne le dit au journal). Tes réglages et tes tables ne sont pas touchés. Si l'archive de cette version est retirée ou retenue par l'antivirus, la version voisine de la série prend sa place (le choix d'essai la suit) et la raison est écrite au journal.
+
 ### 0.3.1-essai.80 · 2026-12-27
 
 - Tables Stern (UnSpike, VPMU) : quand Windows lit mal les derniers chiffres du score à l'écran ("3 350 eee") ou les oublie, Cyber Pinball ne garde plus un score tronqué. Il attend une lecture sûre, et le journal le dit.

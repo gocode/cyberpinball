@@ -2,7 +2,7 @@
 // copie de secours ne répondent plus, la release la plus récente de sa série prend le relais, avec l'empreinte que GitHub
 // publie. Constat du 19/12/2026 : la release de la 10.9.0-7267 vidée de ses fichiers (HTTP 404), remplacée par la 7328 sous
 // un autre nom de fichier (plus de « _BGFX »). Invariants :
-// - la bonne release est choisie (le paquet par défaut, pas les « Legacy »), la plus récente d'abord ;
+// - la bonne release est choisie (le build Windows classique « Legacy_BGFX », pas le « standalone » ni les autres), la plus récente d'abord ;
 // - jamais de candidat sans empreinte « sha256:… », hors du dépôt de la série, brouillon, ou plus ancien que la version minimale ;
 // - tant que l'adresse connue marche, GitHub n'est pas interrogé ;
 // - l'empreinte de GitHub tranche : une archive qui ne la respecte pas n'est jamais rendue ;
@@ -71,7 +71,7 @@ const FILE_7400 = Buffer.from('archive de la 7400');
 const series: Series = {
   repo: REPO,
   tagPattern: '^v(?<version>10\\.9\\.0-\\d+)-[0-9a-f]{7,}$',
-  assetPattern: '^VPinballX(?:_BGFX)?-{version}-[0-9a-f]{7,}-windows-x64-Release\\.zip$',
+  assetPattern: '^VPinballX(?:_BGFX|-Legacy_BGFX)-{version}-[0-9a-f]{7,}-windows-x64-Release\\.zip$',
   minVersion: '10.9.0-7267',
 };
 const OLD_FILE = Buffer.from('archive disparue');
@@ -105,9 +105,9 @@ function releases(): Release[] {
       html_url: `https://github.com/${REPO}/releases/tag/${t}`,
       assets: [
         asset(t, 'VPinballX-Legacy_GL-10.9.0-7328-01908a0fb-windows-x64-Release.zip', Buffer.from('gl')),
-        asset(t, 'VPinballX-Legacy_BGFX-10.9.0-7328-01908a0fb-windows-x64-Release.zip', Buffer.from('legacy')),
-        asset(t, 'VPinballX-10.9.0-7328-01908a0fb-windows-x86-Release.zip', Buffer.from('x86')),
-        asset(t, 'VPinballX-10.9.0-7328-01908a0fb-windows-x64-Release.zip', FILE_7328),
+        asset(t, 'VPinballX-10.9.0-7328-01908a0fb-windows-x64-Release.zip', Buffer.from('standalone')),
+        asset(t, 'VPinballX-Legacy_BGFX-10.9.0-7328-01908a0fb-windows-x86-Release.zip', Buffer.from('x86')),
+        asset(t, 'VPinballX-Legacy_BGFX-10.9.0-7328-01908a0fb-windows-x64-Release.zip', FILE_7328),
       ],
     },
     { tag_name: 'v10.9.0-7267-6a54969e2', assets: [] },
@@ -119,8 +119,8 @@ function releases(): Release[] {
 function github(list: Release[], api: () => Response = () => Response.json(list)): { fetchImpl: typeof fetch; asked: string[] } {
   const asked: string[] = [];
   const files = new Map<string, Buffer>([
-    [`${DL}v10.9.0-7328-01908a0fb/VPinballX-10.9.0-7328-01908a0fb-windows-x64-Release.zip`, FILE_7328],
-    [`${DL}v10.9.0-7400-abcdef012/VPinballX-10.9.0-7400-abcdef012-windows-x64-Release.zip`, FILE_7400],
+    [`${DL}v10.9.0-7328-01908a0fb/VPinballX-Legacy_BGFX-10.9.0-7328-01908a0fb-windows-x64-Release.zip`, FILE_7328],
+    [`${DL}v10.9.0-7400-abcdef012/VPinballX-Legacy_BGFX-10.9.0-7400-abcdef012-windows-x64-Release.zip`, FILE_7400],
   ]);
   const fetchImpl = (async (input: string | URL | Request) => {
     const url = String(input);
@@ -149,12 +149,12 @@ test('versions : comparées nombre à nombre, pas en texte', () => {
   assert.equal(c('10.10.0-1', '10.9.0-7328'), 1);
 });
 
-test('candidats : la 7328, paquet par défaut, avec l’empreinte de GitHub ; la 7267 vidée et la 10.8 écartées', () => {
+test('candidats : la 7328, build Windows classique (Legacy_BGFX), avec l’empreinte de GitHub ; la 7267 vidée et la 10.8 écartées', () => {
   const found = installer.seriesCandidates(component, releases());
   assert.equal(found.length, 1);
   const c = found[0]!;
   assert.equal(c.version, '10.9.0-7328');
-  assert.equal(c.url, `${DL}v10.9.0-7328-01908a0fb/VPinballX-10.9.0-7328-01908a0fb-windows-x64-Release.zip`);
+  assert.equal(c.url, `${DL}v10.9.0-7328-01908a0fb/VPinballX-Legacy_BGFX-10.9.0-7328-01908a0fb-windows-x64-Release.zip`);
   assert.equal(c.sha256, sha(FILE_7328));
   assert.equal(c.size, FILE_7328.length);
   assert.equal(c.resolvedFrom, '10.9.0-7267');
@@ -166,13 +166,13 @@ test('candidats : la 7328, paquet par défaut, avec l’empreinte de GitHub ; la
 test('candidats : du plus récent au plus ancien, et la forme d’ancien nom (« _BGFX ») est reconnue', () => {
   const list = releases();
   list.push({ tag_name: 'v10.9.0-7300-1234567', assets: [asset('v10.9.0-7300-1234567', 'VPinballX_BGFX-10.9.0-7300-1234567-windows-x64-Release.zip', Buffer.from('x'))] });
-  list.unshift({ tag_name: 'v10.9.0-7400-abcdef012', assets: [asset('v10.9.0-7400-abcdef012', 'VPinballX-10.9.0-7400-abcdef012-windows-x64-Release.zip', FILE_7400)] });
+  list.unshift({ tag_name: 'v10.9.0-7400-abcdef012', assets: [asset('v10.9.0-7400-abcdef012', 'VPinballX-Legacy_BGFX-10.9.0-7400-abcdef012-windows-x64-Release.zip', FILE_7400)] });
   assert.deepEqual(installer.seriesCandidates(component, list).map((c) => c.version), ['10.9.0-7400', '10.9.0-7328', '10.9.0-7300']);
 });
 
 test('candidats : jamais sans empreinte, brouillon, fichier hors du dépôt, fichier non reçu, ni sous la version minimale', () => {
   const tag = 'v10.9.0-7500-aaaaaaa';
-  const name = 'VPinballX-10.9.0-7500-aaaaaaa-windows-x64-Release.zip';
+  const name = 'VPinballX-Legacy_BGFX-10.9.0-7500-aaaaaaa-windows-x64-Release.zip';
   const data = Buffer.from('x');
   const base = { tag_name: tag, assets: [asset(tag, name, data)] };
   assert.equal(installer.seriesCandidates(component, [base]).length, 1, 'témoin');
@@ -185,14 +185,14 @@ test('candidats : jamais sans empreinte, brouillon, fichier hors du dépôt, fic
   nothing({ ...base, assets: [asset(tag, name, data, { browser_download_url: `https://github.com/autre/depot/releases/download/${tag}/${name}` })] });
   nothing({ ...base, assets: [asset(tag, name, data, { state: 'starter' })] });
   nothing({ ...base, assets: [asset(tag, name, undefined, { digest: `sha256:${sha(data)}` })] });
-  nothing({ tag_name: 'v10.9.0-7100-bbbbbbb', assets: [asset('v10.9.0-7100-bbbbbbb', 'VPinballX-10.9.0-7100-bbbbbbb-windows-x64-Release.zip', data)] });
-  nothing({ tag_name: 'v10.10.0-8000-ccccccc', assets: [asset('v10.10.0-8000-ccccccc', 'VPinballX-10.10.0-8000-ccccccc-windows-x64-Release.zip', data)] });
+  nothing({ tag_name: 'v10.9.0-7100-bbbbbbb', assets: [asset('v10.9.0-7100-bbbbbbb', 'VPinballX-Legacy_BGFX-10.9.0-7100-bbbbbbb-windows-x64-Release.zip', data)] });
+  nothing({ tag_name: 'v10.10.0-8000-ccccccc', assets: [asset('v10.10.0-8000-ccccccc', 'VPinballX-Legacy_BGFX-10.10.0-8000-ccccccc-windows-x64-Release.zip', data)] });
   assert.deepEqual(installer.seriesCandidates({ ...component, series: undefined }, [base]), [], 'sans série, rien');
 });
 
 test('adresse connue vivante : GitHub n’est pas interrogé', () =>
   inTemp(async (dir) => {
-    const live = { ...component, url: `${DL}v10.9.0-7328-01908a0fb/VPinballX-10.9.0-7328-01908a0fb-windows-x64-Release.zip`, sha256: sha(FILE_7328), size: FILE_7328.length };
+    const live = { ...component, url: `${DL}v10.9.0-7328-01908a0fb/VPinballX-Legacy_BGFX-10.9.0-7328-01908a0fb-windows-x64-Release.zip`, sha256: sha(FILE_7328), size: FILE_7328.length };
     const net = github(releases());
     const got = await installer.acquireComponent(live, dir, undefined, { fetchImpl: net.fetchImpl });
     assert.equal(got.component, live);
@@ -206,7 +206,7 @@ test('adresse retirée (404) et copie absente : la porte prend la 7328, vérifi�
     const got = await installer.acquireComponent(component, dir, undefined, { fetchImpl: net.fetchImpl });
     assert.equal(got.component.version, '10.9.0-7328');
     assert.equal(got.component.resolvedFrom, '10.9.0-7267');
-    assert.equal(path.basename(got.file), 'VPinballX-10.9.0-7328-01908a0fb-windows-x64-Release.zip');
+    assert.equal(path.basename(got.file), 'VPinballX-Legacy_BGFX-10.9.0-7328-01908a0fb-windows-x64-Release.zip');
     assert.deepEqual(fs.readFileSync(got.file), FILE_7328);
     assert.ok(net.asked.includes(component.url) && net.asked.some((u) => u.startsWith('https://api.github.com/repos/vpinball/vpinball/releases')));
     assert.ok(fs.existsSync(path.join(dir, '.series-cache.json')), 'la réponse de GitHub est gardée');
@@ -215,7 +215,7 @@ test('adresse retirée (404) et copie absente : la porte prend la 7328, vérifi�
 test('archive de la porte qui ne respecte pas l’empreinte de GitHub : rien n’est rendu, aucun partiel', () =>
   inTemp(async (dir) => {
     const list = releases();
-    list[0]!.assets[3] = asset('v10.9.0-7328-01908a0fb', 'VPinballX-10.9.0-7328-01908a0fb-windows-x64-Release.zip', Buffer.from('autre contenu'), { size: FILE_7328.length });
+    list[0]!.assets[3] = asset('v10.9.0-7328-01908a0fb', 'VPinballX-Legacy_BGFX-10.9.0-7328-01908a0fb-windows-x64-Release.zip', Buffer.from('autre contenu'), { size: FILE_7328.length });
     list[0]!.assets[3]!.digest = `sha256:${sha(Buffer.from('empreinte annoncée'))}`;
     const net = github(list);
     await assert.rejects(installer.acquireComponent(component, dir, undefined, { fetchImpl: net.fetchImpl }), (e: Error) => /404/.test(e.message) && /SHA-256/.test(e.message));
@@ -275,7 +275,7 @@ test('installation : la version voisine s’installe dans son dossier, le marque
     execFileSync(path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe'), ['-a', '-cf', zip, '-C', staging, '.']);
     const data = fs.readFileSync(zip);
     const list = releases();
-    list[0]!.assets = [asset('v10.9.0-7328-01908a0fb', 'VPinballX-10.9.0-7328-01908a0fb-windows-x64-Release.zip', data)];
+    list[0]!.assets = [asset('v10.9.0-7328-01908a0fb', 'VPinballX-Legacy_BGFX-10.9.0-7328-01908a0fb-windows-x64-Release.zip', data)];
     const asked: string[] = [];
     const fetchImpl = (async (input: string | URL | Request) => {
       const url = String(input);

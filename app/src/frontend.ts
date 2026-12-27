@@ -550,7 +550,8 @@ import { windowsGameSystem } from './jeux-lancement';
 import { desktopShortcuts, programIcon } from './jeux-bureau';
 import { locations, ownVpxIni, vpxInstall, vpxProfile } from './paths';
 import { lendTrialMemory, recoverTrialMemory, returnTrialMemory, trialMemoryStore } from './vpx-essai-memoire';
-import { createVpxTrialMenu } from './vpx-essai-menu';
+import { createVpxTrialMenu, installTrialVpx } from './vpx-essai-menu';
+import { createTrialMigration } from './vpx-essai-migration';
 import { currentGameVpx, installedTrialVpx, setGameVpx, trialVpxInUse } from './vpx-essai';
 import { createOffScreenWatch, repairVpxDisplayIds } from './vpx-ecrans-partie';
 import { decideTableVpx, launchedVpxKind } from './vpx-par-table';
@@ -4276,7 +4277,14 @@ library.provideSystemItem(
   }).item,
 );
 // VPX d'essai (vpx-essai.ts) : ouvert à tout joueur, en bêta, sur son choix ; ses parties comptent comme les autres (partie-comptee.ts).
-library.provideSystemItem('vpx-trial', createVpxTrialMenu({ library, root: () => loc.root, dataDir: () => loc.dataDir, relaunch: () => relaunchMenu(), downloads: () => library.downloads.manager, baseIni: ownVpxIni }).item);
+// Une construction d'essai périmée (la 10.9.0-7328 « standalone » installée avant le build Legacy_BGFX) est remplacée au démarrage, hors partie (vpx-essai-migration.ts).
+const trialMigration = createTrialMigration({
+  root: () => loc.root,
+  dataDir: () => loc.dataDir,
+  install: (root, entry) => installTrialVpx(root, entry, library.downloads.manager),
+  gameRunning: () => state.phase === 'playing' || state.phase === 'loading',
+});
+library.provideSystemItem('vpx-trial', createVpxTrialMenu({ library, root: () => loc.root, dataDir: () => loc.dataDir, relaunch: () => relaunchMenu(), downloads: () => library.downloads.manager, baseIni: ownVpxIni, migrationSettled: () => trialMigration.settled() }).item);
 // Conditions d'utilisation : à accepter au démarrage tant que la version en cours ne l'est pas, à relire ici.
 const termsMenu = createTermsMenu({ library, dataDir: loc.dataDir, quit: () => void quit() });
 library.provideSystemItem('terms', termsMenu.systemItem);
@@ -6630,6 +6638,7 @@ export function startFrontend(): void {
   setLoopPhase(() => (desktop.active ? 'bureau' : state.phase)); // i18n-ignore : journal
   // Extensions signées du dossier plugins des données (plugins.ts) : chargées une fois, journal déjà ouvert, avant les écrans qui les appellent.
   loadPlugins(loc.dataDir);
+  void trialMigration.start();
   // Cyber Pinball relancé alors que le menu est ouvert : le menu revient (mode bureau quitté,
   // premier plan) ; pendant une partie, VPX garde l'écran.
   // Au bureau, une page ouverte entre-temps (morceau suivant du juke-box…) naît muette.
@@ -7247,7 +7256,21 @@ export function startFrontend(): void {
     // Une étape qui lève (capture, page détruite) arrête l'essai, dit pourquoi et ferme l'application :
     // sans cela, l'application restait ouverte et la démonstration attendait sans fin.
     // Les touches rejouées passent par le geste des réglages rapides de la roue (wheel-chord.ts), comme le clavier.
+    let profileAnswered = false;
     const replay = library.autopilot(autopilot.split(','), process.env.CYBERPINBALL_CAPTURE, (input) => (input.type === 'keyUp' ? wheelChord.up(input) : wheelChord.down(input)), () => state.phase, async (step) => {
+      // Borne à plusieurs profils : « Qui joue ? » attend une réponse que personne ne donne (la phase « library » n'arrivait jamais).
+      // Avant la première étape, le dernier joueur est validé, sans rien écrire ; avec un PIN, l'essai s'arrête tout de suite.
+      if (!profileAnswered) {
+        profileAnswered = true;
+        const answer = profileScreens.validateActive();
+        if (answer === 'ok') console.log('Autopilote : « Qui joue ? » validé pour le dernier joueur (rien n’est écrit).'); // i18n-ignore : journal des essais
+        if (answer === 'pin') {
+          console.log('Autopilote : « Qui joue ? » : le dernier joueur a un PIN, qu’un essai sans opérateur ne saisit pas : arrêt.'); // i18n-ignore : journal des essais
+          process.exitCode = 1;
+          quit();
+          return true;
+        }
+      }
       // « Capturer les écrans pour un rapport » du menu en partie, sans le menu (démonstration des retours, parcours « captures »).
       if (step !== 'captures-ecrans') return false;
       const failed = await reportCaptures.screens();
@@ -8847,6 +8870,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // Jamais un VPX de la même série que celui de Cyber Pinball (ownVpxReplaces) : la liste lue sans eux.
   // VPX de cette table : celui de Cyber Pinball (10.8.1) ou le VPX d'essai (10.9 bêta), par partie (vpx-par-table.ts).
   // Pose le VPX de la partie : les .ini, le profil de table et vpxInstall(loc) le suivent jusqu'à la fin de la partie.
+  // Un remplacement de construction d'essai en cours au démarrage finit avant que la partie choisisse son VPX (vpx-essai-migration.ts).
+  await trialMigration.settled();
   if (table.emulator === 'vpx') applyTableVpx(table);
   setFreezeWatchActive(true);
   const otherVpx = table.emulator === 'vpx' ? otherVpxFor(table.info, readOtherVpx(loc.dataDir, vpxInstall(loc)?.version), table.file) : undefined;

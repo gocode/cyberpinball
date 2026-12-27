@@ -197,6 +197,22 @@ export function createProfilePicker(host: ProfilePickerHost) {
      * le recouvre pour l'instant : tant qu'il dure, aucune table n'est montrée nulle part (frontend.ts, profileChoosing).
      */
     pending: wanted,
+    /**
+     * Sans opérateur (autopilote d'un essai sur la borne) : « Qui joue ? » est demandé au démarrage d'une borne à
+     * plusieurs profils, et personne ne répond. Valide le dernier joueur, celui que l'écran propose déjà : rien n'est écrit sur
+     * le disque (la demande n'est qu'en mémoire), le VPX et les réglages de table sont ceux de ses parties. Jamais l'Invité : le
+     * mode invité est gardé d'un démarrage à l'autre et fermerait les réglages du joueur de la borne. 'pin' : ce profil a un PIN,
+     * qu'un essai sans opérateur ne saisit pas ; 'none' : le choix n'était pas à faire.
+     */
+    validateActive(): 'none' | 'ok' | 'pin' {
+      if (!wanted()) return 'none';
+      const view = profiles()!;
+      const card = view.list.find((p) => p.id === view.active);
+      if (!card || card.hasPin) return 'pin';
+      call('keep');
+      done();
+      return 'ok';
+    },
     /** « Changer de joueur ». */
     open(): void {
       if (!profiles()) return;

@@ -410,11 +410,11 @@ export const OUTILS_PERMIS = ['Read', 'Edit', 'Write', 'Glob', 'Grep', 'TodoWrit
 export const OUTILS_INTERDITS = ['Bash(git push:*)', 'PowerShell(git push:*)', 'WebFetch', 'WebSearch', 'Agent', 'Task'];
 
 /** Les arguments de claude pour un tour de la session (consigne par l'entrée standard). */
-export function argumentsClaude({ sessionId, reprise = false, budgetUsd }) {
+export function argumentsClaude({ sessionId, reprise = false, budgetUsd, outils = OUTILS_PERMIS, interdits = OUTILS_INTERDITS }) {
   return [
     '-p', '--model', 'sonnet', '--effort', 'medium', '--output-format', 'stream-json', '--verbose',
     '--permission-mode', 'dontAsk', '--strict-mcp-config', '--max-budget-usd', Math.max(0.01, budgetUsd).toFixed(2),
-    '--allowedTools', OUTILS_PERMIS.join(','), '--disallowedTools', OUTILS_INTERDITS.join(','),
+    '--allowedTools', outils.join(','), '--disallowedTools', interdits.join(','),
     ...(reprise ? ['--resume', sessionId] : ['--session-id', sessionId]),
   ];
 }
@@ -482,12 +482,12 @@ export function envClaude(base = process.env) {
 }
 
 /** Un tour de la session Claude : rend { code, cout, resultat, interrompu }. Le flux complet va dans <journal>.jsonl. */
-export async function lancerClaude({ cwd, consigne, sessionId, reprise, budgetUsd, journal, continuer }) {
-  const env = envClaude();
+export async function lancerClaude({ cwd, consigne, sessionId, reprise, budgetUsd, journal, continuer, outils, interdits, env: envPlus }) {
+  const env = { ...envClaude(), ...(envPlus ?? {}) };
   const brut = journal.replace(/\.txt$/, '.jsonl');
   let cout = 0;
   let resultat = '';
-  const r = await executer(exeClaude(), argumentsClaude({ sessionId, reprise, budgetUsd }), {
+  const r = await executer(exeClaude(), argumentsClaude({ sessionId, reprise, budgetUsd, ...(outils ? { outils } : {}), ...(interdits ? { interdits } : {}) }), {
     cwd, env, entree: consigne, journal, continuer,
     surLigne(l) {
       if (!l.trim()) return;

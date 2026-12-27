@@ -7,7 +7,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { componentPaths, layoutOf, t, tLater, type DownloadManager } from '@cyberpinball/core';
-import { archiveName, findComponent, installComponent, type Component } from '@cyberpinball/installer';
+import { archiveName, componentBuildDiffers, findComponent, installComponent, type Component } from '@cyberpinball/installer';
 import { checkVpxRuntimeNeeds } from './install-vpx';
 import type { Action, Built, ProvidedSystemItem } from './library';
 import { importOwnSettings, readTrialChoice, trialIniDir, trialVpxChoices, writeTrialChoice } from './vpx-essai';
@@ -29,6 +29,8 @@ export interface VpxTrialMenuHost {
   downloads?(): DownloadManager | undefined;
   /** Le VPinballX.ini du VPX de Cyber Pinball, dont la préversion peut reprendre les réglages. */
   baseIni?(): string;
+  /** Rend la main quand le remplacement automatique d'une construction d'essai périmée a fini (vpx-essai-migration.ts). */
+  migrationSettled?(): Promise<unknown>;
 }
 
 /** « VPX 10.9.0 (bêta 7267) » */
@@ -42,11 +44,46 @@ function ownLabel(version: string | undefined): string {
   return version ? t('VPX {number} de Cyber Pinball', { number: version.split('-')[0] ?? version }) : t('VPX de Cyber Pinball');
 }
 
+/**
+ * Télécharge (suivi dans les téléchargements, empreinte du manifeste vérifiée) et installe une préversion à côté, sans toucher à
+ * « current ». Une autre construction du même numéro est remplacée ; en cas d'échec, l'ancienne reste en place (installComponent).
+ * Rend ce qui est installé : l'entrée elle-même, ou la version voisine de sa série quand la sienne n'est plus en ligne.
+ */
+export async function installTrialVpx(root: string, entry: Component, downloads?: DownloadManager): Promise<Component> {
+  // Essai sans opérateur : jamais de vrai téléchargement (même règle que installVpx).
+  if (process.env.CYBERPINBALL_AUTOPILOT && process.env.CYBERPINBALL_TELECHARGER_VPX !== '1') throw new Error(t('Essai sans opérateur : pas de téléchargement de VPX'));
+  let archive = path.join(layoutOf(root).downloads, archiveName(entry));
+  const job = downloads?.track({
+    id: `vpx-${entry.version}`,
+    kind: 'component',
+    title: tLater('Visual Pinball X {version}', { version: entry.version }),
+    source: { kind: 'http', label: 'github.com' },
+    files: [{ ref: entry.url, name: path.basename(archive), bytes: entry.size, dest: archive, part: `${archive}.part` }],
+    back: { screen: 'downloads' },
+    resumable: true,
+  });
+  let installed;
+  try {
+    installed = await installComponent(root, entry, (received, total) => job?.progress(received, total), { activate: false });
+  } catch (error) {
+    job?.fail(fs.existsSync(`${archive}.part`) ? 'network' : 'http', (error as Error).message);
+    throw error;
+  }
+  archive = path.join(layoutOf(root).downloads, archiveName(installed.component));
+  job?.done([{ index: 0, file: archive }]);
+  if (!installed.alreadyInstalled) checkVpxRuntimeNeeds(installed.dir, installed.component.vcRuntime);
+  console.log(`VPX d'essai : VPX ${installed.component.version} installé${installed.component.version === entry.version ? '' : ` (à la place de ${entry.version}, plus en ligne)`}.`); // i18n-ignore : journal
+  return installed.component;
+}
+
 export function createVpxTrialMenu(host: VpxTrialMenuHost): { item: ProvidedSystemItem; open(at?: number): void } {
   const ownVersion = () => (host.ownVersion ? host.ownVersion() : findComponent('vpx').version);
   const installed = (entry: Component) => {
     const root = host.root();
-    return root ? fs.existsSync(componentPaths(root, entry.installDir, entry.version).version) : false;
+    if (!root) return false;
+    const dir = componentPaths(root, entry.installDir, entry.version).version;
+    // Une autre construction du même numéro (la 10.9.0-7328 « standalone » puis la « Legacy_BGFX ») n'est pas « installée » : elle se remplace.
+    return fs.existsSync(dir) && !componentBuildDiffers(dir, entry);
   };
 
   function switchTo(version: string | undefined, note?: string): void {
@@ -70,30 +107,8 @@ export function createVpxTrialMenu(host: VpxTrialMenuHost): { item: ProvidedSyst
       host.library.openNotice(t('VPX d’essai (bêta)'), [t('Pas de racine Cyber Pinball : rien à installer.')], () => open());
       return undefined;
     }
-    // Essai sans opérateur : jamais de vrai téléchargement (même règle que installVpx).
-    if (process.env.CYBERPINBALL_AUTOPILOT && process.env.CYBERPINBALL_TELECHARGER_VPX !== '1') throw new Error(t('Essai sans opérateur : pas de téléchargement de VPX'));
-    let archive = path.join(layoutOf(root).downloads, archiveName(entry));
-    const job = host.downloads?.()?.track({
-      id: `vpx-${entry.version}`,
-      kind: 'component',
-      title: tLater('Visual Pinball X {version}', { version: entry.version }),
-      source: { kind: 'http', label: 'github.com' },
-      files: [{ ref: entry.url, name: path.basename(archive), bytes: entry.size, dest: archive, part: `${archive}.part` }],
-      back: { screen: 'downloads' },
-      resumable: true,
-    });
-    let installed;
-    try {
-      installed = await installComponent(root, entry, (received, total) => job?.progress(received, total), { activate: false });
-    } catch (error) {
-      job?.fail(fs.existsSync(`${archive}.part`) ? 'network' : 'http', (error as Error).message);
-      throw error;
-    }
-    archive = path.join(layoutOf(root).downloads, archiveName(installed.component));
-    job?.done([{ index: 0, file: archive }]);
-    if (!installed.alreadyInstalled) checkVpxRuntimeNeeds(installed.dir, installed.component.vcRuntime);
-    console.log(`VPX d'essai : VPX ${installed.component.version} installé${installed.component.version === entry.version ? '' : ` (à la place de ${entry.version}, plus en ligne)`}.`); // i18n-ignore : journal
-    return installed.component;
+    await host.migrationSettled?.(); // jamais deux remplacements du même dossier à la fois (vpx-essai-migration.ts)
+    return installTrialVpx(root, entry, host.downloads?.());
   }
 
   /**

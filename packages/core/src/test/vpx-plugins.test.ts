@@ -485,11 +485,11 @@ test('DMD réel : santé de la borne, prêt ou pilote à installer, rien sans DM
 // ---------------------------------------------------------------------------
 // B2SPro (plugin tiers de KWildman69) : exclusif avec B2S, renderer « B2S »
 
-// Profil réel de VPX 10.9.0-7328 : B2SPro y est facultatif.
+// Profil réel de VPX 10.9.0-7482 : B2SPro y est facultatif.
 const PROFILE_109 = {
   displayIdFormat: 'name-position',
   ...(JSON.parse(fs.readFileSync(path.join(INSTALLER, 'components.json'), 'utf8')) as { components: { version: string; adapterSettings: object }[] }).components.find(
-    (c) => c.version === '10.9.0-7328',
+    (c) => c.version === '10.9.0-7482',
   )!.adapterSettings,
 } as VpxProfile;
 

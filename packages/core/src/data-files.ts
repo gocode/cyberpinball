@@ -76,6 +76,8 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('autres-vpx.json', SETTINGS),
   machine('vpx-essai.json', SETTINGS),
   machine('vpx-essai-memoire/'),
+  // Constructions du VPX d'essai déjà remplacées par celle du manifeste (vpx-essai-migration.ts) : propre à la machine, c'est elle qui porte les constructions.
+  machine('vpx-essai-migration.json'),
   machine('future-pinball.json', SETTINGS),
   machine('pinball-fx3.json', SETTINGS),
   machine('pinball-fx.json', SETTINGS),
