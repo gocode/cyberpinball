@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.72 · 2026-12-27
+
+- VPMU : Cyber Pinball trouve le plugin là où Visual Pinball 10.9 le charge, y compris dans `%APPDATA%\VPinballX\10.9` où l'installateur de VPMU le range, et quel que soit le nom de son dossier. Une table VPMU n'est plus refusée pour un plugin pourtant installé.
+- VPMU : si le plugin ou ses scripts sont mal rangés (dossier décompressé un niveau trop bas, DLL copiée sans son plugin.cfg, script hors des dossiers lus par VPX), le message dit où ils ont été trouvés et où les mettre.
+
 ### 0.3.1-essai.65 · 2026-12-26
 
 - Tables dont le score se lit sur les afficheurs à segments (Canasta 86 et semblables) : un même nombre affiché sur tous les afficheurs des joueurs (2000000 sur les quatre) n'est plus pris pour un score. Il ne va plus au tableau des scores, ni à l'XP, ni aux classements, et le journal garde les segments bruts pour caler le relevé. Le tableau des scores indique maintenant "afficheurs" comme source de ces parties, et non plus "rom".

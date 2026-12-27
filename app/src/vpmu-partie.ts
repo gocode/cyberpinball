@@ -43,11 +43,12 @@ export function vpmuPinmamePath(iniText: string, root: string | undefined): stri
  * Message qui remplace la partie (même forme que spikeRefusal) ; undefined : rien ne manque, et la partie activera
  * le plugin (frontend.ts pose vpmuIniSettings exactement dans ce cas : VPX d'essai, pas d'autre VPX, dossier PinMAME).
  */
-export function vpmuRefusal(o: { facts: SpikeFacts; vpxExe: string | undefined; trialVersion: string | undefined; otherVpx?: string; pinmamePath: string | undefined; dataDir: string }): { title: string; lines: string[] } | undefined {
+export function vpmuRefusal(o: { facts: SpikeFacts; vpxExe: string | undefined; trialVersion: string | undefined; otherVpx?: string; pinmamePath: string | undefined; dataDir: string; tableFile?: string }): { title: string; lines: string[] } | undefined {
   const store = o.trialVersion ? trialMemoryStore(o.dataDir, o.trialVersion) : undefined;
   const pinmamePath = o.pinmamePath;
   const problems = vpmuProblems(o.facts, {
     vpxExe: o.vpxExe,
+    ...(o.tableFile && { tableFile: o.tableFile }),
     ...(o.trialVersion && { vpxVersion: o.trialVersion }),
     ...(o.otherVpx && { otherVpx: o.otherVpx }),
     pinmamePath,

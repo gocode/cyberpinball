@@ -1073,9 +1073,22 @@ export const messages: Record<string, string> = {
   'VPMU cherche la ROM et la mémoire de la machine dans le dossier PinMAME, que ni VPinballX.ini ni Cyber Pinball ne donnent.':
     'VPMU looks for the machine’s ROM and memory in the PinMAME folder, which neither VPinballX.ini nor Cyber Pinball gives.',
   'Le plugin VPMU manque à VPX': 'VPX is missing the VPMU plugin',
-  'Cette table fait tourner la machine Stern par VPMU, absent de {folder}.': 'This table runs the Stern machine through VPMU, which is not in {folder}.',
+  'VPX ne charge pas le plugin VPMU': 'VPX does not load the VPMU plugin',
+  'Cette table fait tourner la machine Stern par VPMU.': 'This table runs the Stern machine through VPMU.',
+  'Le plugin VPMU de {dir} n’a pas {file} à côté de son plugin.cfg : VPX l’ignore. Recopie tout le dossier plugins\\vpmu du paquet VPMU.':
+    'The VPMU plugin in {dir} has no {file} next to its plugin.cfg: VPX ignores it. Copy the whole plugins\\vpmu folder of the VPMU package again.',
+  'Le plugin VPMU est dans {dir}, où VPX ne le cherche pas : déplace ce dossier dans {into}, pour que VPX trouve {cfg}.':
+    'The VPMU plugin is in {dir}, where VPX does not look for it: move this folder into {into}, so that VPX finds {cfg}.',
+  '{file} est là sans son plugin.cfg : VPX ne le charge pas. Copie tout le dossier plugins\\vpmu du paquet VPMU, pas seulement la DLL.':
+    '{file} is there without its plugin.cfg: VPX does not load it. Copy the whole plugins\\vpmu folder of the VPMU package, not just the DLL.',
+  'VPMU est introuvable : VPX le charge depuis {a} ou {b}, un dossier qui contient plugin.cfg et plugin-vpmu64.dll (le dossier plugins\\vpmu du paquet VPMU).':
+    'VPMU cannot be found: VPX loads it from {a} or {b}, a folder that holds plugin.cfg and plugin-vpmu64.dll (the plugins\\vpmu folder of the VPMU package).',
+  'VPMU est introuvable : VPX le charge depuis {a}, un dossier qui contient plugin.cfg et plugin-vpmu64.dll (le dossier plugins\\vpmu du paquet VPMU).':
+    'VPMU cannot be found: VPX loads it from {a}, a folder that holds plugin.cfg and plugin-vpmu64.dll (the plugins\\vpmu folder of the VPMU package).',
   'Scripts de VPMU absents': 'VPMU scripts missing',
   'Il manque {files} dans {folder} : la table ne démarre pas sans eux.': '{files} missing from {folder}: the table does not start without them.',
+  'Il manque {files} : VPX les cherche dans {folder} ou dans {also}, et la table ne démarre pas sans eux.': '{files} missing: VPX looks for them in {folder} or in {also}, and the table does not start without them.',
+  '{file} est dans {dir}, où VPX ne le cherche pas.': '{file} is in {dir}, where VPX does not look for it.',
   'ROM de la machine absente : {rom}': 'Machine ROM missing: {rom}',
   'VPMU cherche {file} dans {folder}. Elle se construit depuis la carte SD Stern de ce jeu.': 'VPMU looks for {file} in {folder}. It is built from this game’s Stern SD card.',
   'Machine Stern pas encore mise en route : {rom}': 'Stern machine not set up yet: {rom}',

@@ -3,7 +3,9 @@
 // côté. Cyber Pinball ne l'installe pas à part ; cette page dit seulement ce qu'il faut et mène au VPX d'essai (10.9),
 // qui l'héberge. Une page simple, sans bouton d'installation, tant que le lancement d'une table VPMU n'est pas livré.
 
-import { t, vpmuHostState, type VpmuHostState } from '@cyberpinball/core';
+import * as path from 'node:path';
+
+import { t, vpmuHostState, vpmuPluginMissingText, vpmuScriptMissingText, type VpmuHostState } from '@cyberpinball/core';
 
 import type { Action, Built, ProvidedSystemItem } from './library-types';
 
@@ -18,10 +20,13 @@ export interface VpmuMenuHost {
   trial(): { dir: string; version: string } | undefined;
 }
 
-/** L'état réel de VPMU sur la borne : lu dans le dossier du VPX d'essai installé, jamais supposé. */
-export function vpmuState(host: Pick<VpmuMenuHost, 'trial'>): VpmuHostState {
+/**
+ * L'état réel de VPMU sur la borne : lu comme le VPX d'essai installé le lit (son dossier plugins et son dossier
+ * utilisateur), jamais supposé. `explain` false : sans chercher les copies égarées (pastille et détail du menu).
+ */
+export function vpmuState(host: Pick<VpmuMenuHost, 'trial'>, explain = true): VpmuHostState {
   const trial = host.trial();
-  return vpmuHostState({ vpxDir: trial?.dir, version: trial?.version });
+  return vpmuHostState({ vpxDir: trial?.dir, version: trial?.version }, explain);
 }
 
 /** La phrase de la ligne « Sur la borne » : ce qui est présent ou ce qui manque. */
@@ -32,10 +37,14 @@ export function vpmuStateText(state: VpmuHostState): string {
     case 'too-old':
       return t('VPX d’essai {version} : trop ancien pour VPMU (il faut la 10.9)', { version: state.version });
     case 'ready':
-      return t('Prêt : le plugin et les scripts (spike2.vbs, cgc.vbs) sont dans le VPX d’essai {version}', { version: state.version });
+      return t('Prêt : le VPX d’essai {version} charge le plugin depuis {dir} et trouve ses scripts (spike2.vbs, cgc.vbs)', { version: state.version, dir: state.pluginDir });
     case 'missing': {
-      const parts = [...(state.plugin ? [t('le plugin (dossier plugins\\vpmu)')] : []), ...state.scripts];
-      return t('Il manque dans le VPX d’essai {version} : {list}. Cyber Pinball ne les installe pas : à copier dans {folder}', { version: state.version, list: parts.join(', '), folder: state.folder });
+      const { absent, places } = state;
+      const parts = [
+        ...(absent.plugin.kind === 'missing' ? [vpmuPluginMissingText(absent.plugin)] : []),
+        ...(absent.scripts.length ? [vpmuScriptMissingText({ folder: path.join(places.vpxDir, 'scripts'), also: places.userDir && path.join(places.userDir, 'scripts'), files: absent.scripts, seen: absent.seen })] : []),
+      ];
+      return `${t('VPX d’essai {version} :', { version: state.version })} ${parts.join(' ')} ${t('Cyber Pinball ne les installe pas.')}`;
     }
   }
 }
@@ -87,12 +96,12 @@ export function createVpmuMenu(host: VpmuMenuHost): { item: ProvidedSystemItem; 
     item: {
       screen: build,
       get detail() {
-        const state = vpmuState(host);
+        const state = vpmuState(host, false);
         return state.kind === 'ready' ? t('Essai · prêt · machines Stern SPIKE 2') : state.kind === 'missing' ? t('Essai · à compléter : plugin ou scripts absents du VPX d’essai') : t('Essai · demande le VPX d’essai 10.9 et le plugin VPMU');
       },
       // Un VPX d'essai installé sans le plugin ou ses scripts : quelque chose attend le joueur ici (pastille jusqu'à « Émulateurs »).
       get attention() {
-        return vpmuState(host).kind === 'missing';
+        return vpmuState(host, false).kind === 'missing';
       },
       run: open,
     },

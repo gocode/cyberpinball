@@ -8944,7 +8944,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // qui jouera vraiment la table.
   const vpmuTable = install && simulated === undefined ? vpmuFactsOf(table, loc.dataDir) : undefined;
   const spike = vpmuTable
-    ? vpmuRefusal({ facts: vpmuTable, vpxExe: install?.trial ? install.exe : undefined, trialVersion: install?.trial ? install.version : undefined, ...(otherVpx && { otherVpx: otherVpxLabel(otherVpx) }), pinmamePath: vpmuPinmamePath(readTextIfExists(activeVpxIni(loc)), loc.root), dataDir: loc.dataDir })
+    ? vpmuRefusal({ facts: vpmuTable, vpxExe: install?.trial ? install.exe : undefined, trialVersion: install?.trial ? install.version : undefined, ...(otherVpx && { otherVpx: otherVpxLabel(otherVpx) }), pinmamePath: vpmuPinmamePath(readTextIfExists(activeVpxIni(loc)), loc.root), dataDir: loc.dataDir, tableFile: table.file })
     : install && simulated === undefined ? spikeRefusal(table, loc.dataDir, otherVpx?.exe ?? install.exe, undefined, install.version) : undefined;
   if (spike) {
     console.log(`Partie (${table.id}) refusée : ${spike.title}. ${spike.lines.slice(0, -1).join(' ')}`); // i18n-ignore : journal

@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.72 · 2026-12-27
+
+- VPMU: Cyber Pinball finds the plugin where Visual Pinball 10.9 loads it, including in `%APPDATA%\VPinballX\10.9` where the VPMU installer puts it, whatever its folder is called. A VPMU table is no longer refused when the plugin is installed.
+- VPMU: if the plugin or its scripts are misplaced (folder unpacked one level too deep, DLL copied without its plugin.cfg, script outside the folders VPX reads), the message says where they were found and where to put them.
+
 ### 0.3.1-essai.65 · 2026-12-26
 
 - Tables whose score is read from the segment displays (Canasta 86 and similar): the same number shown on every player display (2000000 on all four) is no longer taken for a score. It no longer reaches the scoreboard, XP or rankings, and the log keeps the raw segments to tune the reading. The scoreboard log now names "afficheurs" (displays) as the source of those games instead of "rom".

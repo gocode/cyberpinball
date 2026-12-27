@@ -68,6 +68,8 @@ test('VPMU : ce qui manque avant de jouer, dans l’ordre, et un texte pour chaq
   assert.deepEqual(codes(), ['vpmuPluginMissing', 'vpmuScriptMissing', 'vpmuRomMissing']);
   fs.mkdirSync(path.join(vpx, 'plugins', 'vpmu'), { recursive: true });
   fs.writeFileSync(path.join(vpx, 'plugins', 'vpmu', 'plugin-vpmu64.dll'), '');
+  assert.deepEqual(codes(), ['vpmuPluginMissing', 'vpmuScriptMissing', 'vpmuRomMissing'], 'la DLL sans plugin.cfg : VPX ne la charge pas');
+  fs.writeFileSync(path.join(vpx, 'plugins', 'vpmu', 'plugin.cfg'), '[configuration]\r\nid = "VPMU"\r\n[libraries]\r\nwindows.x64 = "plugin-vpmu64.dll"\r\n');
   fs.mkdirSync(path.join(vpx, 'scripts'));
   fs.writeFileSync(path.join(vpx, 'scripts', 'spike2.vbs'), '');
   const missing = vpmuProblems(facts, { vpxExe: exe, pinmamePath: pinmame });

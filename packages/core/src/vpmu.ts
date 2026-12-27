@@ -28,27 +28,31 @@ import { romVolumeAdvice } from './romvolume';
 import { GAIN_DEFAULT, gainKey } from './table-mix';
 import { readSpikeMemory, writeSpikeMemory, type SpikeMemory, type SpikeSetting, type SpikeSettingName, type SpikeWrite } from './unspike-memory';
 import { readSpikeRecords, type SpikeRecordsRead } from './unspike-scores';
+import { findVpmuPlugin, findVpmuScripts, VPMU_PLUGIN_DLL, VPMU_SCRIPTS, vpxUserDir, type VpmuPluginNear, type VpmuPluginPlace, type VpxPlaces } from './vpmu-place';
 
-/** Le plugin, relatif au dossier de VPX. */
-export const VPMU_PLUGIN_FILE = path.join('plugins', 'vpmu', 'plugin-vpmu64.dll');
+export { findVpmuPlugin, findVpmuScripts, readPluginCfg, VPMU_PLUGIN_DLL, VPMU_PLUGIN_ID, VPMU_SCRIPTS, vpxPluginFolders, vpxScriptFolders, vpxUserDir, type VpmuPluginNear, type VpmuPluginPlace, type VpxPlaces } from './vpmu-place';
 
-/** Les scripts du paquet VPMU que VPX doit trouver dans son dossier scripts (spike2.vbs : SPIKE 2 ; cgc.vbs : Chicago Gaming). */
-export const VPMU_SCRIPTS: readonly string[] = ['spike2.vbs', 'cgc.vbs'];
+/** Le plugin là où le paquet VPMU le range, relatif au dossier de VPX ou au dossier utilisateur (vpmu-place.ts : n'importe quel sous-dossier de plugins avec son plugin.cfg compte). */
+export const VPMU_PLUGIN_FILE = path.join('plugins', 'vpmu', VPMU_PLUGIN_DLL);
 
 export type VpmuProblem =
   | { code: 'vpmuNeedsVpx109'; version?: string }
   | { code: 'vpmuOtherVpx'; vpx: string }
-  | { code: 'vpmuPluginMissing'; vpx: string }
+  | { code: 'vpmuPluginMissing'; vpx: string; folders: string[]; near?: VpmuPluginNear }
   | { code: 'vpmuNoPinmame' }
-  | { code: 'vpmuScriptMissing'; folder: string; files: string[] }
+  | { code: 'vpmuScriptMissing'; folder: string; also?: string; files: string[]; seen?: { file: string; at: string }[] }
   | { code: 'vpmuRomMissing'; rom: string; folder: string }
   | { code: 'vpmuMachineNew'; rom: string; file: string };
 
 export interface VpmuSetup {
   /** L'exécutable du VPX d'essai qui jouera la table ; undefined : la partie ne passerait pas par le VPX d'essai. */
   vpxExe: string | undefined;
-  /** Sa version : une version antérieure à 10.9 n'a pas l'API de plugins de VPMU. */
+  /** Sa version : une version antérieure à 10.9 n'a pas l'API de plugins de VPMU. Elle donne aussi son dossier utilisateur. */
   vpxVersion?: string;
+  /** Le dossier utilisateur de ce VPX, s'il n'est pas celui de sa version (vpxUserDir) : les essais. */
+  vpxUserDir?: string;
+  /** Le fichier de la table : VPX cherche d'abord ses scripts à côté. */
+  tableFile?: string;
   /**
    * La table est réglée pour un autre VPX (autres-vpx.ts) : Cyber Pinball n'y pose aucun réglage de partie, donc jamais
    * le plugin VPMU. Son nom, pour le message.
@@ -81,32 +85,64 @@ export function vpmuNvFile(pinmamePath: string, rom: string): string {
   return path.join(pinmamePath, 'nvram', `${rom}.nv`);
 }
 
-/**
- * Fichiers de VPMU qui manquent dans le dossier d'un VPX : le plugin (plugins\\vpmu), puis ceux des scripts
- * (spike2.vbs, cgc.vbs) que `scripts` demande. Lus sur le disque, jamais supposés : aucun VPX ne livre VPMU et Cyber Pinball
- * ne l'installe pas (24/12/2026, borne de Davidaames : « Rien à installer ici » alors que rien n'y était).
- */
-export function vpmuMissingFiles(vpxDir: string, scripts: readonly string[] = VPMU_SCRIPTS): { plugin: boolean; scripts: string[] } {
-  return {
-    plugin: !fs.existsSync(path.join(vpxDir, VPMU_PLUGIN_FILE)),
-    scripts: scripts.filter((f) => !fs.existsSync(path.join(vpxDir, 'scripts', f))),
-  };
+/** Ce que VPX trouve de VPMU : le plugin qu'il chargera (ou ce qui en manque), les scripts introuvables et où ils ont été vus. */
+export interface VpmuAbsent {
+  plugin: VpmuPluginPlace;
+  scripts: string[];
+  seen: { file: string; at: string }[];
 }
 
-/** L'état de VPMU sur la borne, sans table : le VPX d'essai installé et ce qui manque dans son dossier. */
+/**
+ * Ce que VPX trouve de VPMU, cherché comme VPX le cherche (vpmu-place.ts) : le plugin dans le dossier plugins du VPX ou
+ * dans son dossier utilisateur, les scripts que `scripts` demande dans tous les dossiers où VPX les lit. Lus sur le disque,
+ * jamais supposés : aucun VPX ne livre VPMU et Cyber Pinball ne l'installe pas (24/12/2026, borne de Davidaames : « Rien à
+ * installer ici » alors que rien n'y était). `explain` false : sans chercher les copies égarées.
+ */
+export function vpmuMissingFiles(places: VpxPlaces, scripts: readonly string[] = VPMU_SCRIPTS, explain = true): VpmuAbsent {
+  const found = findVpmuScripts(places, scripts, explain);
+  return { plugin: findVpmuPlugin(places, explain), scripts: found.missing, seen: found.seen };
+}
+
+/** L'état de VPMU sur la borne, sans table : le VPX d'essai installé et ce que VPX en trouve. */
 export type VpmuHostState =
   | { kind: 'no-vpx' }
   | { kind: 'too-old'; version: string }
-  | { kind: 'ready'; version: string }
-  | { kind: 'missing'; version: string; plugin: boolean; scripts: string[]; folder: string };
+  | { kind: 'ready'; version: string; pluginDir: string }
+  | { kind: 'missing'; version: string; absent: VpmuAbsent; places: VpxPlaces };
 
-/** Jamais « prêt » sans le plugin ni les scripts sur le disque (invariant testé). `vpxDir` : le dossier du VPX d'essai installé. */
-export function vpmuHostState(host: { vpxDir: string | undefined; version?: string | undefined }): VpmuHostState {
+/**
+ * Jamais « prêt » sans un plugin que VPX chargera ni les scripts sur le disque (invariant testé). `vpxDir` : le dossier du
+ * VPX d'essai installé ; `userDir` : son dossier utilisateur, s'il n'est pas celui de sa version (les essais).
+ */
+export function vpmuHostState(host: { vpxDir: string | undefined; version?: string | undefined; userDir?: string | undefined }, explain = true): VpmuHostState {
   if (!host.vpxDir) return { kind: 'no-vpx' };
   const version = host.version ?? '';
   if (!vpxHasPluginApi(version)) return { kind: 'too-old', version };
-  const missing = vpmuMissingFiles(host.vpxDir);
-  return missing.plugin || missing.scripts.length ? { kind: 'missing', version, ...missing, folder: host.vpxDir } : { kind: 'ready', version };
+  const places: VpxPlaces = { vpxDir: host.vpxDir, userDir: host.userDir ?? vpxUserDir(version) };
+  const absent = vpmuMissingFiles(places, VPMU_SCRIPTS, explain);
+  return absent.plugin.kind === 'loaded' && !absent.scripts.length ? { kind: 'ready', version, pluginDir: absent.plugin.dir } : { kind: 'missing', version, absent, places };
+}
+
+/** Pourquoi VPX ne charge pas VPMU, et où le mettre : les mêmes mots pour le refus d'une partie, le journal et la page VPMU. */
+export function vpmuPluginMissingText(m: { folders: string[]; near?: VpmuPluginNear | undefined }): string {
+  const near = m.near;
+  if (near?.why === 'library') return t('Le plugin VPMU de {dir} n’a pas {file} à côté de son plugin.cfg : VPX l’ignore. Recopie tout le dossier plugins\\vpmu du paquet VPMU.', { dir: near.dir, file: near.library });
+  if (near?.why === 'nested') return t('Le plugin VPMU est dans {dir}, où VPX ne le cherche pas : déplace ce dossier dans {into}, pour que VPX trouve {cfg}.', { dir: near.dir, into: near.into, cfg: path.join(near.into, path.basename(near.dir), 'plugin.cfg') });
+  if (near?.why === 'noCfg') return t('{file} est là sans son plugin.cfg : VPX ne le charge pas. Copie tout le dossier plugins\\vpmu du paquet VPMU, pas seulement la DLL.', { file: near.file });
+  const where = m.folders.map((f) => path.join(f, 'vpmu'));
+  return where.length > 1
+    ? t('VPMU est introuvable : VPX le charge depuis {a} ou {b}, un dossier qui contient plugin.cfg et plugin-vpmu64.dll (le dossier plugins\\vpmu du paquet VPMU).', { a: where[0]!, b: where[1]! })
+    : t('VPMU est introuvable : VPX le charge depuis {a}, un dossier qui contient plugin.cfg et plugin-vpmu64.dll (le dossier plugins\\vpmu du paquet VPMU).', { a: where[0]! });
+}
+
+/** Les scripts que VPX ne trouverait pas, où il les cherche, et où ils ont été vus. */
+export function vpmuScriptMissingText(p: { folder: string; also?: string | undefined; files: string[]; seen?: { file: string; at: string }[] | undefined }): string {
+  const files = p.files.join(', ');
+  const base = p.also
+    ? t('Il manque {files} : VPX les cherche dans {folder} ou dans {also}, et la table ne démarre pas sans eux.', { files, folder: p.folder, also: p.also })
+    : t('Il manque {files} dans {folder} : la table ne démarre pas sans eux.', { files, folder: p.folder });
+  const seen = (p.seen ?? []).map((s) => t('{file} est dans {dir}, où VPX ne le cherche pas.', { file: s.file, dir: path.dirname(s.at) }));
+  return [base, ...seen].join(' ');
 }
 
 /**
@@ -121,10 +157,20 @@ export function vpmuProblems(facts: SpikeFacts, setup: VpmuSetup): VpmuProblem[]
   if (!setup.vpxExe) return [{ code: 'vpmuNeedsVpx109' }];
   if (setup.vpxVersion !== undefined && !vpxHasPluginApi(setup.vpxVersion)) return [{ code: 'vpmuNeedsVpx109', version: setup.vpxVersion }];
   const vpxDir = path.dirname(setup.vpxExe);
+  const userDir = setup.vpxUserDir ?? (setup.vpxVersion ? vpxUserDir(setup.vpxVersion) : undefined);
+  const places: VpxPlaces = { vpxDir, userDir, ...(setup.tableFile && { tableDir: path.dirname(setup.tableFile) }) };
   const problems: VpmuProblem[] = [];
-  const absent = vpmuMissingFiles(vpxDir, facts.vbs ? VPMU_SCRIPTS : []);
-  if (absent.plugin) problems.push({ code: 'vpmuPluginMissing', vpx: vpxDir });
-  if (absent.scripts.length) problems.push({ code: 'vpmuScriptMissing', folder: path.join(vpxDir, 'scripts'), files: absent.scripts });
+  const absent = vpmuMissingFiles(places, facts.vbs ? VPMU_SCRIPTS : []);
+  if (absent.plugin.kind === 'missing') problems.push({ code: 'vpmuPluginMissing', vpx: vpxDir, folders: absent.plugin.folders, ...(absent.plugin.near && { near: absent.plugin.near }) });
+  if (absent.scripts.length) {
+    problems.push({
+      code: 'vpmuScriptMissing',
+      folder: path.join(vpxDir, 'scripts'),
+      ...(userDir && { also: path.join(userDir, 'scripts') }),
+      files: absent.scripts,
+      ...(absent.seen.length > 0 && { seen: absent.seen }),
+    });
+  }
   if (!setup.pinmamePath) return [...problems, { code: 'vpmuNoPinmame' }];
   if (facts.rom) {
     const roms = path.join(setup.pinmamePath, 'roms');
@@ -147,9 +193,9 @@ export function vpmuProblemText(p: VpmuProblem): { title: string; detail: string
     case 'vpmuNoPinmame':
       return { title: t('Dossier PinMAME introuvable pour VPMU'), detail: t('VPMU cherche la ROM et la mémoire de la machine dans le dossier PinMAME, que ni VPinballX.ini ni Cyber Pinball ne donnent.') };
     case 'vpmuPluginMissing':
-      return { title: t('Le plugin VPMU manque à VPX'), detail: t('Cette table fait tourner la machine Stern par VPMU, absent de {folder}.', { folder: path.join(p.vpx, 'plugins') }) };
+      return { title: p.near ? t('VPX ne charge pas le plugin VPMU') : t('Le plugin VPMU manque à VPX'), detail: `${t('Cette table fait tourner la machine Stern par VPMU.')} ${vpmuPluginMissingText(p)}` };
     case 'vpmuScriptMissing':
-      return { title: t('Scripts de VPMU absents'), detail: t('Il manque {files} dans {folder} : la table ne démarre pas sans eux.', { files: p.files.join(', '), folder: p.folder }) };
+      return { title: t('Scripts de VPMU absents'), detail: vpmuScriptMissingText(p) };
     case 'vpmuRomMissing':
       return { title: t('ROM de la machine absente : {rom}', { rom: p.rom }), detail: t('VPMU cherche {file} dans {folder}. Elle se construit depuis la carte SD Stern de ce jeu.', { file: `${p.rom}.zip`, folder: p.folder }) };
     case 'vpmuMachineNew':
