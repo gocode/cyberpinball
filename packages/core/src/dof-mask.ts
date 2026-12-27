@@ -37,3 +37,18 @@ export function maskDofIni(text: string, mask: 'all' | { width: number; ports: r
   }
   return rows ? lines.join('') : undefined;
 }
+
+/** Combine les restrictions au lancement. Chaque bit décrit un groupe dont le
+ * producteur connaît l'affectation. Un groupe demandé mais hors de sa portée
+ * doit suspendre le lancement au lieu de perdre silencieusement la restriction.
+ * Un masque nul ne réarme jamais les groupes déjà interdits par une autre couche. */
+export function combineDofBlocks(scope: number, ...blocks: number[]): number | undefined {
+  const valid = (bits: number) => Number.isSafeInteger(bits) && bits >= 0 && bits <= 0x7fffffff;
+  if (!valid(scope)) return;
+  let result = 0;
+  for (const bits of blocks) {
+    if (!valid(bits) || (bits & scope) !== bits) return;
+    result |= bits;
+  }
+  return result;
+}
