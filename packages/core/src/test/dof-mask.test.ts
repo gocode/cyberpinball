@@ -1,0 +1,25 @@
+import * as assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { maskDofIni } from '../dof-mask';
+import { parseDofIni } from '../dof-repli';
+
+const head = '\uFEFF[Variables DOF]\r\nv=S1\r\n[Config DOF]\n# rom,out1,out2,out3\n';
+const part = { width: 3, ports: [1, 3] };
+test('DOF mask preserves comments, line endings and unselected columns', () => {
+  const text = head + 'a,E3, @v@ ,S8\r\nb,ON,0,S3\n[Other]\nkey=1';
+  const out = head + 'a,0, @v@ ,0\r\nb,0,0,0\n[Other]\nkey=1';
+  assert.equal(maskDofIni(text, part), out);
+  assert.equal(maskDofIni(out, part), out);
+  assert.equal(maskDofIni(text, { width: 3, ports: [] }), text);
+});
+test('DOF mask drops variable-width effects including embedded commas', () => {
+  const out = maskDofIni('[Config outs]\na,E1 (1,2),@v@\nb,ON', 'all');
+  assert.ok(out);
+  assert.deepEqual(parseDofIni(out, 1).lines, [{ key: 'a', columns: ['0'] }, { key: 'b', columns: ['0'] }]);
+});
+test('DOF mask rejects ambiguous selections and malformed exports atomically', () => {
+  for (const n of [0, -1, 1.5, 4, NaN]) assert.equal(maskDofIni(head + 'a,A,B,C', { width: 3, ports: [n] }), undefined);
+  for (const row of ['a,B', 'a,(1,2),B', ',A,B,C', 'a,A,B,C\nb', 'a,A,B,C\n[Config outs]', 'a,"A",B,C'])
+    assert.equal(maskDofIni(head + row, part), undefined);
+  for (const text of ['', 'a,b', head, head + 'rom']) assert.equal(maskDofIni(text, 'all'), undefined);
+});
