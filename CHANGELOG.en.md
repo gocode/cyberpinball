@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.82 · 2026-12-27
+
+- The collections Cyber Pinball makes by itself (Favourites, Recent, Never played, With my online friends, game types, manufacturers, decades) can be hidden one by one, by family or all at once: System menu > Tables > Collections > "Automatic collections…". All tables and your own collections remain. Requested by DjcydNico.
+- A personal collection can hold sub-collections: "New sub-collection…" or "Put in a collection…" in "Manage my collections…". It then shows its own tables and those of its sub-collections, which follow it in the list and on the wheel. Requested by DjcydNico.
+
 ### 0.3.1-essai.81 · 2026-12-27
 
 - 10.9.0-7482 trial VPX: Cyber Pinball now installs the classic Windows build of VPX (Legacy_BGFX) instead of the "standalone" build, whose replacement VBScript engine cannot create UnSpike.Controller or WScript.Shell. The older 10.9.0-7328 builds (the standalone one, and the Legacy build wrongly held back by the Windows antivirus) are replaced automatically when Cyber Pinball starts, outside of any game (the download is verified before the old one is touched; if it fails, the old one stays in place and a journal line says so). Your settings and tables are not touched. If that version's archive is withdrawn or held back by the antivirus, the neighbouring version of the series takes its place (the trial choice follows it) and the reason is written to the log.

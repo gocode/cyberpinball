@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.82 · 2026-12-27
+
+- Les collections que Cyber Pinball fait seul (Favoris, Récentes, Jamais jouées, Avec mes amis en ligne, types de jeu, fabricants, décennies) se masquent une à une, par famille ou toutes à la fois : Menu système > Tables > Collections > « Collections automatiques… ». Toutes les tables et tes collections restent. Demandé par DjcydNico.
+- Une collection personnelle peut contenir des sous-collections : « Nouvelle sous-collection… » ou « Ranger dans une collection… » dans « Gérer mes collections… ». Elle montre alors ses tables et celles de ses sous-collections, qui la suivent dans la liste et sur la roue. Demandé par DjcydNico.
+
 ### 0.3.1-essai.81 · 2026-12-27
 
 - VPX d'essai 10.9.0-7482 : Cyber Pinball installe maintenant le build Windows classique de VPX (Legacy_BGFX) à la place du build "standalone", dont le VBScript de remplacement ne sait pas créer UnSpike.Controller ni WScript.Shell. Les anciennes constructions de la 10.9.0-7328 (le standalone, et le build Legacy retenu à tort par l'antivirus de Windows) sont remplacées tout seul au démarrage de Cyber Pinball, hors partie (le téléchargement est vérifié avant de toucher à l'ancien ; en cas d'échec, l'ancien reste en place et une ligne le dit au journal). Tes réglages et tes tables ne sont pas touchés. Si l'archive de cette version est retirée ou retenue par l'antivirus, la version voisine de la série prend sa place (le choix d'essai la suit) et la raison est écrite au journal.

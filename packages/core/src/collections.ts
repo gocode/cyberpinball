@@ -9,7 +9,11 @@
 // - les MagnaSave passent à la collection voisine (en boucle), en sautant les vides ;
 // - chaque collection garde sa table choisie : on la retrouve en y revenant ;
 // - le favori est le champ User.Favorite du .info, partagé avec d'autres frontends (1 : favori) :
-//   celui d'une installation reprise vaut ici sans rien faire.
+//   celui d'une installation reprise vaut ici sans rien faire ;
+// - les collections que Cyber Pinball fait seul (tout sauf Toutes les tables et les personnelles) se
+//   masquent une à une ou par famille (27/12/2026) ; Toutes les tables reste, c'est le repli de la roue ;
+// - une collection personnelle peut en contenir d'autres, sur un seul niveau : elle montre ses tables
+//   et celles de ses sous-collections, qui la suivent dans la liste (« Années 90 › Williams »).
 //
 // Rien ici ne lit le disque, sauf loadCollections / saveCollections (<données>\collections.json).
 
@@ -28,6 +32,12 @@ export type FixedCollection = (typeof FIXED_COLLECTIONS)[number];
 export type CollectionId = FixedCollection | `mine:${string}` | `engine:${TableEmulator}` | `maker:${string}` | `decade:${number}`;
 export type CollectionGroup = 'fixed' | 'mine' | 'engine' | 'maker' | 'decade';
 
+/** Familles de collections automatiques : une par logiciel, par fabricant, par décennie. Masquées d'un bloc, celles à venir le sont aussi. */
+export const AUTO_FAMILIES = ['engine', 'maker', 'decade'] as const;
+export type AutoFamily = (typeof AUTO_FAMILIES)[number];
+/** Ce qui se masque : une collection automatique, ou toute une famille. */
+export type HiddenKey = CollectionId | `family:${AutoFamily}`;
+
 /** Combien de tables garde Récentes. */
 export const RECENT_COUNT = 10;
 
@@ -45,6 +55,8 @@ export interface Collection<T> {
   id: CollectionId;
   group: CollectionGroup;
   label: string;
+  /** Sous-collection : son nom seul, pour le repère de la roue (`label` dit aussi celle qui la contient). */
+  short?: string;
   /** Icône du registre (icons.ts). */
   icon: string;
   tables: T[];
@@ -179,14 +191,14 @@ export function buildCollections<T extends Shelved & { id?: string }>(tables: re
     .sort((a, b) => a[0] - b[0])
     .map(([d, list]): Collection<T> => ({ id: `decade:${d}`, group: 'decade', label: t('Années {decade}', { decade: d }), icon: 'calendar', tables: list }));
 
-  // Mes collections : dans l'ordre de leur création ; une table partie du disque n'y compte plus.
+  // Mes collections : dans l'ordre de leur création, chacune suivie de ses sous-collections ; une table partie du disque n'y compte plus.
   const byId = new Map(tables.map((x) => [(x.id ?? x.file).toLowerCase(), x]));
-  const mine = (opts.mine ?? []).map((m): Collection<T> => {
-    const list = m.tables.map((id) => byId.get(id.toLowerCase())).filter((x): x is T => Boolean(x));
+  const mine = arrangeMyCollections(opts.mine ?? []).map((m): Collection<T> => {
+    const list = m.held.map((id) => byId.get(id.toLowerCase())).filter((x): x is T => Boolean(x));
     // L'ordre du menu, pas celui des ajouts.
     const rank = new Map(tables.map((x, i) => [x, i]));
     list.sort((a, b) => rank.get(a)! - rank.get(b)!);
-    return { id: m.id, group: 'mine', label: m.name, icon: 'list', tables: list, ...(list.length ? {} : { reason: t('Vide : sur la fiche d’une table, « Favoris et collections… »') }) };
+    return { id: m.id, group: 'mine', label: m.label, ...(m.parent ? { short: m.name } : {}), icon: 'list', tables: list, ...(m.children ? { detail: tn(m.children, '{n} sous-collection', '{n} sous-collections') } : {}), ...(list.length ? {} : { reason: t('Vide : sur la fiche d’une table, « Favoris et collections… »') }) };
   });
 
   // Types de jeu (17/11/2026) : une collection par logiciel (VPX, Pinball FX, Pinball FX3), seulement sur une
@@ -211,6 +223,23 @@ export function buildCollections<T extends Shelved & { id?: string }>(tables: re
           }));
 
   return [...fixed, ...mine, ...byEngine, ...byMaker, ...byDecade];
+}
+
+/** La famille d'une collection, d'après son identifiant. */
+function groupOf(id: string): CollectionGroup {
+  const prefix = id.slice(0, Math.max(0, id.indexOf(':')));
+  return prefix === 'mine' || (AUTO_FAMILIES as readonly string[]).includes(prefix) ? (prefix as CollectionGroup) : 'fixed';
+}
+
+/** Faite par Cyber Pinball, donc masquable : toutes, sauf Toutes les tables et les personnelles. */
+export function isAutomaticCollection(id: string): boolean {
+  return id !== 'all' && groupOf(id) !== 'mine';
+}
+
+/** La collection est masquée, elle ou toute sa famille. */
+export function isCollectionHidden(id: string, hidden: readonly HiddenKey[] | undefined): boolean {
+  if (!hidden?.length || !isAutomaticCollection(id)) return false;
+  return (hidden as readonly string[]).includes(id) || (hidden as readonly string[]).includes(`family:${groupOf(id)}`);
 }
 
 /** La collection voulue, sinon Toutes (un fabricant dont la dernière table est partie, par exemple). */
@@ -267,6 +296,32 @@ export interface MyCollection {
   id: `mine:${string}`;
   name: string;
   tables: string[];
+  /** Sous-collection : celle qui la contient (jamais elle-même une sous-collection). */
+  parent?: `mine:${string}`;
+}
+
+/** Une collection personnelle à sa place : son libellé complet, et tout ce qu'elle montre. */
+export interface ArrangedCollection extends MyCollection {
+  /** « Années 90 › Williams » pour une sous-collection. */
+  label: string;
+  /** Ses tables et celles de ses sous-collections, sans doublon. */
+  held: string[];
+  /** Combien de sous-collections. */
+  children: number;
+}
+
+/** Les collections personnelles dans l'ordre de la liste : chacune suivie de ses sous-collections. */
+export function arrangeMyCollections(mine: readonly MyCollection[]): ArrangedCollection[] {
+  const out: ArrangedCollection[] = [];
+  for (const top of mine) {
+    if (top.parent) continue;
+    const subs = mine.filter((m) => m.parent === top.id);
+    const held = new Map<string, string>();
+    for (const id of [top, ...subs].flatMap((m) => m.tables)) if (!held.has(id.toLowerCase())) held.set(id.toLowerCase(), id);
+    out.push({ ...top, label: top.name, held: [...held.values()], children: subs.length });
+    for (const sub of subs) out.push({ ...sub, label: `${top.name} › ${sub.name}`, held: sub.tables, children: 0 });
+  }
+  return out;
 }
 
 /** Longueur d'un nom de collection personnelle. */
@@ -281,6 +336,8 @@ export interface CollectionsSettings {
   mine: MyCollection[];
   /** Boutons des collections choisis sur la borne (codes de touche ou jetons de joystick). */
   keys?: { previous?: string; next?: string };
+  /** Collections automatiques masquées ; absent : aucune. */
+  hidden?: HiddenKey[];
 }
 
 const settingsFile = (dataDir: string) => path.join(dataDir, 'collections.json');
@@ -293,20 +350,24 @@ export function cleanCollectionName(raw: unknown): string | undefined {
 }
 
 export function parseCollectionsSettings(raw: unknown): CollectionsSettings {
-  const r = (raw && typeof raw === 'object' ? raw : {}) as { active?: unknown; mine?: unknown; keys?: unknown };
+  const r = (raw && typeof raw === 'object' ? raw : {}) as { active?: unknown; mine?: unknown; keys?: unknown; hidden?: unknown };
   const mine: MyCollection[] = [];
   for (const m of Array.isArray(r.mine) ? r.mine : []) {
-    const x = (m && typeof m === 'object' ? m : {}) as { id?: unknown; name?: unknown; tables?: unknown };
+    const x = (m && typeof m === 'object' ? m : {}) as { id?: unknown; name?: unknown; tables?: unknown; parent?: unknown };
     const name = cleanCollectionName(x.name);
     if (typeof x.id !== 'string' || !/^mine:[a-z0-9-]{1,40}$/.test(x.id) || !name || mine.some((o) => o.id === x.id)) continue;
     const tables = [...new Set((Array.isArray(x.tables) ? x.tables : []).filter((tb): tb is string => typeof tb === 'string' && tb.length > 0 && tb.length < 500))];
-    mine.push({ id: x.id as `mine:${string}`, name, tables });
+    mine.push({ id: x.id as `mine:${string}`, name, tables, ...(typeof x.parent === 'string' ? { parent: x.parent as `mine:${string}` } : {}) });
   }
+  // Un seul niveau : un rattachement à une collection absente, à elle-même ou à une sous-collection ne vaut rien.
+  const tops = new Set(mine.filter((m) => !m.parent).map((m) => m.id));
+  for (const m of mine) if (m.parent && !tops.has(m.parent)) delete m.parent;
+  const hidden = [...new Set(Array.isArray(r.hidden) ? r.hidden : [])].filter((k): k is HiddenKey => (isCollectionId(k) && isAutomaticCollection(k)) || AUTO_FAMILIES.some((f) => k === `family:${f}`));
   const k = (r.keys && typeof r.keys === 'object' ? r.keys : {}) as { previous?: unknown; next?: unknown };
   const code = (v: unknown) => (typeof v === 'string' && v.length > 0 && v.length < 200 ? v : undefined);
   const keys = { ...(code(k.previous) ? { previous: code(k.previous)! } : {}), ...(code(k.next) ? { next: code(k.next)! } : {}) };
-  const active = isCollectionId(r.active) && (!r.active.startsWith('mine:') || mine.some((m) => m.id === r.active)) ? r.active : 'all';
-  return { active, mine, ...(keys.previous || keys.next ? { keys } : {}) };
+  const active = isCollectionId(r.active) && (!r.active.startsWith('mine:') || mine.some((m) => m.id === r.active)) && !isCollectionHidden(r.active, hidden) ? r.active : 'all';
+  return { active, mine, ...(keys.previous || keys.next ? { keys } : {}), ...(hidden.length ? { hidden } : {}) };
 }
 
 export function loadCollections(dataDir: string): CollectionsSettings {
@@ -322,8 +383,39 @@ export function saveCollections(dataDir: string, settings: CollectionsSettings):
   writeFileAtomic(settingsFile(dataDir), JSON.stringify(settings, null, 2) + '\n');
 }
 
-/** Une nouvelle collection personnelle, vide (ou avec une première table). Identifiant tiré du nom, unique. */
-export function addMyCollection(settings: CollectionsSettings, rawName: string, firstTable?: string): { settings: CollectionsSettings; id?: `mine:${string}` } {
+/** Masque ou montre une collection automatique ou toute une famille ; celle que montre la roue masquée : Toutes. */
+export function setCollectionHidden(settings: CollectionsSettings, key: HiddenKey, on: boolean): CollectionsSettings {
+  return withHidden(settings, [...(settings.hidden ?? []).filter((k) => k !== key), ...(on ? [key] : [])]);
+}
+
+/** Masque toutes les collections automatiques, ou les remontre toutes. */
+export function setAllCollectionsHidden(settings: CollectionsSettings, on: boolean): CollectionsSettings {
+  return withHidden(settings, on ? [...FIXED_COLLECTIONS.filter(isAutomaticCollection), ...AUTO_FAMILIES.map((f): HiddenKey => `family:${f}`)] : []);
+}
+
+function withHidden(settings: CollectionsSettings, hidden: HiddenKey[]): CollectionsSettings {
+  const { hidden: _old, ...rest } = settings;
+  return { ...rest, active: isCollectionHidden(rest.active, hidden) ? 'all' : rest.active, ...(hidden.length ? { hidden } : {}) };
+}
+
+/** La collection peut recevoir des sous-collections : elle existe et n'en est pas une. */
+const isTop = (settings: CollectionsSettings, id: string | undefined): id is `mine:${string}` => settings.mine.some((m) => m.id === id && !m.parent);
+
+/** Range une collection personnelle dans une autre, ou la remet au premier niveau (`parent` absent). Un seul niveau : celle qui a des sous-collections reste où elle est. */
+export function moveMyCollection(settings: CollectionsSettings, id: string, parent: string | undefined): CollectionsSettings {
+  if (parent !== undefined && (parent === id || !isTop(settings, parent) || settings.mine.some((m) => m.parent === id))) return settings;
+  return {
+    ...settings,
+    mine: settings.mine.map((m) => {
+      if (m.id !== id) return m;
+      const { parent: _old, ...rest } = m;
+      return parent !== undefined ? { ...rest, parent: parent as `mine:${string}` } : rest;
+    }),
+  };
+}
+
+/** Une nouvelle collection personnelle, vide (ou avec une première table), au besoin dans une autre (`parent`). Identifiant tiré du nom, unique. */
+export function addMyCollection(settings: CollectionsSettings, rawName: string, firstTable?: string, parent?: string): { settings: CollectionsSettings; id?: `mine:${string}` } {
   const name = cleanCollectionName(rawName);
   if (!name) return { settings };
   const base =
@@ -336,7 +428,7 @@ export function addMyCollection(settings: CollectionsSettings, rawName: string, 
       .slice(0, 32) || 'collection';
   let id = `mine:${base}` as `mine:${string}`;
   for (let n = 2; settings.mine.some((m) => m.id === id); n++) id = `mine:${base}-${n}`;
-  return { settings: { ...settings, mine: [...settings.mine, { id, name, tables: firstTable ? [firstTable] : [] }] }, id };
+  return { settings: { ...settings, mine: [...settings.mine, { id, name, tables: firstTable ? [firstTable] : [], ...(isTop(settings, parent) ? { parent } : {}) }] }, id };
 }
 
 export function renameMyCollection(settings: CollectionsSettings, id: string, rawName: string): CollectionsSettings {
@@ -345,9 +437,9 @@ export function renameMyCollection(settings: CollectionsSettings, id: string, ra
   return { ...settings, mine: settings.mine.map((m) => (m.id === id ? { ...m, name } : m)) };
 }
 
-/** Supprime la collection (les tables restent sur le disque) ; affichée, la roue revient sur Toutes. */
+/** Supprime la collection (les tables restent sur le disque, ses sous-collections passent au premier niveau) ; affichée, la roue revient sur Toutes. */
 export function removeMyCollection(settings: CollectionsSettings, id: string): CollectionsSettings {
-  return { ...settings, mine: settings.mine.filter((m) => m.id !== id), active: settings.active === id ? 'all' : settings.active };
+  return { ...settings, mine: settings.mine.filter((m) => m.id !== id).map(({ parent, ...m }) => (parent && parent !== id ? { ...m, parent } : m)), active: settings.active === id ? 'all' : settings.active };
 }
 
 /** Met la table dans la collection, ou l'en retire (`on`). */
@@ -375,7 +467,7 @@ export interface ShelfView {
 export function shelfView<T>(c: Collection<T>, locked = false): ShelfView {
   const count = c.tables.length;
   // Le repère a une largeur fixe : les collections fixes y prennent un nom court, qui tient toujours.
-  const label = c.id === 'all' ? t('Toutes') : c.id === 'friends' ? t('Avec mes amis') : c.label;
+  const label = c.id === 'all' ? t('Toutes') : c.id === 'friends' ? t('Avec mes amis') : (c.short ?? c.label);
   const countLabel = tn(count, '{n} table', '{n} tables');
   return {
     id: c.id,

@@ -103,7 +103,7 @@ test('Collections > Exclure du tirage… : toutes les collections sauf Toutes le
     const screens: Built[] = []; const builds: (() => Built)[] = [];
     const catalog = f.catalog();
     const item = createCollectionsItem({
-      collections: { list: () => list, current: () => list[0], choose: () => true, mine: () => [] },
+      collections: { locked: () => false, all: () => list, hidden: () => false, list: () => list, current: () => list[0], choose: () => true, mine: () => [] },
       library: fakeMenuLibrary({ openCustom: (build: () => Built) => builds.push(build) }),
       keysLabel: () => undefined, captureKeys() {},
       surprise: () => (f.state.guest ? undefined : { excluded: (id: string) => catalog.collectionExcluded(id), action: (id: string, refresh: () => void) => catalog.collectionAction(id, refresh) }),

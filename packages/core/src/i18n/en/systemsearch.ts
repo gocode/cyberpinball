@@ -111,6 +111,7 @@ export const messages: Record<string, string> = {
   nuit: 'night',
   extinction: 'shutdown',
   'catalogue vps': 'catalogue vps',
+  'masquer désactiver fabricants décennies': 'hide disable manufacturers decades',
   'popper pinballx pinbally reprendre': 'popper pinballx pinbally import',
   'vpuniverse vpforums connexion': 'vpuniverse vpforums sign in',
   'haut-parleurs audio': 'speakers audio',

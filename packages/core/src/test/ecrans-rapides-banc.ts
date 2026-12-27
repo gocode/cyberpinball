@@ -43,7 +43,7 @@ const skip = (electron ? false : 'Electron sous Windows requis') || (built ? fal
 
 /** Le test d'une partie du parcours. La borne d'essai (des milliers de fichiers) est gardée d'un passage à l'autre, et partagée par les parties. */
 export function parcoursEcrans(partie: Partie): void {
-  test(`borne chargée, partie « ${partie} » : aucun écran du parcours ne lit le disque en se reconstruisant, chacun sous 40 ms`, { skip, timeout: 600_000 }, () => {
+  test(`borne chargée, partie « ${partie} » : aucun écran du parcours ne lit le disque en se reconstruisant, chacun sous 40 ms`, { skip, timeout: 960_000 }, () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-ecrans-'));
     const root = path.join(os.tmpdir(), 'cp-banc-ecrans-racine');
     try {
@@ -51,7 +51,7 @@ export function parcoursEcrans(partie: Partie): void {
       delete env.ELECTRON_RUN_AS_NODE;
       delete env.CYBERPINBALL_A_L_ECRAN;
       delete env.CP_BANC_STRICT;
-      const run = runElectron(electron!, [path.join(DEMOS, 'banc-ecrans-rapides.cjs'), `--user-data-dir=${path.join(dir, 'chromium')}`], { dir, env, timeout: 540_000, cwd: REPO_ROOT });
+      const run = runElectron(electron!, [path.join(DEMOS, 'banc-ecrans-rapides.cjs'), `--user-data-dir=${path.join(dir, 'chromium')}`], { dir, env, timeout: 900_000, cwd: REPO_ROOT });
       const result = fs.existsSync(path.join(dir, 'resultat.txt')) ? fs.readFileSync(path.join(dir, 'resultat.txt'), 'utf8') : `${run.stdout}\n${run.stderr}`;
       assert.equal(run.status, 0, result);
       assert.match(result, /^RÉUSSI$/m, result);

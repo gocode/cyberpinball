@@ -143,12 +143,15 @@ app.whenReady().then(async () => {
     // 3. Ce que ça coûte : cinquante secondes de mesure et de vue.
     const times = [];
     for (let i = 0; i < 50; i++) {
-      const t0 = process.hrtime.bigint();
+      // Temps de processeur du processus (utilisateur + système), pas temps écoulé : un poste saturé préempte le test
+      // en plein calcul et gonfle l'horloge murale (médiane à 15,2 ms pour un seuil de 15, 27/12/2026) sans rien dire du code.
+      const c0 = process.cpuUsage();
       debug.tick();
-      times.push(Number(process.hrtime.bigint() - t0) / 1e6);
+      const c = process.cpuUsage(c0);
+      times.push((c.user + c.system) / 1000);
     }
     times.sort((a, b) => a - b);
-    // La médiane juge le coût du dessin : sur un poste saturé (d'autres tests tournent), quelques pointes de
+    // La médiane du temps de processeur juge le coût du dessin : sur un poste saturé (d'autres tests tournent), quelques pointes de
     // préemption gonflent la moyenne de 15 à 30 ms sans rien dire du code (test tombé 85 fois en sept jours).
     facts.cout = { median: times[Math.floor(times.length / 2)], mean: times.reduce((a, b) => a + b, 0) / times.length, p95: times[Math.floor(times.length * 0.95)], max: times[times.length - 1] };
     facts.heapMb = process.memoryUsage().heapUsed / 1048576;

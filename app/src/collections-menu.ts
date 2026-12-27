@@ -8,17 +8,26 @@
 // Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import {
   applyPopperCollections,
+  arrangeMyCollections,
+  AUTO_FAMILIES,
   buildCollections,
   findCollection,
+  isAutomaticCollection,
+  isCollectionHidden,
   isFavorite,
   loadCollections,
+  moveMyCollection,
   saveCollections,
+  setAllCollectionsHidden,
+  setCollectionHidden,
   shelfView,
   ShelfMemory,
   stepCollection,
+  type ArrangedCollection,
+  type AutoFamily,
   type Collection,
   type CollectionsSettings,
-  type MyCollection,
+  type HiddenKey,
   type PopperCollectionPlan,
   type PopperCollectionResult,
   addMyCollection,
@@ -149,7 +158,11 @@ export function createCollectionsItem(host: {
     if (lib.openPopperCollections && !host.collections.locked()) {
       actions.push({ label: t('Reprendre les listes de Popper…'), detail: t('Une collection par liste de lecture de PinUP Popper, avec les tables déjà dans la borne'), icon: 'import', run: () => lib.openPopperCollections!(() => lib.openCustom(build)) });
     }
-    if (host.collections.mine().length) actions.push({ label: t('Gérer mes collections…'), detail: t('Renommer, supprimer'), icon: 'edit', opens: false as const, run: () => openManage(reopen) });
+    if (host.collections.mine().length) actions.push({ label: t('Gérer mes collections…'), detail: t('Renommer, supprimer, ranger en sous-collections'), icon: 'edit', opens: false as const, run: () => openManage(reopen) });
+    if (!host.collections.locked()) {
+      const hidden = host.collections.all().filter((c) => host.collections.hidden(c.id)).length;
+      actions.push({ label: t('Collections automatiques…'), detail: hidden ? tn(hidden, '{n} masquée · Valider pour choisir celles qui s’affichent', '{n} masquées · Valider pour choisir celles qui s’affichent') : t('Favoris, Récentes, fabricants, décennies… : choisir celles qui s’affichent'), icon: 'eye', opens: false as const, run: () => openAutomatic(reopen) });
+    }
     if (surprise) actions.push({ label: t('Exclure du tirage…'), detail: t('Table surprise : les collections dont les tables ne sortent pas dans Toutes les tables'), icon: 'shuffle', opens: false as const, run: () => openSurprise(reopen) });
     const keys = host.keysLabel();
     actions.push({
@@ -170,6 +183,46 @@ export function createCollectionsItem(host: {
     };
   }
 
+  const familyTitle = (f: AutoFamily) => (f === 'engine' ? t('Tous les types de jeu') : f === 'maker' ? t('Tous les fabricants') : t('Toutes les décennies'));
+
+  /**
+   * Collections automatiques (27/12/2026) : celles que Cyber Pinball fait seul, à masquer une à une ou
+   * par famille ; Valider bascule. Une famille masquée ne montre que sa ligne. Masquée, une collection
+   * quitte la liste, les MagnaSave, le téléphone et l'affiche ; le mode invité et la protection qui
+   * la nomment continuent de valoir.
+   */
+  function openAutomatic(up: () => void): void {
+    const build = (): Built => {
+      const actions: Action[] = [];
+      const all = host.collections.all().filter((c) => isAutomaticCollection(c.id));
+      const row = (key: HiddenKey, label: string, icon: string | undefined, count?: number): Row => {
+        const out = host.collections.hidden(key);
+        const index: number = actions.push({ label, key: `shown:${key}`, run: () => { host.collections.setHidden(key, !out); lib.openCustom(build, index); } }) - 1;
+        return { text: label, detail: [out ? t('Masquée') : t('Affichée'), count === undefined ? undefined : tn(count, '{n} table', '{n} tables')].filter(Boolean).join(' · '), icon: (out ? 'eye-off' : icon) as Row['icon'], tone: out ? 'quiet' : undefined, action: index, pick: true };
+      };
+      const one = (c: Collection<TableEntry>) => row(c.id, c.label, c.icon, c.tables.length);
+      const sections: Section[] = [{ rows: all.filter((c) => c.group === 'fixed').map(one) }];
+      for (const family of AUTO_FAMILIES) {
+        const members = all.filter((c) => c.group === family);
+        if (!members.length) continue;
+        sections.push({ title: groupTitle(family), rows: [row(`family:${family}`, familyTitle(family), members[0]!.icon), ...(host.collections.hidden(`family:${family}`) ? [] : members.map(one))] });
+      }
+      const out = all.filter((c) => host.collections.hidden(c.id)).length;
+      if (out < all.length) actions.push({ label: t('Tout masquer'), detail: t('Restent Toutes les tables et tes collections'), icon: 'eye-off', run: () => { host.collections.setHidden('*', true); lib.openCustom(build); } });
+      if (out) actions.push({ label: t('Tout afficher'), icon: 'eye', run: () => { host.collections.setHidden('*', false); lib.openCustom(build); } });
+      actions.push({ label: t('Retour'), icon: 'back', run: up });
+      return {
+        heading: t('Collections automatiques'),
+        icon: 'eye',
+        lead: t('Celles que Cyber Pinball fait seul. Une collection masquée quitte la liste et les boutons de la roue ; ses tables restent dans Toutes les tables.'),
+        sections,
+        actions,
+        back: up,
+      };
+    };
+    lib.openCustom(build);
+  }
+
   /**
    * Table surprise (26/11/2026) : toutes les collections, sauf Toutes les tables, sous leurs intertitres,
    * chacune « Oui » si ses tables ne sortent pas d'un tirage dans Toutes les tables ; Start bascule.
@@ -180,7 +233,7 @@ export function createCollectionsItem(host: {
       const actions: Action[] = [];
       const sections: Section[] = [];
       let group: string | undefined;
-      for (const c of surprise ? host.collections.list() : []) {
+      for (const c of surprise ? host.collections.all() : []) {
         if (c.id === 'all') continue;
         if (c.group !== group || !sections.length) {
           group = c.group;
@@ -205,13 +258,33 @@ export function createCollectionsItem(host: {
     lib.openCustom(build);
   }
 
+  const contents = (m: ArrangedCollection) => [tn(m.held.length, '{n} table', '{n} tables'), m.children ? tn(m.children, '{n} sous-collection', '{n} sous-collections') : undefined].filter(Boolean).join(' · ');
+
+  /** Ranger une collection dans une autre (un seul niveau), ou la remettre au premier. */
+  function openMove(id: string, up: () => void): void {
+    const mine = host.collections.mine();
+    const from = mine.find((m) => m.id === id)?.parent;
+    const targets = mine.filter((m) => !m.parent && m.id !== id && host.collections.mayEdit(m.id));
+    const build = (): Built => {
+      const actions: Action[] = [];
+      const pick = (label: string, to: string | undefined, detail?: string): Row => {
+        const index = actions.push({ label, key: `into:${to ?? ''}`, run: () => { host.collections.moveMine(id, to); up(); } }) - 1;
+        return { text: label, detail: to === from ? t('Sa place actuelle') : detail, icon: to ? 'list' : 'star', tone: to === from ? 'ok' : undefined, action: index, pick: true };
+      };
+      const rows = [pick(t('Au premier niveau'), undefined, t('Dans aucune autre collection')), ...targets.map((m) => pick(m.name, m.id, contents(m)))];
+      actions.push({ label: t('Retour'), icon: 'back', run: up });
+      return { heading: t('Ranger dans une collection'), icon: 'list', subheading: mine.find((m) => m.id === id)?.name, lead: t('La collection choisie montrera aussi les tables de celle-ci.'), sections: [{ rows }], actions, back: up };
+    };
+    lib.openCustom(build, Math.max(0, targets.findIndex((m) => m.id === from) + 1));
+  }
+
   /** Mes collections : une ligne chacune ; Start ouvre ce qu'on peut en faire. */
   function openManage(up: () => void): void {
     const build = (): Built => {
       const actions: Action[] = [];
       const rows: Row[] = host.collections.mine().map((m) => {
-        const index = actions.push({ label: m.name, key: `mine:${m.id}`, opens: false as const, run: () => openOne(m.id, () => lib.openCustom(build)) }) - 1;
-        return { text: m.name, detail: tn(m.tables.length, '{n} table', '{n} tables'), icon: 'list', action: index, pick: true };
+        const index = actions.push({ label: m.label, key: `mine:${m.id}`, opens: false as const, run: () => openOne(m.id, () => lib.openCustom(build)) }) - 1;
+        return { text: m.label, detail: contents(m), icon: 'list', action: index, pick: true };
       });
       actions.push({ label: t('Retour'), icon: 'back', run: up });
       return { heading: t('Mes collections'), icon: 'list', sections: [{ rows }], actions, back: up };
@@ -225,12 +298,12 @@ export function createCollectionsItem(host: {
       if (!m) return { heading: t('Mes collections'), sections: [], actions: [{ label: t('Retour'), icon: 'back', run: up }], back: up };
       const surprise = host.surprise?.()?.action(m.id, () => lib.openCustom(build));
       return {
-        heading: m.name,
+        heading: m.label,
         icon: 'list',
-        subheading: tn(m.tables.length, '{n} table', '{n} tables'),
+        subheading: contents(m),
         sections: [],
         actions: [
-          { label: t('Afficher sur la roue'), icon: 'play', run: () => (host.collections.choose(m.id) ? lib.leave() : undefined), ...(m.tables.length ? {} : { tone: 'quiet' as const, detail: t('Vide : sur la fiche d’une table, « Favoris et collections… »') }) },
+          { label: t('Afficher sur la roue'), icon: 'play', run: () => (host.collections.choose(m.id) ? lib.leave() : undefined), ...(m.held.length ? {} : { tone: 'quiet' as const, detail: t('Vide : sur la fiche d’une table, « Favoris et collections… »') }) },
           {
             label: t('Renommer'),
             icon: 'edit',
@@ -240,6 +313,24 @@ export function createCollectionsItem(host: {
                 lib.openCustom(build);
               }),
           },
+          ...(m.parent || !host.collections.mayEdit(m.id)
+            ? []
+            : [
+                {
+                  label: t('Nouvelle sous-collection…'),
+                  detail: t('Rangée dans celle-ci, qui montre aussi ses tables'),
+                  icon: 'plus' as const,
+                  run: () =>
+                    lib.openPrompt(t('Nouvelle sous-collection'), t('Nom de la collection'), '', (name) => {
+                      if (name?.trim()) host.collections.addMine(name, undefined, m.id);
+                      lib.openCustom(build);
+                    }),
+                },
+              ]),
+          // Un seul niveau : celle qui a des sous-collections ne se range pas dans une autre.
+          ...(!m.children && host.collections.mayEdit(m.id) && (m.parent || host.collections.mine().some((x) => !x.parent && x.id !== m.id))
+            ? [{ label: t('Ranger dans une collection…'), detail: m.parent ? t('Dans : {names}', { names: host.collections.mine().find((x) => x.id === m.parent)?.name ?? '' }) : t('Elle devient une sous-collection'), icon: 'list' as const, opens: false as const, run: () => openMove(m.id, () => lib.openCustom(build)) }]
+            : []),
           ...(surprise ? [surprise] : []),
           {
             label: t('Supprimer la collection'),
@@ -248,9 +339,9 @@ export function createCollectionsItem(host: {
             icon: 'trash',
             run: () =>
               lib.openCustom(() => ({
-                heading: t('Supprimer « {name} » ?', { name: m.name }),
+                heading: t('Supprimer « {name} » ?', { name: m.label }),
                 icon: 'trash',
-                lead: t('La collection disparaît ; ses tables restent sur la borne et dans les autres collections.'),
+                lead: m.children ? t('La collection disparaît ; ses sous-collections passent au premier niveau, ses tables restent sur la borne.') : t('La collection disparaît ; ses tables restent sur la borne et dans les autres collections.'),
                 sections: [],
                 actions: [
                   {
@@ -301,7 +392,7 @@ export function tableCollectionsAction(host: {
     const inside = host.collections.mine().filter((m) => host.collections.holds(m.id, table));
     return {
       label: t('Favoris et collections…'),
-      detail: isFavorite(table.info) || inside.length ? t('Dans : {names}', { names: [...(isFavorite(table.info) ? [t('Favoris')] : []), ...inside.map((m) => m.name)].join(', ') }) : t('Dans aucune pour l’instant'),
+      detail: isFavorite(table.info) || inside.length ? t('Dans : {names}', { names: [...(isFavorite(table.info) ? [t('Favoris')] : []), ...inside.map((m) => m.label)].join(', ') }) : t('Dans aucune pour l’instant'),
       icon: 'star',
       key: 'collections',
       run: () => {
@@ -314,14 +405,15 @@ export function tableCollectionsAction(host: {
             const on = host.collections.holds(m.id, table);
             const index =
               actions.push({
-                label: m.name,
+                label: m.label,
                 key: `mine:${m.id}`,
                 run: () => {
                   host.collections.setTable(m.id, table, !on);
                   host.redraw();
                 },
               }) - 1;
-            return { text: m.name, detail: on ? t('Dans cette collection · Valider pour l’en retirer') : t('Valider pour l’y ajouter'), icon: on ? 'check' : 'list', tone: on ? 'ok' : undefined, action: index, pick: true };
+            const bySub = !on && m.held.some((x) => x.toLowerCase() === table.id.toLowerCase());
+            return { text: m.label, detail: on ? t('Dans cette collection · Valider pour l’en retirer') : bySub ? t('Déjà montrée par une sous-collection · Valider pour l’y ajouter aussi') : t('Valider pour l’y ajouter'), icon: on ? 'check' : 'list', tone: on ? 'ok' : undefined, action: index, pick: true };
           });
           actions.push({
             label: t('Nouvelle collection…'),
@@ -372,8 +464,14 @@ export interface CollectionsHost {
 }
 
 export interface CollectionsMenu {
-  /** Les collections du moment (vides comprises). */
+  /** Les collections du moment (vides comprises), sans celles que le joueur a masquées. */
   list(): Collection<TableEntry>[];
+  /** Les mêmes, masquées comprises : pour les régler, et pour une exclusion du tirage qui vaut toujours. */
+  all(): Collection<TableEntry>[];
+  /** Cette collection automatique (ou sa famille, ou « family:… ») est masquée. */
+  hidden(key: string): boolean;
+  /** Masque ou montre une collection automatique, une famille, ou tout (« * »). */
+  setHidden(key: HiddenKey | '*', on: boolean): void;
   inventory(): Collection<TableEntry>[];
   parentalInventory(): readonly { id: string; tables: readonly { id: string }[] }[];
   context(): string | undefined;
@@ -399,12 +497,16 @@ export interface CollectionsMenu {
   start(): void;
   /** Les tables ou leurs .info ont changé (ajout, favori, partie jouée) : tout se recalcule. */
   invalidate(): void;
-  /** Mes collections, dans l'ordre de leur création. */
-  mine(): readonly MyCollection[];
+  /** Mes collections, dans l'ordre de leur création, chacune suivie de ses sous-collections. */
+  mine(): readonly ArrangedCollection[];
+  /** La protection parentale laisse modifier cette collection, et celle qui la contient. */
+  mayEdit(id: string): boolean;
   /** La table est-elle dans cette collection personnelle ? */
   holds(id: string, table: TableEntry): boolean;
-  /** Nouvelle collection personnelle (avec une première table) ; undefined : nom vide. */
-  addMine(name: string, table?: TableEntry): string | undefined;
+  /** Nouvelle collection personnelle (avec une première table, ou dans une autre) ; undefined : nom vide ou collection protégée. */
+  addMine(name: string, table?: TableEntry, parent?: string): string | undefined;
+  /** Range la collection dans une autre, ou au premier niveau (`parent` absent). */
+  moveMine(id: string, parent: string | undefined): void;
   renameMine(id: string, name: string): void;
   removeMine(id: string): void;
   setTable(id: string, table: TableEntry, on: boolean): void;
@@ -465,7 +567,9 @@ export function createCollectionsMenu(host: CollectionsHost): CollectionsMenu {
   function parentalInventory() {
     const from = inventory();
     if (policyGroups?.from === from) return policyGroups.list;
-    const list = from.map((group) => ({ id: group.id, tables: settings.mine.find((entry) => entry.id === group.id)?.tables.map((id) => ({ id })) ?? group.tables }));
+    // Une collection protégée garde aussi les tables de ses sous-collections (`held`).
+    const mine = new Map<string, ArrangedCollection>(arrangeMyCollections(settings.mine).map((m) => [m.id, m]));
+    const list = from.map((group) => ({ id: group.id, tables: mine.get(group.id)?.held.map((id) => ({ id })) ?? group.tables }));
     policyGroups = { from, list };
     return list;
   }
@@ -491,7 +595,23 @@ export function createCollectionsMenu(host: CollectionsHost): CollectionsMenu {
     return tables.length === c.tables.length ? c : { ...c, tables };
   }
 
+  /** Toucher à une sous-collection change aussi ce que montre celle qui la contient : les deux doivent être permises. */
+  function mayEdit(id: string): boolean {
+    const parent = settings.mine.find((m) => m.id === id)?.parent;
+    return host.parental?.mayEdit(id) !== false && (!parent || host.parental?.mayEdit(parent) !== false);
+  }
+
+  function hide(key: HiddenKey | '*', on: boolean): void {
+    const before = active;
+    save(key === '*' ? setAllCollectionsHidden(settings, on) : setCollectionHidden(settings, key, on), `${key} ${on ? 'masquée' : 'affichée'}`); // i18n-ignore : journal
+    if (active !== before) host.parental?.changed(active);
+  }
+
   function list(): Collection<TableEntry>[] {
+    return all().filter((c) => !isCollectionHidden(c.id, settings.hidden));
+  }
+
+  function all(): Collection<TableEntry>[] {
     return inventory().filter((c) => !protectedEntry(c.id) || !host.parental?.hidden()).map(project);
   }
 
@@ -556,6 +676,10 @@ export function createCollectionsMenu(host: CollectionsHost): CollectionsMenu {
 
   return {
     list,
+    all,
+    hidden: (key) => Boolean((settings.hidden as readonly string[] | undefined)?.includes(key)) || isCollectionHidden(key, settings.hidden),
+    setHidden: hide,
+    mayEdit,
     inventory,
     parentalInventory,
     context,
@@ -587,18 +711,20 @@ export function createCollectionsMenu(host: CollectionsHost): CollectionsMenu {
       return done();
     },
     locked: () => Boolean(host.guestCollection()),
-    mine: () => settings.mine,
+    mine: () => arrangeMyCollections(settings.mine),
     holds: (id, table) => Boolean(settings.mine.find((m) => m.id === id)?.tables.some((x) => x.toLowerCase() === table.id.toLowerCase())),
-    addMine(name, table) {
-      const made = addMyCollection(settings, name, table?.id);
-      if (made.id) save(made.settings, `nouvelle collection ${made.id}${table ? ` avec ${table.id}` : ''}`); // i18n-ignore : journal
+    addMine(name, table, parent) {
+      if (parent && !mayEdit(parent)) return undefined;
+      const made = addMyCollection(settings, name, table?.id, parent);
+      if (made.id) save(made.settings, `nouvelle collection ${made.id}${parent ? ` dans ${parent}` : ''}${table ? ` avec ${table.id}` : ''}`); // i18n-ignore : journal
       return made.id;
     },
+    moveMine: (id, parent) => { if (mayEdit(id) && (!parent || mayEdit(parent))) save(moveMyCollection(settings, id, parent), `${id} rangée dans ${parent ?? 'aucune'}`); }, // i18n-ignore : journal
     renameMine: (id, name) => save(renameMyCollection(settings, id, name), `${id} renommée`), // i18n-ignore : journal
-    removeMine: (id) => { if (host.parental?.mayEdit(id) !== false) save(removeMyCollection(settings, id), `${id} supprimée`); }, // i18n-ignore : journal
-    setTable: (id, table, on) => { if (host.parental?.mayEdit(id) !== false) save(setTableInMyCollection(settings, id, table.id, on), `${table.id} ${on ? 'ajoutée à' : 'retirée de'} ${id}`); }, // i18n-ignore : journal
+    removeMine: (id) => { if (mayEdit(id)) save(removeMyCollection(settings, id), `${id} supprimée`); }, // i18n-ignore : journal
+    setTable: (id, table, on) => { if (mayEdit(id)) save(setTableInMyCollection(settings, id, table.id, on), `${table.id} ${on ? 'ajoutée à' : 'retirée de'} ${id}`); }, // i18n-ignore : journal
     importPopper(plans) {
-      const allowed = plans.filter((p) => !p.existing || host.parental?.mayEdit(p.existing.id) !== false);
+      const allowed = plans.filter((p) => !p.existing || mayEdit(p.existing.id));
       const done = applyPopperCollections(settings, allowed);
       if (done.results.length) save(done.settings, `listes de Popper reprises : ${done.results.map((r) => r.id).join(', ')}`); // i18n-ignore : journal
       return done.results;

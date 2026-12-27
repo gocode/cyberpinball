@@ -59,6 +59,7 @@ export const SEARCH_PLACES: readonly SearchPlace[] = [
   // ---------- Tables > Collections (app/src/collections-menu.ts) ----------
   { parent: 'collections', target: tLater('Nouvelle collection…') },
   { parent: 'collections', target: tLater('Gérer mes collections…') },
+  { parent: 'collections', target: tLater('Collections automatiques…'), keywords: tLater('masquer désactiver fabricants décennies') },
   { parent: 'collections', target: tLater('Boutons des collections') },
 
   // ---------- Tables > Ajouter une table, ROM (app/src/library.ts) ----------

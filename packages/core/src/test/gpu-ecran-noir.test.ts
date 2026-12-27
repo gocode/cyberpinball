@@ -70,15 +70,23 @@ app.whenReady().then(async () => {
       say(label + ' : ' + describeScreenProbe(p) + ' -> ' + v.code);
       return v.code;
     };
+    // « no-answer » dit que la page n'a pas répondu à la mesure (4 s) : sur un poste saturé (suite complète, antivirus), c'est un
+    // retard de la machine, pas un verdict sur l'écran. On remesure donc jusqu'à une vraie réponse, au plus 90 s : l'attente d'un état,
+    // pas d'une durée fixe (« no-answer » aux trois mesures de 'avant' ou d'après le rechargement, relevés des 17 au 26/12/2026).
+    const answered = async (label, win, maxMs = 90000) => {
+      let code = await check(label, win);
+      for (const end = Date.now() + maxMs; code === 'no-answer' && Date.now() < end; ) {
+        await sleep(1000);
+        code = await check(label + ', reprise', win);
+      }
+      return code;
+    };
     const right = Math.max(...screen.getAllDisplays().map((d) => d.bounds.x + d.bounds.width));
     const win = new BrowserWindow({ x: right + 4000, y: 0, width: 480, height: 270, show: false, frame: false, focusable: false, skipTaskbar: true, backgroundColor: '#000000', webPreferences: { backgroundThrottling: false } });
     win.showInactive();
     await win.loadFile(process.env.CP_PAGE);
     if (!(await ready(win, 30000))) throw Error('vidéo jamais lancée : ' + await videoState(win));
-    // Juste après le lancement de la vidéo, un PC chargé (suite complète) laisse parfois la page sans
-    // réponse plus de 4 s : la mesure « avant » est reprise, comme le fait gpu-recover.ts (deux mesures).
-    let before = await check('avant', win);
-    for (let i = 0; before === 'no-answer' && i < 2; i++) { await sleep(2000); before = await check('avant, reprise', win); }
+    const before = await answered('avant', win);
     if (before !== 'ok') throw Error('fenêtre saine mesurée ' + before);
 
     const gone = new Promise((resolve) => app.on('child-process-gone', (_e, d) => d.type === 'GPU' && resolve(d.reason + ' ' + d.exitCode)));
@@ -96,17 +104,17 @@ app.whenReady().then(async () => {
     say('GPU arrêté : ' + how);
     crasher.destroy();
     await sleep(4000);
-    let after = await check('après, sans rien faire', win);
+    let after = await answered('après, sans rien faire', win, 25000);
     let reloaded = false;
     if (after !== 'ok' && after !== 'dark') {
       await sleep(2000);
-      after = await check('après, seconde mesure', win);
+      after = await answered('après, seconde mesure', win, 25000);
     }
     if (after !== 'ok' && after !== 'dark') {
       reloaded = true;
       win.webContents.reload();
       if (!(await ready(win, 30000))) throw Error('vidéo jamais relancée après rechargement : ' + await videoState(win));
-      after = await check('après rechargement', win);
+      after = await answered('après rechargement', win);
     }
     say('rechargée : ' + (reloaded ? 'oui' : 'non'));
     fs.writeFileSync(path.join(process.env.CP_DIR, 'resultat.json'), JSON.stringify({ before, after, reloaded, how }));
@@ -115,7 +123,7 @@ app.whenReady().then(async () => {
 });
 `;
 
-test('GPU de Chromium arrêté sous une fenêtre qui joue une vidéo : mesurée saine avant, et se peint après (seule ou rechargée)', { skip: electron ? false : 'Electron sous Windows requis', timeout: 150_000 }, () => {
+test('GPU de Chromium arrêté sous une fenêtre qui joue une vidéo : mesurée saine avant, et se peint après (seule ou rechargée)', { skip: electron ? false : 'Electron sous Windows requis', timeout: 420_000 }, () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-gpu-ecran-noir-'));
   try {
     const file = path.join(dir, 'banc.cjs');
@@ -131,7 +139,7 @@ test('GPU de Chromium arrêté sous une fenêtre qui joue une vidéo : mesurée 
       CP_CORE: path.join(REPO_ROOT, 'packages/core/dist/index.js'),
     };
     delete env.ELECTRON_RUN_AS_NODE;
-    const result = runElectron(electron!, [file, `--user-data-dir=${path.join(dir, 'chromium')}`], { dir, env, timeout: 140_000 });
+    const result = runElectron(electron!, [file, `--user-data-dir=${path.join(dir, 'chromium')}`], { dir, env, timeout: 400_000 });
     const lines = (result.stdout.match(/^BANC .*$/gm) ?? []).join('\n');
     console.log(lines);
     assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);

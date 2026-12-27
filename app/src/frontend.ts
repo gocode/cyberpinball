@@ -1913,7 +1913,7 @@ function surprisePlayable(table: TableEntry): boolean {
 }
 const surpriseCatalog = player.service('surprise-catalog', () => createSurpriseCatalog({
   dataDir: player.dir(), guest: () => guest.active, playable: surprisePlayable,
-  collections: () => collections.list().map((c) => ({ id: c.id, tables: c.tables.map((table) => table.id) })),
+  collections: () => collections.all().map((c) => ({ id: c.id, tables: c.tables.map((table) => table.id) })), // masquées comprises : leur exclusion du tirage vaut toujours
   wheel: (table) => medias?.wheel(table),
   changed: () => { surprise.cancel(); broadcast(); },
 }));

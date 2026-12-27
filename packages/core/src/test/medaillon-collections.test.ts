@@ -55,6 +55,9 @@ function fakeCollections() {
     chosen,
     menu: {
       list: () => list,
+      all: () => list,
+      hidden: () => false,
+      locked: () => false,
       current: () => list.find((c) => c.id === active)!,
       choose: (id: string, opened?: () => void) => {
         chosen.push(id);
