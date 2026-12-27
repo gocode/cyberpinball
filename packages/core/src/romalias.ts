@@ -98,6 +98,17 @@ export function withoutAlias(text: string, alias: string): string {
 
 const HISTORIC = new Map(HISTORIC_ROM_ALIASES.map(([alias, rom]) => [alias.toLowerCase(), rom]));
 
+/** Pour le diagnostic, conserver les noms demandés, même si plusieurs alias désignent la même archive. */
+export function tableRomTargets(folder: string, roms: readonly string[]): { requested: string; target: string }[] {
+  let lines: AliasLine[] = [];
+  try {
+    if (fs.statSync(path.join(folder, 'pinmame', 'roms')).isDirectory()) lines = readTableAliases(folder).lines;
+  } catch {
+    // Pas de ROM à côté de la table : le dossier PinMAME commun, sans alias.txt de la table.
+  }
+  return roms.map((requested) => ({ requested, target: aliasFor(lines, requested)?.rom ?? requested }));
+}
+
 /**
  * Les jeux que PinMAME charge vraiment pour la table : chaque ROM demandée par le script, remplacée
  * par son alias de <table>\pinmame\alias.txt (le plugin ne le lit que si <table>\pinmame\roms
@@ -107,13 +118,7 @@ const HISTORIC = new Map(HISTORIC_ROM_ALIASES.map(([alias, rom]) => [alias.toLow
  * de la table et qu'une autre y est, les présentes passent devant.
  */
 export function loadedRoms(folder: string, roms: readonly string[]): string[] {
-  let lines: AliasLine[] = [];
-  try {
-    if (fs.statSync(path.join(folder, 'pinmame', 'roms')).isDirectory()) lines = readTableAliases(folder).lines;
-  } catch {
-    // Pas de ROM à côté de la table : le dossier PinMAME commun, sans alias.txt de la table.
-  }
-  const loaded = [...new Set(roms.map((r) => aliasFor(lines, r)?.rom ?? r))];
+  const loaded = [...new Set(tableRomTargets(folder, roms).map((entry) => entry.target))];
   const here = (r: string) => fs.existsSync(path.join(folder, 'pinmame', 'roms', `${r}.zip`));
   if (loaded.length < 2 || here(loaded[0]!)) return loaded;
   const present = loaded.filter(here);
