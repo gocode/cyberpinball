@@ -40,3 +40,22 @@ test('DOF rejects unsupported, negative, fractional or truncated groups', () => 
   }
   assert.equal(combineDofBlocks(5, 1, 2), undefined);
 });
+
+test('DOF launch preserves inherited locks across mechanical, lamp and matrix groups', () => {
+  const mechanics = 0b001111, lamps = 0b010000, matrix = 0b100000;
+  const lights = lamps | matrix, all = mechanics | lights;
+  for (let inherited = 0; inherited <= all; inherited++) {
+    for (const motor of [0, 1, 2, 4, 8, mechanics]) {
+      for (const lighting of [0, lamps, matrix, lights]) {
+        const expected = inherited | motor | lighting;
+        const session = combineDofBlocks(all, inherited, motor, lighting);
+        assert.equal(session, expected);
+        assert.equal(combineDofBlocks(all, session!, 0), expected);
+        for (const scope of [mechanics | lamps, mechanics | matrix]) {
+          assert.equal(combineDofBlocks(scope, inherited, motor, lighting),
+            (expected & ~scope) ? undefined : expected);
+        }
+      }
+    }
+  }
+});
