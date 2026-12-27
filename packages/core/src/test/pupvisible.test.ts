@@ -332,7 +332,7 @@ test('pendant la partie, aucune fenêtre de Cyber Pinball ne reste au-dessus des
   // closeTopmostWindows, ce qui arrête aussi son suivi. rythme.ts : Diapason, le jeu de rythme, posé
   // sur les écrans du menu ; closeTopmostWindows ferme ses fenêtres, et le jeu avec (son playfield fermé).
   // creator-passkey.ts : la demande de clé d'accès d'un créateur, ouverte au menu ; fermée, elle vaut un renoncement.
-  assert.deepEqual(topmost, ['acquire-window.ts', 'creator-passkey.ts', 'game-notice.ts', 'game-recording.ts', 'in-game-menu.ts', 'pointer-fallback.ts', 'remote-pointer.ts', 'root-access.ts', 'rythme.ts'],'toute fenêtre au premier plan doit être fermée par closeTopmostWindows avant la partie');
+  assert.deepEqual(topmost, ['acquire-window.ts', 'creator-passkey.ts', 'didacticiel-partie.ts', 'game-notice.ts', 'game-recording.ts', 'in-game-menu.ts', 'pointer-fallback.ts', 'remote-pointer.ts', 'root-access.ts', 'rythme.ts'],'toute fenêtre au premier plan doit être fermée par closeTopmostWindows avant la partie');
   // Seule exception : le témoin de l'enregistrement d'une partie, voulu au-dessus de VPX. Il ne couvre
   // qu'un coin du plateau (420 × 72 pour 1080 px), naît après closeTopmostWindows, ignore la souris,
   // n'apparaît pas dans la capture, et disparaît à la fin de l'enregistrement.
@@ -362,6 +362,13 @@ test('pendant la partie, aucune fenêtre de Cyber Pinball ne reste au-dessus des
   assert.match(menu, /for \(const sw of closing\.windows\) if \(!sw\.win\.isDestroyed\(\)\) sw\.win\.close\(\);/);
   assert.ok(front.indexOf('  closeTopmostWindows();') < front.indexOf('inGameMenu.arm('), 'le menu n’est guetté qu’après closeTopmostWindows');
   assert.ok(front.indexOf('const onPlaying = () => {') < front.indexOf('inGameMenu.arm('), 'guetté une fois la table à l’écran');
+  // Quatrième exception : la leçon de la partie (didacticiel-partie.ts), même règle que les réglages en
+  // partie : VPX en pause dessous, absente de la capture, fermée au plus tard à la fin de la partie.
+  const lesson = fs.readFileSync(path.join(SOURCES, 'didacticiel-partie.ts'), 'utf8');
+  assert.match(lesson, /setContentProtection\(true\)/);
+  assert.match(lesson, /stop\(\) \{[\s\S]*?card\.close\(\);\s+closeWindow\(\);/);
+  assert.ok(front.indexOf('const onPlaying = () => {') < front.indexOf('gameLesson.start('), 'la leçon ne naît qu’une fois la table à l’écran');
+  assert.ok(front.indexOf('gameLesson.start(') < front.indexOf('gameLesson.stop()'), 'la leçon est fermée à la fin de la partie');
   const frontend = frontendSource();
   const close = frontend.indexOf('  closeTopmostWindows();');
   const launch = frontend.indexOf('launchVpx({');

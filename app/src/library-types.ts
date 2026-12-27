@@ -397,6 +397,8 @@ export type UiAction =
   | { type: 'editor-result'; index: number }
   | { type: 'drop'; paths: string[] }
   | { type: 'key'; code: string }
+  /** Une sortie de la carte du didacticiel, cliquée (didacticiel.js) : « Plus tard » ou « Ne plus afficher ». */
+  | { type: 'lesson'; choice: 'later' | 'never' }
   /** Bouton « ‹ Retour » de l'en-tête : comme Exit, sans redescendre au bas de la liste. */
   | { type: 'back' }
   /** Roue dentée du menu : menu et configuration, quels que soient les boutons. */

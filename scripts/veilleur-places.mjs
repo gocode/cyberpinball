@@ -88,6 +88,92 @@ export function placesEnAttenteDeJetons(dir, { saufPid = process.pid } = {}) {
   return branches;
 }
 
+/**
+ * Une attente de jetons se rafraîchit dans sa place (`vu`) au plus tard après ce délai : au-delà de ATTENTE_FRAICHE_MS sans
+ * rafraîchissement (processus figé, ou ancien code qui ne la rafraîchit pas), elle ne fait plus attendre les autres.
+ */
+export const ATTENTE_RAFRAICHIE_MS = 30_000;
+export const ATTENTE_FRAICHE_MS = 3 * 60_000;
+/** Au-delà, une attente notée par l'ancien code (jamais rafraîchie) ne fait plus attendre personne : processus sans doute figé. */
+export const ATTENTE_ANCIENNE_MS = 2 * 60 * 60_000;
+
+/**
+ * Les branches qui tiennent une place et demandent des jetons depuis avant `depuis` (ms) : elles passent d'abord, dans
+ * l'ordre de leur demande (`demandeDepuis`, à défaut `attendDepuis`). Le 27/12/2026, didacticiel attendait des jetons
+ * depuis 18 h 53 en tenant une place ; pilotage-nouvelle-version, arrivée après elle, les a pris à 19 h 18 (la première
+ * qui regarde les prend) : 37 min d'attente, et une place de moins pour le train pendant tout ce temps.
+ */
+export function attentesPlusAnciennes(dir, depuis, { saufPid = process.pid, now = Date.now(), fraicheMs = ATTENTE_FRAICHE_MS, env = process.env } = {}) {
+  let noms = [];
+  try {
+    noms = fs.readdirSync(dir).filter((f) => /^suite-\d+\.lock$/.test(f));
+  } catch {
+    return [];
+  }
+  // La place de la branche pour qui travaille ce processus (ses tests relancés à part) : jamais devant elle-même.
+  const sienne = env[PLACE_ENV] ? path.resolve(env[PLACE_ENV]) : undefined;
+  const avant = [];
+  for (const nom of noms) {
+    if (sienne && path.resolve(dir, nom) === sienne) continue;
+    const j = readJson(path.join(dir, nom));
+    if (j?.attend !== 'jetons' || !j.pid || j.pid === saufPid) continue;
+    const demande = date(j.demandeDepuis, date(j.attendDepuis, Infinity));
+    // Une attente notée par le code d'avant le 27/12/2026 (ni `vu` ni `demandeDepuis`) n'est jamais rafraîchie, mais ce code
+    // retire `attend` dès qu'il a ses jetons : vivante, elle attend vraiment (jusqu'à ATTENTE_ANCIENNE_MS). Le 27/12/2026 à
+    // 20 h 11, des contrôles arrivés après elles ont pris les 6 jetons libres devant deux branches qui attendaient en tenant
+    // une place depuis 19 h 36 et 19 h 39, toutes sur ce code : le nouveau doit leur céder aussi pendant la transition.
+    const ancien = j.vu === undefined && j.demandeDepuis === undefined;
+    const vu = ancien ? (now - demande <= ATTENTE_ANCIENNE_MS ? now : 0) : date(j.vu, 0);
+    if (demande < depuis && now - vu <= fraicheMs && alive(j.pid)) avant.push({ branche: j.branche ?? `processus ${j.pid}`, demande });
+  }
+  return avant.sort((a, b) => a.demande - b.demande).map((a) => a.branche);
+}
+
+/**
+ * Les branches qui attendent une place de vérification, chacune son tour : <coordination>/places-attente/<pid>.json,
+ * { pid, branche, depuis, vu }, noté par prendrePlace (avant-fusion.mjs) tant qu'elle attend, rafraîchi toutes les 30 s,
+ * retiré dès la place prise. Avant, la place libérée allait à la première qui regardait (toutes les 10 s) : le 27/12/2026
+ * à 21 h 07, les deux places rendues sont allées à borne-veilleur et a-toi-guide-decision, devant cinq vérifications qui
+ * attendaient depuis plus longtemps (jetons-ordre depuis 20 h 24).
+ */
+export const DOSSIER_ATTENTES_PLACE = 'places-attente';
+
+/** Note (ou rafraîchit) l'attente d'une place de ce processus ; rend le fichier. */
+export function noterAttentePlace(dir, { branche, depuis, now = Date.now() }) {
+  const rep = path.join(dir, DOSSIER_ATTENTES_PLACE);
+  fs.mkdirSync(rep, { recursive: true });
+  const file = path.join(rep, `${process.pid}.json`);
+  writeJson(file, { pid: process.pid, branche, depuis: new Date(depuis).toISOString(), vu: new Date(now).toISOString() });
+  return file;
+}
+
+/**
+ * Les branches qui attendent une place depuis avant `depuis` (ms), dans leur ordre. Une attente dont le processus est mort
+ * est effacée ; une qui n'est plus rafraîchie (processus figé) ne fait attendre personne.
+ */
+export function attentesPlaceAvant(dir, depuis, { saufPid = process.pid, now = Date.now(), fraicheMs = ATTENTE_FRAICHE_MS } = {}) {
+  const rep = path.join(dir, DOSSIER_ATTENTES_PLACE);
+  let noms = [];
+  try {
+    noms = fs.readdirSync(rep).filter((f) => f.endsWith('.json'));
+  } catch {
+    return [];
+  }
+  const avant = [];
+  for (const nom of noms) {
+    const file = path.join(rep, nom);
+    const j = readJson(file);
+    if (!j?.pid || j.pid === saufPid) continue;
+    if (!alive(j.pid)) {
+      fs.rmSync(file, { force: true });
+      continue;
+    }
+    const rang = date(j.depuis, Infinity);
+    if (rang < depuis && now - date(j.vu, 0) <= fraicheMs) avant.push({ branche: j.branche ?? `processus ${j.pid}`, rang });
+  }
+  return avant.sort((a, b) => a.rang - b.rang).map((a) => a.branche);
+}
+
 /** Le train a-t-il repris la place de ce processus ? Rend le verrou qui l'a remplacée, ou undefined. */
 export function placePerdue() {
   if (!tenue) return undefined;

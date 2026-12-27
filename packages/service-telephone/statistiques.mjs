@@ -44,7 +44,7 @@ export const STATS_MENUS = [
   'vpx-settings', 'other-vpx', 'vpx-trial', 'vision3d', 'anaglyph', 'vr', 'vr-calibrate', 'vr-controllers',
   'vr-mirror', 'vr-audio', 'controls', 'phone-remote', 'dmd-screen', 'menu-dmd', 'dmd-color',
   'fulldmd-backdrop', 'front-grille', 'hardware-dmd', 'dof', 'switch-player', 'desktop', 'explorer', 'dedicated', 'startup',
-  'start-relaunch', 'guest-mode', 'search', 'updates', 'news', 'feedback', 'follow', 'terms', 'community',
+  'start-relaunch', 'guest-mode', 'search', 'updates', 'news', 'apprendre', 'tutorials', 'feedback', 'follow', 'terms', 'community',
   'backups', 'media-import', 'rom-migration', 'quit', 'relaunch', 'sleep', 'restart', 'shutdown',
   'systeme-racine',
 ];

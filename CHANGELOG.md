@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.83 · 2026-12-28
+
+- DudesCab en mode MX : une grande image de LED envoyée lentement mais régulièrement n'est plus coupée au bout de 800 ms, ce qui éteignait les animations du front-end. Au lancement d'une partie, l'envoi en cours se termine et les LED s'éteignent avant que la carte soit rendue à DOF. Si la carte ne répond vraiment plus, le journal dit où l'envoi s'est arrêté. Merci à lechable472-cloud pour cette contribution (PR 38).
+- Un didacticiel montre les gestes cachés, boutons dessinés à l'appui. Sur la roue, les deux MagnaSave ensemble ouvrent les réglages de la roue ; en partie, le même geste ouvre ceux de la table (position du DMD, volumes, règles), et la partie attend pendant l'explication. « Plus tard » le fait revenir la fois suivante, « Ne plus afficher » (Retour ou Exit maintenu une seconde) le retire, et faire le geste suffit à le terminer. Une borne sans MagnaSave voit Crédit et Start.
+- « Revoir les didacticiels », dans Aide et infos > Commandes et didacticiels, montre de nouveau ces gestes.
+
 ### 0.3.1-essai.82 · 2026-12-27
 
 - Les collections que Cyber Pinball fait seul (Favoris, Récentes, Jamais jouées, Avec mes amis en ligne, types de jeu, fabricants, décennies) se masquent une à une, par famille ou toutes à la fois : Menu système > Tables > Collections > « Collections automatiques… ». Toutes les tables et tes collections restent. Demandé par DjcydNico.

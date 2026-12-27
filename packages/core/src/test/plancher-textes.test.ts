@@ -133,6 +133,14 @@ const DEVELOPER_SHEETS = new Set(['fallback-demo.css']);
 // Le fronton fabriqué (fronton-fabrique.css) : image 1920 × 1080 capturée hors écran, vérifiée par demo-fronton-fabrique.ps1.
 // Jouer à plusieurs (local-board.css) : dessiné sur 1 920 px puis mis à l'échelle du fronton (local-board.js).
 const SCALED_SHEETS = new Set(['guide.css', 'schema-image.css', 'fronton-fabrique.css', 'local-board.css']);
+/**
+ * Textes d'un dessin SVG à viewBox : leurs px sont des unités du dessin, qui grandit avec sa carte. L'échelle
+ * est sa largeur à 1080 sur celle du viewBox, et le plancher de 20 px s'y mesure. Didacticiel (didacticiel.js) :
+ * carte de 960, moins ses marges (2 × 44) et ses bords (2 × 2), pour un viewBox de 912.
+ */
+const DRAWING_TEXTS: Record<string, { selector: RegExp; scale: number }> = {
+  'didacticiel.css': { selector: /^#didacticiel svg /, scale: 868 / 912 },
+};
 
 // Un corps en px fixes ne suit pas l'écran : 16 px restent 16 px en 4K (8 px de référence). Le
 // bandeau de « Récupérer » (acquire.css), plus ancien que le design system, gardait ainsi des
@@ -142,6 +150,9 @@ test('feuilles : aucun corps de texte en px fixes (ils ne suivent pas la taille 
   for (const file of fs.readdirSync(RENDERER).filter((f) => f.endsWith('.css') && !DEVELOPER_SHEETS.has(f) && !SCALED_SHEETS.has(f))) {
     for (const [, selector, body] of css(file).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       for (const [, value] of body!.matchAll(/(?:^|;)\s*font(?:-size)?:\s*([^;]+?)\s*(?:;|$)/gm)) {
+        const drawing = DRAWING_TEXTS[file];
+        const units = drawing?.selector.test(selector!.trim()) ? /^([0-9.]+)px$/.exec(value!) : null;
+        if (units && Number(units[1]) * drawing!.scale >= 20) continue;
         if (/(?:^|[\s(])[0-9.]+px\b/.test(value!)) offenders.push(`${file} ${selector!.trim().replace(/\s+/g, ' ')} : ${value}`);
       }
     }

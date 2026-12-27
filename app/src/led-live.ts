@@ -19,7 +19,7 @@
 // (animations du front-end) et « test » (outil de configuration, passe devant).
 
 import * as dgram from 'node:dgram';
-import { isDudesCabMx, type DudesCabMxLeds, type DudesCabMxLink } from './led-dudescab-mx';
+import { DudesCabMxMuteError, isDudesCabMx, type DudesCabMxLeds, type DudesCabMxLink } from './led-dudescab-mx';
 import {
   ARTNET_PORT,
   LED_ALL,
@@ -511,7 +511,8 @@ export function createLedService(options: LedServiceOptions = {}): LedService {
     generation++;
     if (resumeTimer) clearTimeout(resumeTimer);
     resumeTimer = undefined;
-    while (sending) await sleep(5);
+    // DudesCab MX : son canal range l'extinction derrière la commande en cours, elle-même bornée.
+    while (sending && !mx) await sleep(5);
     await switchOff();
     await closeLink();
     if (state !== 'closed') setState('closed');
@@ -562,7 +563,7 @@ export function createLedService(options: LedServiceOptions = {}): LedService {
       frames++;
     } catch (e) {
       if (g !== generation) return;
-      const led = e instanceof LedError ? e : new LedError('io', t('La liaison avec les LED s’est interrompue : {reason}', { reason: (e as Error).message }), (e as Error).message);
+      const led = e instanceof LedError ? e : new LedError('io', t('La liaison avec les LED s’est interrompue : {reason}', { reason: (e as Error).message }), e instanceof DudesCabMxMuteError ? e.detail : (e as Error).message);
       log(`LED : ${led.code} : ${led.detail ?? led.message}`);
       await closeLink();
       setState('error', { code: led.code, message: led.message });
@@ -582,7 +583,7 @@ export function createLedService(options: LedServiceOptions = {}): LedService {
     if (timer) clearInterval(timer);
     timer = undefined;
     let waited = 0;
-    while (sending && waited < 1000) {
+    while (sending && !mx && waited < 1000) {
       await sleep(5);
       waited += 5;
     }

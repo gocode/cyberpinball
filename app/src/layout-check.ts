@@ -241,6 +241,10 @@ const SCRIPT = /* i18n-ignore : script de page, du code ; ses constats vont au r
         const c = cover.getBoundingClientRect(), hidden = onA ? vb : va;
         const inside = (r) => hidden.left >= r.left - T && hidden.right <= r.right + T && hidden.top >= r.top - T && hidden.bottom <= r.bottom + T;
         if (inside(c)) continue;
+        // Le voile de cette fenêtre (son frère posé avant elle) éteint déjà tout le texte : ce qui dépasse
+        // de la carte est l'arrière-plan, pas une coupure (carte d'un didacticiel au bureau, 27/12/2026).
+        const veil = layerOver(top, bottom, x, y);
+        if (veil && inside(veil.getBoundingClientRect())) continue;
         // Un calque opaque plus large, entre les deux, le cache déjà en entier : la ligne choisie
         // (fond vert) d'un écran plein passe sur la roue du menu, que l'écran lui-même recouvre.
         let whole = false;

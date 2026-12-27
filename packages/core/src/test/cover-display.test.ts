@@ -40,6 +40,8 @@ test('chaque module qui crée une fenêtre la fait couvrir son écran par coverD
     'game-recording.ts': [/show: false,\s+width: 320,/, /transparent: true,[\s\S]*?\.\.\.windowRect\(bounds\)/],
     'game-notice.ts': [/gameNoticeBounds\(/, /transparent: true,[\s\S]*?\.\.\.windowRect\(bounds\)/],
     'in-game-menu.ts': [/menuScreens\(/, /transparent: true,[\s\S]*?\.\.\.windowRect\(screen\.bounds\)/],
+    // La leçon de la partie : carte transparente posée sur la zone du plateau, reposée à sa place si elle en est amputée.
+    'didacticiel-partie.ts': [/windowRect\(g\.place\.zone\)/, /transparent: true,/, /keepOverlayOnScreen\(w, rect\)/],
     // Le pointeur du téléphone : calque transparent posé sur la fenêtre « Récupérer », qui couvre déjà son écran.
     'remote-pointer.ts': [/parent,/, /transparent: true,/, /overlayContent\(win, parent\)/],
     // Le pointeur de Cyber Pinball, dessiné quand Windows ne montre pas le sien : petite flèche transparente à sa taille.

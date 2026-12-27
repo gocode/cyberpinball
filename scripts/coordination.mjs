@@ -31,6 +31,8 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
+delete process.env.PSModulePath; // hérité de PowerShell 7, il prive Windows PowerShell 5.1 de Get-FileHash (powershell-propre.test.ts)
+
 export const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const BASE = 'proto/ecrans';
 /** Une fusion prévue dans ce délai est attendue par la publication groupée. */

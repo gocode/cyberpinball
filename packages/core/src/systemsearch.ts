@@ -118,6 +118,7 @@ const ENTRY_KEYWORDS: Partial<Record<SystemEntryId, () => string>> = {
   updates: () => t('version mettre à jour préversion'),
   feedback: () => t('bug problème idée proposition signaler'),
   controls: () => t('aide boutons touches'),
+  tutorials: () => t('tutoriel geste apprendre astuce'),
   'player-name': () => t('nom pseudo'),
   account: () => t('mot de passe code de récupération transférer'),
   'account-delete': () => t('effacer supprimer compte'),

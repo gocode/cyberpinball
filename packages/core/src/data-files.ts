@@ -198,7 +198,9 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   // Dernière entrée choisie du Menu système : plus écrite depuis le 13/12/2026 (il s'ouvre toujours sur « Tables »),
   // gardée ici pour les bornes qui l'ont encore.
   machine('menu-systeme.json', SETTINGS),
+  // Relu une fois par didacticiel.ts, plus écrit depuis le 27/12/2026.
   machine('astuce-reglages-partie.json', SETTINGS),
+  machine('didacticiels.json', SETTINGS),
 
   // ----- Borne : caches, journaux, brouillons -----
   machine('cache/'),

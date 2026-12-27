@@ -29,14 +29,16 @@ import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   APRES_TESTS_MS, DUREE_FUSION_MS, REPO, BASE, announce, coordinationDir, currentBranch, estReparation, expectedSuiteMs, git, lockHolder,
-  markTrainWaiting, readDurations, readFlaky, recordDuration, sleep, trainWaiting, tryLock, withdraw, workFingerprint, writeCertificate, writeJson,
+  markTrainWaiting, readDurations, readFlaky, readJson, recordDuration, sleep, trainWaiting, tryLock, withdraw, workFingerprint, writeCertificate, writeJson,
 } from './coordination.mjs';
 import { TEST_TIMEOUT_MS, printControles, rerunAlone, runControles, runSerie } from './controles.mjs';
 import { GENRES, avertissementsLents, lireDurees } from './durees-tests.mjs';
 import { shortReport, totals } from './sortie-tests.mjs';
 import { changedFiles, collectTests, testsDeBranche } from './verifier.mjs';
 import { ensureElectron } from './tests-node.mjs';
-import { RETARD_FIGE_MS, noterPlace, pidsAvecJetons, placeFigee, rendrePlace, reprendrePlaceFigee } from './veilleur-places.mjs';
+import {
+  ATTENTE_RAFRAICHIE_MS, RETARD_FIGE_MS, attentesPlaceAvant, noterAttentePlace, noterPlace, pidsAvecJetons, placeFigee, rendrePlace, reprendrePlaceFigee,
+} from './veilleur-places.mjs';
 
 const hhmm = (d) => new Date(d).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' });
 const iso = (ms) => new Date(ms).toISOString();
@@ -65,8 +67,59 @@ export function placeGardee() {
     garde.release = garde.file = undefined;
     release?.();
   };
+  /**
+   * Le train qui se relance (outillage changé) passe sa place au nouveau, sans la rendre entre les deux : le 27/12/2026 à
+   * 19 h 39, rendue à la relance, une branche l'a prise huit secondes plus tard, et le lot suivant a attendu la fin de sa
+   * vérification. `annoncer()` avant de lancer le nouveau train : la variable PLACE_TRAIN_ENV, qu'il hérite, la lui
+   * désigne. `passer(pid)` ensuite : la place est notée à son PID, l'ancien ne la libère plus à sa sortie.
+   */
+  garde.annoncer = (env = process.env) => {
+    if (!garde.file || readJson(garde.file)?.pid !== process.pid) return false;
+    env[PLACE_TRAIN_ENV] = JSON.stringify({ file: garde.file, pid: process.pid });
+    return true;
+  };
+  garde.passer = (pid, env = process.env) => {
+    delete env[PLACE_TRAIN_ENV];
+    const file = garde.file;
+    const held = file && readJson(file);
+    if (pid && held?.pid === process.pid) writeJson(file, { ...held, pid, passeePar: process.pid, maj: iso(Date.now()) });
+    // Déjà reprise par le nouveau train, ou notée à son nom : passée. Sinon (pas de nouveau train) : rendue.
+    const passee = Boolean(pid && file) && readJson(file)?.pid === pid;
+    garde.rendre(); // ne retire le verrou que s'il est encore au nôtre
+    return passee;
+  };
+  /** Le nouveau train reprend la place que l'ancien lui a passée (publication-groupee.mjs, au lancement). Rend true s'il la tient. */
+  garde.reprendre = (dir, env = process.env) => {
+    let passe;
+    try {
+      passe = JSON.parse(env[PLACE_TRAIN_ENV] ?? '');
+    } catch {
+      passe = undefined;
+    }
+    delete env[PLACE_TRAIN_ENV];
+    const file = passe?.file && suiteSlots(dir).find((f) => path.resolve(f) === path.resolve(passe.file));
+    if (!file) return false;
+    // Encore au nom de l'ancien (il ne l'a pas encore notée au nôtre), ou déjà au nôtre ; prise par une branche : perdue.
+    const held = readJson(file);
+    if (!held || (held.pid !== process.pid && held.pid !== passe.pid)) return false;
+    writeJson(file, { ...held, pid: process.pid, maj: iso(Date.now()) });
+    const release = () => {
+      process.off('exit', release);
+      try {
+        if (readJson(file)?.pid === process.pid) fs.rmSync(file, { force: true });
+      } catch {
+        // Tenu à l'instant par un autre processus : le verrou d'un PID mort se libère seul.
+      }
+    };
+    process.once('exit', release);
+    Object.assign(garde, { file, release });
+    return true;
+  };
   return garde;
 }
+
+/** Posée par le train qui se relance, héritée par le nouveau : la place qu'il lui passe ({ file, pid }). */
+export const PLACE_TRAIN_ENV = 'CYBERPINBALL_PLACE_TRAIN';
 
 /**
  * Attend une place de vérification et rend sa libération. Le train passe avant les branches : tant qu'il attend (marqueur
@@ -79,10 +132,13 @@ export function placeGardee() {
  * `garde` (le train, placeGardee) : la place prise reste au train après la vérification, et la suivante la réutilise.
  * `veilleur` (essais) : { graceMs, retardMs }.
  */
-export async function prendrePlace({ dir, branche, expected, train = false, say = () => {}, note = () => {}, pause = 10_000, veilleur = {}, place: aRemplir, garde }) {
-  const options = { dir, branche, expected, train, say, note, pause, veilleur };
+export async function prendrePlace({ dir, branche, expected, train = false, say = () => {}, note = () => {}, pause = 10_000, veilleur = {}, place: aRemplir, garde, depuis }) {
   const slots = suiteSlots(dir);
   const debut = Date.now();
+  // Le rang de la branche parmi celles qui attendent une place (veilleur-places.mjs, attentesPlaceAvant) : celui de sa
+  // première demande, gardé quand le train lui reprend sa place (elle n'a rien fait pour la perdre).
+  const rang = depuis ?? debut;
+  const options = { dir, branche, expected, train, say, note, pause, veilleur, depuis: rang };
   // La place gardée par le train, toujours à lui : elle porte la vérification qui commence (branche, fin prévue).
   if (garde?.release) {
     const held = lockHolder(garde.file);
@@ -100,13 +156,33 @@ export async function prendrePlace({ dir, branche, expected, train = false, say 
   let release;
   let told;
   let anormal;
+  let attente;
+  let attenteVue = 0;
+  const retirerAttente = () => {
+    process.off('exit', retirerAttente);
+    if (attente) fs.rmSync(attente, { force: true });
+    attente = undefined;
+  };
   try {
     for (;;) {
       const laisse = !train && trainWaiting(dir, Date.now(), 'place');
+      // Entre branches, chacune son tour : noter sa demande, et ne prendre une place libre que si celles qui attendent
+      // depuis plus longtemps en laissent une (le train passe avant tout le monde, sans file).
+      let devantMoi = [];
+      if (!train) {
+        if (Date.now() - attenteVue >= ATTENTE_RAFRAICHIE_MS) {
+          if (!attente) process.once('exit', retirerAttente);
+          attenteVue = Date.now();
+          attente = noterAttentePlace(dir, { branche, depuis: rang });
+        }
+        devantMoi = attentesPlaceAvant(dir, rang);
+      }
+      const libres = slots.filter((f) => !lockHolder(f)).length;
       let file;
-      if (!laisse) for (file of slots) if ((release = tryLock(file, { branche, finPrevue: iso(Date.now() + expected) }))) break;
+      if (!laisse && devantMoi.length < libres) for (file of slots) if ((release = tryLock(file, { branche, finPrevue: iso(Date.now() + expected) }))) break;
       if (release && train) return garder(file, release);
       if (release) {
+        retirerAttente();
         // La place est notée pour ce processus : si le train la reprend, la branche en attend une autre (jetons-tests.mjs),
         // rangée dans le même objet ; la fonction rendue libère toujours celle qu'elle tient au moment de finir.
         const place = aRemplir ?? {};
@@ -143,14 +219,18 @@ export async function prendrePlace({ dir, branche, expected, train = false, say 
       const holders = slots.map((f) => lockHolder(f)).filter(Boolean);
       const firstEnd = holders.length ? Math.min(...holders.map((h) => (h.finPrevue ? Date.parse(h.finPrevue) : Date.now() + expected))) : Date.now();
       note({ etape: 'attente-suite', finPrevue: iso(Math.max(firstEnd, Date.now()) + expected + DUREE_FUSION_MS) });
-      const key = `${laisse}:${holders.map((h) => h.pid).join(',')}`;
+      const key = `${laisse}:${holders.map((h) => h.pid).join(',')}:${devantMoi.join(',')}`;
       if (told !== key) {
-        say(laisse ? `Le train (ou la réparation de son arrêt) attend une place de vérification : je lui laisse la place (${holders.length} en cours, vers ${hhmm(firstEnd)}).` : `${holders.length} vérifications tournent déjà (${holders.map((h) => h.branche ?? '?').join(', ')}) : attente d'une place, vers ${hhmm(firstEnd)}.`);
+        // Une fin prévue déjà passée (détenteur en retard) ne s'annonce pas comme une heure à venir (27/12/2026 : « vers 18:12 » dit à 18 h 59).
+        const quand = firstEnd > Date.now() ? `vers ${hhmm(firstEnd)}` : `fin prévue dépassée depuis ${hhmm(firstEnd)}, dès que l'une se termine`;
+        const tour = devantMoi.length ? ` ; avant moi, chacun son tour : ${devantMoi.join(', ')}` : '';
+        say(laisse ? `Le train (ou la réparation de son arrêt) attend une place de vérification : je lui laisse la place (${holders.length} en cours, ${quand}).` : `${holders.length} vérifications tournent déjà (${holders.map((h) => h.branche ?? '?').join(', ')}) : attente d'une place, ${quand}${tour}.`);
         told = key;
       }
       await sleep(pause);
     }
   } finally {
+    retirerAttente();
     if (train) markTrainWaiting(dir, false, 'place');
   }
 }

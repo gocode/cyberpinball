@@ -31,6 +31,8 @@ import { compileOnce } from './compilation-faite.mjs';
 import { builtApart, forPublication, lockBuild, PUBLISHED_FILES, stageProblems, VITAL_FILES } from './paquet-application.mjs';
 import { sign, signAll, signatureConfigured } from './signature.mjs';
 
+delete process.env.PSModulePath; // hérité de PowerShell 7, il prive Windows PowerShell 5.1 de Get-FileHash (powershell-propre.test.ts)
+
 const require = createRequire(import.meta.url);
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const stage = path.join(repo, 'build', 'app');

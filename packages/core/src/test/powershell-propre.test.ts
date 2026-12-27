@@ -170,3 +170,37 @@ test('autorisation de Windows refusée : reconnue par son code, pas par un mot',
   assert.equal(check(1223), 'True');
   assert.equal(check(2), 'False', 'fichier introuvable : une erreur, pas un refus');
 });
+
+// ---------------------------------------------------------------------------
+// Windows PowerShell 5.1 ne doit jamais hériter du PSModulePath de PowerShell 7. Le 27/12/2026, la suite lancée
+// depuis pwsh échouait sur « Get-FileHash n'est pas reconnu » : 5.1 chargeait les modules de la 7. Chaque point
+// d'entrée Node qui lance PowerShell retire la variable (5.1 reprend alors la sienne, lue dans le Registre).
+
+/** Un lancement de PowerShell sur ce poste (pas un ordre envoyé par ssh, ni le texte d'un script). */
+const LAUNCH = /\b(?:spawn|spawnSync|exec|execFile|execFileSync|execSync)\(\s*['"`](?:powershell|pwsh)\b|^const \w+ = ['"`].*powershell\.exe['"`];/m;
+const FORGETS = /^delete process\.env\.PSModulePath;/m;
+
+/** Sans la ligne, et pourquoi. */
+const EXEMPT: Record<string, string> = {
+  'scripts/vpx-corrige.mjs': 'le fichier entre dans l’empreinte de VPX corrigé (le toucher recompile tout) ; fabriquer.mjs, qui le charge, retire la variable',
+};
+
+test('chaque point d’entrée qui lance Windows PowerShell oublie le PSModulePath hérité', () => {
+  // L'application : une fois pour tous ses lancements (application et cœur), à son point d'entrée.
+  assert.match(fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'main.ts'), 'utf8'), FORGETS);
+  const found: string[] = [];
+  let launchers = 0;
+  for (const dir of ['scripts', 'interne']) {
+    for (const file of filesIn(path.join(REPO_ROOT, dir), /(?<!\.test)\.[cm]js$/)) {
+      const text = fs.readFileSync(file, 'utf8');
+      const name = path.relative(REPO_ROOT, file).replace(/\\/g, '/');
+      if (!LAUNCH.test(text)) continue;
+      launchers++;
+      if (!FORGETS.test(text) && !(name in EXEMPT)) found.push(`${name} : ajouter « delete process.env.PSModulePath; » après les imports`);
+    }
+  }
+  assert.ok(launchers >= 8, `trop peu de lanceurs reconnus (${launchers})`);
+  assert.deepEqual(found, []);
+  assert.ok(LAUNCH.test("execFile(\n      'powershell.exe',"), 'appel sur plusieurs lignes reconnu');
+  assert.ok(!LAUNCH.test("spawnSync('ssh', ['pincab', 'powershell'])"), 'la borne a son propre environnement');
+});

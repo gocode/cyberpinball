@@ -309,7 +309,9 @@ test('train : chaque vérification passe la place gardée, rendue au rouge, quan
   assert.ok(verifications.length >= 3, verifications.join('\n'));
   for (const v of verifications) assert.match(v, /garde: placeTrain/, `vérification du train sans sa place gardée : ${v}`);
   assert.match(source, /const surRouge = async \(\) => \{[^]*?placeTrain\.rendre\(\);[^]*?reagirAuRouge/, 'rendue au rouge');
-  assert.match(source, /\} finally \{\s*placeTrain\.rendre\(\);/, 'rendue à la sortie du train');
+  // Rendue à la sortie, sauf à la relance : passée au nouveau train (27/12/2026, 19 h 39), rendue si la relance échoue.
+  assert.match(source, /\} finally \{\s*(\/\/[^\n]*\n\s*)*if \(!relance\) placeTrain\.rendre\(\);/, 'rendue à la sortie du train');
+  assert.match(source, /placeTrain\.annoncer\(\);[^]*?relancer\([^]*?placeTrain\.passer\(pid\)[^]*?finally \{[^]*?placeTrain\.passer\(undefined\)/, 'passée au nouveau train à la relance');
 });
 
 test('relance des fichiers en échec : trois à la fois au plus', async () => {

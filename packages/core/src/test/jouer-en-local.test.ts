@@ -42,7 +42,7 @@ test('jouer en local : toute l’Arène part, rubrique et médaillon (21/11/2026
 test('jouer en local : seule la part sociale de la Communauté et de l’Arène part, jamais la mise à jour ni le reste', () => {
   const social = new Set<SystemItemId>([...systemItemsUnder('amis'), ...systemItemsUnder('arene')].filter((id) => !MINE.includes(id)));
   for (const id of LOCAL_PLAY_HIDDEN) assert.ok(social.has(id), `${id} n’est pas social : il ne doit pas disparaître`);
-  for (const id of ['updates', 'news', 'feedback', 'backups', 'downloads', 'phone-remote', 'account', 'player-name', 'avatar', 'country', 'guest-mode'] as const) {
+  for (const id of ['updates', 'news', 'tutorials', 'feedback', 'backups', 'downloads', 'phone-remote', 'account', 'player-name', 'avatar', 'country', 'guest-mode'] as const) {
     assert.ok((SYSTEM_ITEM_IDS as readonly string[]).includes(id), id);
     assert.equal(hiddenInLocalPlay(id, true), false, `${id} reste en jeu local`);
   }

@@ -2409,6 +2409,8 @@ window.cyber.onState((s) => {
     window.CyberWheelScores?.update(s.wheelScores);
     // Les réglages rapides de la roue (wheel-quick.js), ouverts par les deux MagnaSave.
     window.CyberWheelQuick?.update(s.wheelQuick);
+    // La leçon de ce geste (didacticiel.js), au-dessus d'eux.
+    window.CyberLesson?.update(s.lesson);
   }
   // Fond de partie dès que la fenêtre de jeu de VPX s'affiche ; avant, au chargement, chaque
   // écran garde les médias du jeu (le playfield, sa vidéo de chargement et les commandes).

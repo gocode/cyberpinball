@@ -10,7 +10,7 @@ import * as path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readJson, writeJson, TRAIN_ATTEND, TRAIN_ATTEND_PLACE } from './coordination.mjs';
 import { prendrePlace, suiteSlots } from './avant-fusion.mjs';
-import { PLACE_ENV, placeFigee } from './veilleur-places.mjs';
+import { PLACE_ENV, attentesPlusAnciennes, placeFigee } from './veilleur-places.mjs';
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));
 const MIN = 60_000;
@@ -46,6 +46,97 @@ test('placeFigee : cycle après le délai de grâce, figée après le retard, ja
   assert.equal(placeFigee({ ...vieille, progres: iso(now - 5 * MIN) }, { now, attenteMs: 31 * MIN }), undefined, 'des tests il y a 5 min');
   assert.equal(placeFigee({ ...vieille, finPrevue: iso(now - 10 * MIN) }, { now, attenteMs: 31 * MIN }), undefined, 'fin prévue récente');
   assert.equal(placeFigee(undefined, { now }), undefined);
+});
+
+test('attentesPlusAnciennes : les demandes de jetons plus anciennes, vivantes et rafraîchies, dans leur ordre', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'veilleur-ordre-'));
+  const enfants = [detenteur(), detenteur(), detenteur()];
+  try {
+    const now = Date.now();
+    const [a, b, c] = suiteSlots(dir);
+    writeJson(a, { pid: enfants[0].pid, branche: 'claude/deuxieme', attend: 'jetons', demandeDepuis: iso(now - 10 * MIN), vu: iso(now - 20_000) });
+    writeJson(b, { pid: enfants[1].pid, branche: 'claude/premiere', attend: 'jetons', demandeDepuis: iso(now - 30 * MIN), vu: iso(now) });
+    writeJson(c, { pid: enfants[2].pid, branche: 'claude/recente', attend: 'jetons', demandeDepuis: iso(now - MIN), vu: iso(now) });
+    assert.deepEqual(attentesPlusAnciennes(dir, now - 5 * MIN, { now, env: {} }), ['claude/premiere', 'claude/deuxieme'], 'la plus ancienne d abord, jamais une plus récente');
+    assert.deepEqual(attentesPlusAnciennes(dir, now - 60 * MIN, { now, env: {} }), [], 'la demande la plus ancienne ne cède à personne');
+    // Sa propre place (tests relancés à part par la branche qui la tient) : jamais devant elle-même.
+    assert.deepEqual(attentesPlusAnciennes(dir, now, { now, env: { [PLACE_ENV]: b } }), ['claude/deuxieme', 'claude/recente']);
+    // Une attente qui n'est plus rafraîchie (processus figé) ne fait plus attendre personne.
+    writeJson(a, { pid: enfants[0].pid, branche: 'claude/deuxieme', attend: 'jetons', demandeDepuis: iso(now - 10 * MIN), vu: iso(now - 4 * MIN) });
+    writeJson(c, { pid: enfants[2].pid, branche: 'claude/recente', attend: 'jetons', demandeDepuis: iso(now - 4 * MIN), vu: iso(now - 4 * MIN) });
+    assert.deepEqual(attentesPlusAnciennes(dir, now, { now, env: {} }), ['claude/premiere']);
+    // 27/12/2026, 20 h 11 rejoué : l'ancien code (attendDepuis seul) ne rafraîchit pas, mais retire `attend` dès ses jetons
+    // obtenus ; vivante, son attente compte, à son rang, jusqu'à ATTENTE_ANCIENNE_MS.
+    writeJson(c, { pid: enfants[2].pid, branche: 'claude/essai-vpx-legacy-bgfx', attend: 'jetons', attendDepuis: iso(now - 40 * MIN) });
+    assert.deepEqual(attentesPlusAnciennes(dir, now, { now, env: {} }), ['claude/essai-vpx-legacy-bgfx', 'claude/premiere']);
+    writeJson(c, { pid: enfants[2].pid, branche: 'claude/essai-vpx-legacy-bgfx', attend: 'jetons', attendDepuis: iso(now - 3 * 60 * MIN) });
+    assert.deepEqual(attentesPlusAnciennes(dir, now, { now, env: {} }), ['claude/premiere'], 'plus de deux heures : sans doute figée');
+    // Ni une branche qui attend le train, ni un processus mort.
+    writeJson(a, { pid: enfants[0].pid, branche: 'claude/deuxieme', attend: 'train', demandeDepuis: iso(now - 10 * MIN), vu: iso(now) });
+    await new Promise((r) => {
+      enfants[1].once('exit', r);
+      enfants[1].kill();
+    });
+    assert.deepEqual(attentesPlusAnciennes(dir, now, { now, env: {} }), []);
+  } finally {
+    arreter(enfants);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('places chacune son tour (27/12/2026, 21 h 07 rejoué) : la place libérée va à la branche qui l attend depuis le plus longtemps', async () => {
+  // Les deux places rendues à 21 h 07 sont allées aux premières qui regardaient, devant cinq vérifications qui attendaient
+  // depuis plus longtemps : une place libre se prend seulement si les attentes plus anciennes en laissent une.
+  const { DOSSIER_ATTENTES_PLACE, attentesPlaceAvant } = await import('./veilleur-places.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'veilleur-places-ordre-'));
+  const enfants = [detenteur(), detenteur(), detenteur()];
+  const [tenant, ancienne] = enfants;
+  const attentes = path.join(dir, DOSSIER_ATTENTES_PLACE);
+  const sienne = () => (fs.existsSync(attentes) ? fs.readdirSync(attentes).filter((f) => f === `${process.pid}.json`) : []);
+  const rendres = [];
+  try {
+    const now = Date.now();
+    const [p1, p2] = suiteSlots(dir);
+    writeJson(p1, { pid: tenant.pid, since: iso(now), branche: 'claude/borne-veilleur', finPrevue: iso(now + 10 * MIN) });
+    writeJson(p2, { pid: tenant.pid, since: iso(now), branche: 'claude/a-toi-guide-decision', finPrevue: iso(now + 10 * MIN) });
+    fs.mkdirSync(attentes, { recursive: true });
+    const leur = path.join(attentes, `${ancienne.pid}.json`);
+    writeJson(leur, { pid: ancienne.pid, branche: 'claude/jetons-ordre', depuis: iso(now - 40 * MIN), vu: iso(now) });
+    assert.deepEqual(attentesPlaceAvant(dir, now), ['claude/jetons-ordre']);
+    assert.deepEqual(attentesPlaceAvant(dir, now, { now: now + 4 * MIN }), [], 'plus rafraîchie : elle ne fait attendre personne');
+    // Une place libre, une attente plus ancienne : la branche arrivée après attend, le dit, et note sa demande.
+    const dits = [];
+    let rendre;
+    const demande = prendrePlace({ dir, branche: 'claude/recente', expected: MIN, say: (l) => dits.push(l), pause: 20 }).then((r) => (rendre = r));
+    await attendre(300);
+    assert.equal(rendre, undefined, 'la plus ancienne passe d abord');
+    assert.match(dits.join('\n'), /avant moi, chacun son tour : claude\/jetons-ordre/);
+    assert.equal(sienne().length, 1, 'sa demande est notée');
+    // Deux places libres : l'attente plus ancienne en laisse une, la branche la prend sans attendre son tour.
+    fs.rmSync(p2);
+    rendres.push(await avant(demande, 5_000, 'deux places libres pour deux attentes'));
+    assert.equal(sienne().length, 0, 'retirée dès la place prise');
+    assert.equal(suiteSlots(dir).filter((f) => readJson(f)?.pid === process.pid).length, 1);
+    // Le train ne fait pas la file : il prend la place libre même devant une attente plus ancienne.
+    rendres.push(await avant(prendrePlace({ dir, branche: 'train/candidat', expected: MIN, train: true, pause: 20 }), 5_000, 'le train'));
+    // L'attente plus ancienne retirée (place prise, ou processus mort), la suivante passe.
+    for (const r of rendres.splice(0)) r();
+    writeJson(p2, { pid: tenant.pid, since: iso(now), branche: 'claude/a-toi-guide-decision', finPrevue: iso(now + 10 * MIN) });
+    let suivante;
+    const apres = prendrePlace({ dir, branche: 'claude/suivante', expected: MIN, pause: 20 }).then((r) => (suivante = r));
+    await attendre(300);
+    assert.equal(suivante, undefined, 'une place libre, une attente plus ancienne vivante : elle attend');
+    await new Promise((r) => {
+      ancienne.once('exit', r);
+      ancienne.kill();
+    });
+    rendres.push(await avant(apres, 5_000, 'après la mort de la plus ancienne'));
+    assert.equal(fs.existsSync(leur), false, 'attente d un processus mort effacée');
+  } finally {
+    for (const r of rendres) r();
+    arreter(enfants);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('25/12/2026 rejoué : trois branches tiennent les places et attendent le train ; le train en reprend une en quelques instants', async () => {
@@ -215,3 +306,73 @@ test('25/12/2026, 21 h 41 rejoué : le train attend une place, une vérification
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('27/12/2026, 19 h 39 rejoué : le train qui se relance passe sa place au nouveau, aucune branche ne la prend entre les deux', async () => {
+  const { PLACE_TRAIN_ENV, placeGardee } = await import('./avant-fusion.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'veilleur-relance-'));
+  const script = path.join(dir, 'nouveau-train.mjs');
+  // Le nouveau train : il reprend la place dès son lancement (ou après le signal `go`, pour l'autre ordre), puis vit.
+  fs.writeFileSync(script, [
+    "import * as fs from 'node:fs';",
+    `import { placeGardee } from ${JSON.stringify(pathToFileURL(path.join(ICI, 'avant-fusion.mjs')).href)};`,
+    'const [dir, go] = process.argv.slice(2);',
+    'while (go && !fs.existsSync(go)) await new Promise((r) => setTimeout(r, 20));',
+    'const g = placeGardee();',
+    "console.log(g.reprendre(dir) ? 'repris ' + g.file : 'perdu');",
+    'setInterval(() => {}, 1000);',
+  ].join('\n'));
+  const enfants = [];
+  const lancer = (env, go) => {
+    const e = spawn(process.execPath, [script, dir, ...(go ? [go] : [])], { cwd: ICI, env: { ...process.env, ...env }, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    e.sortie = '';
+    e.stdout.on('data', (d) => (e.sortie += d));
+    e.stderr.on('data', (d) => (e.sortie += d));
+    e.fin = new Promise((r) => e.on('exit', r));
+    enfants.push(e);
+    return e;
+  };
+  const voir = async (e, motif) => {
+    for (let i = 0; i < 500 && !motif.test(e.sortie); i++) await attendre(20);
+    assert.match(e.sortie, motif, e.sortie);
+  };
+  try {
+    const slots = suiteSlots(dir);
+    for (const ordre of ['le nouveau reprend avant que l ancien la passe', 'l ancien la passe avant que le nouveau la reprenne']) {
+      const garde = placeGardee();
+      (await prendrePlace({ dir, branche: 'train/candidat', expected: MIN, train: true, pause: 20, garde }))();
+      const env = {};
+      assert.equal(garde.annoncer(env), true, ordre);
+      const go = ordre.startsWith('l ancien') ? path.join(dir, `go-${enfants.length}`) : undefined;
+      const nouveau = lancer(env, go);
+      if (!go) await voir(nouveau, /^repris .*suite-1\.lock$/m);
+      // L'ancien la note au nom du nouveau : il ne la libère plus en sortant.
+      garde.passer(nouveau.pid, env);
+      assert.equal(env[PLACE_TRAIN_ENV], undefined, 'variable retirée');
+      if (go) {
+        fs.writeFileSync(go, '');
+        await voir(nouveau, /^repris .*suite-1\.lock$/m);
+      }
+      assert.equal(readJson(slots[0])?.pid, nouveau.pid, `${ordre} : la place est au nouveau train`);
+      assert.equal(garde.file, undefined, 'l ancien ne la tient plus');
+      // Une branche qui arrive pendant ce temps ne la prend pas : elle prend une autre place.
+      const branche = await avant(prendrePlace({ dir, branche: 'claude/arrivee', expected: MIN, pause: 20 }), 5_000, 'la branche');
+      assert.notEqual(path.basename(placeTenueDe(slots, 'claude/arrivee') ?? ''), 'suite-1.lock');
+      branche();
+      // Le nouveau train s'arrête : la place se libère.
+      nouveau.kill();
+      await nouveau.fin;
+    }
+    // Sans place annoncée (ou reprise par une branche entre-temps), le nouveau train n'en reprend aucune.
+    const seul = lancer({ [PLACE_TRAIN_ENV]: JSON.stringify({ file: slots[0], pid: 1 }) });
+    await voir(seul, /^perdu$/m);
+  } finally {
+    arreter(enfants);
+    await Promise.all(enfants.map((e) => e.fin));
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+/** Le fichier de la place tenue par la branche nommée, ou undefined. */
+function placeTenueDe(slots, branche) {
+  return slots.find((f) => readJson(f)?.branche === branche);
+}

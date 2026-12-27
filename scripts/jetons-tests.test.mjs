@@ -250,6 +250,120 @@ test('interblocage : un train qui attend une place ne prive pas de jetons les br
   }
 });
 
+test('chacun son tour (27/12/2026, 18 h 53 rejoué) : une branche qui demande des jetons après une autre la laisse passer', async () => {
+  // didacticiel tenait une place et attendait 6 jetons depuis 18 h 53 ; pilotage-nouvelle-version, arrivée après elle et
+  // qui en voulait moins, les a pris la première à 19 h 18. Désormais la plus ancienne demande passe d'abord.
+  const base = dossier();
+  const dir = path.join(base, 'jetons');
+  fs.mkdirSync(dir);
+  const ancienne = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', windowsHide: true });
+  const { noterPlace, rendrePlace } = await import('./veilleur-places.mjs');
+  const { suiteSlots } = await import('./avant-fusion.mjs');
+  const [saPlace, maPlace] = suiteSlots(base);
+  const maintenant = Date.now();
+  try {
+    writeJson(saPlace, { pid: ancienne.pid, since: new Date(maintenant - 40 * 60_000).toISOString(), branche: 'claude/didacticiel', attend: 'jetons', attendDepuis: new Date(maintenant - 30 * 60_000).toISOString(), demandeDepuis: new Date(maintenant - 30 * 60_000).toISOString(), vu: new Date(maintenant).toISOString() });
+    // Cette branche tient l'autre place : sa demande, plus récente, attend malgré les 10 jetons libres, et le dit.
+    writeJson(maPlace, { pid: process.pid, since: new Date().toISOString(), branche: 'claude/pilotage' });
+    noterPlace({ file: maPlace, release: () => {} });
+    const dits = [];
+    let obtenu;
+    const demande = prendreJetons({ dir, voulu: 4, max: 10, quoi: 'pilotage', say: (l) => dits.push(l), pause: 20, ...sansParent, train: false }).then((r) => (obtenu = r));
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(obtenu, undefined, 'la plus ancienne demande passe d abord');
+    assert.match(dits.join('\n'), /claude\/didacticiel demande des jetons depuis plus longtemps, chacun son tour/);
+    const marque = JSON.parse(fs.readFileSync(maPlace, 'utf8'));
+    assert.equal(marque.attend, 'jetons');
+    assert.ok(Date.parse(marque.demandeDepuis) >= maintenant, 'sa demande est datée de son début : son rang');
+    assert.ok(Date.parse(marque.vu) >= maintenant, 'rafraîchie tant qu elle attend');
+    // didacticiel obtient ses 6 jetons : sa place n'attend plus, la suivante prend ce qui reste.
+    jetonDe(dir, { pid: ancienne.pid, n: 6, quoi: 'didacticiel' });
+    writeJson(saPlace, { pid: ancienne.pid, since: new Date(maintenant - 40 * 60_000).toISOString(), branche: 'claude/didacticiel', progres: new Date().toISOString() });
+    await demande;
+    assert.equal(obtenu.n, 4);
+    const apres = JSON.parse(fs.readFileSync(maPlace, 'utf8'));
+    assert.equal(apres.attend, undefined, 'la place n attend plus');
+    assert.equal(apres.demandeDepuis, undefined);
+    assert.equal(apres.vu, undefined);
+    obtenu.rendre();
+  } finally {
+    rendrePlace();
+    ancienne.kill();
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+test('chacun son tour sans place (27/12/2026, 18 h 35 rejoué) : des contrôles qui attendent passent avant les séries arrivées après eux', async () => {
+  // Les contrôles de config-par-mode-vr attendaient 4 jetons depuis 18 h 35 sans avoir passé un test ; des verifier arrivés
+  // après eux (tests-instables-lents, vigorous-sinoussi) passaient devant : une demande sans place n'était notée nulle part.
+  const { DOSSIER_ATTENTES, demandesSansPlace } = await import('./jetons-tests.mjs');
+  const { noterPlace, rendrePlace } = await import('./veilleur-places.mjs');
+  const { suiteSlots } = await import('./avant-fusion.mjs');
+  const { TRAIN_ATTEND_PLACE } = await import('./coordination.mjs');
+  const base = dossier();
+  const dir = path.join(base, 'jetons');
+  const attentes = path.join(dir, DOSSIER_ATTENTES);
+  fs.mkdirSync(attentes, { recursive: true });
+  const vivant = () => spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', windowsHide: true });
+  const controles = vivant();
+  const train = vivant();
+  const maintenant = Date.now();
+  const iso = (ms) => new Date(ms).toISOString();
+  const leurAttente = path.join(attentes, `${controles.pid}-1.json`);
+  const sienne = () => fs.readdirSync(attentes).filter((f) => f.startsWith(`${process.pid}-`));
+  try {
+    writeJson(leurAttente, { pid: controles.pid, quoi: 'claude/config-par-mode-vr (controles)', demandeDepuis: iso(maintenant - 70 * 60_000), vu: iso(maintenant) });
+    assert.deepEqual(demandesSansPlace(dir, maintenant), ['claude/config-par-mode-vr (controles)']);
+    assert.deepEqual(demandesSansPlace(dir, maintenant - 80 * 60_000), [], 'arrivée avant eux : rien devant elle');
+    assert.deepEqual(demandesSansPlace(dir, maintenant, { now: maintenant + 4 * 60_000 }), [], 'plus rafraîchie : elle ne fait attendre personne');
+    // Un verifier sans place, arrivé après : il attend malgré les 10 jetons libres, le dit, et se note au registre.
+    const dits = [];
+    let obtenu;
+    const demande = prendreJetons({ dir, voulu: 1, max: 10, quoi: 'claude/vigorous (verifier)', say: (l) => dits.push(l), pause: 20, ...sansParent, train: false }).then((r) => (obtenu = r));
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(obtenu, undefined, 'la plus ancienne demande passe d abord');
+    assert.match(dits.join('\n'), /claude\/config-par-mode-vr \(controles\) demande des jetons depuis plus longtemps, chacun son tour/);
+    assert.equal(sienne().length, 1, 'sa demande est au registre');
+    const note = JSON.parse(fs.readFileSync(path.join(attentes, sienne()[0]), 'utf8'));
+    assert.equal(note.quoi, 'claude/vigorous (verifier)');
+    assert.ok(Date.parse(note.demandeDepuis) >= maintenant, 'datée de son début : son rang');
+    // Les contrôles obtiennent leurs 4 jetons et quittent le registre : le verifier prend le sien, et le quitte aussi.
+    jetonDe(dir, { pid: controles.pid, n: 4, quoi: 'claude/config-par-mode-vr (controles)' });
+    fs.rmSync(leurAttente);
+    await demande;
+    assert.equal(obtenu.n, 1);
+    assert.deepEqual(sienne(), [], 'retirée du registre');
+    obtenu.rendre();
+    fs.rmSync(path.join(dir, `${controles.pid}-1.json`));
+    // Une branche qui tient une place cède aussi aux contrôles plus anciens…
+    writeJson(leurAttente, { pid: controles.pid, quoi: 'claude/config-par-mode-vr (controles)', demandeDepuis: iso(maintenant - 70 * 60_000), vu: iso(Date.now()) });
+    const [maPlace] = suiteSlots(base);
+    writeJson(maPlace, { pid: process.pid, since: iso(Date.now()), branche: 'claude/pilotage' });
+    noterPlace({ file: maPlace, release: () => {} });
+    let enPlace;
+    const branche = prendreJetons({ dir, voulu: 4, max: 10, quoi: 'claude/pilotage (rapides)', pause: 20, ...sansParent, train: false }).then((r) => (enPlace = r));
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(enPlace, undefined, 'la branche en place cède aux contrôles plus anciens');
+    assert.equal(sienne().length, 0, 'une branche en place note sa demande dans sa place, pas au registre');
+    // … sauf quand le train attend une place : ce sont les demandes sans place qui lui cèdent, chacune attendrait l'autre.
+    writeJson(path.join(base, TRAIN_ATTEND_PLACE), { pid: train.pid, pour: 'place', since: iso(Date.now()), maj: iso(Date.now()) });
+    await avantDelai(branche, 5_000, 'la branche en place pendant que le train attend une place');
+    assert.equal(enPlace.n, 4);
+    enPlace.rendre();
+  } finally {
+    rendrePlace();
+    controles.kill();
+    train.kill();
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
+/** La promesse, ou un échec si elle ne vient pas dans le délai. */
+function avantDelai(promesse, ms, quoi) {
+  let minuteur;
+  return Promise.race([promesse, new Promise((_, ko) => (minuteur = setTimeout(() => ko(new Error(`${quoi} : rien après ${ms} ms`)), ms)))]).finally(() => clearTimeout(minuteur));
+}
+
 test('la branche de réparation du train à l arrêt passe avant les autres, comme le train', async () => {
   // 24/12/2026 : les contrôles de la réparation attendaient les 10 jetons d'une branche qui ne pouvait de toute façon pas fusionner.
   const base = dossier();

@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.83 · 2026-12-28
+
+- DudesCab in MX mode: a large LED frame sent slowly but steadily is no longer cut off after 800 ms, which turned off the front-end animations. When a game starts, the frame being sent finishes and the LEDs turn off before the board is handed back to DOF. If the board really stops responding, the log says where sending stopped. Thanks to lechable472-cloud for this contribution (PR 38).
+- A tutorial shows the hidden gestures, with the buttons drawn. On the wheel, both MagnaSave buttons together open the wheel settings; during a game, the same gesture opens the table settings (DMD position, volumes, rules), and the game waits while it is explained. "Later" brings it back next time, "Don't show again" (Back or Exit held for one second) removes it, and making the gesture is enough to complete it. A cabinet without MagnaSave buttons sees Credit and Start.
+- "See the tutorials again", in Help and info > Controls and tutorials, shows these gestures again.
+
 ### 0.3.1-essai.82 · 2026-12-27
 
 - The collections Cyber Pinball makes by itself (Favourites, Recent, Never played, With my online friends, game types, manufacturers, decades) can be hidden one by one, by family or all at once: System menu > Tables > Collections > "Automatic collections…". All tables and your own collections remain. Requested by DjcydNico.

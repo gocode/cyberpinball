@@ -29,6 +29,8 @@ import { NODE_TEST_ARGS, argumentsDeTests, ensureElectron } from './tests-node.m
 import { preparerDependances } from './dependances.mjs';
 import { jetonsMax, nomSuite, prendreJetons, prioriteBasse } from './jetons-tests.mjs';
 
+delete process.env.PSModulePath; // hérité de PowerShell 7, il prive Windows PowerShell 5.1 de Get-FileHash (powershell-propre.test.ts)
+
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TEST_DIR = path.join(repo, 'packages', 'core', 'dist', 'test');
 const SRC_TEST_DIR = path.join(repo, 'packages', 'core', 'src', 'test');

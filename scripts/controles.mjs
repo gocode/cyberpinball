@@ -28,6 +28,8 @@ import { TEST_FIGE_MS } from './veille-tests.mjs';
 import { avertissementsLents, lireDurees, reporterArgs } from './durees-tests.mjs';
 import { jetonsMax, nomSuite, prendreJetons, prioriteBasse } from './jetons-tests.mjs';
 
+delete process.env.PSModulePath; // hérité de PowerShell 7, il prive Windows PowerShell 5.1 de Get-FileHash (powershell-propre.test.ts)
+
 const here = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 /**

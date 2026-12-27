@@ -56,7 +56,7 @@ import {
   inGameMenuPhrase,
   magnasInDoubt,
 } from '../buttons';
-import { inGameHintText } from '../in-game-hint';
+import { lessonByMagnas } from '../didacticiel';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -1009,7 +1009,7 @@ test('réglages en partie : des MagnaSave restées au clavier sur une borne à m
   assert.equal(magnasInDoubt(borne), true);
   assert.deepEqual(inGameMenuChords(borne), [['credit', 'start'], ['leftMagna', 'rightMagna']]);
   assert.deepEqual(inGameMenuButtons(borne), ['credit', 'start']);
-  assert.match(inGameHintText(borne), /Crédit et Start/);
+  assert.equal(lessonByMagnas(borne), false);
   // MagnaSave câblées, borne au clavier, ou borne sans MagnaSave : une seule combinaison.
   const wired = { ...borne, leftMagna: joy(9), rightMagna: joy(10) };
   assert.deepEqual(inGameMenuChords(wired), [['leftMagna', 'rightMagna']]);

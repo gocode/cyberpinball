@@ -25,9 +25,11 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { alive, coordinationDir, currentBranch, estReparation, markTrainWaiting, readJson, trainWaiting } from './coordination.mjs';
+import { alive, coordinationDir, currentBranch, estReparation, markTrainWaiting, readJson, trainWaiting, writeJson } from './coordination.mjs';
 import { echeancePassee, heureEcheance, tempsEveilMs } from './eveil.mjs';
-import { avecPlace, marquerPlace, placePerdue, placesEnAttenteDeJetons, placeTenue } from './veilleur-places.mjs';
+import {
+  ATTENTE_FRAICHE_MS, ATTENTE_RAFRAICHIE_MS, attentesPlusAnciennes, avecPlace, marquerPlace, placePerdue, placesEnAttenteDeJetons, placeTenue,
+} from './veilleur-places.mjs';
 
 /** Variable que pose le train de fusion (scripts/publication-groupee.mjs) : son PID. Ses séries de tests passent avant les autres. */
 export const TRAIN_PID = 'CYBERPINBALL_TRAIN';
@@ -155,6 +157,56 @@ export const totalTenu = (tenus) => tenus.reduce((s, j) => s + (Number(j.n) || 0
 let compteur = 0;
 
 /**
+ * Le registre des demandes sans place qui attendent des jetons (`npm run controles`, `npm run verifier` d'une session) :
+ * <jetons>/attentes/<pid>-<n°>.json, { pid, quoi, demandeDepuis, vu }. Une branche qui tient une place note déjà sa demande
+ * dans sa place (veilleur-places.mjs, attentesPlusAnciennes) ; une demande sans place n'était notée nulle part. Le
+ * 27/12/2026, les contrôles de config-par-mode-vr attendaient 4 jetons depuis 18 h 35 sans avoir passé un test, pendant
+ * que des séries arrivées après eux (verifier de tests-instables-lents, puis de vigorous-sinoussi) passaient devant.
+ */
+export const DOSSIER_ATTENTES = 'attentes';
+
+/** Note (ou rafraîchit) la demande sans place de cet appel ; rend le fichier. */
+function noterAttente(dossier, cle, { debut, quoi, maintenant = Date.now() }) {
+  const rep = path.join(dossier, DOSSIER_ATTENTES);
+  fs.mkdirSync(rep, { recursive: true });
+  const file = path.join(rep, `${process.pid}-${cle}.json`);
+  writeJson(file, { pid: process.pid, quoi, demandeDepuis: new Date(debut).toISOString(), vu: new Date(maintenant).toISOString() });
+  return file;
+}
+
+/**
+ * Les demandes sans place plus anciennes que `depuis` (ms), dans leur ordre : ce que les autres verront (`quoi`). Une
+ * demande dont le processus est mort est effacée ; une qui n'est plus rafraîchie (processus figé) ne fait attendre personne.
+ */
+export function demandesSansPlace(dossier, depuis, { saufPid = process.pid, now = Date.now(), fraicheMs = ATTENTE_FRAICHE_MS } = {}) {
+  const rep = path.join(dossier, DOSSIER_ATTENTES);
+  let noms = [];
+  try {
+    noms = fs.readdirSync(rep).filter((f) => f.endsWith('.json'));
+  } catch {
+    return [];
+  }
+  const avant = [];
+  for (const nom of noms) {
+    const file = path.join(rep, nom);
+    const j = readJson(file);
+    if (!j?.pid) {
+      if ((ageMs(file) ?? 0) > VERROU_MAX_MS) fs.rmSync(file, { force: true });
+      continue;
+    }
+    if (j.pid === saufPid) continue;
+    if (!alive(j.pid)) {
+      fs.rmSync(file, { force: true });
+      continue;
+    }
+    const demande = Date.parse(j.demandeDepuis ?? '');
+    const vu = Date.parse(j.vu ?? '');
+    if (Number.isFinite(demande) && demande < depuis && Number.isFinite(vu) && now - vu <= fraicheMs) avant.push({ quoi: j.quoi || `processus ${j.pid}`, demande });
+  }
+  return avant.sort((a, b) => a.demande - b.demande).map((a) => a.quoi);
+}
+
+/**
  * Prend des jetons pour une série de tests. `voulu` : fichiers à lancer en même temps au mieux ; `min` : en dessous, la série
  * attend plutôt que de se traîner. Rend { n, rendre, attenteMs, reduit } : passer `--test-concurrency=${n}` à node --test et
  * appeler `rendre()` à la fin (fait aussi à la sortie du processus). `quoi` : ce que verront les suites qui attendent.
@@ -174,6 +226,15 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
   const train = prioritaire ?? (estTrain() || estReparation(cwd, coordination));
   const debut = Date.now();
   let dit;
+  // Demande sans place : notée au registre tant qu'elle attend (demandesSansPlace), retirée dès qu'elle a ses jetons.
+  const cleAttente = ++compteur;
+  let attente;
+  let attenteVue = 0;
+  const retirerAttente = () => {
+    process.off('exit', retirerAttente);
+    if (attente) fs.rmSync(attente, { force: true });
+    attente = undefined;
+  };
   for (;;) {
     // Le train a repris la place de vérification de cette branche (veilleur-places.mjs : elle attendait le train, ou ne
     // progressait plus) : elle en attend une autre avant de lancer quoi que ce soit, derrière lui.
@@ -188,6 +249,7 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
     const deverrouiller = verrouiller(dossier);
     let cede = false;
     let devant = [];
+    let avant = [];
     let part = 0;
     if (deverrouiller) {
       let pris;
@@ -201,11 +263,21 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
         // Le train attend une place : une vérification sans place laisse passer les branches qui en tiennent une et
         // attendent des jetons, puisque leur fin libère la place du train (veilleur-places.mjs, placesEnAttenteDeJetons).
         devant = !train && !cede && !avecPlace() && trainWaiting(coordination, Date.now(), 'place') ? placesEnAttenteDeJetons(coordination) : [];
+        // Entre branches, chacune son tour : les demandes plus anciennes passent d'abord, qu'elles tiennent une place
+        // (notée dans la place : veilleur-places.mjs, attentesPlusAnciennes) ou non (registre : demandesSansPlace). Le train
+        // n'attend personne, ni le sous-processus d'une branche qui tient une place (tests relancés à part) : il finit un
+        // travail en cours, qui libère cette place. Une branche qui tient une place pendant que le train en attend une ne
+        // cède pas aux demandes sans place : ce sont elles qui lui cèdent (`devant`), chacune attendrait l'autre.
+        const sousVerification = avecPlace() && !placeTenue();
+        if (!train && !cede && !devant.length && !sousVerification) {
+          const sansPlace = placeTenue() && trainWaiting(coordination, Date.now(), 'place') ? [] : demandesSansPlace(dossier, debut);
+          avant = [...attentesPlusAnciennes(coordination, debut), ...sansPlace];
+        }
         // Une branche qui en voudrait plus que ce que la part du train lui laisse partirait avec moins, jamais attendre sans fin.
         // Le train part dès qu'il a sa part, même s'il en voulait plus (26/12/2026, 01 h 06 : il en demandait 4, les branches
         // lui en laissaient 3, il attendait la fin de leur série lente).
         const seuil = train ? Math.min(minimum, partReservee(plafond)) : Math.min(minimum, plafond - part);
-        if (libres >= seuil && libres > 0 && !cede && !devant.length) {
+        if (libres >= seuil && libres > 0 && !cede && !devant.length && !avant.length) {
           const n = Math.min(souhait, libres);
           const file = path.join(dossier, `${process.pid}-${++compteur}.json`);
           const maintenant = Date.now();
@@ -220,9 +292,10 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
       }
       if (repris.length) say(`Jetons de tests repris à ${repris.length} suite(s) arrêtée(s) ou échue(s) : ${repris.map((j) => `${j.quoi || '?'} (PID ${j.pid}, ${j.n})`).join(', ')}.`);
       if (pris) {
+        retirerAttente();
         if (train) markTrainWaiting(coordination, false);
         // La place dit au train que cette branche avance (veilleur-places.mjs) : plus d'attente, dernier progrès maintenant.
-        marquerPlace({ attend: undefined, attendDepuis: undefined, progres: new Date().toISOString() });
+        marquerPlace({ attend: undefined, attendDepuis: undefined, demandeDepuis: undefined, vu: undefined, progres: new Date().toISOString() });
         let rendu = false;
         const rendre = () => {
           if (rendu) return;
@@ -242,14 +315,33 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
       }
       // La place dit ce que la branche attend, et depuis quand : le train qui attend cette place défait un cycle.
       const attend = cede ? 'train' : 'jetons';
+      // `demandeDepuis` : le début de cette demande, son rang parmi les branches ; `vu` : rafraîchi tant qu'elle attend, une
+      // place figée ne fait attendre personne.
       const tenue = !train && placeTenue() && readJson(placeTenue().file);
-      if (tenue?.pid === process.pid && tenue.attend !== attend) marquerPlace({ attend, attendDepuis: new Date().toISOString() });
-      const cle = `${cede}:${devant.join(',')}:${tenus.map((j) => `${j.pid}:${j.n}`).join(',')}`;
+      if (tenue?.pid === process.pid) {
+        const maintenant = Date.now();
+        const change = tenue.attend !== attend;
+        const vu = Date.parse(tenue.vu ?? '');
+        const jetons = attend === 'jetons';
+        // Seule une attente de jetons se rafraîchit : une branche qui attend le train garde sa place telle quelle, le train
+        // qui la reprend (cycle) n'a pas à craindre une écriture concurrente.
+        if (change || (jetons && (!Number.isFinite(vu) || maintenant - vu >= ATTENTE_RAFRAICHIE_MS))) {
+          const iso = new Date(maintenant).toISOString();
+          marquerPlace({ attend, ...(change ? { attendDepuis: iso } : {}), demandeDepuis: jetons ? new Date(debut).toISOString() : undefined, vu: jetons ? iso : undefined });
+        }
+      } else if (!train && !avecPlace() && Date.now() - attenteVue >= ATTENTE_RAFRAICHIE_MS) {
+        // Sans place (ni celle d'une branche dont ce processus fait les tests) : au registre, rafraîchie toutes les 30 s.
+        if (!attente) process.once('exit', retirerAttente);
+        attenteVue = Date.now();
+        attente = noterAttente(dossier, cleAttente, { debut, quoi });
+      }
+      const cle = `${cede}:${devant.join(',')}:${avant.join(',')}:${tenus.map((j) => `${j.pid}:${j.n}`).join(',')}`;
       if (dit !== cle) {
         const eveil = tempsEveilMs();
         const fin = tenus.length ? Math.min(...tenus.map((j) => heureEcheance(j, { eveil }))) : Date.now();
         if (cede) say(`Tests en attente : le train de fusion ou la réparation de son arrêt attend des jetons de processus, il passe d'abord (${totalTenu(tenus)} des ${plafond} pris : ${resume(tenus)}).`);
         else if (devant.length) say(`Tests en attente : le train attend une place de vérification ; ${devant.join(', ')} en ${devant.length > 1 ? 'tiennent' : 'tient'} une et ${devant.length > 1 ? 'attendent' : 'attend'} des jetons pour la libérer, ${devant.length > 1 ? 'elles passent' : 'elle passe'} d'abord.`);
+        else if (avant.length) say(`Tests en attente : ${avant.join(', ')} ${avant.length > 1 ? 'demandent' : 'demande'} des jetons depuis plus longtemps, chacun son tour (${totalTenu(tenus)} des ${plafond} pris${tenus.length ? ` : ${resume(tenus)}` : ''}).`);
         else if (part && plafond - totalTenu(tenus) >= minimum) say(`Tests en attente : ${part} des ${plafond} jetons de processus du poste restent au train de fusion, toujours prêts pour lui ; ${totalTenu(tenus)} sont pris (${resume(tenus) || 'aucun'}), il en faut ${minimum}.`);
         else say(`Tests en attente : ${totalTenu(tenus)} des ${plafond} jetons de processus du poste sont pris (${resume(tenus)}), il en faut ${minimum} ; reprise au plus tard vers ${hhmm(fin)}.`);
         dit = cle;

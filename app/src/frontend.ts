@@ -356,6 +356,7 @@ import {
   INTRO_SKIP_FLAG,
   createModifierChords,
   createWheelChord,
+  lessonByMagnas,
   inGameMenuPhrase,
   wheelChordPairs,
   isAppShortcut,
@@ -539,7 +540,6 @@ import { createApplicationsMenu } from './applications-menu';
 import { createRootAccess } from './root-access';
 import { RootAccessLeds, rootAccessAnimation } from '@cyberpinball/core';
 import { ledPortRefusal } from '@cyberpinball/core';
-import { createInGameHint } from '@cyberpinball/core';
 import { SCREENS_WAIT_MS, ScreensBlockWatch, waitForScreens } from '@cyberpinball/core';
 import { createAppsBrowser, watchAppButtons } from './applications-browser';
 import { createLoadingStripFactory } from './page-loading';
@@ -592,6 +592,9 @@ import { createFrontGrille } from './grille-fronton';
 import { createGrilleLeds } from './grille-fronton-leds';
 import { createWheelSettings } from './wheel-settings';
 import { createWheelQuick } from './wheel-quick';
+import { tutorialsItem } from './didacticiel-aide';
+import { createGameLesson } from './didacticiel-partie';
+import { createWheelLesson, WHEEL_LESSON_LEARNED_MS } from './didacticiel-roue';
 import { createWheelScores } from './wheel-scores';
 import { cabinetLadder } from './wheel-scores-cabinet';
 import { WheelRepeat } from './wheel-repeat';
@@ -1883,9 +1886,32 @@ const wheelQuick = createWheelQuick({
   },
 });
 
+// Les didacticiels (didacticiel.ts) : jamais pendant un essai automatique, dont ils prendraient les boutons, sauf demandés.
+// CYBERPINBALL_DIDACTICIEL : 1, ou le dossier où l'essai garde les leçons finies, à la place des données du joueur.
+const lessonsAsked = process.env.CYBERPINBALL_DIDACTICIEL;
+const lessonsDir = lessonsAsked && lessonsAsked !== '1' ? lessonsAsked : loc.dataDir;
+const lessonsOn = !!lessonsAsked || !(OFFSCREEN || process.env.CYBERPINBALL_AUTOPILOT || process.env.CYBERPINBALL_STRESS);
+// La leçon de la roue : une carte apprend le geste qui ouvre ces réglages rapides (didacticiel-roue.ts).
+const wheelLesson = createWheelLesson({
+  dataDir: lessonsDir,
+  enabled: lessonsOn,
+  learnedMs: process.env.CYBERPINBALL_CAPTURE ? 60_000 : WHEEL_LESSON_LEARNED_MS,
+  ready: () => tables.length > 0 && wheelQuickListening() && rights.allows('menu.system') && vrFront.headset?.state !== 'shown',
+  panelOpen: () => wheelQuick.isOpen(),
+  openPanel: () => wheelQuick.toggle(),
+  keys: () => {
+    const pair = wheelChordPairs(buttons)[0];
+    return pair && { pair, later: KEYS.confirm, never: KEYS.exit };
+  },
+  buttons: () => buttonKeys(buttons),
+  passes: (input) => isAppShortcut(input) || KEYS.desktop.includes(input.code),
+  changed: () => broadcast(),
+  log: (line) => console.log(line),
+});
+
 const launchReservation = new LaunchReservation();
 function surpriseContext(): string | undefined {
-  if (!tables.length || parentalMenu.active || state.phase !== 'menu' || state.help || wheelQuick.isOpen() || closing || desktop.active || attract.active || levelMomentAt || vrFront.controllerWizard || vrFront.calibration || profileScreens.view()) return undefined;
+  if (!tables.length || parentalMenu.active || state.phase !== 'menu' || state.help || wheelQuick.isOpen() || closing || wheelLesson.isOpen() || desktop.active || attract.active || levelMomentAt || vrFront.controllerWizard || vrFront.calibration || profileScreens.view()) return undefined;
   const collection = collections.exact();
   return JSON.stringify([guest.active, guest.collection, collection?.id, collection?.tables.map((table) => table.id) ?? []]);
 }
@@ -2721,7 +2747,9 @@ const library = createLibrary({
     const game = rootAccess.window();
     const rootPng = game ? (await game.webContents.capturePage()).toPNG() : undefined;
     const rhythm = await Promise.all(rhythmGame.windows().map(async ([role, win]) => ({ name: `diapason-${role}`, png: (await win.webContents.capturePage()).toPNG() })));
-    return [...(png ? [{ name: 'en-ligne', png }] : []), ...(rootPng ? [{ name: 'root-access', png: rootPng }] : []), ...rhythm];
+    const lesson = gameLesson.window();
+    const lessonPng = lesson ? (await lesson.webContents.capturePage()).toPNG() : undefined;
+    return [...(lessonPng ? [{ name: 'didacticiel-partie', png: lessonPng }] : []), ...(png ? [{ name: 'en-ligne', png }] : []), ...(rootPng ? [{ name: 'root-access', png: rootPng }] : []), ...rhythm];
   },
 });
 
@@ -3214,7 +3242,12 @@ phoneRemote.setMenu({
   screen: () => remoteScreen(),
   field: () => (state.phase === 'library' ? library.remoteField() : undefined),
   // Pendant une partie, seulement les réglages en partie ouverts (VPX a les boutons sinon).
-  button: (b, down, repeat) => (state.phase === 'playing' ? down && inGameMenu.isOpen() && inGameMenu.button(b, repeat) : remoteButton(b, down, repeat)),
+  button: (b, down, repeat) => {
+    if (state.phase !== 'playing') return remoteButton(b, down, repeat);
+    if (!down) return;
+    if (gameLesson.isOpen()) return b === 'confirm' || b === 'exit' ? gameLesson.answer('later') : undefined;
+    if (inGameMenu.isOpen()) inGameMenu.button(b, repeat);
+  },
   entries: (opts) => remoteEntries(opts?.media),
   menus: () => library.remoteMenus(),
   open: (id) => remoteOpen(id),
@@ -4713,6 +4746,7 @@ const newsMenu = player.service('news', () => createNewsMenu({
   log: (line) => console.log(line),
 }));
 library.provideSystemItem('news', newsMenu.item);
+library.provideSystemItem('tutorials', tutorialsItem({ dataDir: lessonsDir, again: () => wheelLesson.again(), changed: () => broadcast() }));
 
 // L'avant-première du Catalogue, pour les créateurs invités (creator-catalog.ts et creator-catalog-menu.ts).
 // Hors écran ou réseau simulé, jamais le vrai service : un essai donne le sien, avec sa clé de signature,
@@ -5237,7 +5271,6 @@ const menuDmd = createMenuDmd({
   log: (line) => console.log(line),
 });
 // Les deux MagnaSave pendant la partie : position du DMD, puis le menu de VPX (in-game-menu.ts).
-// Les premières parties : une ligne par-dessus VPX dit que les deux MagnaSave ouvrent ces réglages (in-game-hint.ts).
 /** Jusqu'à quand la ligne « maintiens Exit » est posée sur un jeu de Zen ou Future Pinball (exit-hint.ts) ; 0 : pas montrée. */
 let zenExitHintUntil = 0;
 /** Exit vient d'être pressé en partie : la ligne qui dit comment revenir à Cyber Pinball, quelques secondes. */
@@ -5253,14 +5286,16 @@ function zenExitHintTitle(): string | undefined {
 /** Le message du tour par tour automatique (auto-join.ts), posé sur la partie. */
 let autoJoinMessage: string | undefined;
 const autoJoinNotice = () => (autoJoinMessage ? { id: 'auto-join', icon: 'gamepad' as const, tone: 'info' as const, title: autoJoinMessage } : undefined);
-const inGameHint = createInGameHint({ dataDir: loc.dataDir, refresh: () => broadcast() });
+// La leçon de la partie : une carte apprend le geste qui ouvre les réglages en partie (didacticiel-partie.ts).
+const gameLesson = createGameLesson({ dataDir: lessonsDir, enabled: lessonsOn, openMenu: () => inGameMenu.open(), log: (line) => console.log(line) });
 /** Table dont le joueur a demandé l'écran de mise à jour pendant la partie (menu en partie) : il s'ouvre au retour au menu. */
 let updateAfterGame: string | undefined;
 const inGameMenu = createInGameMenu({
   log: (line) => console.log(line),
   allowed: () => rights.allows('game.settings'),
   changed: () => phoneRemote.menuChanged(),
-  opened: () => inGameHint.used(),
+  opened: () => gameLesson.known(),
+  covered: () => gameLesson.isOpen(),
   // Pas en invité : la mise à jour passe par la porte sheet.manage, comme sur la fiche.
   tableUpdate: (table) => {
     const update = rights.allows('sheet.manage') ? library.tableUpdate(table) : undefined;
@@ -6712,6 +6747,7 @@ export function startFrontend(): void {
     // Les fenêtres du casque ne reçoivent aucun geste ; leurs mesures ne valent pas pour les écrans.
     if (isHeadsetView(event.sender)) return;
     if (parentalMenu.active) return;
+    if (action.type === 'lesson') return (state.phase === 'playing' ? gameLesson : wheelLesson).answer(action.choice);
     if (parentalMenu.ownerOpen && !['reading', 'listSkip', 'key', 'activate', 'focus'].includes(action.type)) return;
     // Mesure du texte par le rendu (zone de lecture) : pas un geste, elle ne réveille rien.
     if (action.type === 'reading') return library.handleAction(action);
@@ -7257,7 +7293,7 @@ export function startFrontend(): void {
     // sans cela, l'application restait ouverte et la démonstration attendait sans fin.
     // Les touches rejouées passent par le geste des réglages rapides de la roue (wheel-chord.ts), comme le clavier.
     let profileAnswered = false;
-    const replay = library.autopilot(autopilot.split(','), process.env.CYBERPINBALL_CAPTURE, (input) => (input.type === 'keyUp' ? wheelChord.up(input) : wheelChord.down(input)), () => state.phase, async (step) => {
+    const replay = library.autopilot(autopilot.split(','), process.env.CYBERPINBALL_CAPTURE, (input) => (gameLesson.press(input) ? undefined : input.type === 'keyUp' ? wheelChord.up(input) : wheelChord.down(input)), () => state.phase, async (step) => {
       // Borne à plusieurs profils : « Qui joue ? » attend une réponse que personne ne donne (la phase « library » n'arrivait jamais).
       // Avant la première étape, le dernier joueur est validé, sans rien écrire ; avec un PIN, l'essai s'arrête tout de suite.
       if (!profileAnswered) {
@@ -7626,6 +7662,23 @@ const wheelChord = createWheelChord<Input>({
   down: (input) => handleKey(input),
   up: (input) => handleKeyUp(input),
   chord: () => toggleWheelQuick(),
+  // La carte qui apprend ce geste prend les boutons ; volume et mode nuit gardent les leurs, la borne reste éveillée.
+  lesson: {
+    down: (input) => {
+      if (!wheelLesson.down(input)) return false;
+      hours.activity();
+      attract.activity();
+      cabinetVolume?.windowInput(input);
+      nightButton?.windowInput(input);
+      return true;
+    },
+    up: (input) => {
+      if (!wheelLesson.up(input)) return false;
+      cabinetVolume?.windowInput(input);
+      nightButton?.windowInput(input);
+      return true;
+    },
+  },
 });
 
 /**
@@ -7647,6 +7700,7 @@ function toggleWheelQuick(): void {
   // Les mêmes droits que la rubrique Roue du Menu système ; fermer reste toujours possible.
   if (!wheelQuick.isOpen() && !rights.peut('menu.system')) return void broadcast();
   wheelQuick.toggle();
+  if (wheelQuick.isOpen()) wheelLesson.known();
   broadcast();
 }
 
@@ -7857,6 +7911,11 @@ function handleKey(input: Input, fromPhone = false): boolean {
       if (wheelPress && input.code !== wheelPress.code) cancelWheelPress();
       // Le rôle du bouton : la même résolution que dans le Juke-box (menuButton).
       const button = menuButton(input.code, KEYS, collectionKeys());
+      // La leçon du geste à l'écran, un bouton du téléphone : Valider ou Retour la remet à plus tard.
+      if (wheelLesson.isOpen()) {
+        if (button === 'confirm' || button === 'exit') wheelLesson.answer('later');
+        break;
+      }
       // Réglages rapides ouverts : les boutons sont à eux (flippers : ligne, Valider et MagnaSave : valeur, Retour : fermer).
       if (wheelQuick.isOpen()) {
         wheelQuick.key(button, Boolean(input.isAutoRepeat));
@@ -9277,8 +9336,25 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
           },
         },
       }) });
-    // Les premières parties sur les écrans : la ligne qui dit comment ouvrir ces réglages (ni en VR, ni en mode invité : menu fermé).
-    if (menuCabinet && !playedVr && rights.allows('game.settings')) inGameHint.start(buttonKeys(menuCabinet.buttons));
+    // La leçon du geste qui ouvre ces réglages : une partie ordinaire sur les écrans, réglages permis à ce joueur ; ni en
+    // VR, ni entre amis (la partie n'attend pas), ni pendant un enregistrement ou un réglage de l'affichage.
+    if (menuCabinet && !playedVr && !otherVpx && !hooks.gate && !hooks.record && !displayMode && rights.allows('game.settings')) {
+      const pair = wheelChordPairs(menuCabinet.buttons)[0];
+      const own = buttonKeys(menuCabinet.buttons);
+      // Une touche du geste qui sert aussi de Valider ou de Retour dans le front-end n'est pas une sortie ici : la carte dit Start et Exit.
+      const exits = (codes: string[], game: string | undefined) => [...codes.filter((c) => !pair?.some((side) => side.includes(c))), ...(game ? [game] : [])];
+      const place = playfieldPlace();
+      if (pair && place) {
+        gameLesson.start({
+          pid: simulated === undefined ? game.pid : undefined,
+          tableId: table.id,
+          place,
+          keys: { pair, later: exits(KEYS.confirm, own.start), never: exits(KEYS.exit, own.exit) },
+          magna: lessonByMagnas(own),
+          ready: () => state.phase === 'playing' && !guest.active && !game.coverActive?.() && !inGameMenu.isOpen() && !rootAccess.isOpen() && !desktop.active && !autoJoinMessage && zoneScreen() === 'playing',
+        });
+      }
+    }
     // Partie entre amis : l'arrêt automatique (essais) se compte depuis « partez ».
     if (autoStopAfterMs && !hooks.gate) setTimeout(() => game.stop(), autoStopAfterMs);
   };
@@ -9731,7 +9807,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   if (simulated === undefined && sternGame && !playedVr && !displayMode) sternReady ??= watchSternReady(sternGame, sternLaunched, game.pid, played.file, () => game.coverActive?.() === true);
   if (joinWanted) {
     const join = { table: table.id, wanted: joinWanted, buttons: configuration?.buttons, log: (line: string) => console.log(line), say: (message: string | undefined) => { autoJoinMessage = message; broadcast(); } };
-    autoJoin = joinReal ? startAutoJoin({ ...join, keys: joinKeys, counts: Boolean(soloSetup && soloPlan?.plan.counts), gamePid: () => (inGameMenu.isOpen() ? undefined : game.pid) }) : simulatedAutoJoin(join);
+    autoJoin = joinReal ? startAutoJoin({ ...join, keys: joinKeys, counts: Boolean(soloSetup && soloPlan?.plan.counts), gamePid: () => (inGameMenu.isOpen() || gameLesson.isOpen() ? undefined : game.pid) }) : simulatedAutoJoin(join);
   }
   if (launch) {
     launch.stop = () => game.stop();
@@ -9825,7 +9901,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   const load = gameLoad?.stop(playedVr ? 'casque' : 'ecrans');
   if (load) console.log(load);
   stopWaitExit?.();
-  inGameHint.stop();
+  gameLesson.stop();
   endCard.close();
   if (!routesVpxAudio) giveBackVpxAudio();
   romLive?.stop();
@@ -11460,7 +11536,7 @@ function viewFor(role: RoleId, m: MenuMedias | undefined = medias) {
     ...(role === 'playfield' ? { levelMoment: levelMomentView(), gameReturn: gameReturnView() } : {}),
     // Scores de la table centrée sur la roue : rien pendant le chargement, sur un médaillon, une carte de retour ou le mode attente.
     ...(role === 'playfield'
-      ? { wheelScores: wheelScores.view({ table, phase: loading ? 'loading' : state.phase, covered: choosing || !!shown || onMedallion() || levelMomentShowing() || gameReturn.showing() || wheelQuick.isOpen() }), wheelQuick: wheelQuickView() }
+      ? { wheelScores: wheelScores.view({ table, phase: loading ? 'loading' : state.phase, covered: choosing || !!shown || onMedallion() || levelMomentShowing() || wheelLesson.isOpen() || gameReturn.showing() || wheelQuick.isOpen() }), wheelQuick: wheelQuickView(), lesson: wheelLesson.view() }
       : {}),
     library: state.phase === 'library' && !protectedLibrary() ? library.view() : undefined,
     // Mode attente : la table montrée, son logo, et l'invite du playfield.
@@ -11590,8 +11666,8 @@ function menuCorner(): { zone?: 'corner' | 'head'; friendsOnline?: { count: numb
   const browser = zoneScreen() === 'browser' ? browserScreenRect()?.bounds : undefined;
   // Une application ou un jeu ouvert depuis peu (il prend l'écran) : comment revenir à Cyber Pinball, en bas de sa fenêtre (exit-hint.ts).
   const appHint = (applicationsMenu.running() ? applicationsMenu.exitHint() : undefined) ?? gamesMenu.exitHint();
-  // En partie sur les écrans, sans autre notification : l'indice des réglages en partie (les premières parties seulement, in-game-hint.ts).
-  const gameHint = !over && !appHint && zone.place === 'over' && zoneScreen() === 'playing' ? (autoJoinNotice() ?? inGameHint.view()) : undefined;
+  // En partie sur les écrans, sans autre notification : le message du tour par tour automatique.
+  const gameHint = !over && !appHint && zone.place === 'over' && zoneScreen() === 'playing' ? autoJoinNotice() : undefined;
   const zenHint = !over && !appHint && zone.place === 'over' ? zenExitHintTitle() : undefined;
   if (sternStuck && zone.place === 'over') gameNotices.line(sternStuckNotice());
   else if (appHint && !over) gameNotices.line({ id: 'app-exit-hint', icon: 'exit', tone: 'info', title: appHint.text }, { zone: appHint.rect, rotation: 0, corner: 'bottom-left' });

@@ -1,0 +1,330 @@
+/*
+ * Les didacticiels (renderer/didacticiel.js) : #didacticiel couvre la zone du plateau, tournée vers le
+ * joueur (frontend.css sur la roue, didacticiel-partie.js en partie), et ses unités (--u : un 1080e de
+ * son petit côté) la suivent. Maquettes validées le 27/12/2026. Aucun texte sous 20 px à 1080.
+ */
+#didacticiel {
+  --u: calc(100cqmin / 1080);
+  container-type: size;
+  z-index: 7;
+  /* Le bandeau ne prend pas la souris ; la carte et son voile, si. */
+  pointer-events: none;
+  font-family: var(--font-ui);
+  color: var(--ink);
+}
+
+#didacticiel[hidden] {
+  display: none;
+}
+
+#didacticiel * {
+  box-sizing: border-box;
+}
+
+/* Le voile : sur la roue, il laisse le choix en cours visible en bas. */
+#didacticiel .ls-veil,
+#didacticiel .ls-card {
+  pointer-events: auto;
+}
+
+#didacticiel .ls-veil {
+  position: absolute;
+  inset: 0;
+  background: rgba(3, 8, 7, 0.5);
+}
+
+#didacticiel .ls-veil-roue {
+  background: linear-gradient(rgba(3, 8, 7, 0.5) 68%, rgba(3, 8, 7, 0) 74%);
+}
+
+#didacticiel .ls-card {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  width: calc(960 * var(--u));
+  border: calc(2 * var(--u)) solid var(--line-strong);
+  border-radius: calc(26 * var(--u));
+  /* La couleur sous le dégradé dit la carte opaque au garde-fou de mise en page (layout-check.ts). */
+  background: linear-gradient(150deg, rgba(12, 26, 23, 0.96), rgba(3, 8, 7, 0.97) 70%) rgba(3, 8, 7, 0.9);
+  box-shadow:
+    0 calc(24 * var(--u)) calc(80 * var(--u)) rgba(0, 0, 0, 0.7),
+    0 0 calc(32 * var(--u)) rgba(28, 143, 128, 0.18);
+  padding: calc(38 * var(--u)) calc(44 * var(--u)) calc(34 * var(--u));
+}
+
+/* Debout, sur la roue : au-dessus de la table choisie, comme les réglages rapides (wheel-quick.css). */
+@container (max-aspect-ratio: 99/100) {
+  #didacticiel .ls-veil-roue + .ls-card {
+    top: auto;
+    bottom: calc(540 * var(--u));
+    translate: -50% 0;
+  }
+}
+
+/*
+ * Bureau, sur la roue : la carte est au milieu, à cheval sur le plateau et la roue. Son voile éteint
+ * tout (88 %, comme celui des badges) : le titre de la table ne dépasse pas, coupé, sous la carte.
+ */
+@container (min-aspect-ratio: 1/1) {
+  #didacticiel .ls-veil-roue {
+    background: rgba(3, 8, 7, 0.88);
+  }
+}
+
+#didacticiel .ls-enter {
+  animation: ls-in 240ms cubic-bezier(0.2, 0.75, 0.25, 1) both;
+}
+
+@keyframes ls-in {
+  from {
+    opacity: 0;
+    transform: translateY(calc(14 * var(--u)));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* Deux lignes réservées au titre et à la phrase : la carte garde sa hauteur quand ils changent. */
+#didacticiel .ls-title {
+  margin: 0;
+  min-height: 2.3em;
+  display: grid;
+  align-content: end;
+  font-size: calc(50 * var(--u));
+  font-weight: 650;
+  line-height: 1.15;
+  text-align: center;
+  text-wrap: balance;
+}
+
+#didacticiel .ls-text {
+  margin: calc(14 * var(--u)) auto 0;
+  min-height: 2.7em;
+  font-size: calc(29 * var(--u));
+  line-height: 1.35;
+  color: var(--ink-muted);
+  text-align: center;
+  text-wrap: balance;
+}
+
+#didacticiel .ls-exits {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: calc(24 * var(--u));
+  border-top: calc(2 * var(--u)) solid var(--line-soft);
+  padding-top: calc(28 * var(--u));
+}
+
+#didacticiel .ls-exit {
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: calc(10 * var(--u));
+  font-size: calc(27 * var(--u));
+  line-height: 1.25;
+  text-align: center;
+  cursor: pointer;
+}
+
+#didacticiel .ls-key {
+  position: relative;
+  overflow: hidden;
+  border: calc(3 * var(--u)) solid var(--signal);
+  border-radius: calc(30 * var(--u));
+  padding: calc(6 * var(--u)) calc(24 * var(--u));
+  color: var(--signal);
+  font-size: calc(26 * var(--u));
+}
+
+#didacticiel .ls-key b {
+  position: relative;
+  font-weight: 650;
+}
+
+/* La jauge de « Ne plus afficher » : pleine au bout de LESSON_HOLD_MS (didacticiel.ts). */
+#didacticiel .ls-key i {
+  position: absolute;
+  inset: 0;
+  background: var(--signal);
+  opacity: 0.38;
+  transform-origin: left;
+  transform: scaleX(0);
+}
+
+#didacticiel .ls-holding .ls-key i {
+  animation: ls-fill 1000ms linear forwards;
+}
+
+@keyframes ls-fill {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* ---------- Le schéma de la borne ---------- */
+#didacticiel svg {
+  display: block;
+  width: 100%;
+  margin: calc(22 * var(--u)) 0 calc(20 * var(--u));
+  overflow: visible;
+}
+
+#didacticiel svg text {
+  font-family: var(--font-ui);
+  font-size: 27px;
+  fill: var(--ink-muted);
+}
+
+#didacticiel svg .ls-lab {
+  font-size: 29px;
+  font-weight: 650;
+  fill: var(--signal);
+}
+
+#didacticiel svg .ls-end {
+  text-anchor: end;
+}
+
+#didacticiel .ls-body,
+#didacticiel .ls-cap {
+  fill: #0b1614;
+  stroke: var(--ink);
+  stroke-width: 4;
+  stroke-linejoin: round;
+}
+
+#didacticiel .ls-on .ls-cap {
+  fill: var(--signal);
+  stroke: var(--signal);
+}
+
+#didacticiel .ls-thin {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  opacity: 0.45;
+}
+
+#didacticiel .ls-bat {
+  stroke-width: 12;
+  opacity: 0.7;
+}
+
+#didacticiel .ls-arrow {
+  fill: none;
+  stroke: var(--signal);
+  stroke-width: 7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+#didacticiel .ls-push-left {
+  animation: ls-push-left 1.7s ease-in-out infinite;
+}
+
+#didacticiel .ls-push-right {
+  animation: ls-push-right 1.7s ease-in-out infinite;
+}
+
+#didacticiel .ls-push,
+#didacticiel .ls-in {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+#didacticiel .ls-push {
+  animation: ls-push 1.7s ease-in-out infinite;
+}
+
+/* Tenu : le bouton reste enfoncé. */
+#didacticiel .ls-in-left {
+  transform: translateX(9px);
+}
+
+#didacticiel .ls-in-right {
+  transform: translateX(-9px);
+}
+
+#didacticiel .ls-in {
+  transform: scale(0.8);
+}
+
+@keyframes ls-push-left {
+  0%,
+  45%,
+  100% {
+    transform: none;
+  }
+  60%,
+  80% {
+    transform: translateX(15px);
+  }
+}
+
+@keyframes ls-push-right {
+  0%,
+  45%,
+  100% {
+    transform: none;
+  }
+  60%,
+  80% {
+    transform: translateX(-15px);
+  }
+}
+
+@keyframes ls-push {
+  0%,
+  45%,
+  100% {
+    transform: none;
+  }
+  60%,
+  80% {
+    transform: scale(0.8);
+  }
+}
+
+/* ---------- « C'est ça ! », au-dessus du panneau que le geste vient d'ouvrir ---------- */
+#didacticiel .ls-learned {
+  position: absolute;
+  left: 50%;
+  translate: -50% 0;
+  top: calc(150 * var(--u));
+  width: calc(960 * var(--u));
+  border: calc(3 * var(--u)) solid var(--signal);
+  border-radius: calc(20 * var(--u));
+  background: rgba(3, 8, 7, 0.95);
+  padding: calc(24 * var(--u)) calc(32 * var(--u));
+  font-size: calc(31 * var(--u));
+  line-height: 1.3;
+  text-align: center;
+  pointer-events: none;
+}
+
+#didacticiel .ls-learned strong {
+  display: block;
+  font-size: calc(38 * var(--u));
+  color: var(--signal);
+}
+
+/* Bureau : les réglages de la roue sont dans le plateau, à gauche ; le bandeau tient dans le cadre de droite. */
+@container (min-aspect-ratio: 1/1) {
+  #didacticiel .ls-learned {
+    left: 66%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #didacticiel .ls-enter,
+  #didacticiel .ls-push-left,
+  #didacticiel .ls-push-right,
+  #didacticiel .ls-push {
+    animation: none;
+  }
+}

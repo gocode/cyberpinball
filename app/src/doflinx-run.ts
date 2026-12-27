@@ -11,6 +11,7 @@ import { checkDofLinx, dofLinxCandidates, DOFLINX_EXE, dofLinxProblemText, findD
 import { processCommandLine, processIdsByName } from '@cyberpinball/win-displays';
 import { spawn } from 'node:child_process';
 import type { DofLinxTool } from './doflinx-tool';
+import { DUDESCAB_MX_RELEASE_MS } from './led-dudescab-mx';
 
 /** Le chemin du DOFLinx.exe qui tourne, s'il tourne. */
 function runningDofLinx(): { pid: number; exe?: string } | undefined {
@@ -48,7 +49,7 @@ export interface DofLinxSession {
 const NOTHING: DofLinxSession = { stop: async () => undefined };
 
 /** Attente la plus longue du port des LED : passé ce délai, DOFLinx est lancé quand même. */
-const RELEASE_LEDS_MS = 3000;
+export const RELEASE_LEDS_MS = Math.max(3000, DUDESCAB_MX_RELEASE_MS + 300);
 
 /**
  * Lance DOFLinx pour la partie qui commence, s'il est installé et ne tourne pas déjà. `releaseLeds` rend le

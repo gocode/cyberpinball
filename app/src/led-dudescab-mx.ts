@@ -18,8 +18,12 @@ const GET_INFO = 101;
 const GET_CONFIG = 102;
 const ALL_OFF = 103;
 const FRAME = 104;
-// Au-delà, la carte est tenue pour muette : une partie ne doit jamais attendre ses LED.
+// Sans un rapport de plus accepté dans ce délai, la carte est tenue pour muette : une partie ne doit jamais attendre ses LED.
 export const DUDESCAB_MX_TIMEOUT_MS = 800;
+// Une image tient en 255 rapports au plus : tant qu'elle avance elle se termine, dans cette limite.
+const FRAME_TIMEOUTS = 3;
+/** Le plus long pour rendre la carte : l'image en cours, puis l'extinction. */
+export const DUDESCAB_MX_RELEASE_MS = (FRAME_TIMEOUTS + 1) * DUDESCAB_MX_TIMEOUT_MS;
 const COLOR_ORDERS: readonly LedColorOrder[] = ['RGB', 'RBG', 'GRB', 'GBR', 'BRG', 'BGR'];
 
 interface Segment { line: number; pixels: number }
@@ -170,30 +174,62 @@ export interface DudesCabMxPipe {
   close(): void;
 }
 
+/** Carte tenue pour muette ; `detail` va au journal (où l'envoi s'est arrêté), jamais à l'écran. */
+export class DudesCabMxMuteError extends Error {
+  constructor(readonly detail: string) {
+    super(t('La DudesCab ne répond pas : débranche puis rebranche son câble USB.'));
+    this.name = 'DudesCabMxMuteError';
+  }
+}
+
 /**
- * Messages envoyés un par un, chacun dans un délai borné. La poignée native n'est fermée qu'après
- * l'écriture en cours (la fermer pendant hid_write ferait planter le front-end), et plus aucun rapport
- * ne part après la fermeture ou l'expiration.
+ * Messages envoyés un par un, chacun dans un délai borné qui court à partir de son tour : `timeoutMs`
+ * par rapport, et au total `timeoutMs` (trois fois plus pour une image, faite de nombreux rapports).
+ * L'horloge est relue après chaque écriture : après une pause de la boucle d'Electron, la réponse
+ * de l'écriture peut passer avant la minuterie déjà échue. Le premier échec condamne le canal : la carte
+ * a pu recevoir un message incomplet, rien n'est rejoué ni envoyé à la suite. La poignée native n'est
+ * fermée qu'après l'écriture en cours (la fermer pendant hid_write ferait planter le front-end).
  */
 export function createDudesCabMxChannel(pipe: DudesCabMxPipe, timeoutMs = DUDESCAB_MX_TIMEOUT_MS) {
   let queue: Promise<void> = Promise.resolve();
   let closed = false;
-  const mute = () => new Error(t('La DudesCab ne répond pas : débranche puis rebranche son câble USB.'));
-  function send(command: number, payload: Buffer = Buffer.alloc(0)): Promise<void> {
-    let expired = false;
-    const run = queue.then(async () => {
-      for (const report of dudesCabMxReports(command, payload)) {
-        if (closed || expired) throw mute();
+  let failure: Error | undefined;
+  const pending = new Set<(error: Error) => void>();
+  function fail(error: Error): void {
+    failure ??= error;
+    for (const reject of pending) reject(failure);
+    pending.clear();
+  }
+
+  async function transmit(command: number, payload: Buffer): Promise<void> {
+    const started = performance.now();
+    const limit = started + (command === FRAME ? FRAME_TIMEOUTS : 1) * timeoutMs;
+    for (const report of dudesCabMxReports(command, payload)) {
+      if (failure) throw failure;
+      if (closed) throw new DudesCabMxMuteError(`commande ${command} : canal fermé`); // i18n-ignore : journal
+      const writing = performance.now();
+      const deadline = Math.min(writing + timeoutMs, limit);
+      const mute = () => new DudesCabMxMuteError( // i18n-ignore : journal
+        `DudesCab MX muette : commande ${command}, rapport ${report[2]! + 1}/${report[3]}, ${Math.round(performance.now() - writing)} ms pour ce rapport, ${Math.round(performance.now() - started)} ms en tout`); // i18n-ignore : journal
+      const timer = setTimeout(() => fail(mute()), deadline - writing);
+      try {
         await pipe.write(report);
+      } finally {
+        clearTimeout(timer);
       }
-    });
-    queue = run.catch(() => undefined);
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        expired = true;
-        reject(mute());
-      }, timeoutMs);
-      run.then(resolve, reject).finally(() => clearTimeout(timer));
+      if (failure) throw failure;
+      if (performance.now() >= deadline) throw mute();
+    }
+  }
+
+  function send(command: number, payload: Buffer = Buffer.alloc(0)): Promise<void> {
+    if (failure) return Promise.reject(failure);
+    return new Promise<void>((resolve, reject) => {
+      pending.add(reject);
+      queue = queue.then(() => transmit(command, payload)).then(() => {
+        pending.delete(reject);
+        resolve();
+      }, fail);
     });
   }
   function close(): void {
@@ -202,6 +238,27 @@ export function createDudesCabMxChannel(pipe: DudesCabMxPipe, timeoutMs = DUDESC
     void queue.then(() => pipe.close());
   }
   return { send, close };
+}
+
+/** Images et extinction sur un canal. L'extinction passe juste après la commande en cours : le reste de l'image est abandonné. */
+export function createDudesCabMxLink(leds: DudesCabMxLeds, channel: ReturnType<typeof createDudesCabMxChannel>): DudesCabMxLink {
+  const previous = new Map<number, Buffer>();
+  let offs = 0;
+  return {
+    async send(frame, master) {
+      const asked = offs;
+      for (const payload of encodeDudesCabMxFrame(leds, frame, master, previous)) {
+        if (asked !== offs) return;
+        await channel.send(FRAME, payload);
+      }
+    },
+    async off() {
+      offs++;
+      await channel.send(ALL_OFF);
+      previous.clear();
+    },
+    close: channel.close,
+  };
 }
 
 function hidApi(dll: string) {
@@ -290,19 +347,6 @@ export async function discoverDudesCabMx(vpxExe: string): Promise<DudesCabMxDevi
   const layout = leds;
   return {
     leds,
-    open() {
-      const link = hid.connect(target);
-      const previous = new Map<number, Buffer>();
-      return {
-        async send(frame, master) {
-          for (const payload of encodeDudesCabMxFrame(layout, frame, master, previous)) await link.send(FRAME, payload);
-        },
-        async off() {
-          await link.send(ALL_OFF);
-          previous.clear();
-        },
-        close: link.close,
-      };
-    },
+    open: () => createDudesCabMxLink(layout, hid.connect(target)),
   };
 }

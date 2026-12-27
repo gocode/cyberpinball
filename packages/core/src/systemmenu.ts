@@ -110,6 +110,7 @@ export const SYSTEM_ITEM_IDS = [
   'search',
   'updates',
   'news',
+  'tutorials',
   'feedback',
   'follow',
   'terms',
@@ -147,6 +148,7 @@ export const SYSTEM_GROUP_IDS = [
   'groupes-salons',
   'reglages-communaute',
   'aide',
+  'apprendre',
   'quitter',
 ] as const;
 export type SystemGroupId = (typeof SYSTEM_GROUP_IDS)[number];
@@ -355,10 +357,18 @@ export const SYSTEM_GROUPS: Readonly<Record<SystemGroupId, SystemGroup>> = {
     id: 'aide',
     icon: 'info',
     get label() { return t('Aide et infos'); },
-    get detail() { return t('Rechercher un réglage, commandes, nouveautés, mise à jour, retours et propositions, nous suivre, conditions, crédits'); },
+    get detail() { return t('Rechercher un réglage, commandes, didacticiels, nouveautés, mise à jour, retours et propositions, nous suivre, conditions, crédits'); },
     // « Rechercher » en tête (22/11/2026, systemsearch.ts) : la racine est pleine, et chercher où se trouve
     // un réglage est une aide ; le Menu système se rouvre sur « Aide et infos » quand on y est passé.
-    entries: ['search', 'controls', 'news', 'updates', 'feedback', 'follow', 'terms', 'community'],
+    entries: ['search', 'apprendre', 'news', 'updates', 'feedback', 'follow', 'terms', 'community'],
+  },
+  // Les boutons et les gestes, ensemble (27/12/2026) : Aide et infos est à huit lignes.
+  apprendre: {
+    id: 'apprendre',
+    icon: 'bulb',
+    get label() { return t('Commandes et didacticiels'); },
+    get detail() { return t('Les boutons du front-end et de la partie, les gestes montrés de nouveau'); },
+    entries: ['controls', 'tutorials'],
   },
   // Toutes les sorties, de la plus légère à la plus lourde : le bureau, quitter ou relancer Cyber Pinball, veille, redémarrage, arrêt.
   quitter: {
@@ -489,6 +499,8 @@ export const SYSTEM_ITEMS: Readonly<Record<SystemItemId, SystemEntry>> = {
   // Les grandes nouveautés, choisies à la main (news.ts, app/src/news-menu.ts) : une chronologie.
   // Recherche dans tout le Menu système, réglages des sous-écrans compris (systemsearch.ts, app/src/system-search-menu.ts).
   search: { icon: 'search', get label() { return t('Rechercher'); } },
+  // Les gestes de la roue et de la partie, montrés de nouveau (app/src/didacticiel-aide.ts).
+  tutorials: { icon: 'button', get label() { return t('Revoir les didacticiels'); } },
   news: { icon: 'sparkle', get label() { return t('Nouveautés'); } },
   // Le tableau public des propositions et le formulaire des retours (app/src/feedback-menu.ts).
   feedback: { icon: 'inbox', get label() { return t('Retours et propositions'); } },

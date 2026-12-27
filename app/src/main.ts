@@ -51,6 +51,8 @@ import { stereoOffAtStart } from './nvidia-3dvision';
 import { videoDecodeStartLine } from './video-decode';
 import { terminateCurrentProcess } from '@cyberpinball/win-displays/dist/desktop';
 
+delete process.env.PSModulePath; // hérité de PowerShell 7, il prive Windows PowerShell 5.1 de Get-FileHash (powershell-propre.test.ts)
+
 // Aucun menu d'application : les raccourcis du menu par défaut d'Electron faisaient tomber la borne (app-menu.ts).
 noApplicationMenu();
 // Un clic dans un menu natif cherche la page qui a le focus : jamais parmi les pages hors écran (app-menu.ts).

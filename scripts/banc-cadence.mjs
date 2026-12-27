@@ -19,6 +19,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { copieVpx } from './banc-vpx.mjs';
 import { BANC_DMD_PLUGIN } from './banc-dmd.mjs';
 
+delete process.env.PSModulePath; // hérité de PowerShell 7, il prive Windows PowerShell 5.1 de Get-FileHash (powershell-propre.test.ts)
+
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const VPX_EXE = 'VPinballX_BGFX64.exe';
 

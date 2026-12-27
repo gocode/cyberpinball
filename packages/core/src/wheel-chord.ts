@@ -65,6 +65,11 @@ export interface WheelChordOptions<E extends WheelChordKey> {
   up(input: E): void;
   /** Les deux boutons, appuyés ensemble et relâchés à temps. */
   chord(): void;
+  /**
+   * La leçon de ce geste, à l'écran (didacticiel.ts) : elle lit les boutons la première, sans attente ; vrai si elle a pris
+   * l'appui ou le relâchement.
+   */
+  lesson?: { down(input: E): boolean; up(input: E): boolean };
   now?: () => number;
   setTimer?: (run: () => void, ms: number) => unknown;
   clearTimer?: (timer: unknown) => void;
@@ -124,6 +129,7 @@ export function createWheelChord<E extends WheelChordKey>(options: WheelChordOpt
 
   return {
     down(input) {
+      if (options.lesson?.down(input)) return true;
       const h = held.get(input.code);
       if (input.isAutoRepeat && h) return h.state === 'passed' ? options.down(input) : true;
       if (!member(input.code) || (!options.listening() && !h)) {
@@ -161,6 +167,7 @@ export function createWheelChord<E extends WheelChordKey>(options: WheelChordOpt
       return true;
     },
     up(input) {
+      if (options.lesson?.up(input)) return;
       const h = held.get(input.code);
       if (!h) {
         if (chordSince !== undefined) dropChord();

@@ -705,6 +705,8 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
     say(`Le train tourne déjà (processus ${trainHolder(dir)?.pid ?? '?'}) : il emportera ces fusions.`);
     return 0;
   }
+  // Lancé par un train qui s'est relancé : il nous a passé sa place de vérification (avant-fusion.mjs, placeGardee).
+  if (placeTrain.reprendre(dir)) say(`Place de vérification du train précédent reprise (${path.basename(placeTrain.file)}) : aucune branche ne l'a prise entre les deux.`);
   const outillage = outillageDe(main);
   let relance = false;
   // etat « publication » : le dossier principal ne doit pas bouger (lu aussi par les anciens fusionner.mjs).
@@ -1320,7 +1322,8 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
     }
     return (await finishEnvoi()) ? 0 : 1;
   } finally {
-    placeTrain.rendre();
+    // À la relance, la place passe au nouveau train (plus bas), jamais rendue entre les deux.
+    if (!relance) placeTrain.rendre();
     jetonsRecherche?.rendre();
     // Jamais de publier.mjs laissé sans lecteur : sa sortie coupée arrêterait l'envoi.
     if (envoi) await envoi.done.catch(() => undefined);
@@ -1328,11 +1331,16 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
     release();
     // Après la libération du verrou : le nouveau train le prend aussitôt (sinon il croirait le train déjà lancé).
     if (relance) {
+      const annoncee = placeTrain.annoncer();
       try {
         const pid = relancer(publier ? [] : ['--sans-publier']);
-        say(`Nouveau train lancé (processus ${pid ?? '?'}).`);
+        const passee = annoncee && placeTrain.passer(pid);
+        say(`Nouveau train lancé (processus ${pid ?? '?'})${passee ? ', ma place de vérification lui est passée' : ''}.`);
       } catch (error) {
         say(`Relance du train impossible (${error.message}) : la prochaine fusion le relancera (npm run publication-groupee).`);
+      } finally {
+        // Relance impossible : pas de nouveau train pour la reprendre, rendue.
+        placeTrain.passer(undefined);
       }
     }
   }

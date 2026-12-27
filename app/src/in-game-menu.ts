@@ -342,8 +342,10 @@ export function createInGameMenu(opts: {
   allowed: () => boolean;
   /** Le menu s'est ouvert, fermé ou a changé : le téléphone suit (phone-remote.ts). */
   changed?: () => void;
-  /** Le joueur vient d'ouvrir le menu (combinaison ou téléphone) : il le connaît, l'indice n'a plus lieu d'être (in-game-hint.ts). */
+  /** Le joueur vient d'ouvrir le menu (combinaison ou téléphone) : il le connaît, sa leçon n'a plus lieu d'être (didacticiel-partie.ts). */
   opened?: () => void;
+  /** Une carte posée sur la partie a les boutons : Crédit maintenu et le bouton des règles n'ouvrent rien, seule la combinaison. */
+  covered?: () => boolean;
   /** Nouvelle version de la table chez VPS (table-updates.ts) : la ligne « Mise à jour disponible », et si le joueur l'a déjà demandée dans cette partie. */
   tableUpdate?: (table: TableEntry) => { text: string; queued: boolean; seen: boolean } | undefined;
   /** Le joueur a choisi « Mise à jour disponible » : l'écran de mise à jour de la table s'ouvrira à la fin de la partie. */
@@ -424,6 +426,10 @@ export function createInGameMenu(opts: {
       else open();
     } else if (!down) latched = false;
     if (menu) return;
+    if (opts.covered?.()) {
+      creditHold.waitRelease();
+      return rulesPress.waitRelease();
+    }
     const asked = rulesAsked();
     if (asked) {
       opts.log(`Règles en partie (${game.table.id}) : demandées par ${asked}.`); // i18n-ignore : journal
