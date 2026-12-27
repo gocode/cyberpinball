@@ -64,6 +64,7 @@ test('application d\'essai : aucune mise à jour automatique sauf par l\'adresse
   assert.equal(isTrialBuild(path.join(os.tmpdir(), 'cp-inexistant-essai')), false);
   assert.equal(trialBlocksAutoUpdate(essai, manifest('0.3.2')), true);
   assert.equal(trialBlocksAutoUpdate(essai, manifest('0.3.2', true)), false);
+  assert.equal(trialBlocksAutoUpdate(essai, manifest('0.3.1-essai.71')), true, 'une préversion publiée pendant le tour ne s\'installe pas toute seule sur la version d\'essai');
   assert.equal(trialBlocksAutoUpdate(normal, manifest('0.3.2')), false);
   assert.match(installedVersionLabel('0.3.1-essai.60.1', essai), /essai de borne|cabinet test build/);
   assert.equal(installedVersionLabel('0.3.1', normal), '0.3.1');
