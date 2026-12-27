@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.80 · 2026-12-27
+
+- Tables Stern (UnSpike, VPMU) : quand Windows lit mal les derniers chiffres du score à l'écran ("3 350 eee") ou les oublie, Cyber Pinball ne garde plus un score tronqué. Il attend une lecture sûre, et le journal le dit.
+
 ### 0.3.1-essai.78 · 2026-12-27
 
 - Avec VPX 10.9, « Cadrage de cette table » et « Tous les réglages de VPX » ouvrent bien le menu de VPX en partie. Avant, le menu de Cyber Pinball se fermait sans que celui de VPX s'ouvre. Les touches que Cyber Pinball appuie pour VPX partent maintenant comme celles d'un vrai clavier. Le journal dit si la touche est partie, ou pourquoi elle ne l'est pas.

@@ -58,41 +58,128 @@ export interface ScoreCandidate {
   value: number;
   /** Hauteur des chiffres : le score est le plus grand texte de l'écran. */
   height: number;
+  /** Les mots du nombre ; absents quand aucun nombre n'a pu être formé. */
+  words: readonly OcrWord[];
 }
 
-/** Suites de mots faits de chiffres et de séparateurs d'une même ligne, lues comme des scores. */
+/**
+ * Un groupe de chiffres mal lu : trois signes au plus (puis des groupes de trois), tous sosies d'un chiffre, dont un
+ * vrai chiffre, ou seulement des sosies du zéro, ou le même signe répété (« ooo », « eee », « 2ee », « ooo.ooo »).
+ * Aucune lettre n'est remplacée par un chiffre : le nombre voisin est seulement déclaré incomplet. « PTS », « BIG » ou
+ * « P1 » n'en sont pas.
+ */
+export function isMisreadGroup(text: string): boolean {
+  const parts = text.split(/[,.']/);
+  if (parts[0]!.length > 3 || parts.slice(1).some((p) => p.length !== 3)) return false;
+  const glyphs = parts.join('');
+  if (/^\d+$/.test(glyphs) || !/^[0-9oOeEQDlIi|ZzsSBGbgq]+$/.test(glyphs)) return false;
+  return /\d/.test(glyphs) || /^[oOeEQD]+$/.test(glyphs) || new Set(glyphs).size === 1;
+}
+
+/** Suites de mots faits de chiffres et de séparateurs d'une même ligne, lues comme des scores ; NaN : nombre mal lu en partie. */
 export function scoreCandidates(lines: readonly OcrLine[]): ScoreCandidate[] {
   const out: ScoreCandidate[] = [];
   for (const line of lines) {
     let run: OcrWord[] = [];
+    // Des groupes mal lus de suite, dont un vrai chiffre (« 2ee eee ») : un nombre est là, aucun de ses groupes n'est sûr.
+    let misread: OcrWord[] = [];
+    const flushMisread = () => {
+      if (misread.length > 1 && misread.some((w) => /\d/.test(w.text))) out.push({ value: Number.NaN, height: Math.max(...misread.map((w) => w.height)), words: misread });
+      misread = [];
+    };
     const flush = () => {
       if (!run.length) return;
       const value = parseDmdScore(run.map((w) => w.text).join(' '));
-      if (value !== undefined) out.push({ value: tainted ? Number.NaN : value, height: Math.max(...run.map((w) => w.height)) });
+      if (value !== undefined || cut) out.push({ value: tainted || cut ? Number.NaN : value!, height: Math.max(...run.map((w) => w.height)), words: run });
       run = [];
       tainted = false;
+      cut = false;
     };
     // Un mot qui suit le nombre et commence par un chiffre, ou un fragment de une ou deux lettres (zéro barré lu « e »), est la fin mal lue du nombre : doute.
     const fragment = (w: OcrWord) => /^\d/.test(w.text) || /^\S{1,2}$/.test(w.text);
     let tainted = false;
+    // Un groupe entier mal lu après le nombre (« 3 350 eee »), ou devant lui quand il commence par trois chiffres
+    // (« l 200 000 ») : ce qui reste n'est qu'un morceau du score.
+    let cut = false;
     for (const word of line.words) {
       if (/^[\d ,.'  ]+$/.test(word.text)) {
+        if (!run.length && misread.length && /^\d{3}(?!\d)/.test(word.text)) cut = true;
+        flushMisread();
         run.push(word);
       } else {
+        const group = isMisreadGroup(word.text);
         if (run.length && fragment(word)) tainted = true;
+        if (run.length && group && word.text.length >= 3) cut = true;
         flush();
+        if (group) misread.push(word);
+        else flushMisread();
       }
     }
     flush();
+    flushMisread();
   }
   return out;
 }
 
+/**
+ * Des formes de la hauteur des chiffres, juste à côté du nombre, que la reconnaissance n'a pas rendues : elle omet
+ * parfois un groupe entier (« 80 660 500 » rendu « 80 660 »), ce que le texte seul ne montre pas.
+ */
+export function hasUnreadDigits(img: GrayImage, number: readonly OcrWord[], words: readonly OcrWord[]): boolean {
+  const left = Math.min(...number.map((w) => w.left));
+  const right = Math.max(...number.map((w) => w.left + w.width));
+  const top = Math.min(...number.map((w) => w.top));
+  const bottom = Math.max(...number.map((w) => w.top + w.height));
+  const h = bottom - top;
+  const y0 = Math.max(0, Math.round(top - h * 0.3));
+  const y1 = Math.min(img.height, Math.round(bottom + h * 0.3));
+  const read = (x: number) => words.some((w) => x >= w.left && x <= w.left + w.width && w.top < bottom && w.top + w.height > top);
+  const side = (from: number, to: number): boolean => {
+    let count = 0;
+    let inked = 0;
+    let start = -1;
+    let hi = 0;
+    let lo = 0;
+    const x1 = Math.min(img.width, Math.round(to));
+    for (let x = Math.max(0, Math.round(from)); x <= x1; x++) {
+      let first = -1;
+      let last = -1;
+      if (x < x1) {
+        for (let y = y0; y < y1; y++) {
+          if (img.data[y * img.width + x]! >= 128) continue;
+          if (first < 0) first = y;
+          last = y;
+        }
+      }
+      if (first >= 0) {
+        if (start < 0) [start, hi, lo] = [x, first, last];
+        hi = Math.min(hi, first);
+        lo = Math.max(lo, last);
+      } else if (start >= 0) {
+        const tall = lo - hi + 1;
+        // Ni un filet de cadre (plus haut, ou très fin), ni une virgule.
+        if (tall >= h * 0.75 && tall <= h * 1.2 && x - start >= h * 0.12 && !read((start + x) / 2)) {
+          count++;
+          inked += x - start;
+        }
+        start = -1;
+      }
+    }
+    return count >= 2 || inked >= h * 1.2; // un groupe : plusieurs chiffres, ou collés entre eux
+  };
+  return side(right + h * 0.1, right + h * 3.5) || side(left - h * 3.5, left - h * 0.1);
+}
+
+/** `ambiguous` sans aucune valeur : un nombre est à l'écran, mal lu en partie ; avec : plusieurs nombres de score. */
 export type DmdReading = { kind: 'score'; value: number } | { kind: 'none' } | { kind: 'ambiguous'; values: number[] };
 
-/** Le score de l'écran : un seul nombre de score visible, sinon rien (plusieurs joueurs, animation, texte mal lu). */
-export function readDmdScore(lines: readonly OcrLine[]): DmdReading {
-  const values = [...new Set(scoreCandidates(lines).map((c) => c.value))];
+/**
+ * Le score de l'écran : un seul nombre de score visible, sinon rien (plusieurs joueurs, animation, texte mal lu).
+ * `image` : celle que la reconnaissance a reçue, pour voir les chiffres qu'elle a omis.
+ */
+export function readDmdScore(lines: readonly OcrLine[], image?: GrayImage): DmdReading {
+  const words = lines.flatMap((l) => l.words);
+  const values = [...new Set(scoreCandidates(lines).map((c) => (image && !Number.isNaN(c.value) && hasUnreadDigits(image, c.words, words) ? Number.NaN : c.value)))];
   if (!values.length) return { kind: 'none' };
   if (values.some((v) => Number.isNaN(v))) return { kind: 'ambiguous', values: values.filter((v) => !Number.isNaN(v)) };
   if (values.length > 1) return { kind: 'ambiguous', values };
@@ -113,6 +200,8 @@ interface Open {
   score: number;
   lastSeen: number;
   doubt: boolean;
+  /** Le nombre à l'écran a été mal lu depuis la dernière lecture sûre : `score` est peut-être dépassé. */
+  misread?: boolean;
 }
 
 export class DmdScoreTracker {
@@ -133,6 +222,17 @@ export class DmdScoreTracker {
   /** Une lecture de l'image (une toutes les 1,5 s environ) ; `undefined` : aucun score lisible. */
   feed(at: number, reading: DmdReading): void {
     if (reading.kind === 'ambiguous') {
+      if (!reading.values.length) {
+        // Nombre mal lu en partie : le score gardé n'est plus sûr, jusqu'à ce qu'une lecture confirmée le remplace.
+        if (this.current && !this.current.misread) {
+          this.current.misread = true;
+          this.notes.push(`nombre mal lu en partie, score ${this.current.score} gardé seulement si une lecture sûre suit`); // i18n-ignore : journal
+        }
+        this.streak = 0;
+        this.streakValue = undefined;
+        this.settle(at);
+        return;
+      }
       // Plusieurs scores à l'écran : lecture non sûre ; une partie qui en a vu est douteuse.
       if (this.current && !this.current.doubt) {
         this.current.doubt = true;
@@ -159,6 +259,7 @@ export class DmdScoreTracker {
     const c = this.current;
     if (c) {
       c.lastSeen = at;
+      if (v >= c.score) c.misread = false;
       if (v > c.score) c.score = v;
       else if (v < c.score && !c.doubt) {
         c.doubt = true;
@@ -188,7 +289,7 @@ export class DmdScoreTracker {
 
   private close(c: Open, endedAt: number, finished: boolean): void {
     this.current = undefined;
-    if (c.doubt) {
+    if (c.doubt || c.misread) {
       this.carried = undefined;
       this.lastClosed = undefined;
       return;
@@ -200,10 +301,10 @@ export class DmdScoreTracker {
     this.lastClosed = { score: c.score, at: endedAt };
   }
 
-  /** Parties relevées, la partie en cours comprise (non finie) ; une partie douteuse n'y est pas. */
+  /** Parties relevées, la partie en cours comprise (non finie) ; une partie douteuse ou mal lue n'y est pas. */
   games(): TrackedGame[] {
     const c = this.current;
-    if (!c || c.doubt) return [...this.done];
+    if (!c || c.doubt || c.misread) return [...this.done];
     return [...this.done, { startedAt: c.startedAt, scores: [c.score], ball: 0, finished: false }];
   }
 
@@ -492,10 +593,22 @@ export function linesByFrame(lines: readonly OcrLine[], rows: readonly { top: nu
  * Le score du joueur 1 : celui du premier cadre, et seulement si aucun autre cadre n'affiche un nombre de score ni un
  * doute (plusieurs joueurs : un score par joueur n'est pas lu, jamais celui d'un autre pris pour le premier).
  */
-export function readBandScore(lines: readonly OcrLine[], rows: readonly { top: number; bottom: number }[]): DmdReading {
-  const frames = linesByFrame(lines, rows).map((l) => readDmdScore(l));
+export function readBandScore(lines: readonly OcrLine[], rows: readonly { top: number; bottom: number }[], image?: GrayImage): DmdReading {
+  const groups = linesByFrame(lines, rows);
+  const frames = groups.map((l, i) => {
+    const r = rows[i]!;
+    return readDmdScore(l, image && { width: image.width, height: r.bottom - r.top, data: image.data.subarray(r.top * image.width, r.bottom * image.width) });
+  });
   const first = frames[0] ?? { kind: 'none' as const };
-  if (frames.slice(1).some((r) => r.kind !== 'none')) return first.kind === 'none' ? first : { kind: 'ambiguous', values: first.kind === 'score' ? [first.value] : first.values };
+  // Un compteur ou une date au milieu du texte d'une animation n'est pas un score. Pas un doute non plus : la partie continue.
+  if (first.kind === 'score' && first.value < 100 && groups[0]!.some((l) => l.words.some((w) => /\p{L}/u.test(w.text)))) return { kind: 'none' };
+  // Le score d'un autre joueur, lu en partie comme des lettres (« ss.710 »), compte comme un nombre.
+  const partial = (l: OcrLine) => l.words.some((w) => /\S[.,]\d{3}$/.test(w.text));
+  if (frames.slice(1).some((r, i) => r.kind !== 'none' || groups[i + 1]!.some(partial))) {
+    if (first.kind === 'none') return first;
+    const others = frames.slice(1).flatMap((r) => (r.kind === 'score' ? [r.value] : r.kind === 'ambiguous' ? r.values : []));
+    return { kind: 'ambiguous', values: first.kind === 'score' ? [first.value] : first.values.length ? first.values : others };
+  }
   return first;
 }
 

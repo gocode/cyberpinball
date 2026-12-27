@@ -107,7 +107,7 @@ async function read(img: BgraImage, recognizer: { recognize(file: string): Promi
       // Reconnaissance indisponible (machine surchargée, processus pas prêt) : on le dit au lieu de le prendre pour « aucun nombre ».
       throw new Error('reconnaissance de texte indisponible : ' + (recognizer.failure?.() ?? 'sans raison donnée'));
     }
-    last = readDmdScore(lines as never);
+    last = readDmdScore(lines as never, prepareForOcr(img, variant));
     if (last.kind === 'score') return { reading: last, variant };
   }
   return { reading: last };
@@ -136,6 +136,11 @@ test('lecture sur images fabriquées (police de Windows, points de DMD)', { skip
     // Un zéro barré (Consolas) est lu « e » ou « O » : jamais un score faux, aucune lecture plutôt.
     const slashed = await read(drawWindowsFont('12 345 670', 'Consolas', 90, 760, 130, 'sombre'), recognizer);
     assert.ok(slashed.reading.kind !== 'score' || slashed.reading.value === 12345670, `zéro barré : ${JSON.stringify(slashed.reading)}`);
+    // Groupes de zéros lus « eee », ou dernier groupe omis : jamais le début du nombre pris pour le score.
+    for (const text of ['3 350 000', '80 660 500']) {
+      const cut = await read(drawWindowsFont(text, 'Consolas', 80, 60 + text.length * 60, 130, 'sombre'), recognizer);
+      assert.ok(cut.reading.kind !== 'score' || cut.reading.value === Number(text.replace(/ /g, '')), `${text} : ${JSON.stringify(cut.reading)}`);
+    }
     // Deux nombres de score sur la même image (plusieurs joueurs) : aucune lecture sûre.
     const two = await read(drawWindowsFont('1 200 000     3 350 000', 'Consolas', 70, 1100, 110, 'sombre'), recognizer);
     assert.notEqual(two.reading.kind, 'score', `deux scores : ${JSON.stringify(two.reading)}`);

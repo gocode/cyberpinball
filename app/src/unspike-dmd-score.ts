@@ -355,9 +355,10 @@ export function watchSpikeDmdScore(o: SpikeDmdScoreOptions): SoloScoreWatch {
       }
       readable = true;
       reads++;
-      const reading = readBandScore(lines, band.rows);
-      // Rien de lisible avec cette préparation : l'autre à la lecture suivante.
-      if (reading.kind === 'none') variantIndex++;
+      const reading = readBandScore(lines, band.rows, band.image);
+      const misread = reading.kind === 'ambiguous' && !reading.values.length;
+      // Rien de lisible, ou un nombre mal lu, avec cette préparation : l'autre à la lecture suivante.
+      if (reading.kind === 'none' || misread) variantIndex++;
       tracker.feed(at, reading);
       for (const note of tracker.drainNotes()) o.log(`${engine} (${o.table}) : lecture du score : ${note}.`); // i18n-ignore : journal
       if (reading.kind === 'score' && reading.value !== lastValue) {
@@ -365,7 +366,7 @@ export function watchSpikeDmdScore(o: SpikeDmdScoreOptions): SoloScoreWatch {
         quiet = 0;
         diagnose(png, variant, lines, reading, 'nouveau nombre lu'); // i18n-ignore : journal
       } else if (reading.kind !== 'score' && ++quiet % DIAG_EVERY === 1) {
-        diagnose(png, variant, lines, reading, reading.kind === 'ambiguous' ? 'plusieurs nombres' : 'aucun nombre de score'); // i18n-ignore : journal
+        diagnose(png, variant, lines, reading, misread ? 'nombre mal lu en partie' : reading.kind === 'ambiguous' ? 'plusieurs nombres' : 'aucun nombre de score'); // i18n-ignore : journal
       }
     } catch (error) {
       once('erreur', `${engine} (${o.table}) : lecture du score de l'écran en échec (${(error as Error).message}).`); // i18n-ignore : journal

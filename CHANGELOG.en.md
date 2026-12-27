@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.80 · 2026-12-27
+
+- Stern tables (UnSpike, VPMU): when Windows misreads the last digits of the on-screen score ("3 350 eee") or skips them, Cyber Pinball no longer keeps a truncated score. It waits for a reliable reading, and the log says so.
+
 ### 0.3.1-essai.78 · 2026-12-27
 
 - With VPX 10.9, "Framing of this table" and "All VPX settings" now open the VPX menu during a game. Before, the Cyber Pinball menu closed and the VPX menu never opened. The keys Cyber Pinball presses for VPX are now sent like those of a real keyboard. The log says whether the key was sent, or why it was not.

@@ -170,3 +170,11 @@ test('vraies captures de Guardians (UnSpike) : 9 803 710 et 1 220 lus, les écra
     recognizer.stop();
   }
 });
+
+test('bande : compteur au milieu du texte et fragment du second joueur ne valident pas un score', () => {
+  assert.deepEqual(readBandScore([lineAt(10, 'JOUEUR', '1'), lineAt(30, '12')], rows), { kind: 'none' });
+  assert.deepEqual(readBandScore([lineAt(10, 'Mon'), lineAt(30, '19'), lineAt(60, 'USA')], rows), { kind: 'none' });
+  assert.deepEqual(readBandScore([lineAt(10, '740'), lineAt(110, 'ss.710')], rows), { kind: 'ambiguous', values: [740] });
+  assert.deepEqual(readBandScore([lineAt(10, '3', '350', 'eee'), lineAt(110, '5', '000')], rows), { kind: 'ambiguous', values: [5000] }, 'plusieurs joueurs, pas une simple lecture ratée');
+  assert.deepEqual(readBandScore([lineAt(10, '30')], rows), { kind: 'score', value: 30 });
+});

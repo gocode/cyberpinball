@@ -1,7 +1,7 @@
 import * as assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { DMD_RESUME_MS, DMD_SETTLE_MS, DmdScoreTracker, encodeGrayPng, otsu, parseDmdScore, prepareForOcr, readDmdScore, type DmdReading, type OcrLine } from '../unspike-dmd-score';
+import { DMD_RESUME_MS, DMD_SETTLE_MS, DmdScoreTracker, encodeGrayPng, isMisreadGroup, otsu, parseDmdScore, prepareForOcr, readDmdScore, type DmdReading, type OcrLine } from '../unspike-dmd-score';
 
 const word = (text: string, height = 60, top = 10) => ({ text, left: 0, top, width: text.length * 20, height });
 const line = (...texts: string[]): OcrLine => ({ words: texts.map((t) => word(t)) });
@@ -157,4 +157,55 @@ test('readDmdScore : un nombre collé à un fragment mal lu (zéro barré) est u
   assert.deepEqual(readDmdScore([line('12', '345', '67e')]), { kind: 'ambiguous', values: [] });
   assert.deepEqual(readDmdScore([line('12', '345', 'e')]), { kind: 'ambiguous', values: [] });
   assert.deepEqual(readDmdScore([line('PLAYER', '12', '345', '670')]), score(12345670));
+});
+
+const misread: DmdReading = { kind: 'ambiguous', values: [] };
+
+test('readDmdScore : un groupe entier mal lu (« 3 350 eee », « 100 200 ooo ») ne laisse jamais un score tronqué', () => {
+  for (const suffix of ['ooo', 'OOO', 'o0O', 'O00', 'eee', 'E0e', '5ee', 'lll', 'ooo.ooo']) {
+    assert.deepEqual(readDmdScore([line('100', '200', suffix)]), misread, suffix);
+  }
+  assert.deepEqual(readDmdScore([line('l', '200', '000')]), misread, 'début mal lu');
+  assert.deepEqual(readDmdScore([line('2ee', '350', '000')]), misread, 'premier groupe mal lu');
+  // Un nombre est là, sans aucun morceau lisible comme un score.
+  assert.deepEqual(readDmdScore([line('1', 'eee', 'eee')]), misread);
+  assert.deepEqual(readDmdScore([line('2ee', 'eee')]), misread);
+  // Du vrai texte à côté du score ne gêne pas.
+  assert.deepEqual(readDmdScore([line('100', '200', '000')]), score(100200000));
+  for (const text of ['PTS', 'BIG', 'POINTS', 'BONUS']) assert.deepEqual(readDmdScore([line('100', '200', text)]), score(100200), text);
+  assert.deepEqual(readDmdScore([line('P1', '200', '000')]), score(200000));
+  assert.deepEqual(readDmdScore([line('SEE', 'ALL')]), none);
+  assert.equal(isMisreadGroup('000'), false);
+  assert.equal(isMisreadGroup('eeee'), false);
+});
+
+test('readDmdScore : un groupe omis par la reconnaissance se voit dans l\'image (« 80 660 500 » rendu « 80 660 »)', () => {
+  const draw = (...boxes: [number, number, number, number][]) => {
+    const image = { width: 900, height: 120, data: new Uint8Array(900 * 120).fill(255) };
+    for (const [x0, y0, x1, y1] of boxes) for (let y = y0; y < y1; y++) image.data.fill(0, y * 900 + x0, y * 900 + x1);
+    return image;
+  };
+  const digits = (from: number, n: number) => Array.from({ length: n }, (_, i): [number, number, number, number] => [from + i * 50, 30, from + i * 50 + 40, 90]);
+  const words = [{ text: '80', left: 300, top: 30, width: 90, height: 60 }, { text: '660', left: 440, top: 30, width: 140, height: 60 }];
+  const number = [...digits(300, 2), ...digits(440, 3)];
+  const read = (image: ReturnType<typeof draw>, extra: OcrLine[] = []) => readDmdScore([{ words }, ...extra], image);
+  assert.deepEqual(read(draw(...number)), score(80660));
+  assert.deepEqual(read(draw(...number, ...digits(630, 3))), misread, 'groupe omis à droite');
+  assert.deepEqual(read(draw(...number, ...digits(110, 3))), misread, 'groupe omis à gauche');
+  assert.deepEqual(read(draw(...number, [630, 30, 770, 90])), misread, 'chiffres collés entre eux');
+  assert.deepEqual(read(draw(...number, [620, 0, 640, 120], [650, 0, 670, 120])), score(80660), 'filets de cadre');
+  assert.deepEqual(read(draw(...number, [590, 80, 598, 100], [610, 80, 618, 100])), score(80660), 'virgules');
+  const pts: OcrLine = { words: [{ text: 'PTS', left: 630, top: 30, width: 140, height: 60 }] };
+  assert.deepEqual(read(draw(...number, ...digits(630, 3)), [pts]), score(80660), 'texte reconnu');
+});
+
+test('suivi : un nombre mal lu suspend le score, une lecture sûre le rétablit', () => {
+  const t = new DmdScoreTracker();
+  let at = play(t, 0, [...times(3, score(900_000)), ...times(4, misread)]);
+  assert.deepEqual(t.games(), [], 'le score affiché a changé : 900 000 est peut-être dépassé');
+  assert.match(t.drainNotes().join(' '), /mal lu/);
+  at = play(t, at, times(3, score(1_000_000)));
+  assert.deepEqual(t.games().map((g) => g.scores[0]), [1_000_000]);
+  at = play(t, at, times(Math.ceil(DMD_SETTLE_MS / 1500) + 2, misread));
+  assert.deepEqual(t.stop(at), [], 'mal lu jusqu\'à la fin : jamais le score d\'avant');
 });
