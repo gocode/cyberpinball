@@ -35,7 +35,7 @@ const win = await import(pathToFileURL(path.join(repo, 'packages', 'win-displays
 const touche = a.touche ?? core.VPX_POV_DEFAULT_KEY;
 const vk = core.windowsVk(touche);
 assert.ok(vk, `touche ${touche} sans code Windows`);
-// Sur le bureau caché, keybd_event (tapKey) part vers le bureau visible : le banc poste la frappe à la fenêtre de VPX,
+// Sur le bureau caché, SendInput (tapKey) part vers le bureau visible : le banc poste la frappe à la fenêtre de VPX,
 // avec le code de balayage que Windows donne à la touche (c'est lui que SDL lit), comme le fait une vraie frappe.
 const require = createRequire(import.meta.url);
 const koffi = require('koffi');

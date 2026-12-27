@@ -96,10 +96,13 @@ import {
   TABLE_QUALITY_CHOICES,
   type TableEntry,
   type VpxDisplayIdFormat,
+  vpxKeyLog,
+  type VpxKeyOutcome,
   isVpxPlayerWindow,
   vpxAncillaryRole,
 } from '@cyberpinball/core';
-import { bringToFront, hkcuSetValue, keysDown, listWindows, readProcessChannelVolumes, setProcessChannelVolumes, setProcessSessionVolume, setWindowBounds, tapKey, type WindowInfo } from '@cyberpinball/win-displays';
+import { bringToFront, hkcuSetValue, keysDown, listWindows, readProcessChannelVolumes, setProcessChannelVolumes, setProcessSessionVolume, setWindowBounds, type WindowInfo } from '@cyberpinball/win-displays';
+import { sendVpxKey } from './vpx-key';
 import { app, BrowserWindow, ipcMain, type Input } from 'electron';
 import { keyboardFollows } from './foreground';
 import { createInGameRules, rulesTargets, type GameRulesSource, type InGameRules } from './in-game-rules';
@@ -446,10 +449,10 @@ export function createInGameMenu(opts: {
   /** En VR : la touche du menu de VPX, appuyée pour lui (il a le premier plan pendant la partie). */
   function openVpxMenuInHeadset(): void {
     if (!game) return;
-    const vk = windowsVk(vpxMenuKeys(IniDocument.parse(readTextIfExists(game.configurationIni))).find((c) => windowsVk(c) !== undefined) ?? '');
-    if (vk === undefined) return void opts.log('Réglages en partie (VR) : aucune touche du clavier n’ouvre le menu de VPX, rien d’ouvert.'); // i18n-ignore : journal
-    if (game.pid && !OFFSCREEN) tapKey(vk);
-    opts.log(`Réglages en partie (${game.table.id}) : partie dans le casque, menu de VPX ouvert.`); // i18n-ignore : journal
+    const code = vpxMenuKeys(IniDocument.parse(readTextIfExists(game.configurationIni))).find((c) => windowsVk(c) !== undefined);
+    const vk = code === undefined ? undefined : windowsVk(code);
+    const outcome: VpxKeyOutcome = vk === undefined ? 'no-key' : !game.pid || OFFSCREEN ? 'no-window' : sendVpxKey(vk, game.pid);
+    opts.log(`Réglages en partie (${game.table.id}) : partie dans le casque, ${vpxKeyLog('ouvrir son menu', code, outcome)}.`); // i18n-ignore : journal
   }
 
   function vpxWindow(match: (w: WindowInfo) => boolean): WindowInfo | undefined {
@@ -909,11 +912,17 @@ export function createInGameMenu(opts: {
         // VPX quitte peut-être déjà.
       }
     }
-    const direct = vpxMenu && pov ? povKey(game) : undefined;
-    const vk = vpxMenu ? windowsVk(direct ?? vpxMenuKeys(IniDocument.parse(readTextIfExists(game?.configurationIni ?? ''))).find((c) => windowsVk(c) !== undefined) ?? '') : undefined;
-    if (vk !== undefined && player) setTimeout(() => tapKey(vk), VPX_MENU_DELAY_MS);
-    opts.log(`Réglages en partie : menu fermé${vpxMenu ? (direct ? `, page Point Of View de VPX ouverte (touche ${direct})` : ', menu de VPX ouvert') : ', la partie reprend'}.`); // i18n-ignore : journal
     opts.changed?.();
+    if (!vpxMenu) return void opts.log('Réglages en partie : menu fermé, la partie reprend.'); // i18n-ignore : journal
+    const direct = pov ? povKey(game) : undefined;
+    const action = direct ? 'page Point Of View' : 'ouvrir son menu'; // i18n-ignore : journal
+    const code = direct ?? vpxMenuKeys(IniDocument.parse(readTextIfExists(game?.configurationIni ?? ''))).find((c) => windowsVk(c) !== undefined);
+    const vk = code === undefined ? undefined : windowsVk(code);
+    const say = (outcome: VpxKeyOutcome) => opts.log(`Réglages en partie : menu fermé, ${vpxKeyLog(action, code, outcome)}.`); // i18n-ignore : journal
+    if (vk === undefined) return say('no-key');
+    if (!player || !game?.pid) return say('no-window');
+    const pid = game.pid;
+    setTimeout(() => say(sendVpxKey(vk, pid)), VPX_MENU_DELAY_MS);
   }
 
   /**

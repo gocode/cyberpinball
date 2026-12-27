@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.78 · 2026-12-27
+
+- With VPX 10.9, "Framing of this table" and "All VPX settings" now open the VPX menu during a game. Before, the Cyber Pinball menu closed and the VPX menu never opened. The keys Cyber Pinball presses for VPX are now sent like those of a real keyboard. The log says whether the key was sent, or why it was not.
+
 ### 0.3.1-essai.77 · 2026-12-27
 
 - False scores from tables read on their segment displays (the same number for every player, for example 2,000,000 on Canasta 86) are removed from your score log at the first start, and a copy of the old file is kept next to it.

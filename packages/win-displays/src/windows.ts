@@ -248,7 +248,8 @@ export function bringToFront(target: WindowInfo): boolean {
   const me = w.GetCurrentThreadId() as number;
   const attached = fg && fg.threadId !== me ? w.AttachThreadInput(me, fg.threadId, true) : false;
   try {
-    // Un appui sur Alt lève le verrou de premier plan pour le processus appelant.
+    // Un appui sur Alt lève le verrou de premier plan pour le processus appelant. Seul appel à keybd_event :
+    // sans code de balayage, VPX 10.9 ne le voit pas, et ne le prend pas pour une touche de son jeu.
     w.keybd_event(VK_MENU, 0, 0, 0);
     w.keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0);
     w.BringWindowToTop(target.hwnd);
@@ -394,14 +395,20 @@ export function keysDown(vks: readonly number[]): number[] {
   return vks.filter((vk) => ((w.GetAsyncKeyState(vk) as number) & 0x8000) !== 0);
 }
 
+/** Temps entre l'appui et le relâchement d'une frappe de tapKey, comme un doigt sur une touche. */
+export const TAP_HOLD_MS = 50;
+
 /**
- * Appuie puis relâche une touche (code de touche virtuelle) pour la fenêtre au premier plan :
- * F12 rend à VPX l'ouverture de son propre menu.
+ * Appuie puis relâche une touche (code de touche virtuelle) pour la fenêtre au premier plan, comme
+ * un vrai clavier (setKeyDown : code de balayage compris) : F12 rend à VPX l'ouverture de son propre
+ * menu. Jamais keybd_event sans code de balayage : VPX 10.9 (SDL3) ignore une telle touche (essai
+ * sur le PinCab, 23/12/2026 : F12 sans code, aucun effet ; avec, le menu réagit). Rend false si
+ * Windows a refusé l'appui : rien n'est parti.
  */
-export function tapKey(vk: number): void {
-  const w = loadApi();
-  w.keybd_event(vk, 0, 0, 0);
-  w.keybd_event(vk, 0, KEYEVENTF_KEYUP, 0);
+export function tapKey(vk: number): boolean {
+  if (!setKeyDown(vk, true)) return false;
+  setTimeout(() => setKeyDown(vk, false), TAP_HOLD_MS);
+  return true;
 }
 
 /** Taille d'une structure INPUT de Windows en 64 bits (type, puis l'union dont MOUSEINPUT est la plus grande). */
@@ -474,12 +481,21 @@ const EXTENDED_VKS = new Set([0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x
  */
 export function setKeyDown(vk: number, down: boolean): boolean {
   const w = loadApi();
+  const buf = keyboardInput(vk, (w.MapVirtualKeyW(vk, MAPVK_VK_TO_VSC) as number) & 0xffff, down);
+  return (w.SendInput(1, buf, INPUT_SIZE) as number) === 1;
+}
+
+/**
+ * Structure INPUT d'une touche comme un vrai clavier : code de touche virtuelle, code de balayage
+ * (`scan`) et drapeau du bloc étendu. Exportée pour les essais.
+ */
+export function keyboardInput(vk: number, scan: number, down: boolean): Buffer {
   const buf = Buffer.alloc(INPUT_SIZE);
   buf.writeUInt32LE(INPUT_KEYBOARD, 0);
   buf.writeUInt16LE(vk, 8);
-  buf.writeUInt16LE((w.MapVirtualKeyW(vk, MAPVK_VK_TO_VSC) as number) & 0xffff, 10);
+  buf.writeUInt16LE(scan, 10);
   buf.writeUInt32LE((EXTENDED_VKS.has(vk) ? KEYEVENTF_EXTENDEDKEY : 0) | (down ? 0 : KEYEVENTF_KEYUP), 12);
-  return (w.SendInput(1, buf, INPUT_SIZE) as number) === 1;
+  return buf;
 }
 
 const INPUT_MOUSE = 0;

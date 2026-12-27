@@ -102,6 +102,7 @@ export * from './audio';
 export * from './audio-setups';
 export * from './button-names';
 export * from './buttons';
+export * from './vpxkey';
 export * from './cabinetvolume';
 export * from './board-layout';
 export * from './plunger';

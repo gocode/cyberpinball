@@ -32,9 +32,11 @@ import {
   type VpxSetting,
   type VrMode,
   type VrReadiness,
+  vpxKeyLog,
 } from '@cyberpinball/core';
 import { readQualityState } from './qualite-vpx';
-import { foregroundWindow, openXrActiveRuntime, tapKey } from '@cyberpinball/win-displays';
+import { foregroundWindow, openXrActiveRuntime } from '@cyberpinball/win-displays';
+import { sendVpxKey } from './vpx-key';
 
 const folder = (dataDir: string) => path.join(dataDir, 'vr');
 const settingFile = (dataDir: string) => path.join(folder(dataDir), 'reglage.json');
@@ -248,8 +250,8 @@ export function centerWhenStarted(opts: { logFile: string; fromOffset: number; p
     if (stopped) return;
     const pid = opts.pid();
     if (pid !== undefined && foregroundWindow()?.pid === pid) {
-      tapKey(vk);
-      opts.log(`Réalité virtuelle : table recentrée sur le regard du joueur (${opts.key}), aucune place enregistrée.`); // i18n-ignore : journal
+      const outcome = sendVpxKey(vk, pid);
+      opts.log(`Réalité virtuelle : ${vpxKeyLog('recentrer la table sur le regard du joueur', opts.key, outcome)}, aucune place enregistrée.`); // i18n-ignore : journal
       return;
     }
     if (++tries > 20) return void opts.log('Réalité virtuelle : VPX jamais au premier plan, table pas recentrée.'); // i18n-ignore : journal

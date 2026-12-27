@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.78 · 2026-12-27
+
+- Avec VPX 10.9, « Cadrage de cette table » et « Tous les réglages de VPX » ouvrent bien le menu de VPX en partie. Avant, le menu de Cyber Pinball se fermait sans que celui de VPX s'ouvre. Les touches que Cyber Pinball appuie pour VPX partent maintenant comme celles d'un vrai clavier. Le journal dit si la touche est partie, ou pourquoi elle ne l'est pas.
+
 ### 0.3.1-essai.77 · 2026-12-27
 
 - Les faux scores des tables à afficheurs à segments (le même nombre chez chaque joueur, par exemple 2 000 000 sur Canasta 86) sont retirés de ton journal des scores au premier démarrage, une copie de l'ancien fichier étant gardée à côté.
