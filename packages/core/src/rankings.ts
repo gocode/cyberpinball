@@ -21,6 +21,7 @@ import { writeFileAtomic } from './atomicwrite';
 import { isAvatarHash } from './avatar';
 import { isBallCount } from './ballcount';
 import { isScore } from './score';
+import { isRevokedScore } from './segscore-purge';
 import { inPeriod, SCORE_PERIODS, type PlayedSource, type ScorePeriod } from './scoreboard';
 import { isPlayerPublicKey, signText, verifyText, type PlayerKey } from './sharing';
 import { normalizeName, type PresenceTable } from './social';
@@ -202,7 +203,8 @@ export function pruneRankings(scores: readonly RankedScore[], me: string | undef
 export function mergeRankings(store: RankingStore, incoming: readonly RankedScore[], me: string | undefined, now = new Date()): RankedScore[] {
   if (store.v !== RANKINGS_VERSION) return [];
   const known = new Set(store.scores.map(rankedId));
-  const fresh = incoming.filter((s) => !known.has(rankedId(s)) && known.add(rankedId(s)));
+  // Les faux scores prouvés des afficheurs sont refusés : une borne pas à jour les relaie encore.
+  const fresh = incoming.filter((s) => !isRevokedScore(s) && !known.has(rankedId(s)) && known.add(rankedId(s)));
   if (!fresh.length) return [];
   store.scores = pruneRankings([...store.scores, ...fresh], me, now);
   const kept = new Set(store.scores);
@@ -594,7 +596,7 @@ export function loadRankings(file: string, now = new Date()): { store: RankingSt
   // Relus sans revérifier chaque signature (ils l'ont été à l'arrivée) : seulement leur forme.
   const scores = (Array.isArray(raw.scores) ? raw.scores : []).filter((s): s is RankedScore => {
     const r = s as RankedScore;
-    return !!r && typeof r === 'object' && isPlayerPublicKey(r.key) && isBoard(r.board) && isIso(r.at) && isScore(r.score) && typeof r.sig === 'string' && !!r.table?.title && typeof r.name === 'string' && (r.avatar === undefined || isAvatarHash(r.avatar));
+    return !!r && typeof r === 'object' && isPlayerPublicKey(r.key) && isBoard(r.board) && isIso(r.at) && isScore(r.score) && typeof r.sig === 'string' && !!r.table?.title && typeof r.name === 'string' && (r.avatar === undefined || isAvatarHash(r.avatar)) && !isRevokedScore(r);
   });
   const hidden = (Array.isArray(raw.hidden) ? raw.hidden : []).filter((h): h is string => typeof h === 'string' && /^[sk]:.{1,200}$/.test(h));
   return { store: { v, scores, hidden }, ...(v > RANKINGS_VERSION ? { newer: true } : {}) };

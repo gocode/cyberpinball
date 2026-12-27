@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.77 · 2026-12-27
+
+- False scores from tables read on their segment displays (the same number for every player, for example 2,000,000 on Canasta 86) are removed from your score log at the first start, and a copy of the old file is kept next to it.
+- The rankings now refuse the known false scores of this kind, even when relayed by a cabinet that is not updated yet.
+
 ### 0.3.1-essai.72 · 2026-12-27
 
 - VPMU: Cyber Pinball finds the plugin where Visual Pinball 10.9 loads it, including in `%APPDATA%\VPinballX\10.9` where the VPMU installer puts it, whatever its folder is called. A VPMU table is no longer refused when the plugin is installed.

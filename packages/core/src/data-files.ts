@@ -267,6 +267,9 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
 
   // ----- Joueur : jeu, roue, contributions -----
   profile('scores.json', { backup: 'scores' }),
+  // Retrait des faux scores des afficheurs (segscore-purge.ts) : copie d'avant, et marque « fait une fois ».
+  profile('scores.json.avant-faux-scores'),
+  machine('purge-faux-scores.json'),
   // Favoris, parties et temps de jeu d'un profil ajouté (profile-stats.ts) ; le principal les a dans les .info.
   profile('stats-tables.json', { backup: 'scores' }),
   // Image choisie pour la tuile d'un profil (profile-admin.ts).

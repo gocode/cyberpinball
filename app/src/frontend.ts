@@ -454,6 +454,7 @@ import {
   spikeGated, spikeMap,
   fitIdentityOf,
   createLeagueClient, leagueScore, type LeagueTable,
+  purgeSegmentFakes,
 } from '@cyberpinball/core';
 import { bringToFront, foregroundWindow, keysDown, listWindows, moveWindow, probeDisplayLinks, processIdsByName, runningProcessNames, setTopmost, setWindowBounds, stripWindowFrame, visibleWindowsOf, type WindowInfo } from '@cyberpinball/win-displays';
 import { applyFuturePinballScreens, describeFuturePinballScreenChanges } from './futurepinball-screens';
@@ -6824,6 +6825,9 @@ export function startFrontend(): void {
   tables = scanOrdered();
   // Tables qui avaient choisi un autre VPX de la même série que celui de Cyber Pinball (10.8.0) : repassées sur le nôtre (autres-vpx.ts).
   if (loc.dataDir && repairReplacedOtherVpx(loc.dataDir, install?.version, tables, (line) => console.log(line))) tables = scanOrdered();
+  // Faux scores des afficheurs à segments, retirés du journal une seule fois (segscore-purge.ts).
+  // registre-donnees : ignoré — le module part du dossier de la borne et parcourt lui-même tous les profils.
+  if (purgeSegmentFakes({ dataDir: loc.dataDir, tables, isSegment: (t) => tableScores.segments(t), log: (line) => console.log(line) })) tableScores.reload();
   // Entrées 10.7 et 10.6 d'autres installations : passées une fois sur la copie gérée, avec leurs tables (vpx-gere.ts).
   const managedHost = managedVpxHost();
   if (managedHost) void migrateToManagedVpx(managedHost, tables).then((n) => { if (n) tables = scanOrdered(); }, (error) => console.log(`VPX géré : migration en échec (${(error as Error).message}).`)); // i18n-ignore : journal

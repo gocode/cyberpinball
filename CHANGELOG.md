@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.77 · 2026-12-27
+
+- Les faux scores des tables à afficheurs à segments (le même nombre chez chaque joueur, par exemple 2 000 000 sur Canasta 86) sont retirés de ton journal des scores au premier démarrage, une copie de l'ancien fichier étant gardée à côté.
+- Les classements refusent désormais les faux scores connus de ce type, même relayés par une borne pas encore à jour.
+
 ### 0.3.1-essai.72 · 2026-12-27
 
 - VPMU : Cyber Pinball trouve le plugin là où Visual Pinball 10.9 le charge, y compris dans `%APPDATA%\VPinballX\10.9` où l'installateur de VPMU le range, et quel que soit le nom de son dossier. Une table VPMU n'est plus refusée pour un plugin pourtant installé.
