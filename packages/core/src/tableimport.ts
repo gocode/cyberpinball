@@ -54,7 +54,7 @@ import { classifyDir, classifyFile, nameKey, type FileKind } from './tablefiles'
 import { parseTableName, readInfo, type TableInfoFile } from './tables';
 import { mergeFavorite } from './collections';
 import { HISTORIC_ROM_ALIASES } from './vpmalias';
-import { IMPORTED_ALIAS_COMMENT, readTableAliases, tableAliasFile, withAlias, type AliasLine } from './romalias';
+import { chosenAlias, IMPORTED_ALIAS_COMMENT, isHistoricAlias, readTableAliases, tableAliasFile, withAlias, type AliasLine } from './romalias';
 import { sameGame, type CompanionReport } from './installation';
 import { romAncestors } from './romfamily';
 import { ipdbIdOf, matchVps, type VpsCandidate, type VpsDb } from './vps';
@@ -474,6 +474,7 @@ export function planImport(sources: ImportSource[], opts: PlanOptions): ImportPl
   const planned = games.filter((g) => g.vpx.length || g.others.length);
   // The ROM each table really loads: the one its script asks for, or the game an alias of its installation points to.
   const aliasTargets = new Map<Game, string[]>();
+  const aliasesOf = new Map<Game, AliasLine[]>();
   if (opts.companions?.length) {
     const reportsOf = new Map<string, CompanionReport[]>();
     for (const r of opts.companions) if (r.romAliases?.length || r.loadedRoms?.length) reportsOf.set(pathKey(r.vpx), [...(reportsOf.get(pathKey(r.vpx)) ?? []), r]);
@@ -481,9 +482,11 @@ export function planImport(sources: ImportSource[], opts: PlanOptions): ImportPl
       const reports = g.vpx.flatMap((v) => reportsOf.get(pathKey(v.path)) ?? []);
       const targets = [...reports.flatMap((r) => r.romAliases ?? []).map((a) => a.rom), ...reports.flatMap((r) => r.loadedRoms ?? [])];
       if (targets.length) aliasTargets.set(g, [...new Set(targets)]);
+      const lines = reports.flatMap((r) => r.romAliases ?? []);
+      if (lines.length) aliasesOf.set(g, lines);
     }
   }
-  const roms = opts.romLibrary ? planRoms(romItems, games, planned, opts.romLibrary, opts.romChoices, aliasTargets) : [];
+  const roms = opts.romLibrary ? planRoms(romItems, games, planned, opts.romLibrary, opts.romChoices, aliasTargets, aliasesOf) : [];
   const linkedByFolder = new Map<string, string[]>();
   for (const r of roms) for (const folder of new Set(r.links.map((l) => pathKey(l.folder)))) linkedByFolder.set(folder, [...(linkedByFolder.get(folder) ?? []), r.key]);
   const linked = (g: Game) => linkedByFolder.get(pathKey(g.folder)) ?? [];
@@ -497,7 +500,7 @@ export function planImport(sources: ImportSource[], opts: PlanOptions): ImportPl
  * none, those that already have a copy of it, and the one the import intends it for.
  * A new table whose ROM is already in the library receives it too.
  */
-function planRoms(romItems: { item: Item; owner?: Game }[], games: Game[], planned: Game[], library: string, choices = new Map<string, string>(), aliasTargets = new Map<Game, string[]>()): RomImport[] {
+function planRoms(romItems: { item: Item; owner?: Game }[], games: Game[], planned: Game[], library: string, choices = new Map<string, string>(), aliasTargets = new Map<Game, string[]>(), aliasesOf = new Map<Game, AliasLine[]>()): RomImport[] {
   const stored = listRoms(library);
   // Each table's ROM folder and disk are read once: once per ROM and per table, a large
   // import froze the process for minutes (400 tables: 160,000 folder listings).
@@ -522,17 +525,24 @@ function planRoms(romItems: { item: Item; owner?: Game }[], games: Game[], plann
   // what the import brings for it. Their parents (a clone holds only the chips that differ) are needed too.
   const ownedKeys = new Map<Game, string[]>();
   for (const [key, incoming] of byKey) for (const r of incoming) if (r.owner) ownedKeys.set(r.owner, [...(ownedKeys.get(r.owner) ?? []), key]);
+  // What its script makes it load: an alias goes before the ROM asked for, which is no longer needed once the alias's one is within reach.
+  const playedOf = (g: Game) => {
+    const reachable = (k: string) => byKey.has(k) || stored.has(k) || romsIn(g.folder).has(k);
+    const aliases = new Map((aliasesOf.get(g) ?? []).filter((a) => reachable(romKey(a.rom))).map((a) => [romKey(a.alias), romKey(a.rom)]));
+    return [...new Set(g.roms.map((r) => aliases.get(romKey(r)) ?? romKey(r)))];
+  };
   const loadedCache = new Map<Game, string[]>();
   const loadedOf = (g: Game) => {
     let keys = loadedCache.get(g);
-    if (!keys) loadedCache.set(g, (keys = [...new Set([...g.roms.map(romKey), ...(aliasTargets.get(g) ?? []).map(romKey), ...(ownedKeys.get(g) ?? [])])]));
+    if (!keys) loadedCache.set(g, (keys = [...new Set([...playedOf(g), ...(aliasTargets.get(g) ?? []).map(romKey), ...(ownedKeys.get(g) ?? [])])]));
     return keys;
   };
   // ROM already in the library that a table of the import asks for, without having or receiving it.
   for (const g of planned) {
     const present = romsIn(g.folder);
-    if (!g.roms.length || g.roms.some((r) => byKey.has(romKey(r)) || present.has(romKey(r)))) continue;
-    const inLibrary = [...g.roms.map(romKey), ...(aliasTargets.get(g) ?? []).map(romKey)].find((k) => stored.has(k));
+    const played = playedOf(g);
+    if (!played.length || played.some((k) => byKey.has(k) || present.has(k))) continue;
+    const inLibrary = [...played, ...(aliasTargets.get(g) ?? []).map(romKey)].find((k) => stored.has(k));
     if (inLibrary && !byKey.has(inLibrary)) byKey.set(inLibrary, []);
   }
   // Parents, already in the library, of a clone that the table plays (it has it, receives it, or the library has it).
@@ -584,8 +594,9 @@ function planRoms(romItems: { item: Item; owner?: Game }[], games: Game[], plann
     for (const g of games) {
       const present = romsIn(g.folder);
       const own = present.get(key);
-      const asked = [...g.roms.map(romKey), ...(aliasTargets.get(g) ?? []).map(romKey)];
-      const wants = asked.includes(key) && !asked.some((k) => present.has(k));
+      const played = playedOf(g);
+      const asked = [...played, ...(aliasTargets.get(g) ?? []).map(romKey)];
+      const wants = asked.includes(key) && !(played.length ? played : asked).some((k) => present.has(k));
       // Parent of a game this table loads (its own copy, the one the import brings, or the library's).
       const parentOfLoaded = !own && loadedOf(g).some((l) => (byKey.has(l) || present.has(l)) && romAncestors(l).includes(key));
       if (!own && !wants && !parentOfLoaded && !owners.has(g)) continue;
@@ -1364,13 +1375,22 @@ function buildTablePlan(game: Game, opts: PlanOptions, linkedRoms: string[] = []
   const romsPresent = [...steps.filter((s) => s.kind === 'rom').map((s) => path.basename(s.to, '.zip').toLowerCase()), ...linkedRoms];
   const romsInstalled = listSafe(path.join(game.folder, 'pinmame', 'roms')).map((f) => f.replace(/\.zip$/i, '').toLowerCase());
   const present = (n: string) => romsPresent.includes(n.toLowerCase()) || romsInstalled.includes(n.toLowerCase());
-  // An alias is written only if its ROM arrives and the one asked for is not there: it would take precedence over it.
+  // An alias is written only if its ROM arrives. The player's own wins over the ROM asked for, as in VPinMAME;
+  // an old name of VPinMAME (nobody chose it) gives way to it. A ROM chosen since for this table is never undone.
+  const ownAliases = readTableAliases(game.folder).text;
   const romAliases: AliasLine[] = [];
   for (const a of reports.flatMap((r) => r.romAliases ?? [])) {
     if (romAliases.some((x) => x.alias.toLowerCase() === a.alias.toLowerCase())) continue;
-    if (present(a.rom) && !present(a.alias)) romAliases.push(a);
+    if (chosenAlias(ownAliases, a.alias)) continue;
+    if (present(a.rom) && !(isHistoricAlias(a) && present(a.alias))) romAliases.push(a);
     // Nothing is left aside without a word: the player sees why the alias of his installation did not follow.
     else if (!present(a.rom)) warnings.push(t('Alias « {alias} » de VPinMAME non repris : sa ROM « {rom} » n’arrive pas avec la table.', { alias: a.alias, rom: a.rom }));
+  }
+  for (const r of reports) {
+    if (!r.menuRom || !game.roms.length) continue;
+    const asked = game.roms[0]!;
+    const played = romAliases.find((a) => a.alias.toLowerCase() === asked.toLowerCase())?.rom ?? asked;
+    warnings.push(t('L’installation donne la ROM « {menu} » à cette table, mais son script joue « {rom} » : c’est {rom} qui est reprise. Si tu jouais avec {menu}, ajoute-la, puis choisis-la dans Gérer la table.', { menu: r.menuRom, rom: played }));
   }
   // A clone holds only the chips that differ from its parent: the parent (and its own) must be there too.
   for (const played of new Set([...game.roms, ...romAliases.map((a) => a.rom)])) {

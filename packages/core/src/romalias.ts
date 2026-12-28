@@ -1,15 +1,18 @@
 // Alias de ROM propres à une table :
 // le plugin PinMAME de VPX 10.8.1 lit alias.txt dans le dossier PinMAME de la table
 // (<table>\pinmame, dès que <table>\pinmame\roms existe), une ligne « alias,jeu réel »,
-// sans casse, avant même la liste des jeux. Deux usages :
+// sans casse, avant même la liste des jeux. Quatre usages :
 //
 // - une révision voisine : le script demande t2_l8, la borne n'a que t2_l6 ; la ligne
 //   « t2_l8,t2_l6 » fait charger t2_l6, sur demande de l'utilisateur seulement ;
 // - un alias historique : le script demande « goldfinger », ancien nom de « bond » que
-//   VPinMAME connaissait d'office et que le plugin ne connaît plus (vpmalias.ts).
+//   VPinMAME connaissait d'office et que le plugin ne connaît plus (vpmalias.ts) ;
+// - l'alias du joueur dans l'installation reprise (VPMAlias.txt, tableimport.ts) ;
+// - la ROM que le joueur a choisie pour cette table (Gérer la table, rom-table.ts).
 //
-// Une ligne devenue inutile (la ROM demandée est arrivée) doit partir : l'alias passe
-// avant la ROM et la cacherait.
+// Les deux derniers sont voulus (wantedAlias) : ils restent même si la ROM demandée est là.
+// Une révision voisine, elle, ne servait que faute de mieux : devenue inutile (la ROM demandée
+// est arrivée), sa ligne doit partir, l'alias passe avant la ROM et la cacherait.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -60,9 +63,8 @@ const HEADER = '# Alias de ROM de cette table, écrits par Cyber Pinball : « no
 
 /** Contenu du fichier avec la ligne `alias,rom` (remplace une ligne du même alias). */
 export function withAlias(text: string, alias: string, rom: string, comment?: string): string {
-  const kept = text
-    .split(/\r?\n/)
-    .filter((l) => l.trim() && parseAliases(l)[0]?.alias.toLowerCase() !== alias.toLowerCase());
+  // Le commentaire de la ligne remplacée part avec elle : il dirait encore d'où venait l'ancien alias.
+  const kept = linesWithout(text, alias);
   const lines = kept.length ? kept : [HEADER];
   if (comment) lines.push(`# ${comment}`);
   lines.push(`${alias},${rom}`);
@@ -80,8 +82,21 @@ export function aliasComment(text: string, alias: string): string | undefined {
 /** Commentaire de l'alias repris du VPMAlias.txt d'une installation (tableimport.ts, doctor.ts). */
 export const IMPORTED_ALIAS_COMMENT = 'alias de VPinMAME repris de l’installation d’origine (VPMAlias.txt)'; // i18n-ignore : commentaire écrit dans alias.txt
 
-/** Contenu du fichier sans la ligne de cet alias (ni son commentaire) ; vide s'il ne reste aucun alias. */
-export function withoutAlias(text: string, alias: string): string {
+/** Début du commentaire de l'alias choisi par le joueur (rom-table.ts), suivi de la date. */
+export const CHOSEN_ALIAS_COMMENT = 'ROM choisie pour cette table'; // i18n-ignore : commentaire écrit dans alias.txt
+
+/** Le joueur a choisi lui-même cette ROM sur la table (Gérer la table). */
+export function chosenAlias(text: string, alias: string): boolean {
+  return Boolean(aliasComment(text, alias)?.startsWith(CHOSEN_ALIAS_COMMENT));
+}
+
+/** Alias voulu, à ne jamais retirer de soi-même : choisi sur la table, ou repris de l'installation du joueur. */
+export function wantedAlias(text: string, alias: string): boolean {
+  return chosenAlias(text, alias) || aliasComment(text, alias) === IMPORTED_ALIAS_COMMENT;
+}
+
+/** Lignes non vides du fichier, sans celle de cet alias ni le commentaire écrit avec elle. */
+function linesWithout(text: string, alias: string): string[] {
   const lines = text.split(/\r?\n/);
   const out: string[] = [];
   for (let i = 0; i < lines.length; i++) {
@@ -93,6 +108,12 @@ export function withoutAlias(text: string, alias: string): string {
     }
     if (line.trim()) out.push(line);
   }
+  return out;
+}
+
+/** Contenu du fichier sans la ligne de cet alias (ni son commentaire) ; vide s'il ne reste aucun alias. */
+export function withoutAlias(text: string, alias: string): string {
+  const out = linesWithout(text, alias);
   return parseAliases(out.join('\n')).length ? out.join('\r\n') + '\r\n' : '';
 }
 
@@ -123,6 +144,11 @@ export function loadedRoms(folder: string, roms: readonly string[]): string[] {
 /** Jeu réel d'un ancien nom de VPinMAME (« goldfinger » : « bond ») ; undefined sinon. */
 export function historicAlias(name: string): string | undefined {
   return HISTORIC.get(name.toLowerCase());
+}
+
+/** Ligne qui ne fait que dire un ancien nom de VPinMAME : elle est dans le VPMAlias.txt livré avec lui, personne ne l'a choisie. */
+export function isHistoricAlias(line: AliasLine): boolean {
+  return historicAlias(line.alias)?.toLowerCase() === line.rom.toLowerCase();
 }
 
 /** « t2_l8 » et « t2_l6 » sont de la même famille : même nom avant le « _ ». */

@@ -15,6 +15,13 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.98 · 2026-12-28
+
+- Reprise d'une installation : si tu avais donné à une table une autre ROM que celle de son script, par un alias de VPinMAME, la table arrive avec cette ROM, même quand les deux sont présentes. Ses records, ses réglages, ses couleurs et ses sons sont ceux de la ROM que tu jouais.
+- Le plan de reprise signale une table à laquelle l'installation et le script ne donnent pas la même ROM.
+- Nouveau dans Gérer la table : ROM de la table. Choisis n'importe quelle ROM de ta bibliothèque, et la table la charge à la place de celle de son script ; tu reviens à la ROM du script quand tu veux.
+- Le diagnostic ne propose plus de retirer un alias de ROM repris de ton installation ou choisi par toi.
+
 ### 0.3.1-essai.97 · 2026-12-28
 
 - Table UnSpike : si Cyber Pinball est coupé pendant la préparation de la copie, la copie inachevée n'apparaît plus dans la roue.

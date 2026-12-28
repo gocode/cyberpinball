@@ -101,7 +101,7 @@ import { addCaptureWatch, backgroundTriggers, captureBlock, captureSettings, cap
 import { buildScriptPatch, ownCapture, readScriptPatch, scriptPatchState, type ScriptPatchState } from './scriptpatch';
 import { applyCompatFixes, compatFixesApplicable, compatFixesApplied, compatFixesForStop, compatFixesFound, compatFixesFromLog, vpmInitCallCount, vrRoomFlags, type CompatFix } from './scriptcompat';
 import { romAncestors } from './romfamily';
-import { aliasComment, aliasFor, historicAlias, IMPORTED_ALIAS_COMMENT, loadedRoms, neighbourRom, neighbourWarning, readTableAliases, romFamilyOf, tableAliasFile, withAlias, withoutAlias } from './romalias';
+import { aliasFor, historicAlias, isHistoricAlias, loadedRoms, neighbourRom, neighbourWarning, readTableAliases, romFamilyOf, tableAliasFile, wantedAlias, withAlias, withoutAlias } from './romalias';
 import { colorProblems, tablePac } from './dmdcolors';
 import { altsoundCrash, altsoundOffPath, altsoundPackOf } from './altsoundpack';
 import { listRoms, romFile, sameRomContent, sameRomFile, storedRom } from './romlibrary';
@@ -4143,10 +4143,16 @@ function checkRomFiles(folder: string, roms: string[], library: string | undefin
   const writeAliases = (content: string): FileOp => (content ? { op: 'write', path: aliasFile, content } : { op: 'trash', path: aliasFile });
   const findings: Finding[] = [];
 
-  // Alias that has become useless: the requested ROM is there, but the alias comes before it.
+  /** Alias the player wants (chosen for this table, or his own in the installation taken over): its ROM is the one played. */
+  const wanted = (r: string) => {
+    const line = aliasFor(aliases, r);
+    return line && line.rom.toLowerCase() !== r.toLowerCase() && wantedAlias(aliasText, r) ? line : undefined;
+  };
+
+  // Alias that has become useless: the requested ROM is there, but the alias comes before it. A wanted one stays.
   for (const r of roms) {
     const line = aliasFor(aliases, r);
-    if (!line || !here(r) || line.rom.toLowerCase() === r.toLowerCase()) continue;
+    if (!line || !here(r) || line.rom.toLowerCase() === r.toLowerCase() || wanted(r)) continue;
     findings.push({
       code: 'romAliasObsolete',
       severity: 'warning',
@@ -4185,7 +4191,8 @@ function checkRomFiles(folder: string, roms: string[], library: string | undefin
     ];
   };
 
-  const found = roms.map(here).find(Boolean);
+  // A ROM a wanted alias sets aside is of no use: the alias's one is checked below.
+  const found = roms.map((r) => (wanted(r) ? undefined : here(r))).find(Boolean);
   if (found) {
     const nested = checkRomNested(folder, path.join(romsDir, found), library);
     if (nested) return [...findings, nested];
@@ -4221,12 +4228,12 @@ function checkRomFiles(folder: string, roms: string[], library: string | undefin
   // An alias is already in place: it is its ROM that is needed.
   const alias = roms.map((r) => aliasFor(aliases, r)).find(Boolean);
   if (alias) {
-    const historic = historicAlias(alias.alias)?.toLowerCase() === alias.rom.toLowerCase();
-    if (here(alias.rom)) {
-      // An old VPinMAME name, or the alias that VPinMAME applied in the installation the table
-      // comes from (VPMAlias.txt): nothing to say. A neighbouring revision chosen here: we remind it.
-      const imported = aliasComment(aliasText, alias.alias) === IMPORTED_ALIAS_COMMENT;
-      if (!historic && !imported) {
+    const aliased = here(alias.rom);
+    if (aliased) {
+      const nested = checkRomNested(folder, path.join(romsDir, aliased), library);
+      if (nested) return [...findings, nested];
+      // An old VPinMAME name, or an alias the player wants: nothing to say. A neighbouring revision taken for lack of better: we remind it.
+      if (!isHistoricAlias(alias) && !wantedAlias(aliasText, alias.alias)) {
         findings.push({
           code: 'romAlias',
           severity: 'info',

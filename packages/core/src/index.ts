@@ -154,6 +154,7 @@ export * from './romlibrary';
 export * from './romzip';
 export * from './romalias';
 export * from './romchoice';
+export * from './rom-table';
 export * from './dmdcolors';
 export * from './romaudio';
 export * from './romfirstboot';

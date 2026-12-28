@@ -82,6 +82,7 @@ export const GUEST_DOORS = {
   'sheet.table-settings': false, // Réglages de cette table
   'sheet.version': false, // Version : lancer une autre version du jeu, changer celle de la roue
   'sheet.vpx': false, // VPX de la table (celui de Cyber Pinball ou une autre version installée sur le PC)
+  'sheet.rom': false, // ROM de la table (celle du script ou une autre de la bibliothèque)
   'sheet.doctor': false, // Diagnostiquer et réparer
   'sheet.remove': false, // Supprimer la table
   'sheet.manage': false, // Gérer la table… (médias, parties du jeu, fichiers, réglages, diagnostic, modifier, supprimer)

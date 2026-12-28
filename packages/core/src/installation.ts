@@ -24,7 +24,7 @@ import { isInside, pathKey, samePath } from './fileops';
 import { PUP_FOLDER } from './pupdisabled';
 import { formatList, t } from './i18n';
 import { mediaGameNames, scanInstallation, type IncomingMedia } from './mediaimport';
-import { historicAlias, parseAliases, type AliasLine } from './romalias';
+import { historicAlias, isHistoricAlias, parseAliases, type AliasLine } from './romalias';
 import { romAncestors } from './romfamily';
 import { isRomZip } from './romzip';
 import { nameKey } from './tablefiles';
@@ -207,6 +207,8 @@ export interface CompanionReport {
   romSearch?: RomSearch;
   /** ROM found through a VPinMAME alias: lines to write in <table>\pinmame\alias.txt (PlanOptions.companions). */
   romAliases?: AliasLine[];
+  /** ROM the installation's menu gives the table (ROM column of Popper) when its script plays another one: said in the plan. */
+  menuRom?: string;
   /**
    * Every ROM the installation gives this table (its script's, or its menu's when the script says nothing),
    * even when another ticked table already brings the same file: the plan links it to each table that plays it.
@@ -610,13 +612,21 @@ export function tableCompanions(vpx: string, layout: InstallationLayout, facts?:
   const roms = tableRoms(vpx, layout, facts);
   // The game VPinMAME really loads for each name: the same one, or its alias (VPMAlias.txt, old name).
   const searched: string[] = [];
+  const romAliases: AliasLine[] = [];
+  const played: string[] = [];
   for (const rom of roms) {
     const real = romAliasOf(layout, rom);
     searched.push(rom, ...(real ? [real] : []));
     const own = findRom(layout.romDirs, rom);
-    const aliased = !own && real ? findRom(layout.romDirs, real) : undefined;
+    const realFile = real ? findRom(layout.romDirs, real) : undefined;
+    // VPinMAME reads its aliases before its games: the player's one wins even when the ROM asked for is there too.
+    const byPlayer = Boolean(real && !isHistoricAlias({ alias: rom, rom: real }));
+    const aliased = !own || byPlayer ? realFile : undefined;
     const loaded = aliased ? real! : rom;
-    add(own ?? aliased, 'rom', aliased ? { alias: rom, rom: real! } : undefined);
+    played.push(loaded);
+    if (aliased) romAliases.push({ alias: rom, rom: real! });
+    else if (own && byPlayer && !(home && hasRomIn(home.dir, [real!]))) missing.push(t('ROM « {rom} » de l’alias « {line} » : {asked} est reprise à sa place', { rom: real!, line: `${rom},${real}`, asked: rom }));
+    add(aliased ?? own, 'rom', aliased ? { alias: rom, rom: real! } : undefined);
     // A clone holds only the chips that differ from its parent: the parent (and its own) come with it,
     // or the report says it is missing (PinMAME does not start a clone without its parent).
     if (own ?? aliased) {
@@ -627,7 +637,8 @@ export function tableCompanions(vpx: string, layout: InstallationLayout, facts?:
       }
     }
     // Save, colours and sounds are stored under the name of the loaded game.
-    const names = unique([loaded, rom]);
+    // Those of a ROM asked for that is there too, but that the alias sets aside, belong to another game.
+    const names = aliased && own ? [loaded] : unique([loaded, rom]);
     add(names.flatMap((n) => layout.nvramDirs.map((d) => fileIn(d, `${n}.nv`))).find(Boolean), 'nvram');
     // ROM settings (DIP switches, mixing): VPinMAME\cfg\<rom>.cfg, stored in the table's pinmame\cfg.
     add(names.flatMap((n) => layout.pinmameDirs.map((d) => child(d, 'cfg')).map((d) => d && fileIn(d, `${n}.cfg`))).find(Boolean), 'cfg');
@@ -688,8 +699,11 @@ export function tableCompanions(vpx: string, layout: InstallationLayout, facts?:
   }
 
   for (const m of mediasOf(vpx, layout, medias ?? indexInstallationMedias(layout))) add(m.from, 'media');
-  const romAliases = found.flatMap((c) => (c.alias ? [c.alias] : []));
-  return { vpx, root: layout.root, found, missing, ...(romSearch ? { romSearch } : {}), ...(romAliases.length ? { romAliases } : {}) };
+  // The menu names another ROM, that the installation has: either its entry is wrong, or the player thought he played that one.
+  const known = new Set([...roms, ...played].map((r) => r.toLowerCase()));
+  const menuRoms = facts?.usesPinmame && facts.roms.length ? unique(catalogOf(vpx, layout).map((e) => e.rom)) : [];
+  const menuRom = menuRoms.some((r) => known.has(r.toLowerCase())) ? undefined : menuRoms.find((r) => findRom(layout.romDirs, r));
+  return { vpx, root: layout.root, found, missing, ...(romSearch ? { romSearch } : {}), ...(romAliases.length ? { romAliases } : {}), ...(menuRom ? { menuRom } : {}) };
 }
 
 /**
@@ -918,7 +932,7 @@ function companionsOf(sources: ImportSource[], facts: (vpx: string) => Companion
       }
       report.found = kept;
       if (loadedRoms.length) report.loadedRoms = loadedRoms;
-      if (report.found.length || report.missing.length || report.romAliases?.length || report.loadedRoms?.length) reports.push(report);
+      if (report.found.length || report.missing.length || report.romAliases?.length || report.loadedRoms?.length || report.menuRom) reports.push(report);
     }
   }
   return { sources: [...result.map((s) => (fromInstallation.has(s) ? { ...s, link: true } : s)), ...extra], reports };

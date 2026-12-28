@@ -13,6 +13,13 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.98 · 2026-12-28
+
+- Taking over an installation: if you had given a table a different ROM from the one in its script, through a VPinMAME alias, the table arrives with that ROM, even when both are present. Its high scores, settings, colours and sounds are those of the ROM you were playing.
+- The takeover plan points out a table whose ROM differs between the installation and its script.
+- New in Manage the table: Table ROM. Choose any ROM from your library and the table loads it instead of the one in its script; you can go back to the script's ROM whenever you like.
+- The diagnosis no longer offers to remove a ROM alias taken over from your installation or chosen by you.
+
 ### 0.3.1-essai.97 · 2026-12-28
 
 - UnSpike table: if Cyber Pinball is stopped while the copy is being prepared, the unfinished copy no longer shows up in the wheel.

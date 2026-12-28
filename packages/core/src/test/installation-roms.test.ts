@@ -16,12 +16,14 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { romBlockers } from '../doctor';
+import { diagnose, romBlockers, scriptFacts } from '../doctor';
+import { applyOps } from '../fileops';
 import { findInstallation, installationCompanions, pinmameRegistryHints, registryDefaultValue, type CompanionFacts, type CompanionReport, type InstallationHints } from '../installation';
 import { readTableAliases } from '../romalias';
+import { tableRomChoice } from '../rom-table';
 import { buildZip } from '../romzip';
 import { applyImport, planImport, type ImportSource } from '../tableimport';
-import { readInfo } from '../tables';
+import { readInfo, scanTables } from '../tables';
 
 function write(file: string, data: string | Buffer = 'x'): string {
   fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -321,4 +323,89 @@ test('ROM : table EM sans LoadVPM ni contrôleur PinMAME, aucune ROM n’est pri
   const { reports } = companions(s, [em], () => facts);
   assert.deepEqual(reports.flatMap((r) => rom(r)), []);
   assert.deepEqual(reports.flatMap((r) => r.missing), []);
+});
+
+test('ROM : l’alias du joueur (VPMAlias.txt) l’emporte même quand la ROM demandée est là aussi', () => {
+  const s = setup();
+  const vpx = write(path.join(s.tables, 'Medieval Madness (Williams 1997).vpx'));
+  write(path.join(s.vpm, 'VPMAlias.txt'), 'mm_109c,mm_10\r\n');
+  romZip(path.join(s.vpm, 'roms', 'mm_109c.zip'), 'asked.bin');
+  const played = romZip(path.join(s.vpm, 'roms', 'mm_10.zip'), 'played.bin');
+  write(path.join(s.vpm, 'nvram', 'mm_109c.nv'));
+  const nv = write(path.join(s.vpm, 'nvram', 'mm_10.nv'));
+  // La ROM demandée est aussi dans la bibliothèque de Cyber Pinball : elle ne doit pas revenir par là.
+  romZip(path.join(s.library, 'mm_109c.zip'), 'asked.bin');
+  const scripts = new Map([[vpx.toLowerCase(), pinmame('mm_109c')]]);
+  const { sources, reports } = companions(s, [vpx], (v) => scripts.get(v.toLowerCase()));
+  assert.equal(rom(reports[0]!)[0], played);
+  assert.deepEqual(reports[0]!.romAliases, [{ alias: 'mm_109c', rom: 'mm_10' }]);
+  assert.deepEqual(reports[0]!.found.filter((c) => c.part === 'nvram').map((c) => c.path), [nv], 'la sauvegarde de la ROM jouée');
+
+  const p = plan(s, sources, reports, scripts);
+  const tp = p.tables[0]!;
+  assert.deepEqual(tp.romAliases, [{ alias: 'mm_109c', rom: 'mm_10' }]);
+  assert.ok(!p.roms.some((r) => r.key === 'mm_109c' && r.links.length), 'la ROM demandée n’est pas liée pour rien');
+  applyImport(tp, { trashDir: path.join(s.root, 'trash'), cleanupRoots: [] });
+  for (const r of p.roms) for (const op of r.ops) if (op.op === 'link' || op.op === 'copy') write(op.to, fs.readFileSync(op.from));
+  assert.deepEqual(readTableAliases(tp.folder).lines, [{ alias: 'mm_109c', rom: 'mm_10' }]);
+
+  // La ROM demandée arrive plus tard dans la table : l'alias est voulu, le médecin ne propose pas de le retirer.
+  romZip(path.join(tp.folder, 'pinmame', 'roms', 'mm_109c.zip'), 'asked.bin');
+  const codes = () => diagnose(scanTables(path.join(s.own, 'tables'))[0]!, { tablesDir: path.join(s.own, 'tables'), script: scriptFacts('Const cGameName = "mm_109c"\r\nLoadVPM "01560000", "WPC.VBS", 3.26'), romLibrary: s.library }).map((f) => f.code);
+  assert.ok(!codes().includes('romAliasObsolete'), codes().join(', '));
+  // La ROM de l'alias disparaît de partout : le plugin lit l'alias d'abord, la table ne démarre pas, et c'est dit.
+  fs.rmSync(path.join(tp.folder, 'pinmame', 'roms', 'mm_10.zip'));
+  fs.rmSync(path.join(s.library, 'mm_10.zip'), { force: true });
+  assert.deepEqual(romBlockers(tp.folder, ['mm_109c'], s.library).map((f) => [f.code, f.rom]), [['romMissing', 'mm_10']]);
+});
+
+test('ROM : alias vers une ROM que l’installation n’a pas : la ROM demandée est reprise, et c’est dit', () => {
+  const s = setup();
+  const vpx = write(path.join(s.tables, 'Medieval Madness (Williams 1997).vpx'));
+  write(path.join(s.vpm, 'VPMAlias.txt'), 'mm_10,mm_absente\r\n');
+  const zip = romZip(path.join(s.vpm, 'roms', 'mm_10.zip'));
+  const { reports } = companions(s, [vpx], () => pinmame('mm_10'));
+  assert.deepEqual(rom(reports[0]!), [zip]);
+  assert.equal(reports[0]!.romAliases, undefined);
+  assert.ok(reports[0]!.missing.some((m) => m.includes('mm_absente')), reports[0]!.missing.join('\n'));
+});
+
+test('ROM : le menu de l’installation nomme une autre ROM que le script, sans alias : le plan le signale', () => {
+  const s = setup();
+  const vpx = write(path.join(s.tables, 'Twilight Zone (Bally 1993).vpx'));
+  write(path.join(s.vp, 'PinballX', 'Databases', 'Visual Pinball', 'Visual Pinball.xml'), '<menu>\r\n<game name="Twilight Zone (Bally 1993)">\r\n<rom>tz_94h</rom>\r\n</game>\r\n</menu>');
+  const asked = romZip(path.join(s.vpm, 'roms', 'tz_92.zip'), 'a.bin');
+  const warned = (facts: CompanionFacts) => {
+    const scripts = new Map([[vpx.toLowerCase(), facts]]);
+    const { sources, reports } = companions(s, [vpx], (v) => scripts.get(v.toLowerCase()));
+    return { reports, warnings: plan(s, sources, reports, scripts).tables[0]!.warnings.filter((w) => w.includes('tz_94h')) };
+  };
+  assert.deepEqual(warned(pinmame('tz_92')).warnings, [], 'une ROM que l’installation n’a pas : la fiche du menu est périmée, rien à dire');
+  romZip(path.join(s.vpm, 'roms', 'tz_94h.zip'), 'b.bin');
+  const differ = warned(pinmame('tz_92'));
+  assert.equal(rom(differ.reports[0]!)[0], asked, 'le script l’emporte : c’est lui que VPinMAME suivait');
+  assert.equal(differ.warnings.length, 1);
+  assert.ok(differ.warnings[0]!.includes('tz_92'));
+  assert.deepEqual(warned(pinmame('tz_94h')).warnings.filter((w) => w.includes('installation')), [], 'même ROM');
+  write(path.join(s.vpm, 'VPMAlias.txt'), 'tz_92,tz_94h\r\n');
+  assert.deepEqual(warned(pinmame('tz_92')).warnings.filter((w) => w.includes('installation d')), [], 'l’alias dit la même chose que le menu');
+});
+
+test('ROM : celle que le joueur a choisie sur la fiche survit à une nouvelle reprise', () => {
+  const s = setup();
+  const vpx = write(path.join(s.tables, 'Medieval Madness (Williams 1997).vpx'));
+  write(path.join(s.vpm, 'VPMAlias.txt'), 'mm_109c,mm_10\r\n');
+  romZip(path.join(s.vpm, 'roms', 'mm_10.zip'), 'played.bin');
+  const scripts = new Map([[vpx.toLowerCase(), pinmame('mm_109c')]]);
+  const run = () => {
+    const { sources, reports } = companions(s, [vpx], (v) => scripts.get(v.toLowerCase()));
+    const tp = plan(s, sources, reports, scripts).tables[0]!;
+    applyImport(tp, { trashDir: path.join(s.root, 'trash'), cleanupRoots: [] });
+    return tp.folder;
+  };
+  const folder = run();
+  romZip(path.join(s.library, 'mm_109b.zip'), 'chosen.bin');
+  applyOps(tableRomChoice(folder, { roms: ['mm_109c'] }, s.library).ops('mm_109b'), { trashDir: path.join(s.root, 'trash') });
+  assert.equal(run(), folder);
+  assert.deepEqual(readTableAliases(folder).lines, [{ alias: 'mm_109c', rom: 'mm_109b' }]);
 });

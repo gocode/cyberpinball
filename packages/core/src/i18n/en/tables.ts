@@ -15,6 +15,19 @@ export const messages: Record<string, string> = {
   'ROM parente « {parent} » ({rom} en est un clone)': 'Parent ROM “{parent}” ({rom} is a clone of it)',
   'Archive non reprise comme ROM : elle contient « {file} », qui n’est pas une puce de ROM.': 'Archive not taken as a ROM: it contains “{file}”, which is not a ROM chip.',
   'La ROM « {rom} » de l’installation reprise n’arrive pas avec la table : elle ne démarrera pas sans elle.': 'ROM “{rom}” of the installation taken over does not come with the table: it will not start without it.',
+  'ROM « {rom} » de l’alias « {line} » : {asked} est reprise à sa place': 'ROM “{rom}” of the alias “{line}”: {asked} is taken over instead',
+  'L’installation donne la ROM « {menu} » à cette table, mais son script joue « {rom} » : c’est {rom} qui est reprise. Si tu jouais avec {menu}, ajoute-la, puis choisis-la dans Gérer la table.':
+    'The installation gives this table the ROM “{menu}”, but its script plays “{rom}”: {rom} is the one taken over. If you were playing with {menu}, add it, then choose it in Manage the table.',
+  // ROM de la table (rom-table-menu.ts)
+  'ROM de la table': 'Table ROM',
+  '{rom}, celle que demande la table': '{rom}, the one the table asks for',
+  '{rom}, à la place de {asked}': '{rom}, instead of {asked}',
+  'Le script demande {rom}. Choisis-en une autre, et la table la charge à sa place. Chaque ROM garde ses records et ses réglages. Une ROM d’un autre jeu peut empêcher la table de démarrer.':
+    'The script asks for {rom}. Choose another one and the table loads it instead. Each ROM keeps its own high scores and settings. A ROM from another game can prevent the table from starting.',
+  '{rom} (ROM du script)': '{rom} (script’s ROM)',
+  'Absente : la table ne démarre pas sans elle': 'Missing: the table does not start without it',
+  'Toutes les autres ROM': 'All other ROMs',
+  '{n} ROM dans la bibliothèque': 'ROMs in the library: {n}',
   'Alias « {alias} » de VPinMAME non repris : sa ROM « {rom} » n’arrive pas avec la table.': 'VPinMAME alias “{alias}” not taken over: its ROM “{rom}” does not come with the table.',
   'La ROM « {rom} » est un clone : sa parente « {parent} » n’est ni dans l’import ni dans la bibliothèque, PinMAME ne démarrera pas la table.': 'ROM “{rom}” is a clone: its parent “{parent}” is neither in the import nor in the library, PinMAME will not start the table.',
   'Lui donner son dossier « {target} »': 'Give it its own folder “{target}”',

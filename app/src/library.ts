@@ -195,6 +195,7 @@ import { repairMojibake,
   samePath,
   sortTables,
   tableGame,
+  tableRomChoice,
   partWebQuery,
   tableSourceOf,
   vpsGameImages,
@@ -253,6 +254,7 @@ import { repairMojibake,
   tn,
   type Finding,
   type AddScreenId,
+  type ScriptFacts,
   type IconName,
   type KnownTable,
   type PackPlan,
@@ -369,6 +371,7 @@ import { createDofMenu } from './dof-menu';
 import { loadEventSettings, saveEventSettings } from './dof-evenements-jeu';
 import { planJob, type InstallPlanRequest, type InstallPlanResult } from './install-plan';
 import { createGameVersionsMenu } from './game-versions-menu';
+import { openTableRomChoice, tableRomDetail } from './rom-table-menu';
 import { createModeConfigMenu } from './mode-config-menu';
 import { buildTrialUnspikeWarning, buildVpxChoice, createOtherVpxMenu, createPlanVpx, otherVpxLimitsText, playedWithText, trialVpxLabel, vpxChoiceCursor } from './autres-vpx-menu';
 import { createHardwareDmdMenu } from './hardware-dmd-menu';
@@ -3394,6 +3397,7 @@ export function createLibrary(host: LibraryHost) {
         ? [{ label: t('Pré-réglage de VPX'), detail: host.tableQuality.detail(table), icon: 'gauge' as const, door: 'sheet.vpx-preset' as const, run: () => host.tableQuality!.open(table, () => openSheet(table)) }]
         : []),
       ...(fx ? [] : tableVpxAction(table)),
+      ...(fx || !own ? [] : tableRomAction(table, script)),
       ...(host.tableSettings
         ? [notFx({ label: t('Réglages de cette table'), detail: t('Son, jeu… pour cette table seulement'), icon: 'sliders' as const, door: 'sheet.table-settings' as const, run: () => host.tableSettings!(table) }, t('Ils se règlent dans {game}', { game: zenName }))]
         : []),
@@ -3638,6 +3642,34 @@ export function createLibrary(host: LibraryHost) {
         ? t('Préversion de VPX : ses propres réglages (Valider : choisir)')
         : t('Avec toutes les fonctions de Cyber Pinball (Valider : choisir)');
     return [{ label: playedWithText(chosen, trial?.own ?? host.vpxVersion?.(), trial, choice, trial ? host.tableVpx?.(table) : undefined), detail, icon: 'layers', door: 'sheet.vpx', opens: false as const, run: () => openTableVpx(table) }];
+  }
+
+  /**
+   * « ROM de la table » (rom-table-menu.ts) : pour une table qui nomme sa ROM, dans son dossier à elle (son alias.txt ne
+   * vaut que pour lui), et jouée avec Cyber Pinball : un autre VPX passe par VPinMAME, qui ne lit pas cet alias.
+   */
+  function tableRomAction(table: TableEntry, script: ScriptFacts | undefined): SheetAction[] {
+    if (!script?.usesPinmame || !script.roms.length || otherVpxFor(table.info, otherVpxMenu.list(), table.file)) return [];
+    const detail = kept('rom-choisie', () => tableRomDetail(tableRomChoice(table.folder, script, layout()?.roms)));
+    return [{ label: t('ROM de la table'), detail, icon: 'chip', door: 'sheet.rom', opens: false as const, run: () => openTableRom(table, script) }];
+  }
+
+  function openTableRom(table: TableEntry, script: ScriptFacts): void {
+    const choice = tableRomChoice(table.folder, script, layout()?.roms);
+    const games = new Map((vpsCached()?.games ?? []).flatMap((g) => (g.romFiles ?? []).map((r) => [(r.version ?? '').trim().toLowerCase(), g.name] as const)));
+    openTableRomChoice({
+      subheading: table.title,
+      choice,
+      gameOf: (rom) => games.get(rom.toLowerCase()),
+      choose: (rom) => {
+        applyOps(choice.ops(rom), { trashDir: trashDirFor(layout()!.trash, `ROM ${path.basename(table.folder)}`) }); // i18n-ignore : nom de dossier
+        console.log(`Table ${path.basename(table.file)} : ROM ${rom ?? choice.own}${rom ? ` choisie à la place de ${choice.asked}` : ' (celle du script)'}.`); // i18n-ignore : journal
+        reloadTables(table.file);
+        openSheet(find(table.file) ?? table);
+      },
+      open: (build, at) => openCustom(build, at),
+      back: () => openSheet(table),
+    });
   }
 
   const gameVersionsMenu = createGameVersionsMenu({
