@@ -13,6 +13,14 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.92 · 2026-12-28
+
+- "The table is slow" no longer shows when the table holds the target frame rate on average, and records already stored by mistake are fixed.
+- A backglass that cannot be found because of a space in its name is reported and renamed with one press.
+- The check-up reports the desktop view (BGSet = 0) that leaves the backglass off, and fixes it when it comes from the table .ini.
+- If Xpadder, JoyToKey or AntiMicroX is running, you are warned before the game: each cabinet press can arrive twice.
+- The DOF notice for ROM-less tables no longer claims the LEDs stay off when Cyber Pinball drives them.
+
 ### 0.3.1-essai.89 · 2026-12-28
 
 - Tables with segment displays: your personal best no longer keeps a false score already removed from your score log (for example 2,000,000 on Canasta 86). At the first start, it goes back to your best score still on record, even if your cabinet had already done the first cleanup.

@@ -176,6 +176,7 @@ export * from './calage';
 export * from './taskbarguard';
 export * from './shortcuts';
 export * from './coexistence';
+export * from './touches-doublees';
 export * from './medias';
 export * from './made-media';
 export * from './pinballfx-media-pack';

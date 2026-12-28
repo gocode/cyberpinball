@@ -305,7 +305,7 @@ export interface CadenceVerdict {
 export const SLOW_AVERAGE = 0.9;
 /** Pire fenêtre de 10 s sous 75 % de la cadence visée. */
 export const SLOW_WORST = 0.75;
-/** Au moins 10 % d'images en retard sur la médiane. */
+/** Au moins 10 % d'images en retard sur la médiane, quand la moyenne n'atteint pas la cible. */
 export const SLOW_LATE = 10;
 export const STALLS_SEEN = 3;
 /** Partie trop courte pour juger (premières secondes non comptées) : sous 20 s. */
@@ -318,7 +318,7 @@ export const CADENCE_MIN_S = 20;
 export function cadenceVerdict(c: VpxCadence, targetFps = 60, cap?: ScreenCap): CadenceVerdict | undefined {
   if (c.durationS < CADENCE_MIN_S || targetFps <= 0) return undefined;
   const goal = cap ? cap.hz : targetFps;
-  const slow = c.fps < goal * SLOW_AVERAGE || (c.worst10s !== undefined && c.worst10s < goal * SLOW_WORST) || (!cap && c.late >= SLOW_LATE);
+  const slow = c.fps < goal * SLOW_AVERAGE || (c.worst10s !== undefined && c.worst10s < goal * SLOW_WORST) || (!cap && c.late >= SLOW_LATE && c.fps < goal);
   const stutters = c.stalls >= STALLS_SEEN && c.stalls / (c.durationS / 60) >= 1;
   return { slow, stutters };
 }
@@ -392,10 +392,20 @@ const sameFile = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
 export function readCadenceLog(logsDir: string): TableCadenceEntry[] {
   try {
     const log = JSON.parse(fs.readFileSync(path.join(logsDir, CADENCE_FILE), 'utf8')) as CadenceLog;
-    return Array.isArray(log.games) ? log.games.filter((g) => typeof g?.file === 'string' && typeof g.fps === 'number') : [];
+    return Array.isArray(log.games) ? log.games.filter((g) => typeof g?.file === 'string' && typeof g.fps === 'number').map(settledEntry) : [];
   } catch {
     return [];
   }
+}
+
+/**
+ * Relevés écrits avant que la moyenne ne passe avant les images en retard : « La table rame » y restait affiché
+ * à 135 images par seconde pour 60 visées.
+ */
+function settledEntry(g: TableCadenceEntry): TableCadenceEntry {
+  const goal = g.cap?.hz ?? g.targetFps ?? 60;
+  const reached = g.fps >= goal && (g.worst10s === undefined || g.worst10s >= goal * SLOW_WORST);
+  return g.slow && reached ? { ...g, slow: false } : g;
 }
 
 /** Les dernières parties jugées de cette table, la plus récente d'abord. */

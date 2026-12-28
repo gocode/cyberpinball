@@ -16,6 +16,8 @@ import { dmdFolderNames, findLegacyFolder, legacyBaseDirs, legacyCopyOps } from 
 import { missingMusic, planMusic } from './musique-reprise';
 import { musicDirectoryTracks } from './musique-script';
 import { slowTableFinding } from './slowtable';
+import { desktopViewBackglassFinding, spacedBackglassFinding } from './fronton-muet';
+import { romlessDofFinding } from './dof-sans-rom';
 import type { QualityLevel } from './vpxquality';
 import { repairMojibake } from './mojibake';
 import { romStartFinding } from './romstart';
@@ -221,6 +223,7 @@ export const FINDING_CODES = [
   'mediaPlaybackError',
   'dofNoConfig',
   'dofNoPinmame',
+  'backglassDesktopView',
   'dofLocalIni',
   'slowTable',
   'screenCap',
@@ -949,7 +952,10 @@ export function diagnose(entry: TableEntry, ctx: DoctorContext): Finding[] {
       (!backglass || f.toLowerCase() !== path.basename(backglass).toLowerCase()) &&
       !versionBases.includes(f.slice(0, -'.directb2s'.length).toLowerCase()),
   );
-  if (!backglass && strays.length && ownFolder) {
+  const spaced = backglass ? undefined : spacedBackglassFinding(folder, base, ownFolder, files);
+  if (spaced) {
+    findings.push(spaced);
+  } else if (!backglass && strays.length && ownFolder) {
     const best = bestMatch(strays, [entry.title, base, path.basename(folder)]);
     const wanted = `${path.basename(folder)}.directb2s`;
     findings.push({
@@ -1086,6 +1092,9 @@ export function diagnose(entry: TableEntry, ctx: DoctorContext): Finding[] {
   const orientation = !origin && !wide && ctx.orientation && tableOrientationFinding(entry.file, ctx.orientation);
   const manual = wide || origin || orientation || manualViewFinding(entry.file) || importedViewFinding(entry.file, ctx.orientation);
   if (manual) findings.push(manual);
+  // Fronton muet faute de vue cabine (fronton-muet.ts) ; un cadrage d'origine figé est voulu.
+  const offBackglass = manual || originFramingOf(entry.info) ? undefined : desktopViewBackglassFinding(entry.file, backglass, ctx.orientation, Boolean(ctx.cabinet?.backglass));
+  if (offBackglass) findings.push(offBackglass);
   // Point de vue fourni avec la table (fichier POV, povview.ts), sauf si son .ini la met déjà de travers.
   const pov = orientation || wide ? undefined : povViewFinding(entry.file, ctx.orientation);
   if (pov) findings.push(pov);
@@ -2129,14 +2138,8 @@ function dofFindingsFor(folder: string, script: ScriptFacts, dof: DofSetup): Fin
     ];
   }
   if (!script.usesPinmame) {
-    return [
-      {
-        code: 'dofNoPinmame',
-        severity: 'info',
-        title: t('Pas de LED ni de retours DOF'),
-        detail: t('La table n’utilise pas de ROM PinMAME : le plugin DOF de VPX ne démarre que pour une ROM. Les LED et contacteurs de la borne resteront éteints pendant la partie.'),
-      },
-    ];
+    const finding = romlessDofFinding(script, dof);
+    return finding ? [finding] : [];
   }
   if (script.roms.length && script.roms.every((rom) => dofRomNumbers(dof.ini, rom).length === 0)) {
     return [

@@ -79,6 +79,11 @@ export const messages: Record<string, string> = {
   '{file} remplace le script contenu dans la table. C\'est parfois voulu (correctif), souvent un reste d\'extraction qui rend la table injouable après une mise à jour.': '{file} overrides the script inside the table. Sometimes on purpose (a fix), often a leftover from extraction that breaks the table after an update.',
   'Mettre {file} à la corbeille': 'Move {file} to the trash',
   'Backglass mal nommé': 'Misnamed backglass',
+  'Une espace dans le nom empêche VPX de le trouver : « {best} » au lieu de « {wanted} ».': 'A space in the name stops VPX from finding it: “{best}” instead of “{wanted}”.',
+  'Fronton éteint : vue bureau': 'Backglass off: desktop view',
+  '{name} règle la vue bureau ([Player] BGSet = {value}) : le script de la table se croit sur un PC, et beaucoup n’allument alors pas le fronton.': '{name} sets the desktop view ([Player] BGSet = {value}): the table script thinks it is on a PC, and many then leave the backglass off.',
+  'VPinballX.ini règle la vue bureau ([Player] BGSet) : les scripts se croient sur un PC, et beaucoup n’allument alors pas le fronton. Relance l’assistant des écrans pour revenir à la vue cabine.': 'VPinballX.ini sets the desktop view ([Player] BGSet): scripts think they are on a PC, and many then leave the backglass off. Run the screen assistant again to get back to the cabinet view.',
+  'Revenir à la vue cabine de la borne': 'Go back to the cabinet view',
   'Fronton sans image : VPX planterait au lancement': 'Backglass without an image: VPX would crash at launch',
   '« {file} » ne contient aucune image de fronton (un fichier de remplacement, souvent laissé par un autre front-end de borne). Le plugin B2S de VPX s’arrête dessus dès la première image de la partie. Sans lui, la table se joue normalement ; le PuP-Pack et le DMD ne changent pas.':
     '“{file}” contains no backglass image (a placeholder file, often left behind by another cabinet frontend). The VPX B2S plugin crashes on it at the very first frame of the game. Without it, the table plays normally; the PuP-Pack and the DMD are unchanged.',

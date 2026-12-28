@@ -466,6 +466,8 @@ export const messages: Record<string, string> = {
   // app/src/frontend-gate.ts, app/src/frontend.ts : autre menu de borne ouvert
   '{names} est ouvert': '{names} is running',
   '{names} sont ouverts': '{names} are running',
+  'Cyber Pinball envoie déjà les boutons de la borne à la table. Avec {names} en plus, chaque appui peut arriver deux fois : un flipper peut rester levé.': 'Cyber Pinball already sends the cabinet buttons to the table. With {names} on top, each press can arrive twice: a flipper can stay up.',
+  'Ferme {names} (et retire-le du démarrage de Windows), puis relance la partie.': 'Close {names} (and remove it from Windows startup), then start the game again.',
   'Les deux front-ends se disputeraient les écrans, l’afficheur DMD et les boutons de la borne. Ferme {names} depuis son menu (Quitter) : Cyber Pinball démarre tout seul dès qu’il est fermé.':
     'The two frontends would fight over the screens, the DMD display and the cabinet buttons. Close {names} from its menu (Quit): Cyber Pinball starts on its own as soon as it is closed.',
   'Les front-ends se disputeraient les écrans, l’afficheur DMD et les boutons de la borne. Ferme {names} depuis leur menu (Quitter) : Cyber Pinball démarre tout seul dès qu’ils sont fermés.':

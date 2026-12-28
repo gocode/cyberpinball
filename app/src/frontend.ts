@@ -292,7 +292,7 @@ import {
   type MediaTarget,
   type MediaType,
   formatList,
-  programsDuringGame,
+  programsDuringGame, acceptKeyMappers, keyMapperMessage, unacceptedKeyMappers, simulatedProcessNames,
   orphanPinupPlayer,
   frontendNames,
   t,
@@ -9056,6 +9056,22 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
               action: 'otherFrontend',
             },
     };
+    broadcast();
+    return undefined;
+  }
+
+  // Xpadder, JoyToKey… ouvert : chaque bouton arriverait deux fois à la table (touches-doublees.ts).
+  const mappers = unacceptedKeyMappers(simulatedProcessNames(process.env, fs.existsSync) ?? (OFFSCREEN ? [] : runningProcessNames()));
+  if (mappers.length) {
+    console.log(`Partie (${table.id}) : ${mappers.join(', ')} ouvert, dit avant de jouer.`); // i18n-ignore : journal
+    pendingPlay = {
+      frontends: [],
+      play: () => {
+        acceptKeyMappers(mappers);
+        return play(table, autoStopAfterMs, mode, hooks);
+      },
+    };
+    state = { ...state, phase: 'message', help: false, message: { ...keyMapperMessage(mappers), action: 'otherFrontend' } };
     broadcast();
     return undefined;
   }

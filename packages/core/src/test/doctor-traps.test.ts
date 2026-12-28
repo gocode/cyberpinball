@@ -723,7 +723,8 @@ const TRAPS: Trap[] = [
   // DOF (dof.ts) : la borne a une configuration, mais pas pour cette ROM.
   { code: 'dofNoConfig', arm: () => {}, ctx: (folder) => ({ dof: dofSetupWith(folder, ['tz', 'mm']) }) },
   // DOF : table électromécanique (sans PinMAME) sur une borne configurée.
-  { code: 'dofNoPinmame', arm: () => {}, script: scriptFacts(NO_PUP_SCRIPT), ctx: (folder) => ({ dof: dofSetupWith(folder, ['afm']) }) },
+  { code: 'dofNoPinmame', arm: () => {}, script: scriptFacts(NO_PUP_SCRIPT), ctx: (folder) => ({ dof: dofSetupWith(folder, ['mm']) }) },
+  { code: 'backglassDesktopView', arm: (folder) => write(path.join(folder, `${TABLE}.directb2s`), '<DirectB2SData/>'), ctx: () => ({ cabinet: CABINET, orientation: { ...portraitOrientation(), globalIni: '' } }) },
   // DOF : un directoutputconfig51.ini resté dans le dossier de la table masque celui de la borne.
   { code: 'dofLocalIni', arm: (folder) => write(path.join(folder, 'directoutputconfig51.ini'), '[Config DOF]\r\nafm,0\r\n'), ctx: (folder) => ({ dof: dofSetupWith(folder, ['afm']) }) },
   // Vidéos du DMD (dmdvideos.ts) : une vidéo UltraDMD de 1920 × 480, décodée en entier à chaque scène, fige la partie.

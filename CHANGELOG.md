@@ -15,6 +15,14 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.92 · 2026-12-28
+
+- « La table rame » ne s'affiche plus quand la table tient en moyenne la cadence visée, et les relevés déjà enregistrés à tort sont corrigés.
+- Un backglass introuvable à cause d'une espace dans son nom est signalé et renommé d'un appui.
+- Le diagnostic signale la vue bureau (BGSet = 0) qui laisse le fronton éteint, et la corrige quand elle vient du .ini de la table.
+- Si Xpadder, JoyToKey ou AntiMicroX est ouvert, tu es prévenu avant la partie : chaque appui de la borne peut arriver deux fois.
+- L'avis DOF des tables sans ROM n'annonce plus des LED éteintes quand Cyber Pinball les pilote.
+
 ### 0.3.1-essai.89 · 2026-12-28
 
 - Tables à afficheurs à segments : ton record personnel ne garde plus un faux score déjà retiré de ton journal (par exemple 2 000 000 sur Canasta 86). Au premier démarrage, il reprend ton meilleur score encore enregistré, même si ta borne avait déjà fait le premier nettoyage.
