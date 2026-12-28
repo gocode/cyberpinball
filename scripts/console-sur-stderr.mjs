@@ -9,13 +9,19 @@
 //
 // Il charge aussi la veille des tests figés (veille-tests.mjs) : un test sans aucun progrès pendant
 // 5 min échoue, sans qu'un fichier long mais sain soit interrompu.
+//
+// Il retire enfin les réglages de la console de pilotage hérités par le processus (env-tests.mjs) : lancés depuis la
+// console, le train et ses tests les recevaient, et un test de la console échouait à coup sûr (28/12/2026).
 
 import { format } from 'node:util';
+import { environnementSansConsole } from './env-tests.mjs';
 import './veille-tests.mjs';
 import { isolerTemp } from './temp-tests.mjs';
 
 // Le dossier temporaire du processus, à lui et vidé à la sortie (scripts/temp-tests.mjs).
 isolerTemp();
+// Sans les réglages de la console de pilotage hérités par le processus (scripts/env-tests.mjs).
+environnementSansConsole();
 
 for (const name of ['log', 'info', 'debug']) {
   console[name] = (...args) => {
