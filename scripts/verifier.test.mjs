@@ -6,7 +6,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { SOURCE_HELPERS, localImports, slowFiles, testsForChanges } from './verifier.mjs';
+import { EXTENSIONS_CODE, SOURCE_HELPERS, localImports, slowFiles, testsForChanges } from './verifier.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -73,6 +73,14 @@ test('verifier : un test qui relit frontend.ts par l’aide frontend-source est 
     const text = fs.readFileSync(path.join(repo, 'packages', 'core', 'src', 'test', `${helper}.ts`), 'utf8');
     const lus = [...new Set([...text.matchAll(/'([\w-]+\.ts)'/g)].map((m) => m[1]))].sort();
     assert.deepEqual([...files].sort(), lus, `SOURCE_HELPERS (scripts/verifier.mjs) : les fichiers que lit ${helper}.ts`);
+  }
+});
+
+test('verifier : un fichier changé touche le test qui le cite, quelle que soit son extension', () => {
+  for (const ext of EXTENSIONS_CODE) {
+    for (const cite of [`path.join(dossier, 'claude', 'voies.${ext}')`, `require('./claude/voies.${ext}')`, `lit claude/voies.${ext} en entier`]) {
+      assert.deepEqual(testsForChanges([`app/src/claude/voies.${ext}`], ['gel.test.js'], () => cite), ['gel.test.js'], cite);
+    }
   }
 });
 

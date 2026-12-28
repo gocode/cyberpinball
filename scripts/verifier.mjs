@@ -154,12 +154,20 @@ export function litUnDossierDuDepot(source) {
   return LIT_UN_DOSSIER.test(text) && DOSSIER_DU_DEPOT.test(text);
 }
 
+/**
+ * Extensions de code : retirées du nom d'un fichier changé, puis acceptées dans ce qu'un test cite. Une seule liste pour
+ * les deux : le 28/12/2026, `.cjs` n'était que retiré, un voies.cjs modifié ne sélectionnait pas le test qui le cite,
+ * et la suite lente du train est tombée.
+ */
+export const EXTENSIONS_CODE = ['ts', 'tsx', 'js', 'mjs', 'cjs'];
+const EXT = EXTENSIONS_CODE.join('|');
+
 /** Les fichiers de test qui importent ou citent un des fichiers changés (noms de base, sans extension). */
 export function testsForChanges(changed, tests, sourceOf) {
   const bases = new Set();
   const direct = new Set();
   for (const file of changed) {
-    const base = path.basename(file).replace(/\.(test\.)?(ts|tsx|js|mjs|cjs)$/, '');
+    const base = path.basename(file).replace(new RegExp(`\\.(test\\.)?(${EXT})$`), '');
     if (/\.test\.(ts|mjs)$/.test(file)) direct.add(base);
     else bases.add(base);
     for (const { helper, files } of SOURCE_HELPERS) if (files.some((f) => file.replace(/\\/g, '/').endsWith(`app/src/${f}`))) bases.add(helper);
@@ -171,7 +179,7 @@ export function testsForChanges(changed, tests, sourceOf) {
     const text = sourceOf(test) ?? '';
     for (const b of bases) {
       const escaped = b.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-      if (new RegExp(`['"/]${escaped}(\\.(ts|js|mjs))?['"]|\\b${escaped}\\.(ts|js|mjs|css|html)\\b`).test(text)) return true;
+      if (new RegExp(`['"/]${escaped}(\\.(${EXT}))?['"]|\\b${escaped}\\.(${EXT}|css|html)\\b`).test(text)) return true;
     }
     return false;
   });
