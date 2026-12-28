@@ -451,8 +451,13 @@ export function pickSuspects(failing, merges, flaky = {}) {
   const list = touching.length ? touching : merges;
   // Tous les échecs ont un lourd historique d'instabilité (INSTABLE_CONNU_FOIS chutes puis passés seuls) : un
   // test qui tombe sous charge ne prouve rien contre la branche qui le touche, jamais « en cause » avec certitude.
+  // Mais il est aussi retombé seul : une branche qui le touche reste la première à regarder (dejaInstable). Seul un
+  // échec qu'aucune branche ne touche est « probablement sans lien » (instableConnu). Le 28/12/2026, un fichier de
+  // test instable sur un sous-test est tombé sur un autre, cassé par la branche qui le touchait, et le message
+  // d'arrêt la disait « probablement sans lien ».
   const knownFlaky = names.size > 0 && [...names].every((n) => (flaky[n]?.fois ?? 0) >= INSTABLE_CONNU_FOIS);
-  return { suspects: [...new Set(list.map((m) => m.branche))], certain: touching.length > 0 && !knownFlaky, ...(knownFlaky ? { instableConnu: true } : {}) };
+  const marque = knownFlaky ? (touching.length ? { dejaInstable: true } : { instableConnu: true }) : {};
+  return { suspects: [...new Set(list.map((m) => m.branche))], certain: touching.length > 0 && !knownFlaky, ...marque };
 }
 
 /** Chutes passées seuls à partir desquelles un test est « instable connu » (instables.json). */
@@ -484,7 +489,9 @@ export function trainStatus(dir = coordinationDir()) {
   // Train à l'arrêt (rouge confirmé, réparation en cours ou abandonnée) : scripts/reparation.mjs le dit, heure de reprise comprise.
   const arret = arretStatus(dir);
   if (arret) return arret;
-  const suspects = s.instableConnu ? ` Instable connu (déjà tombé puis passé seul à de nombreuses reprises), probablement sans lien avec les branches du lot${s.suspects?.length ? ` (${s.suspects.join(', ')})` : ''} : aucune n'est écartée pour cela.` : s.suspects?.length ? ` Branche(s) ${s.suspectsCertains ? 'en cause' : 'possibles'} : ${s.suspects.join(', ')}.` : '';
+  const suspects = s.instableConnu ? ` Instable connu (déjà tombé puis passé seul à de nombreuses reprises), probablement sans lien avec les branches du lot${s.suspects?.length ? ` (${s.suspects.join(', ')})` : ''} : aucune n'est écartée pour cela.`
+    : s.dejaInstable && s.suspects?.length ? ` Branche(s) possibles : ${s.suspects.join(', ')}, qui touchent ce test. Il est déjà tombé puis passé seul à de nombreuses reprises, mais il est retombé seul ici : la chute peut venir d'elles.`
+      : s.suspects?.length ? ` Branche(s) ${s.suspectsCertains ? 'en cause' : 'possibles'} : ${s.suspects.join(', ')}.` : '';
   const avant = s.anterieur ? ' Elle était déjà rouge avant le dernier lot : aucune branche n\'est écartée pour cela.' : '';
   // Arrêt levé à la main par le mainteneur (npm run reparation -- --lever), ou rouge d'avant l'arrêt automatique : les préversions
   // continuent, seule la version finale attend le vert.
@@ -1048,8 +1055,8 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
       return {};
     }
     const since = depuisDernierVert(readTrainState(dir));
-    const { suspects, certain, instableConnu } = await suspectsFor(echecs, main, dir, since);
-    writeTrainState(dir, { etat: 'rouge', sha, echecs, suspects, suspectsCertains: certain, ...(instableConnu ? { instableConnu } : {}), dernierVert: since, bloque: true, origine: 'lente' });
+    const { suspects, certain, ...marque } = await suspectsFor(echecs, main, dir, since);
+    writeTrainState(dir, { etat: 'rouge', sha, echecs, suspects, suspectsCertains: certain, ...marque, dernierVert: since, bloque: true, origine: 'lente' });
     solderLente(dir);
     say(`Suite lente ROUGE sur ${BASE} (${sha.slice(0, 8)}), confirmée à part : ${echecs.join(', ')}. Le train s'arrête.`);
     return { rouge: true };
@@ -1274,8 +1281,8 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
         const result = await verify({ cwd: main, say, complete: true, train: true, testsRapides: !certified, lents: false, garde: placeTrain });
         if (!result.ok) {
           const since = depuisDernierVert(state);
-          const { suspects, certain, instableConnu } = await suspectsFor(result.failures, main, dir, since);
-          writeTrainState(dir, { etat: 'rouge', sha: before, echecs: result.failures, suspects, suspectsCertains: certain, ...(instableConnu ? { instableConnu } : {}), dernierVert: since, bloque: true, origine: 'porte' });
+          const { suspects, certain, ...marque } = await suspectsFor(result.failures, main, dir, since);
+          writeTrainState(dir, { etat: 'rouge', sha: before, echecs: result.failures, suspects, suspectsCertains: certain, ...marque, dernierVert: since, bloque: true, origine: 'porte' });
           await surRouge();
           say(`\n${trainStatus(dir)}`);
           await finishEnvoi();

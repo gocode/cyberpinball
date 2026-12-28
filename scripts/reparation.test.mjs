@@ -103,6 +103,10 @@ test('reparation : le brief donne les tests, les extraits, les suspects, l\'hist
   assert.match(brief, /error: boum/);
   assert.match(brief, /CLASSE de problème/);
   assert.match(brief, /git push/);
+  // Déjà instable mais touché par une branche et retombé seul : la branche est à regarder d'abord, jamais « sans lien » (28/12/2026).
+  const touche = construireBrief({ rep: { ...rep, dejaInstable: true }, flaky: { 'table-surprise-menu.test.js': { fois: 6, dernier: '2026-12-27' } } });
+  assert.match(touche, /Possibles : claude\/table-surprise[^\n]*qui touchent ce test[^\n]*regarde d'abord/);
+  assert.doesNotMatch(touche, /sans lien/);
   // La session ne peut ni pousser, ni publier, ni sortir du réseau ; Sonnet, effort medium, plafond de coût.
   const args = argumentsClaude({ sessionId: '00000000-0000-0000-0000-000000000000', budgetUsd: BUDGET_REPARATION_USD });
   assert.deepEqual(args.slice(0, 5), ['-p', '--model', 'sonnet', '--effort', 'medium']);

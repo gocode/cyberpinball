@@ -241,7 +241,7 @@ async function demarrer({ main, dir, etat, lancer, notifier, dire, now }) {
   const rep = {
     ...(Number.isFinite(eveil) ? { limiteEveil: eveil + DELAI_REPARATION_MS } : {}),
     mode: 'auto', etat: 'en-cours', id, branche, cle: cleRouge(echecs), echecs, sha: etat.sha, origine: etat.origine ?? 'porte',
-    suspects: etat.suspects ?? [], suspectsCertains: Boolean(etat.suspectsCertains), instableConnu: Boolean(etat.instableConnu),
+    suspects: etat.suspects ?? [], suspectsCertains: Boolean(etat.suspectsCertains), instableConnu: Boolean(etat.instableConnu), dejaInstable: Boolean(etat.dejaInstable),
     debut: iso(now), limite: iso(now + DELAI_REPARATION_MS), budgetUsd: BUDGET_REPARATION_USD, journal: path.join(main, 'tmp', `${id}.txt`),
   };
   writeReparation(dir, rep);
@@ -289,6 +289,7 @@ export function arretStatus(dir = coordinationDir(), now = Date.now()) {
   const quoi = etat.origine === 'lente' ? 'la suite lente complète' : 'la porte rapide';
   const suspects = etat.instableConnu
     ? ` Instable connu, probablement sans lien avec les branches récentes${etat.suspects?.length ? ` (${etat.suspects.join(', ')})` : ''}.`
+    : etat.dejaInstable && etat.suspects?.length ? ` Branche(s) possibles : ${etat.suspects.join(', ')}, qui touchent ce test (déjà instable par le passé, mais retombé seul ici).`
     : etat.suspects?.length ? ` Branche(s) ${etat.suspectsCertains ? 'en cause' : 'possibles'} : ${etat.suspects.join(', ')}.` : '';
   const tete = `ARRÊT DU TRAIN : ${quoi} est rouge sur ${BASE} depuis ${hhmm(etat.date)} (commit ${String(etat.sha).slice(0, 8)}) : ${(etat.echecs ?? []).join(', ')}.${suspects} Plus aucune fusion ni préversion tant que ce n'est pas vert, sauf la branche de réparation, qui passe en premier.`;
   let suite;
@@ -365,6 +366,7 @@ export function construireBrief({ rep, flaky = {}, extraits = '' }) {
   });
   const suspects = rep.instableConnu
     ? `Instable connu : probablement sans lien avec les branches récentes${rep.suspects.length ? ` (${rep.suspects.join(', ')})` : ''}.`
+    : rep.dejaInstable && rep.suspects.length ? `Possibles : ${rep.suspects.join(', ')} (fusions depuis le dernier vert, qui touchent ce test). Il est déjà tombé puis passé seul à de nombreuses reprises, mais il est retombé seul : regarde d'abord ce que ces branches y ont changé. Le sous-test en échec n'est pas forcément celui qui est instable d'habitude.`
     : rep.suspects.length ? `${rep.suspectsCertains ? 'En cause' : 'Possibles'} : ${rep.suspects.join(', ')} (fusions depuis le dernier vert).` : 'Aucune désignée.';
   return [
     `# Réparation automatique du train de fusion (${rep.branche})`,

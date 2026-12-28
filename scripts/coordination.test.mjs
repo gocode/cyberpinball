@@ -378,16 +378,23 @@ test('train rouge : la branche qui touche le test en échec est désignée ; sin
 test('train rouge : un échec au lourd historique d\'instabilité n\'accuse jamais une branche avec certitude', () => {
   const merges = [{ branche: 'tables', tests: ['root-access-menu.test.js'] }, { branche: 'doc', tests: [] }];
   const flaky = { 'root-access-menu.test.js': { fois: 71 }, 'rare.test.js': { fois: 1 } };
-  assert.deepEqual(pickSuspects(['x\\root-access-menu.test.js'], merges, flaky), { suspects: ['tables'], certain: false, instableConnu: true });
+  // Une branche touche le test : possible, jamais certaine ; il est retombé seul, donc jamais « sans lien » (28/12/2026).
+  assert.deepEqual(pickSuspects(['x\\root-access-menu.test.js'], merges, flaky), { suspects: ['tables'], certain: false, dejaInstable: true });
+  // Aucune branche ne le touche : probablement sans lien, toutes restent listées.
+  assert.deepEqual(pickSuspects(['x\\root-access-menu.test.js'], [{ branche: 'doc', tests: [] }], flaky), { suspects: ['doc'], certain: false, instableConnu: true });
   // Peu de chutes, ou un autre échec en plus : l'attribution reste certaine.
   assert.equal(pickSuspects(['rare.test.js'], [{ branche: 'r', tests: ['rare.test.js'] }], flaky).certain, true);
   assert.equal(pickSuspects(['root-access-menu.test.js', 'rare.test.js'], merges, flaky).certain, true);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-train-instable-'));
   try {
-    writeJson(path.join(dir, 'train-etat.json'), { etat: 'rouge', sha: '0123456789abcdef', date: at(0), echecs: ['root-access-menu.test.js'], suspects: ['tables'], suspectsCertains: false, instableConnu: true, bloque: false });
-    const msg = trainStatus(dir);
+    writeJson(path.join(dir, 'train-etat.json'), { etat: 'rouge', sha: '0123456789abcdef', date: at(0), echecs: ['root-access-menu.test.js'], suspects: ['doc'], suspectsCertains: false, instableConnu: true, bloque: false });
+    let msg = trainStatus(dir);
     assert.match(msg, /Instable connu[\s\S]*probablement sans lien/);
     assert.doesNotMatch(msg, /en cause/);
+    writeJson(path.join(dir, 'train-etat.json'), { etat: 'rouge', sha: '0123456789abcdef', date: at(0), echecs: ['root-access-menu.test.js'], suspects: ['tables'], suspectsCertains: false, dejaInstable: true, bloque: false });
+    msg = trainStatus(dir);
+    assert.match(msg, /possibles : tables, qui touchent ce test[\s\S]*retombé seul/);
+    assert.doesNotMatch(msg, /en cause|sans lien/);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
