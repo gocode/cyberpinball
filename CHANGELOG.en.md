@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.94 · 2026-12-28
+
+- Real DMD: with the VPX 10.9 trial version, the front-end shows its image on the DMD again, and VPX sends it the in-game picture.
+- Health: a PIN2DMD that VPX 10.9 can drive by itself is no longer reported as a problem.
+
 ### 0.3.1-essai.93 · 2026-12-28
 
 - A game played to the end now always counts, with its score, even if VPX stops badly while closing. It used to be lost. When VPX simply closes with code 1 or -1, the failure screen no longer appears.

@@ -8,6 +8,10 @@
 // dmdserver.ts) ; le serveur le pilote lui-même et tourne pour lui même sans l'image du front-end
 // (setMenuImage : le front-end ne lui envoie alors rien), et VPX lui envoie ses images en partie.
 //
+// Le serveur charge toujours le dmdutil64.dll du VPX de Cyber Pinball (10.8.1), le seul pour lequel il est
+// construit, même quand les parties se jouent avec une version d'essai (10.9) : elle reste installée à côté, et
+// les images de VPX lui arrivent par le réseau, au même format.
+//
 // Un serveur qui ne répond pas ne doit jamais tenir la carte : avec -w, il relance FindDisplays chaque
 // seconde, et PIN2DMDInit de libdmdutil (PIN2DMD.cpp) garde le PIN2DMD ouvert et réservé quand il le
 // refuse ensuite (nom inconnu, nom illisible) ; VPX, qui ouvre alors le DMD lui-même, le trouvait pris et
@@ -19,8 +23,8 @@ import { spawn, type ChildProcess } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as net from 'node:net';
 import * as path from 'node:path';
-import { DMDSERVER_ADDR, DMDSERVER_PORT, DMDSERVER_VPX_VERSIONS, dmdServerFrame, dmdServerIni, dmdServerNotFoundProblem, dmdServerWanted, loadCabinet, t, type DmdColors, type DmdDots } from '@cyberpinball/core';
-import { locations, vpxInstall } from './paths';
+import { DMDSERVER_ADDR, DMDSERVER_PORT, DMDSERVER_VPX_VERSIONS, dmdServerFrame, dmdServerIni, dmdServerNotFoundProblem, dmdServerWanted, loadCabinet, t, vpxDrivesPin2dmd, type DmdColors, type DmdDots } from '@cyberpinball/core';
+import { baseVpxInstall, locations, vpxInstall } from './paths';
 import { noteDmdServerLine } from './dmd-reel-partie';
 import { clearPin2dmdProbe, refreshPin2dmdProbe } from './pin2dmd-probe';
 import { usbDevices } from './vpx-ini';
@@ -356,7 +360,8 @@ export function dmdServerExe(appDir = path.join(__dirname, '..')): string | unde
 export function dmdServerProgram(): DmdServerProgram | { problem: string } {
   const exe = dmdServerExe();
   if (!exe) return { problem: t('Serveur du DMD absent de cette version de Cyber Pinball') };
-  const vpx = vpxInstall(locations());
+  // Sans VPX de base (jamais installé), celui des parties : sa DLL sera dite refusée si ce n'est pas la bonne.
+  const vpx = baseVpxInstall(locations()) ?? vpxInstall(locations());
   if (!vpx) return { problem: t('VPX n’est pas installé : le serveur du DMD s’appuie sur ses fichiers') };
   const dmdutilDir = path.join(path.dirname(vpx.exe), 'plugins', 'dmdutil');
   if (!fs.existsSync(path.join(dmdutilDir, 'dmdutil64.dll'))) return { problem: t('VPX sans son module DMD (plugins\\dmdutil) : réinstalle VPX depuis Cyber Pinball') };
@@ -450,6 +455,14 @@ export function dmdServerProblem(): string | undefined {
   const seconds = shared?.notFound();
   if (seconds === undefined) return undefined;
   return dmdServerNotFoundProblem(usbDevices() ?? [], loadCabinet(locations().dataDir)?.hardwareDmd, seconds);
+}
+
+/**
+ * Sans le serveur, le VPX des parties allume-t-il quand même le PIN2DMD ? Vrai en 10.9, sauf si le serveur a
+ * cherché la carte sans la trouver (elle manque, ou son pilote) : cela reste dit.
+ */
+export function vpxLightsPin2dmdAlone(): boolean {
+  return shared?.notFound() === undefined && vpxDrivesPin2dmd(vpxInstall(locations())?.version);
 }
 
 /**

@@ -23,7 +23,9 @@ import {
   DMDSERVER_VPX_VERSIONS,
   parseDmdStreamHeader,
   PIN2DMD_ONLY_THROUGH_SERVER,
+  vpxDrivesPin2dmd,
 } from '../dmdserver';
+import { dmdUtilFaults } from '../dmd-reel-ini';
 import { setLanguage } from '../i18n';
 import { DMD_HEIGHT, DMD_WIDTH } from '../livedmd';
 import type { ObservedUsbDevice } from '../model';
@@ -662,4 +664,31 @@ test('dmdserver.ini : un modèle ni reconnu ni forcé n’est jamais cherché (P
   assert.match(ini, /\[ZeDMD-WiFi\]\r\nEnabled = 0/);
   // « Pixelcade : oui » (le Start passe par « oui » entre « automatique » et « non ») : cherché, comme demandé.
   assert.match(dmdServerIni([PIN2DMD], { menu: true, models: { Pixelcade: 'on' } }), /\[Pixelcade\]\r\nEnabled = 1/);
+});
+
+test('VPX 10.9 pilote lui-même le PIN2DMD : ce que dit empreintes.h, version par version', () => {
+  for (const row of knownDmdUtil().rows) assert.equal(vpxDrivesPin2dmd(row.vpx.split(' ').pop()), row.pin2dmd, `VPX ${row.vpx}`);
+  for (const v of ['10.9.0-7328', '10.9.0-7482', '11.0.0-1']) assert.equal(vpxDrivesPin2dmd(v), true, v);
+  for (const v of ['10.8.1-5436', '10.8.0', undefined, 'x']) assert.equal(vpxDrivesPin2dmd(v), false, String(v));
+});
+
+test('santé et VPinballX.ini : sans le serveur, un PIN2DMD que VPX 10.9 pilote seul n’est pas un problème', () => {
+  setLanguage('fr');
+  const problem = 'serveur absent';
+  assert.deepEqual(hardwareDmdFacts([PIN2DMD], undefined, problem, undefined, true).problems, []);
+  // L'image du front-end, elle, manque bien : cela reste dit.
+  assert.deepEqual(hardwareDmdFacts([PIN2DMD], { menu: true }, problem, undefined, true).problems, [`Image du front-end sur le DMD réel : ${problem}`]);
+  assert.deepEqual(hardwareDmdFacts([PIN2DMD], undefined, problem).problems, [`PIN2DMD : ${problem}`], '10.8.1 : comme avant');
+  const ini = '[Plugin.DMDUtil]\r\nEnable = 1\r\nDMDServer = 1\r\nDMDServerAddr = 127.0.0.1\r\nDMDServerPort = 6789\r\nPIN2DMD = 1\r\n';
+  assert.deepEqual(dmdUtilFaults(ini, true, true), []);
+  assert.deepEqual(dmdUtilFaults(ini, true).map((f) => f.key), ['PIN2DMD'], '10.8.1 : comme avant');
+  // Sans le serveur, le réglage écrit allume la carte par VPX lui-même.
+  const direct = vpxDmdSettings([PIN2DMD]).settings;
+  assert.equal(direct.find((s) => s.key === 'PIN2DMD')?.value, '1');
+  assert.equal(direct.find((s) => s.key === 'DMDServer')?.value, '0');
+});
+
+test('serveur du DMD : il charge la DLL du VPX de Cyber Pinball, même pendant un essai de 10.9', () => {
+  const src = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'dmd-server.ts'), 'utf8');
+  assert.match(src, /const vpx = baseVpxInstall\(locations\(\)\) \?\? vpxInstall\(locations\(\)\);/);
 });

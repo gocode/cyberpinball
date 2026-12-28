@@ -82,6 +82,8 @@ export interface SyncOptions {
   usb?: ObservedUsbDevice[];
   /** dmdserver tient le DMD réel et répond (image du menu, dmdserver.ts) : VPX lui envoie ses images. */
   dmdServer?: boolean;
+  /** Le VPX de la partie pilote lui-même un PIN2DMD (vpxDrivesPin2dmd, dmdserver.ts) : 10.9. */
+  vpxPin2dmd?: boolean;
   /** Programmes ouverts qui gardent souvent un DMD réel (dmdHolders, dmd.ts) : signalés avant la partie. */
   dmdHolders?: string[];
   /**
@@ -500,7 +502,7 @@ export function planVpxSync(
   }
 
   // DMD réel : ce que VPX lira, jamais seulement ce que la synchronisation a écrit (une clé gardée ou changée à la main compte).
-  const dmdReel = dmdUtilFaults(doc, options.dmdServer === true);
+  const dmdReel = dmdUtilFaults(doc, options.dmdServer === true, options.vpxPin2dmd === true);
   if (dmdReel.length) findings.push({ severity: 'warning', message: dmdUtilFaultLines(dmdReel).join(' ') });
 
   return { assignments, audio, dmd, dof, silenced, changes, findings, nextIni: changes.length > 0 ? doc.toString() : undefined, manualEdits, dmdReel, memory, ...(playerLight && { playerLight }) };

@@ -14,7 +14,7 @@ import {
   type VpxProfile,
 } from '@cyberpinball/core';
 import { componentStatus, loadManifest } from '@cyberpinball/installer';
-import { seedTrialIni, trialProfileName, vpxInUse, type VpxInUse } from './vpx-essai';
+import { ownVpx, seedTrialIni, trialProfileName, vpxInUse, type VpxInUse } from './vpx-essai';
 
 /** La version de VPX que les parties lancent : la version d'essai choisie, sinon la version active. */
 export function vpxCurrent(loc: Locations): VpxInUse | undefined {
@@ -26,15 +26,22 @@ export function vpxCurrent(loc: Locations): VpxInUse | undefined {
  * version d'essai choisie (son propre dossier).
  */
 export function vpxInstall(loc: Locations): { exe: string; version: string; trial?: boolean } | undefined {
-  if (!loc.root) return undefined;
-  const used = vpxCurrent(loc);
-  if (!used) return undefined;
+  return installOf(loc, vpxCurrent(loc));
+}
+
+function installOf(loc: Locations, used: VpxInUse | undefined): { exe: string; version: string; trial?: boolean } | undefined {
+  if (!loc.root || !used) return undefined;
   const component = used.entry ?? loadManifest().find((c) => c.id === 'vpx' && !c.trial);
   if (!component) return undefined;
   const status = componentStatus(loc.root, { ...component, version: used.version });
   if (!status.executable) return undefined;
   const dir = used.trial ? status.paths.version : status.paths.current;
   return { exe: path.join(dir, path.basename(status.executable)), version: used.version, ...(used.trial && { trial: true }) };
+}
+
+/** Le VPX de Cyber Pinball, même pendant un essai d'une autre version : le serveur du DMD charge sa DLL. */
+export function baseVpxInstall(loc: Locations): ReturnType<typeof vpxInstall> {
+  return installOf(loc, ownVpx(loc));
 }
 
 /**

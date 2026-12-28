@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.94 · 2026-12-28
+
+- DMD réel : avec la version d'essai de VPX 10.9, le front-end affiche de nouveau son image sur le DMD, et VPX lui envoie celle des parties.
+- Santé : un PIN2DMD que VPX 10.9 sait piloter seul n'est plus signalé comme un problème.
+
 ### 0.3.1-essai.93 · 2026-12-28
 
 - Une partie jouée jusqu'au bout compte toujours, avec son score, même si VPX s'arrête mal en se fermant. Elle était perdue jusque-là. Quand VPX se ferme juste avec un code 1 ou -1, l'écran d'échec ne s'affiche plus.

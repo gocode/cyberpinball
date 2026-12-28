@@ -372,7 +372,7 @@ import { createGameVersionsMenu } from './game-versions-menu';
 import { buildTrialUnspikeWarning, buildVpxChoice, createOtherVpxMenu, createPlanVpx, otherVpxLimitsText, playedWithText, trialVpxLabel, vpxChoiceCursor } from './autres-vpx-menu';
 import { createHardwareDmdMenu } from './hardware-dmd-menu';
 import { dmdReelHealthProblems, restoreDmdUtilSettings } from './dmd-reel-partie';
-import { applyMenuDmdServer, dmdServerForVpx, dmdServerProblem, dmdServerReady, onDmdServerState } from './dmd-server';
+import { applyMenuDmdServer, dmdServerForVpx, dmdServerProblem, dmdServerReady, onDmdServerState, vpxLightsPin2dmdAlone } from './dmd-server';
 import { onPin2dmdProbe } from './pin2dmd-probe';
 import { dofDir, knownLegacyDof, dofSources, readDof, scanLegacyDof, vpxWorkDir } from './dof-files';
 import { dmdHints } from './dmd-hints';
@@ -1956,7 +1956,7 @@ export function createLibrary(host: LibraryHost) {
     hardwareDmd: () => {
       const devices = usbDevices();
       if (!devices) return undefined;
-      const facts = hardwareDmdFacts(devices, loadCabinet(host.dataDir)?.hardwareDmd, dmdServerProblem(), dmdHints(locations()));
+      const facts = hardwareDmdFacts(devices, loadCabinet(host.dataDir)?.hardwareDmd, dmdServerProblem(), dmdHints(locations()), vpxLightsPin2dmdAlone());
       // VPinballX.ini face au serveur du DMD, et la dernière partie sans client VPX (dmd-reel-partie.ts).
       return { ...facts, problems: [...facts.problems, ...dmdReelHealthProblems(), ...zenDmdProblems()] };
     },
@@ -2288,6 +2288,7 @@ export function createLibrary(host: LibraryHost) {
     menuServer: {
       problem: () => dmdServerProblem(),
       ready: () => dmdServerReady(),
+      vpxAlone: () => vpxLightsPin2dmdAlone(),
     },
   });
   provideSystemItem('hardware-dmd', hardwareDmdMenu.item);

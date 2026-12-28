@@ -45,7 +45,7 @@ export interface DmdUtilFault {
  * Les valeurs de [Plugin.DMDUtil] qui empêchent VPX de joindre le serveur du DMD. Une clé absente ou vide n'est pas
  * un défaut : la synchronisation l'écrit. serverDriven : le serveur du DMD tient le DMD de cette partie.
  */
-export function dmdUtilFaults(ini: IniDocument | string, serverDriven: boolean): DmdUtilFault[] {
+export function dmdUtilFaults(ini: IniDocument | string, serverDriven: boolean, vpxPin2dmd = false): DmdUtilFault[] {
   if (!serverDriven) return [];
   const doc = typeof ini === 'string' ? IniDocument.parse(ini) : ini;
   const faults: DmdUtilFault[] = [];
@@ -80,7 +80,8 @@ export function dmdUtilFaults(ini: IniDocument | string, serverDriven: boolean):
     add('DMDServerPort', port, String(DMDSERVER_PORT), false, t('[Plugin.DMDUtil] DMDServerPort = {value} : le serveur du DMD écoute le port {expected}, VPX ne l’atteindra pas et le DMD réel restera noir.', { value: port, expected: DMDSERVER_PORT }));
   }
   const pin2dmd = raw('PIN2DMD');
-  if (PIN2DMD_ONLY_THROUGH_SERVER && pin2dmd !== undefined && iniBool(pin2dmd) === true) {
+  // VPX 10.9 (vpxPin2dmd) : avec DMDServer = 1 il n'ouvre aucun afficheur, un PIN2DMD = 1 est sans effet.
+  if (PIN2DMD_ONLY_THROUGH_SERVER && !vpxPin2dmd && pin2dmd !== undefined && iniBool(pin2dmd) === true) {
     add('PIN2DMD', pin2dmd, '0', false, t('[Plugin.DMDUtil] PIN2DMD = {value} : le module DMD de cette version de VPX ne sait pas piloter un PIN2DMD, seul le serveur du DMD le fait ; le DMD réel restera noir.', { value: pin2dmd }));
   }
   return faults;

@@ -16,6 +16,7 @@ import {
   dmdNoClientProblem,
   dmdServerClientLine,
   dmdUtilFaults,
+  vpxDrivesPin2dmd,
   dmdUtilOwnedId,
   dmdUtilRestore,
   IniDocument,
@@ -27,7 +28,7 @@ import {
 } from '@cyberpinball/core';
 import { dmdServerReady, vpxUsesDmdServer } from './dmd-server';
 import { activeVpxIni } from './vpx-ini';
-import { locations } from './paths';
+import { locations, vpxInstall } from './paths';
 
 let clients = 0;
 
@@ -85,7 +86,7 @@ export function dmdReelAfterGame(dataDir: string, tableId: string, gameLines: re
 export function dmdReelFaults(loc: Locations = locations()): DmdUtilFault[] {
   if (!dmdServerReady()) return [];
   try {
-    return dmdUtilFaults(fs.readFileSync(activeVpxIni(loc), 'utf8'), true);
+    return dmdUtilFaults(fs.readFileSync(activeVpxIni(loc), 'utf8'), true, vpxDrivesPin2dmd(vpxInstall(loc)?.version));
   } catch {
     return [];
   }

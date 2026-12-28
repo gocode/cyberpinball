@@ -5,6 +5,8 @@
 // publiée pour ce qu'en envoient le menu (RGB24) et le plugin DMDUtil de VPX (RGB24, RGB16) :
 // - chaque image : un en-tête « DMDStream » de 25 octets, sans remplissage (#pragma pack(1)), les
 //   nombres dans l'ordre du réseau (htonl, htons), puis width × height × 3 octets RGB ;
+// Le plugin DMDUtil de VPX 10.9 (libdmdutil 6b8f711, 120d0ca, 4e949b9) envoie ces mêmes en-têtes et
+// structures : le serveur, construit sur la 10.8.1, le sert aussi (dmdServerProgram, app/src/dmd-server.ts).
 // - le serveur donne l'afficheur au client le plus récent ; au début d'une partie, VPX lui demande
 //   de couper les autres (nouvelle ROM). Le menu se déconnecte donc avant de lancer VPX et se
 //   reconnecte au retour ; déconnecté, il rend l'afficheur au client précédent, ou le noircit.
@@ -92,12 +94,23 @@ export function dmdServerFrame(dots: DmdDots, color: string, colors?: DmdColors)
 /**
  * Le module DMD de la version de VPX que Cyber Pinball installe (dmdutil64.dll de VPX 10.8.1-5436,
  * libdmdutil 3485e2e) ne pilote aucun PIN2DMD : son code PIN2DMD est sous DMDUTIL_ENABLE_PIN2DMD, que
- * son CMakeLists.txt ne définit jamais, et la DLL n'appelle jamais libusb (relevé dans le binaire). Seul
- * cyberpinball-dmdserver pilote donc la carte (packages/dmdserver/src/pin2dmd.h), dans le front-end comme
+ * son CMakeLists.txt ne définit jamais, et la DLL n'appelle jamais libusb (relevé dans le binaire). Avec
+ * cette version, seul cyberpinball-dmdserver pilote donc la carte (packages/dmdserver/src/pin2dmd.h), dans le front-end comme
  * en partie (VPX lui envoie ses images, DMDServer = 1). Même fait que la colonne pin2dmd de
- * packages/dmdserver/src/empreintes.h pour cette version de VPX (vérifié par dmdserver.test.ts).
+ * packages/dmdserver/src/empreintes.h pour cette version de VPX (vérifié par dmdserver.test.ts). Sous VPX
+ * 10.9 (vpxDrivesPin2dmd), le serveur pilote la carte de la même façon ; sans lui, VPX sait le faire.
  */
 export const PIN2DMD_ONLY_THROUGH_SERVER = true;
+
+/**
+ * Le module DMD de cette version de VPX pilote-t-il lui-même un PIN2DMD ? À partir de la 10.9 : libdmdutil
+ * y a ENABLE_PIN2DMD, allumé par défaut, que VPX ne coupe pas (colonne pin2dmd de empreintes.h, relevée
+ * dans le binaire de la 7267). Avec DMDServer = 1, il ne l'ouvre pas : jamais deux maîtres pour la carte.
+ */
+export function vpxDrivesPin2dmd(version: string | undefined): boolean {
+  const m = /^(\d+)\.(\d+)/.exec(version ?? '');
+  return m !== null && (Number(m[1]) > 10 || (Number(m[1]) === 10 && Number(m[2]) >= 9));
+}
 
 /**
  * Les versions de VPX dont cyberpinball-dmdserver accepte le dmdutil64.dll : celles de

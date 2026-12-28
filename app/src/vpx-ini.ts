@@ -27,6 +27,7 @@ import {
   type ObservedUsbDevice,
   type VpxProfile,
   type VpxSyncWrite,
+  vpxDrivesPin2dmd,
 } from '@cyberpinball/core';
 import { probeAudioOutputs, probeUsbDevices } from '@cyberpinball/win-displays';
 import { readDof } from './dof-files';
@@ -69,6 +70,7 @@ export function syncVpxIni(
       frontRearSound: vpxFrontRearSound(loc),
       usb: usbDevices(),
       dmdServer: dmdServerForVpx(),
+      vpxPin2dmd: vpxDrivesPin2dmd(vpxInstall(loc)?.version),
       dmdHolders: dmdHolderNames(),
       vpxLog: readVpxLogTail(vpxLogPath(loc)),
       folders,

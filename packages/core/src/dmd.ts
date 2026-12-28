@@ -565,7 +565,7 @@ export interface HardwareDmdFacts {
 }
 
 /** serverProblem : pourquoi le serveur du DMD ne peut pas tourner (app/src/dmd-server.ts), lu si « Image du menu » est demandée. */
-export function hardwareDmdFacts(devices: ObservedUsbDevice[], setup?: HardwareDmdSetup, serverProblem?: string, hints?: DmdPortHints): HardwareDmdFacts {
+export function hardwareDmdFacts(devices: ObservedUsbDevice[], setup?: HardwareDmdSetup, serverProblem?: string, hints?: DmdPortHints, vpxPin2dmd = false): HardwareDmdFacts {
   const found = detectHardwareDmds(devices).filter((d) => hardwareDmdChoice(setup, d.model) !== 'off');
   // Un pont USB-série qui n'a pas répondu comme un ZeDMD : jamais montré comme un ZeDMD, et à vérifier
   // tant que rien d'autre ne l'explique (Cabinet.xml de DOF, LED adressables : dit par DOF).
@@ -576,8 +576,9 @@ export function hardwareDmdFacts(devices: ObservedUsbDevice[], setup?: HardwareD
   const faults = on.map((d) => zedmdSilentFault(d, hints, setup)).filter((p): p is string => Boolean(p));
   const problems = [...doubts.filter((x) => x?.reason === 'failed').map((x) => x!.message), ...faults, ...on.map((d) => hardwareDmdDriverProblem(d)).filter((p): p is string => Boolean(p))];
   if (setup?.menu && names.length && serverProblem) problems.push(t('Image du front-end sur le DMD réel : {problem}', { problem: serverProblem }));
-  // PIN2DMD : seul le serveur le pilote, même sans l'image du front-end ; sans lui, la carte reste noire.
-  else if (serverProblem && dmdServerDrivesPin2dmd(devices, setup)) problems.push(t('PIN2DMD : {problem}', { problem: serverProblem }));
+  // PIN2DMD : sous VPX 10.8.1, seul le serveur le pilote, même sans l'image du front-end ; sans lui, la carte
+  // reste noire. vpxPin2dmd : le VPX des parties le pilote lui-même (10.9), sans lui il n'y a rien à signaler.
+  else if (serverProblem && !vpxPin2dmd && dmdServerDrivesPin2dmd(devices, setup)) problems.push(t('PIN2DMD : {problem}', { problem: serverProblem }));
   // PinDMD3 : « oui » seulement (aucun identifiant USB) ; seul le serveur le pilote, sans lui la carte reste noire.
   if (dmdServerDrivesPinDmd3(setup)) {
     names.push('PinDMD3');

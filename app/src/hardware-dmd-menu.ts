@@ -72,6 +72,8 @@ export interface HardwareDmdMenuHost {
     problem(): string | undefined;
     /** Le serveur tient le DMD et le menu y est connecté. */
     ready(): boolean;
+    /** Sans le serveur, le VPX des parties (10.9) allume quand même le PIN2DMD. */
+    vpxAlone(): boolean;
   };
 }
 
@@ -188,7 +190,7 @@ export function createHardwareDmdMenu(host: HardwareDmdMenuHost) {
     }
     if (s?.zedmdWifi?.enabled) found.push({ icon: 'network', text: t('ZeDMD en wifi'), detail: t('{address} · VPX s’y connecte au début de chaque partie', { address: s.zedmdWifi.address }) });
     // dmdserver, quand l'image du menu est demandée ou qu'un PIN2DMD est allumé (VPX ne sait pas le piloter
-    // seul : PIN2DMD_ONLY_THROUGH_SERVER) : il tient le DMD, ou il attend qu'on le branche.
+    // seul en 10.8.1 : PIN2DMD_ONLY_THROUGH_SERVER) : il tient le DMD, ou il attend qu'on le branche.
     const pinDmd3 = dmdServerDrivesPinDmd3(s);
     const pin2dmdOnly = dmdServerDrivesPin2dmd(
       detected.map((d) => d.device),
@@ -206,7 +208,7 @@ export function createHardwareDmdMenu(host: HardwareDmdMenuHost) {
               text: t('Serveur du DMD'),
               detail: only3
                 ? t('{problem} ; le PinDMD3 restera noir : le module DMD de VPX ne sait pas le piloter seul', { problem })
-                : pin2dmdServer
+                : pin2dmdServer && !host.menuServer.vpxAlone()
                 ? t('{problem} ; le PIN2DMD restera noir : le module DMD de VPX ne sait pas le piloter seul', { problem })
                 : t('{problem} ; VPX ouvre le DMD lui-même pendant les parties', { problem }),
               tone: 'warning',

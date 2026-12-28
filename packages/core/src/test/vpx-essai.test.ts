@@ -29,6 +29,8 @@ const essai = require(path.join(REPO_ROOT, 'app', 'dist', 'vpx-essai.js')) as {
   trialProfileName(version: string): string;
   importOwnSettings(baseIni: string, version: string, tablesDir: string | undefined): number;
   trialVpxInUse(root: string, dataDir: string, opts?: { manifest?: Entry[] }): { version: string; dir: string; trial: boolean } | undefined;
+  ownVpx(loc: { root: string; dataDir: string }): { version: string; dir: string; trial: boolean } | undefined;
+  vpxInUse(loc: { root: string; dataDir: string }): { version: string; trial: boolean } | undefined;
 };
 const installer = require(path.join(REPO_ROOT, 'packages', 'installer', 'dist', 'index.js')) as {
   findComponent(id: string): Entry;
@@ -146,6 +148,23 @@ test('version d’essai utilisée seulement si choisie, décrite et installée',
   assert.deepEqual(use(), { version: '10.9.0-1', entry, dir, trial: true });
   essai.writeTrialChoice(data, '10.9.0-2');
   assert.equal(use(), undefined, 'version que le manifeste ne décrit plus');
+});
+
+test('ownVpx : le VPX de Cyber Pinball reste lisible quand une version d’essai fait les parties (serveur du DMD)', () => {
+  const root = tmp('cp-essai-racine-');
+  const data = tmp('cp-essai-data-');
+  const base = installer.loadManifest().find((c) => c.id === 'vpx' && !c.trial)!;
+  const trial = essai.trialVpxEntries()[0]!;
+  const current = componentPaths(root, base.installDir, base.version).current;
+  fs.mkdirSync(current, { recursive: true });
+  fs.writeFileSync(path.join(current, '.cyberpinball-component.json'), JSON.stringify({ version: base.version }));
+  fs.mkdirSync(componentPaths(root, trial.installDir, trial.version).version, { recursive: true });
+  essai.writeTrialChoice(data, trial.version);
+  assert.equal(essai.vpxInUse({ root, dataDir: data })?.version, trial.version, 'les parties : la version d’essai');
+  const own = essai.ownVpx({ root, dataDir: data });
+  assert.equal(own?.version, base.version);
+  assert.equal(own?.dir, current);
+  assert.equal(own?.trial, false);
 });
 
 test('la version d’essai se télécharge directement, empreinte vérifiée, sans passer par un compte', () => {

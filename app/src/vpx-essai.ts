@@ -246,7 +246,12 @@ export function currentGameVpx(): GameVpx | undefined {
 export function vpxInUse(loc: Locations, opts: { manifest?: Component[] } = {}): VpxInUse | undefined {
   if (!loc.root) return undefined;
   const trial = gameVpx ? (gameVpx.kind === 'trial' ? trialVpxByVersion(loc.root, gameVpx.version, opts) : undefined) : trialVpxInUse(loc.root, loc.dataDir, opts);
-  if (trial) return trial;
+  return trial ?? ownVpx(loc);
+}
+
+/** Le VPX de Cyber Pinball (jonction « current »), même quand une version d'essai fait les parties. */
+export function ownVpx(loc: Locations): VpxInUse | undefined {
+  if (!loc.root) return undefined;
   const active = activeComponent(loc.root, 'vpx');
   if (!active) return undefined;
   const sample = active.entry ?? loadManifest().find((c) => c.id === 'vpx');
