@@ -315,7 +315,7 @@ export interface IntroView {
   kind?: 'image' | 'video';
   fit: 'cover' | 'contain';
   rotation: Rotation;
-  orient?: { edge: FlipperEdge; halfTurn: boolean };
+  orient?: { edge: FlipperEdge; turn: 0 | 90 | 180 | 270 };
   /** Animation de Cyber Pinball : jouée sans fichier, et à la place d'un fichier illisible. */
   fallback: IntroFallback;
   card: { title: string };
@@ -358,7 +358,7 @@ export function introMediaView(opts: {
     view.source = 'default';
     view.url = opts.url(source.file);
     view.kind = source.kind;
-    if (playfield) view.orient = { edge: opts.edge, halfTurn: false };
+    if (playfield) view.orient = { edge: opts.edge, turn: 0 };
     else if (opts.desktop) view.rotation = opts.rotation;
   }
   return view;

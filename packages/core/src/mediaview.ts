@@ -28,6 +28,7 @@ import {
   MediaDimensionCache,
   mediaKind,
   mediaMemory,
+  mediaTurn,
   resolveMedia,
   resolveRoleMedia,
   roleMediaType,
@@ -35,6 +36,7 @@ import {
   type B2sImageKind,
   type MediaFallback,
   type MediaSource,
+  type MediaTurn,
   type MediaType,
   type ResolvedMedia,
   type RomAudioProvider,
@@ -222,7 +224,7 @@ export interface MediaView {
    * Média orientable dont les dimensions n'ont pas pu être lues : le rendu
    * recalcule la rotation d'après la taille réelle de l'image ou de la vidéo.
    */
-  orient?: { edge: FlipperEdge; halfTurn: boolean };
+  orient?: { edge: FlipperEdge; turn: MediaTurn };
   fallback?: MediaFallback;
   card: MediaCard;
   /** Affichage par défaut de Cyber Pinball (defaultMediaView) : l'écran ne parle d'aucune table. */
@@ -262,7 +264,7 @@ export function toMediaView(table: TableEntry, role: RoleId, resolved: ResolvedM
     view.kind = kind;
     const orientable = MEDIA_TYPES.find((t) => t.type === resolved.type)?.orientable;
     if (orientable && !resolved.dimensions) {
-      view.orient = { edge, halfTurn: mediaMemory(table.info).halfTurn?.[resolved.type] === true };
+      view.orient = { edge, turn: mediaTurn(mediaMemory(table.info), resolved.type) };
     }
   } else {
     view.source = 'fallback';

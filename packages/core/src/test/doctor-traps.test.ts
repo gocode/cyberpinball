@@ -861,6 +861,19 @@ test('dossier pupvideos vide : pas un pack ; « vide » si la table en attend un
   fs.rmSync(tablesDir, { recursive: true });
 });
 
+// Die Hard Trilogy (rapport bF_1wPx6rY) : sans ROM ni FlexDMD, le score n'existe que sur le pack.
+test('PuP-Pack introuvable d’une table qui n’affiche son score que par lui : la perte du score est dite', () => {
+  const tablesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cyberpinball-traps-'));
+  healthyTable(tablesDir);
+  const detail = (script: string) => diagnose(scanTables(tablesDir)[0]!, { tablesDir, script: scriptFacts(script), cabinet: CABINET }).find((f) => f.code === 'pupMissing')?.detail ?? '';
+  const onPack = 'Const cGameName="DieHard"\r\nSet PuPlayer = CreateObject("PinUpPlayer.PinDisplay")\r\nPuPlayer.B2SInit "", cGameName\r\nPuPlayer.LabelInit 5\r\n';
+  assert.match(detail(onPack), /ni vidéos ni score/);
+  // Une table qui dessine son DMD (ROM), ou un pack sans libellés : seules les vidéos manquent.
+  assert.match(detail(PUP_LABELS_SCRIPT), /sans ses vidéos\./);
+  assert.match(detail(PUP_SCRIPT), /sans ses vidéos\./);
+  fs.rmSync(tablesDir, { recursive: true });
+});
+
 // Même rapport : une image rangée dans le .vpx (« VPX.spinner ») au format webp, que le DMD de VPX ne lit pas, était
 // annoncée absente du dossier « . », et le joueur envoyé la chercher dans son ancienne installation.
 test('image du DMD rangée dans le .vpx dans un format illisible : dite comme telle, rien à chercher', () => {

@@ -246,7 +246,7 @@
   function measuredRotation(view, width, height) {
     if (!view.orient || !(width > 0 && height > 0)) return view.rotation;
     const mediaEdge = width > height ? 270 : 0;
-    const turn = EDGE_ROTATION[view.orient.edge] - mediaEdge + (view.orient.halfTurn ? 180 : 0);
+    const turn = EDGE_ROTATION[view.orient.edge] - mediaEdge + (view.orient.turn || 0);
     return ((turn % 360) + 360) % 360;
   }
 

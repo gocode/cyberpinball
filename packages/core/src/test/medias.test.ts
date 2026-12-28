@@ -21,7 +21,8 @@ import {
   readMediaDimensions,
   resolveMedia,
   resolveRoleMedia,
-  saveHalfTurn,
+  saveMediaTurn,
+  mediaTurn,
   scanTableMedias,
   type B2sImageKind,
 } from '../medias';
@@ -528,7 +529,18 @@ test('orientation : portrait flippers en bas, paysage flippers à droite, tourn�
   assert.equal(playfieldMediaRotation(portrait, 'left'), 90);
   assert.equal(playfieldMediaRotation(landscape, 'left'), 180);
   assert.equal(playfieldMediaRotation(portrait, 'top'), 180);
-  assert.equal(playfieldMediaRotation(landscape, 'right', true), 180);
+  assert.equal(playfieldMediaRotation(landscape, 'right', 180), 180);
+  // Chaque bord des flippers de l'écran × chaque quart de tour, pour un portrait et un paysage.
+  const edges = { bottom: 0, left: 90, top: 180, right: 270 } as const;
+  for (const [edge, base] of Object.entries(edges) as [keyof typeof edges, number][]) {
+    for (const quarter of [0, 90, 180, 270]) {
+      assert.equal(playfieldMediaRotation(portrait, edge, quarter), (base + quarter) % 360, `portrait ${edge} +${quarter}`);
+      assert.equal(playfieldMediaRotation(landscape, edge, quarter), (base - 270 + quarter + 360) % 360, `paysage ${edge} +${quarter}`);
+    }
+  }
+  // Un écran de chargement couché dans un portrait (Popper le tournait) : 90 ou 270 le redresse.
+  assert.equal(playfieldMediaRotation(portrait, 'bottom', 90), 90);
+  assert.equal(playfieldMediaRotation(portrait, 'bottom', 270), 270);
   assert.equal(playfieldMediaRotation(undefined, 'bottom'), 0);
 
   const f = fixture();
@@ -549,21 +561,33 @@ test('orientation : portrait flippers en bas, paysage flippers à droite, tourn�
   fs.rmSync(f.root, { recursive: true });
 });
 
-test('demi-tour mémorisé dans le .info (CyberPinball.medias), sans perdre les autres champs', () => {
+test('ancien halfTurn relu comme 180°, quarts de tour relus tels quels', () => {
+  assert.equal(mediaTurn({ halfTurn: { Loading: true } }, 'Loading'), 180);
+  assert.equal(mediaTurn({ halfTurn: { Loading: false } }, 'Loading'), 0);
+  assert.equal(mediaTurn({ turn: { Loading: 90 } }, 'Loading'), 90);
+  assert.equal(mediaTurn({ turn: { Loading: 90 }, halfTurn: { Loading: true } }, 'Loading'), 90, 'turn prime sur l’ancien champ');
+  assert.equal(mediaTurn({ turn: { Loading: 45 as never } }, 'Loading'), 0, 'valeur inconnue ignorée');
+  assert.equal(mediaTurn({}, 'Playfield'), 0);
+});
+
+test('rotation mémorisée dans le .info (CyberPinball.medias), sans perdre les autres champs', () => {
   const f = fixture();
   const infoFile = path.join(f.t2.folder, `${T2}.info`);
   fs.writeFileSync(infoFile, JSON.stringify({ Info: { Title: 'Terminator 2' }, CyberPinball: { pup: { t2: { option: 'A' } } } }));
   f.put(`(Playfield) ${T2}.png`, png(1080, 1920));
-  saveHalfTurn(infoFile, 'Playfield', true);
+  saveMediaTurn(infoFile, 'Playfield', 180);
   const info = readInfo(infoFile);
   assert.deepEqual(info.Info, { Title: 'Terminator 2' });
-  assert.deepEqual(info.CyberPinball, { pup: { t2: { option: 'A' } }, medias: { halfTurn: { Playfield: true } } });
+  assert.deepEqual(info.CyberPinball, { pup: { t2: { option: 'A' } }, medias: { turn: { Playfield: 180 } } });
   const t2 = scanTables(f.tables)[0]!;
-  assert.deepEqual(mediaMemory(t2.info), { halfTurn: { Playfield: true } });
+  assert.deepEqual(mediaMemory(t2.info), { turn: { Playfield: 180 } });
   assert.equal(resolveMedia(t2, f.root, 'Playfield').rotation, 180);
+  saveMediaTurn(infoFile, 'Playfield', 90);
+  assert.equal(resolveMedia(scanTables(f.tables)[0]!, f.root, 'Playfield').rotation, 90);
+  saveMediaTurn(infoFile, 'Playfield', 180);
   // La mémoire passée en option prime sur celle lue à l'inventaire.
   assert.equal(resolveMedia(t2, f.root, 'Playfield', { memory: {} }).rotation, 0);
-  saveHalfTurn(infoFile, 'Playfield', false);
+  saveMediaTurn(infoFile, 'Playfield', 0);
   assert.deepEqual(readInfo(infoFile).CyberPinball, { pup: { t2: { option: 'A' } }, medias: {} });
   assert.deepEqual(mediaMemory({}), {});
   fs.rmSync(f.root, { recursive: true });

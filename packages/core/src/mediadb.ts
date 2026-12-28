@@ -37,6 +37,8 @@ import {
   mediaFileName,
   mediaKind,
   mediaMemory,
+  mediaTurns,
+  withMediaTurns,
   mediaTypeInfo,
   setMediaMemory,
   tableMediaDir,
@@ -816,7 +818,7 @@ export async function installMediaDb(table: TableEntry, choices: MediaDbChoice[]
   const memory = mediaMemory(info);
   const date = (ctx.now ?? new Date()).toISOString();
   const sources: NonNullable<MediaMemory['sources']> = { ...memory.sources };
-  const turns = { ...memory.halfTurn };
+  const turns = mediaTurns(memory);
   for (const done of installed) {
     const offer = choices.find((c) => c.offer.type === done.type)!.offer;
     sources[done.type] = {
@@ -830,9 +832,7 @@ export async function installMediaDb(table: TableEntry, choices: MediaDbChoice[]
     };
     if (mediaTypeInfo(done.type).orientable) delete turns[done.type];
   }
-  const next: MediaMemory = { ...memory, sources };
-  if (Object.keys(turns).length) next.halfTurn = turns;
-  else delete next.halfTurn;
+  const next: MediaMemory = withMediaTurns({ ...memory, sources }, turns);
   applyOps([{ op: 'write', path: ctx.infoFile, content: JSON.stringify(setMediaMemory(info, next), null, 2) + '\n' }], { trashDir: ctx.trashDir });
   return { installed, failed, infoFile: ctx.infoFile };
 }

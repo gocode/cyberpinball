@@ -195,6 +195,15 @@ function relayRom(deps: DofTapDeps, table: DofTapChoice, settings: DofEventSetti
   return table.b2sName && !table.noDofCalls && settings.originals !== false && deps.dof?.()?.has(table.b2sName) ? table.b2sName : undefined;
 }
 
+/** Pourquoi une table sans ROM n'a pas de relais : au journal, pour qu'un rapport « pas de DOF » réponde seul. */
+export function noRelayReason(deps: DofTapDeps, table: DofTapChoice): string {
+  if (loadEventSettings(deps.dataDir).originals === false) return 'DOF des tables originales coupé dans les réglages'; // i18n-ignore : journal
+  if (!table.b2sName) return 'aucun nom de jeu lisible dans le script (cGameName ou B2SName)'; // i18n-ignore : journal
+  if (table.noDofCalls) return `le script de « ${table.b2sName} » n’appelle aucun DOF`; // i18n-ignore : journal
+  if (!deps.dof?.()) return 'aucune configuration DOF'; // i18n-ignore : journal
+  return `la configuration DOF n’a pas de ligne « ${table.b2sName} »`; // i18n-ignore : journal
+}
+
 /** Ce que fera une partie : relais vers libdof, profil générique, ou rien (table à ROM : le plugin DOF de VPX s'en charge). */
 export function tapMode(deps: DofTapDeps, table: DofTapChoice): DofTapMode | undefined {
   const unspike = unspikeTapMode(deps, table);

@@ -245,6 +245,7 @@ import {
   surfaceRoleRects,
   confusableRoles,
   vpxWindowMoves,
+  vpxAskedSizes,
   VPX_ANCILLARY_WINDOWS,
   saveProfileMediaSettings,
 
@@ -768,7 +769,7 @@ import { createPowerMenu } from './power';
 import { readWakeDevices } from './arcade-hours';
 import { createLedService } from './led-live';
 import { discoverDudesCabMx, dudesCabPlugged, isDudesCabMx, type DudesCabMxDevice } from './led-dudescab-mx';
-import { capDofLeds, loadEventSettings, openTap, scriptCallsNoDof, startTap, tapMode, unspikeModeAfterSleep, unspikeMuteReason, unspikeTapMode, tapPlanned, type DofButton, type DofTapDeps, type DofTapGame, type DofTapMode } from './dof-evenements-jeu';
+import { capDofLeds, loadEventSettings, openTap, scriptCallsNoDof, startTap, tapMode, unspikeModeAfterSleep, unspikeMuteReason, noRelayReason, unspikeTapMode, tapPlanned, type DofButton, type DofTapDeps, type DofTapGame, type DofTapMode } from './dof-evenements-jeu';
 import { ledsHaveRom, rememberPinmame, rememberedPinmame, watchPinmame } from './led-rom';
 import { installationHintsIfKnown } from './installation-hints';
 import { installMx } from './led-mx';
@@ -1134,7 +1135,7 @@ const SCREENS_SETTLE_MS = 1500;
  * Recalage des fenêtres annexes de VPX pendant la partie (vpxWindowMoves) : rôles qu'il peut
  * confondre, écran de chaque rôle et écrans branchés, déplacements déjà faits par fenêtre.
  */
-let realign: { confused: RoleId[]; screens: Partial<Record<RoleId, Rect>>; displays: Rect[]; moves: Map<bigint, number> } | undefined;
+let realign: { confused: RoleId[]; screens: Partial<Record<RoleId, Rect>>; displays: Rect[]; asked: ReturnType<typeof vpxAskedSizes>; moves: Map<bigint, number> } | undefined;
 /** Une fenêtre que VPX remet sans cesse sur le mauvais écran n'est plus déplacée après ce nombre d'essais. */
 const REALIGN_TRIES = 3;
 
@@ -9390,7 +9391,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   await handDmdToVpx();
   // DMD réel : les clients du serveur du DMD comptés à partir d'ici (dmd-reel-partie.ts).
   const dmdMark = dmdClientMark();
-  realign = simulated === undefined ? realignPlan(assignments) : undefined;
+  realign = simulated === undefined ? realignPlan(assignments, [activeVpxIni(loc), findTableIni(table.file).path]) : undefined;
   hideTaskbars();
   settleScreens('game');
   // Jouer et enregistrer : armé avant le lancement ; le délai part quand la table est à l'écran.
@@ -9643,7 +9644,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     }
     else if (replaced) console.log(`LED de la partie : effets de Cyber Pinball à la place du DOF de la table (${hasRom ? `ROM ${romsOf(table).join(', ') || 'au nom inconnu'}` : 'sans ROM'}).`); // i18n-ignore : journal
     else if (ledGame && hasRom) console.log(`LED de la partie : DOF de VPX (ROM ${romsOf(table).join(', ') || 'au nom inconnu'}).`); // i18n-ignore : journal
-    else if (ledGame && !dofMode) console.log('LED de la partie : aucun effet (table sans ROM ; effets sans ROM coupés, ou pas de bandes décrites).'); // i18n-ignore : journal
+    else if (ledGame && !dofMode) console.log(`LED de la partie : aucun effet (table sans ROM ; pas de relais DOF : ${noRelayReason(dofTapDeps, choice)} ; effets sans ROM coupés, ou pas de bandes décrites).`); // i18n-ignore : journal
     // Le repli complète la config d'une table originale qui suit peu ses événements, puis celle d'une table à ROM.
     if (dofMode?.kind === 'relais' && ledTap) refreshRomFallback(table, dofMode.rom);
     // Jamais avec des bandes en sommeil : le repli les réveillerait (refreshDofFallback).
@@ -11026,14 +11027,14 @@ function stopWatchOccupied(): void {
  * Rôles que VPX peut ouvrir sur l'écran d'un autre (confusableRoles : VPX 10.8.1 et deux écrans
  * du même nom) ; undefined quand il n'y en a pas, et rien n'est jamais déplacé.
  */
-function realignPlan(assignments: Partial<Record<RoleId, ObservedDisplay>>): typeof realign {
+function realignPlan(assignments: Partial<Record<RoleId, ObservedDisplay>>, inis: readonly string[]): typeof realign {
   const observed = observedDisplays();
   const confused = confusableRoles(assignments, observed, currentVpxProfile().displayIdFormat);
   if (!confused.length) return undefined;
   console.log(`Partie : VPX repère les écrans par leur seul nom et peut confondre ceux de ${confused.join(', ')} ; ses fenêtres seront ramenées sur leur écran.`);
   const screens: Partial<Record<RoleId, Rect>> = {};
   for (const role of confused) if (assignments[role]) screens[role] = assignments[role]!.bounds;
-  return { confused, screens, displays: observed.map((d) => d.bounds), moves: new Map() };
+  return { confused, screens, displays: observed.map((d) => d.bounds), asked: vpxAskedSizes(inis.map((ini) => readTextIfExists(ini))), moves: new Map() };
 }
 
 /**
@@ -11043,7 +11044,7 @@ function realignPlan(assignments: Partial<Record<RoleId, ObservedDisplay>>): typ
 function realignVpxWindows(stack: ReturnType<typeof listWindows>): boolean {
   if (!realign) return false;
   let moved = false;
-  for (const { window, role, to } of vpxWindowMoves(stack.filter((w) => w.pid !== process.pid), realign.screens, realign.confused, realign.displays)) {
+  for (const { window, role, to } of vpxWindowMoves(stack.filter((w) => w.pid !== process.pid), realign.screens, realign.confused, realign.displays, realign.asked)) {
     const tries = (realign.moves.get(window.handle) ?? 0) + 1;
     realign.moves.set(window.handle, tries);
     if (tries > REALIGN_TRIES) {

@@ -305,8 +305,9 @@ export interface ScriptFacts {
    */
   pupPlayed?: PupScriptFacts | null;
   /**
-   * Game name given to B2S Server (cGameName), for a table without a ROM: the one under which
-   * PinUP Player looked for the pack when the script does not launch it (pupLoaderNeeded).
+   * Game name given to B2S Server (cGameName), for a table without a ROM or whose ROM name cannot be
+   * read: the one under which PinUP Player looked for the pack when the script does not launch it
+   * (pupLoaderNeeded), and under which its DOF is relayed (tapMode).
    */
   b2sName?: string;
   /**
@@ -647,7 +648,10 @@ export function scriptFacts(vbs: string): ScriptFacts {
   if (usesPinmame || dmdFolder || spike?.engine === 'unspike' || spike?.engine === 'vpmu' || /CreateObject\s*\(\s*"(FlexDMD\.FlexDMD|UltraDMD\.DMDObject)"/i.test(code)) facts.drawsDmd = true;
   const pup = pupScriptFacts(code);
   if (pup) facts.pup = pup;
-  if (!usesPinmame) {
+  // Sans nom de ROM lisible non plus : « PinMAME » y est souvent la bibliothèque recopiée, et PinMAME ne démarre
+  // jamais. Sans le nom B2S, ni DOF de VPX (il attend PinMAME) ni relais : Harry Potter and the Goblet of Fire,
+  // table muette (07/12/2026). Si PinMAME démarre quand même, son verdict rend le port à DOF (led-rom.ts).
+  if (!usesPinmame || !facts.roms.length) {
     const b2s = b2sGameName(code);
     if (b2s) facts.b2sName = b2s;
   }
@@ -2714,6 +2718,12 @@ function checkPup(entry: TableEntry, context: DoctorContext, override?: Override
   // The pack the script asks for is there now: the redirection written by Cyber Pinball is no longer wanted.
   if (repoint?.replaces !== undefined && named.length && (repoint.replaces !== '' || !facts?.pup?.emptyName)) findings.push(pupRepointObsoleteFinding(entry, repoint.pack, override!));
 
+  // A table that draws no DMD of its own and writes its score on the pack (PuP-DMD) shows none at all without it:
+  // "plays without its videos" hid that (Die Hard Trilogy, report bF_1wPx6rY).
+  const scoreOnPack = facts?.pup?.labels === true && !facts.drawsDmd && !facts.pup.disabledBy;
+  const withoutPack = scoreOnPack
+    ? t('La table n’utilise ni ROM ni FlexDMD : elle écrit son score sur ce pack. Sans lui, ni vidéos ni score.')
+    : t('La table se joue sans ses vidéos.');
   // Pack not found: nothing bears the name the plugin looks for.
   if (facts && expected.length && !matching.length) {
     const wanted = expected[0]!;
@@ -2750,7 +2760,7 @@ function checkPup(entry: TableEntry, context: DoctorContext, override?: Override
             : redirect?.best
               ? [t('« {name} » n’a que {found} des {n} playlists que le script joue : pas assez pour le charger d’office.', { name: redirect.best.pack, found: redirect.best.found, n: redirect.played })]
               : []),
-        redirectFix ? '' : t('La table se joue sans ses vidéos.'),
+        redirectFix ? '' : withoutPack,
       ]
         .filter(Boolean)
         .join(' '),
@@ -2779,7 +2789,7 @@ function checkPup(entry: TableEntry, context: DoctorContext, override?: Override
             : usable.length === 1
               ? t('« {name} » est le seul pack à côté de la table, mais Cyber Pinball ne peut pas écrire le nom dans le .vbs : mets-le dans le script (cPuPPack).', { name: usable[0]! })
               : t('Plusieurs packs sont là : {list}. Cyber Pinball ne choisit pas à ta place ; garde un seul pack dans pupvideos.', { list: usable.map(quote).join(', ') }),
-          fix ? '' : t('La table se joue sans ses vidéos.'),
+          fix ? '' : withoutPack,
         ]
           .filter(Boolean)
           .join(' '),
@@ -3684,7 +3694,7 @@ function checkMedias(entry: TableEntry, ctx: DoctorContext): Finding[] {
           rm < 1.1
             ? t('Presque carré : le front-end ne peut pas savoir où sont les flippers, il le montre tel quel.')
             : d.width > d.height
-              ? t('En paysage, les flippers sont supposés à droite : le front-end le tourne ; s’il apparaît à l’envers, « Demi-tour » dans les médias de la table.')
+              ? t('En paysage, les flippers sont supposés à droite : le front-end le tourne ; s’il apparaît à l’envers ou couché, « Rotation » dans les médias de la table.')
               : '';
         lines.push(
           [

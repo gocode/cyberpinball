@@ -49,6 +49,7 @@ import {
   mediaFallbackName,
   mediaKind,
   mediaMemory,
+  mediaTurn,
   mediaOriginLabel,
   mediaOriginOf,
   mediaPlacement,
@@ -76,6 +77,7 @@ import {
   type MediaDraft,
   type MediaOriginDraft,
   type MediaPageEntry,
+  type MediaTurn,
   type MediaType,
   type ResolvedMedia,
   type Rotation,
@@ -395,20 +397,21 @@ export function createMedias(ctx: MediasContext) {
     return draftChangeCount(s.draft, (type) => current(s, table, type), mediaMemory(table.info));
   }
 
-  function halfTurnOf(s: Session, table: TableEntry, type: MediaType): boolean {
-    return s.draft.halfTurn[type] ?? mediaMemory(table.info).halfTurn?.[type] === true;
+  /** Rotation réglée du média (brouillon d'abord, puis le .info) : 0, 90, 180 ou 270. */
+  function turnOf(s: Session, table: TableEntry, type: MediaType): MediaTurn {
+    return s.draft.turn[type] ?? mediaTurn(mediaMemory(table.info), type);
   }
 
-  /** « Demi-tour ajouté à l’enregistrement. » si le brouillon le change. */
-  function halfTurnPending(s: Session, table: TableEntry, type: MediaType): string | undefined {
-    const wanted = s.draft.halfTurn[type];
-    if (wanted === undefined || wanted === (mediaMemory(table.info).halfTurn?.[type] === true)) return undefined;
-    return wanted ? t('Demi-tour ajouté à l’enregistrement.') : t('Demi-tour retiré à l’enregistrement.');
+  /** « Rotation de 90° ajoutée à l’enregistrement. » si le brouillon la change. */
+  function turnPending(s: Session, table: TableEntry, type: MediaType): string | undefined {
+    const wanted = s.draft.turn[type];
+    if (wanted === undefined || wanted === mediaTurn(mediaMemory(table.info), type)) return undefined;
+    return wanted ? t('Rotation de {degrees}° à l’enregistrement.', { degrees: wanted }) : t('Rotation retirée à l’enregistrement.');
   }
 
   /** Rotation de l'aperçu, vu du joueur (flippers en bas) : celle que le menu appliquera. */
   function previewRotation(s: Session, table: TableEntry, type: MediaType, d: MediaDimensions | undefined): Rotation {
-    return mediaTypeInfo(type).orientable ? playfieldMediaRotation(d, 'bottom', halfTurnOf(s, table, type)) : 0;
+    return mediaTypeInfo(type).orientable ? playfieldMediaRotation(d, 'bottom', turnOf(s, table, type)) : 0;
   }
 
   function thumbOf(s: Session, table: TableEntry, type: MediaType, file: string | undefined, fallbackText?: string): MediaThumb {
@@ -603,7 +606,7 @@ export function createMedias(ctx: MediasContext) {
         : info.pages
           ? tn(wanted.length, '{n} page à l’enregistrement, numérotées dans l’ordre choisi.', '{n} pages à l’enregistrement, numérotées dans l’ordre choisi.')
           : t('Rangé sous « {name} » à l’enregistrement.', { name: mediaFileName(table, type, path.extname(first!).slice(1), 1, scopeOf(s, table, type)) });
-      card.pending = [what, halfTurnPending(s, table, type)].filter(Boolean).join(' ');
+      card.pending = [what, turnPending(s, table, type)].filter(Boolean).join(' ');
       return card;
     }
     const r = resolved(s, table, type);
@@ -616,8 +619,8 @@ export function createMedias(ctx: MediasContext) {
     const sharing = sharingOf(table, r.file);
     if (sharing) card.facts += ` · ${sharing}`;
     if (mediaOriginOf(table, type, r.file)) card.facts += ` · ${t('de {origin}', { origin: mediaOriginOf(table, type, r.file)!.origin })}`;
-    if (halfTurnOf(s, table, type)) card.facts += ` · ${t('demi-tour')}`;
-    const turn = halfTurnPending(s, table, type);
+    if (turnOf(s, table, type)) card.facts += ` · ${t('rotation de {degrees}°', { degrees: turnOf(s, table, type) })}`;
+    const turn = turnPending(s, table, type);
     if (turn) {
       card.state = { label: t('À enregistrer'), tone: 'warning' };
       card.pending = turn;
@@ -858,7 +861,7 @@ export function createMedias(ctx: MediasContext) {
       const file = pages[0] ? entrySource(pages[0]) : undefined;
       const r = changed ? undefined : resolved(s, table, type);
       const state = r ? mediaStateLabel(r, root()) : undefined;
-      const turn = halfTurnPending(s, table, type);
+      const turn = turnPending(s, table, type);
       const what = changed
         ? file
           ? t('Rangé sous « {name} » ; l’ancien fichier va à la corbeille.', { name: mediaFileName(table, type, path.extname(file).slice(1), 1, scopeOf(s, table, type)) })
@@ -905,14 +908,15 @@ export function createMedias(ctx: MediasContext) {
       });
     }
     if (info.orientable) {
-      const on = halfTurnOf(s, table, type);
+      const now = turnOf(s, table, type);
+      const next = ((now + 90) % 360) as MediaTurn;
       actions.push({
-        label: on ? t('Demi-tour : oui') : t('Demi-tour : non'),
-        detail: on ? t('Retirer le demi-tour ajouté à ce média') : t('Si l’aperçu montre les flippers en haut'),
+        label: t('Rotation : {degrees}°', { degrees: now }),
+        detail: t('Un quart de tour de plus (90°, 180°, 270°, puis 0°) si l’aperçu n’est pas droit : flippers en haut ou de côté'),
         run: () => {
-          const saved = mediaMemory(table.info).halfTurn?.[type] === true;
-          if (!on === saved) delete s.draft.halfTurn[type];
-          else s.draft.halfTurn[type] = !on;
+          const saved = mediaTurn(mediaMemory(table.info), type);
+          if (next === saved) delete s.draft.turn[type];
+          else s.draft.turn[type] = next;
           s.notice = undefined;
           ctx.changed();
         },

@@ -292,6 +292,7 @@ export const messages: Record<string, string> = {
   'Présents : {list}.': 'Found: {list}.',
   'Ajoute le pack avec « Ajouter une table » : il sera rangé et nommé comme il faut.': 'Add the pack with “Add a table”: it will be filed and named correctly.',
   'La table se joue sans ses vidéos.': 'The table plays without its videos.',
+  'La table n’utilise ni ROM ni FlexDMD : elle écrit son score sur ce pack. Sans lui, ni vidéos ni score.': 'The table uses neither a ROM nor FlexDMD: it writes its score on this pack. Without it, no videos and no score.',
   'Renommer « {from} » en « {to} »': 'Rename “{from}” to “{to}”',
   'Le script ne lance pas ce pack : il est fait pour PinUP Player, qui le cherchait sous le nom du jeu pour B2S Server, pupvideos\\{name}. Cyber Pinball le lance sous ce nom.':
     'The script doesn’t start this pack: it was made for PinUP Player, which looked for it under the game name given to B2S Server, pupvideos\\{name}. Cyber Pinball starts it under that name.',
@@ -470,7 +471,7 @@ export const messages: Record<string, string> = {
   'Ranger les {n} médias dans medias\\ sous le nom « (Type) {folder} »': 'Move the {n} media files to medias\\ as “(Type) {folder}”',
   'Ranger le média dans medias\\ sous le nom « (Type) {folder} »': 'Move the media file to medias\\ as “(Type) {folder}”',
   'Presque carré : le front-end ne peut pas savoir où sont les flippers, il le montre tel quel.': 'Nearly square: the menu can’t tell where the flippers are, so it shows it as is.',
-  'En paysage, les flippers sont supposés à droite : le front-end le tourne ; s’il apparaît à l’envers, « Demi-tour » dans les médias de la table.': 'In landscape, the flippers are assumed on the right: the menu rotates it; if it shows upside down, use “Rotate 180°” in the table’s media.',
+  'En paysage, les flippers sont supposés à droite : le front-end le tourne ; s’il apparaît à l’envers ou couché, « Rotation » dans les médias de la table.': 'In landscape, the flippers are assumed on the right: the menu rotates it; if it shows upside down or sideways, use “Rotation” in the table’s media.',
   '« {name} » ({size}, {ratio}) sur le plateau ({screen}) : le front-end le recadre, {lost} % de l’image coupés.': '“{name}” ({size}, {ratio}) on the playfield ({screen}): the menu crops it, {lost}% of the image cut off.',
   'en portrait sur un écran en paysage': 'portrait on a landscape screen',
   'en paysage sur un écran en portrait': 'landscape on a portrait screen',

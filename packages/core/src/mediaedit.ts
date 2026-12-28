@@ -27,13 +27,17 @@ import {
   mediaTypeFromVpinfe,
   mediaTypeInfo,
   MEDIA_TYPES,
+  mediaTurn,
+  mediaTurns,
   pageOf,
   parseMediaFileName,
   resolveMedia,
   scanTableMedias,
   setMediaMemory,
   tableMediaDir,
+  withMediaTurns,
   type MediaMemory,
+  type MediaTurn,
   type MediaOrigin,
   type MediaType,
   type ResolveOptions,
@@ -215,8 +219,8 @@ export type MediaOriginDraft = Omit<MediaOrigin, 'date' | 'file'>;
 export interface MediaDraft {
   /** Pages voulues, dans l'ordre, pour chaque type modifié ; liste vide : plus de fichier. */
   pages: Partial<Record<MediaType, MediaPageEntry[]>>;
-  /** Demi-tours voulus (médias orientables), seulement ceux qui changent. */
-  halfTurn: Partial<Record<MediaType, boolean>>;
+  /** Rotations voulues (médias orientables : 0, 90, 180, 270), seulement celles qui changent ; 0 retire le réglage. */
+  turn: Partial<Record<MediaType, MediaTurn>>;
   /** Volume relatif voulu, en pour cent ; absent : inchangé. */
   volume?: number;
   /** Pour qui s'enregistre chaque type modifié ; absent : « all » (au nom du dossier, toutes les versions). */
@@ -224,7 +228,7 @@ export interface MediaDraft {
 }
 
 export function emptyMediaDraft(): MediaDraft {
-  return { pages: {}, halfTurn: {} };
+  return { pages: {}, turn: {} };
 }
 
 /** Pages voulues pour un type : celles du brouillon, sinon celles d'aujourd'hui. */
@@ -424,30 +428,34 @@ export function planMediaChanges(table: TableEntry, draft: MediaDraft, context: 
   // Provenance : notée pour un fichier téléchargé, suivie quand le fichier est renommé,
   // retirée quand il est remplacé ou mis à la corbeille (elle ne vaudrait plus).
   const sources = { ...before.sources };
-  const turns = { ...after.halfTurn };
+  const turns = mediaTurns(after);
   for (const [type, pages] of placed) {
     const old = sources[type];
     const first = pages[0];
     if (pages.length === 1 && first && 'from' in first.entry && first.entry.origin) {
       sources[type] = { ...first.entry.origin, date: (context.now ?? new Date()).toISOString(), file: path.basename(first.target) };
       infoSteps.push({ kind: 'info', type, text: t('Provenance notée : {origin}', { origin: first.entry.origin.origin }), detail: first.entry.origin.url });
-      // Fichier téléchargé : au standard (paysage, flippers à droite), le demi-tour de l'ancien ne vaut plus.
-      if (mediaTypeInfo(type).orientable && draft.halfTurn[type] === undefined) delete turns[type];
+      // Fichier téléchargé : au standard (paysage, flippers à droite), la rotation de l'ancien ne vaut plus.
+      if (mediaTypeInfo(type).orientable && draft.turn[type] === undefined) delete turns[type];
       continue;
     }
-    // Enregistrement d'une partie : au standard lui aussi, le demi-tour de l'ancien ne vaut plus.
-    if (pages.length === 1 && first && 'from' in first.entry && first.entry.recorded && mediaTypeInfo(type).orientable && draft.halfTurn[type] === undefined) delete turns[type];
+    // Enregistrement d'une partie : au standard lui aussi, la rotation de l'ancien ne vaut plus.
+    if (pages.length === 1 && first && 'from' in first.entry && first.entry.recorded && mediaTypeInfo(type).orientable && draft.turn[type] === undefined) delete turns[type];
     const kept = old?.file ? pages.find((p) => 'file' in p.entry && path.basename(p.entry.file).toLowerCase() === old.file!.toLowerCase()) : undefined;
     if (kept) sources[type] = { ...old!, file: path.basename(kept.target) };
     else delete sources[type];
   }
   if (Object.keys(sources).length) after.sources = sources;
   else delete after.sources;
-  if (Object.keys(turns).length) after.halfTurn = turns;
-  else delete after.halfTurn;
-  for (const [type, on] of Object.entries(draft.halfTurn) as [MediaType, boolean][]) {
-    if ((before.halfTurn?.[type] === true) === on) continue;
-    infoSteps.push({ kind: 'info', type, text: on ? t('Demi-tour ajouté') : t('Demi-tour retiré'), detail: on ? t('le front-end tourne ce média d’un demi-tour de plus') : t('le front-end tourne ce média d’après ses proportions seulement') });
+  const memoryAfter = withMediaTurns(after, turns);
+  for (const [type, want] of Object.entries(draft.turn) as [MediaType, MediaTurn][]) {
+    if (mediaTurn(before, type) === want) continue;
+    infoSteps.push({
+      kind: 'info',
+      type,
+      text: want ? t('Rotation ajoutée : {degrees}°', { degrees: want }) : t('Rotation retirée'),
+      detail: want ? t('le front-end tourne ce média de {degrees}° de plus', { degrees: want }) : t('le front-end tourne ce média d’après ses proportions seulement'),
+    });
   }
   if (draft.volume !== undefined && (before.volume ?? 100) !== draft.volume) {
     infoSteps.push({
@@ -458,24 +466,22 @@ export function planMediaChanges(table: TableEntry, draft: MediaDraft, context: 
   }
   const ops = [...trash, ...toTemp, ...fromTemp, ...incoming];
   let infoFile: string | undefined;
-  if (infoSteps.length || JSON.stringify(after) !== JSON.stringify(before)) {
+  if (infoSteps.length || JSON.stringify(memoryAfter) !== JSON.stringify(withMediaTurns(before, mediaTurns(before)))) {
     infoFile = context.infoFile;
-    ops.push({ op: 'write', path: context.infoFile, content: JSON.stringify(setMediaMemory(info, after), null, 2) + '\n' });
+    ops.push({ op: 'write', path: context.infoFile, content: JSON.stringify(setMediaMemory(info, memoryAfter), null, 2) + '\n' });
     steps.push(...infoSteps);
   }
   return { ops, steps, infoFile, problems };
 }
 
-/** Mémoire du .info après le brouillon : demi-tours et volume ; les champs vides disparaissent. */
+/** Mémoire du .info après le brouillon : rotations et volume ; les champs vides disparaissent. */
 export function nextMemory(before: MediaMemory, draft: MediaDraft): MediaMemory {
-  const next: MediaMemory = { ...before };
-  const turns = { ...before.halfTurn };
-  for (const [type, on] of Object.entries(draft.halfTurn) as [MediaType, boolean][]) {
-    if (on) turns[type] = true;
+  const turns = mediaTurns(before);
+  for (const [type, want] of Object.entries(draft.turn) as [MediaType, MediaTurn][]) {
+    if (want) turns[type] = want;
     else delete turns[type];
   }
-  if (Object.keys(turns).length) next.halfTurn = turns;
-  else delete next.halfTurn;
+  const next = withMediaTurns(before, turns);
   if (draft.volume !== undefined) {
     if (draft.volume === 100) delete next.volume;
     else next.volume = draft.volume;
@@ -483,11 +489,11 @@ export function nextMemory(before: MediaMemory, draft: MediaDraft): MediaMemory 
   return next;
 }
 
-/** Nombre de changements du brouillon (un par type modifié, demi-tour ou volume). */
+/** Nombre de changements du brouillon (un par type modifié, rotation ou volume). */
 export function draftChangeCount(draft: MediaDraft, current: (type: MediaType) => string[], memory: MediaMemory): number {
   let n = 0;
   for (const type of MANAGED_MEDIA_TYPES) if (isTypeChanged(draft, type, current(type))) n++;
-  for (const [type, on] of Object.entries(draft.halfTurn) as [MediaType, boolean][]) if ((memory.halfTurn?.[type] === true) !== on) n++;
+  for (const [type, want] of Object.entries(draft.turn) as [MediaType, MediaTurn][]) if (mediaTurn(memory, type) !== want) n++;
   if (draft.volume !== undefined && (memory.volume ?? 100) !== draft.volume) n++;
   return n;
 }

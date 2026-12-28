@@ -13,6 +13,13 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.99 · 2026-12-29
+
+- Table whose score is drawn only by its PuP-Pack (Die Hard Trilogy): when the pack is missing, the table page now says there will be no score either, not just no videos.
+- Two screens with the same name: a DMD window that VPX had opened, shrunk, on the smaller one gets its size back when it returns to the DMD screen.
+- DOF: an original table whose script mentions PinMAME without naming a ROM gets its effects (contactors, LEDs) back instead of staying silent.
+- Game media: the playfield and loading video half-turn becomes a rotation of 0, 90, 180 or 270° (one more quarter turn per press, with the preview rotated the way the menu will show it). It straightens a loading screen drawn sideways in a portrait file, like those from PinUP Popper. The old "half-turn" setting is read as 180°.
+
 ### 0.3.1-essai.98 · 2026-12-28
 
 - Taking over an installation: if you had given a table a different ROM from the one in its script, through a VPinMAME alias, the table arrives with that ROM, even when both are present. Its high scores, settings, colours and sounds are those of the ROM you were playing.

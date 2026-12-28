@@ -172,7 +172,7 @@ test('vues : l’animation de Cyber Pinball ou le fichier, joué une fois ; le p
   const pf = introMediaView({ ...base, role: 'playfield', screen: 'playfield', source: { source: 'file', file: 'C:\\m\\(IntroPlayfield).mp4', kind: 'video' } });
   assert.equal(pf.kind, 'video');
   assert.equal(pf.fit, 'cover');
-  assert.deepEqual(pf.orient, { edge: 'left', halfTurn: false }, 'tourné comme le média du plateau');
+  assert.deepEqual(pf.orient, { edge: 'left', turn: 0 }, 'tourné comme le média du plateau');
   assert.equal(pf.fallback, 'intro-playfield', 'fichier illisible : l’animation de Cyber Pinball');
   const desk = introMediaView({ ...base, role: 'playfield', screen: 'backglass', source: { source: 'file', file: 'C:\\m\\(IntroBackglass).png', kind: 'image' }, desktop: true });
   assert.equal(desk.rotation, 90, 'au bureau, le fronton dressé pour le joueur');

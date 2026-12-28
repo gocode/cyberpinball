@@ -853,7 +853,7 @@ function finish(
   if (info.orientable) {
     const edge = options.flipperEdge ?? options.cabinet?.playfield?.flipperEdge ?? 'bottom';
     const memory = options.memory ?? mediaMemory(table.info);
-    result.rotation = playfieldMediaRotation(result.dimensions, edge, memory.halfTurn?.[info.type] === true);
+    result.rotation = playfieldMediaRotation(result.dimensions, edge, mediaTurn(memory, info.type));
   }
   return result;
 }
@@ -925,22 +925,31 @@ export function mediaFlipperEdge(dimensions: { width: number; height: number } |
 
 /**
  * Rotation horaire qui amène les flippers du fichier sur le bord des flippers de
- * l'écran, plus un demi-tour si l'utilisateur l'a forcé pour ce média.
+ * l'écran, plus le quart de tour (0, 90, 180 ou 270) que l'utilisateur a réglé pour ce média :
+ * un écran de chargement dessiné de côté dans un fichier en portrait (PinUP Popper le tournait).
  */
 export function playfieldMediaRotation(
   dimensions: { width: number; height: number } | undefined,
   screenEdge: FlipperEdge,
-  halfTurn = false,
+  extraTurn: number = 0,
 ): Rotation {
-  const turn = edgeRotation(screenEdge) - edgeRotation(mediaFlipperEdge(dimensions)) + (halfTurn ? 180 : 0);
-  return (((turn % 360) + 360) % 360) as Rotation;
+  return addRotation(edgeRotation(screenEdge) - edgeRotation(mediaFlipperEdge(dimensions)), extraTurn);
+}
+
+function addRotation(a: number, b: number): Rotation {
+  return ((((a + b) % 360) + 360) % 360) as Rotation;
 }
 
 // ---------------------------------------------------------------------------
 // Mémoire de Cyber Pinball dans le .info : CyberPinball.medias
 
+/** Rotation ajoutée à l'orientation automatique d'un média : 0 (aucune), 90, 180 ou 270 degrés horaires. */
+export type MediaTurn = 0 | 90 | 180 | 270;
+
 export interface MediaMemory {
-  /** Demi-tour forcé dans le gestionnaire, par média orientable. */
+  /** Rotation réglée dans le gestionnaire (90, 180 ou 270), par média orientable ; absent : aucune. */
+  turn?: Partial<Record<MediaType, MediaTurn>>;
+  /** Ancien réglage (oui/non) : un demi-tour. Relu comme turn 180, jamais réécrit. */
   halfTurn?: Partial<Record<MediaType, boolean>>;
   /** Volume relatif du jeu, en pour cent (100 : inchangé). */
   volume?: number;
@@ -973,6 +982,34 @@ export function mediaMemory(info: TableInfoFile): MediaMemory {
   return own?.medias && typeof own.medias === 'object' ? own.medias : {};
 }
 
+/** Rotation réglée d'un média, ancien demi-tour compris (halfTurn: true vaut 180). */
+export function mediaTurn(memory: MediaMemory, type: MediaType): MediaTurn {
+  const v = memory.turn?.[type];
+  if (v === 90 || v === 180 || v === 270) return v;
+  return memory.halfTurn?.[type] === true ? 180 : 0;
+}
+
+/** Toutes les rotations réglées (non nulles), l'ancien demi-tour compris. */
+export function mediaTurns(memory: MediaMemory): Partial<Record<MediaType, MediaTurn>> {
+  const out: Partial<Record<MediaType, MediaTurn>> = {};
+  for (const type of new Set([...Object.keys(memory.halfTurn ?? {}), ...Object.keys(memory.turn ?? {})]) as Set<MediaType>) {
+    const v = mediaTurn(memory, type);
+    if (v) out[type] = v;
+  }
+  return out;
+}
+
+/** La mémoire avec ces rotations (les nulles absentes) ; l'ancien champ halfTurn disparaît, déjà repris dans turn. */
+export function withMediaTurns(memory: MediaMemory, turns: Partial<Record<MediaType, MediaTurn>>): MediaMemory {
+  const next: MediaMemory = { ...memory };
+  delete next.halfTurn;
+  const kept: Partial<Record<MediaType, MediaTurn>> = {};
+  for (const [type, v] of Object.entries(turns) as [MediaType, MediaTurn][]) if (v) kept[type] = v;
+  if (Object.keys(kept).length) next.turn = kept;
+  else delete next.turn;
+  return next;
+}
+
 /** Le .info avec la mémoire des médias remplacée, les autres champs conservés. */
 export function setMediaMemory<T extends TableInfoFile>(info: T, memory: MediaMemory): T {
   const own = { ...(info.CyberPinball as { [key: string]: unknown } | undefined) };
@@ -980,18 +1017,16 @@ export function setMediaMemory<T extends TableInfoFile>(info: T, memory: MediaMe
 }
 
 /**
- * Force (ou retire) le demi-tour d'un média orientable et l'écrit dans le .info
+ * Règle (ou retire, avec 0) la rotation d'un média orientable et l'écrit dans le .info
  * (infoFileFor), en conservant tous ses autres champs. Renvoie le .info écrit.
  */
-export function saveHalfTurn(infoFile: string, type: MediaType, halfTurn: boolean): TableInfoFile {
+export function saveMediaTurn(infoFile: string, type: MediaType, turn: MediaTurn): TableInfoFile {
   const info = readInfo(infoFile);
   const memory = mediaMemory(info);
-  const turns = { ...memory.halfTurn };
-  if (halfTurn) turns[type] = true;
+  const turns = mediaTurns(memory);
+  if (turn) turns[type] = turn;
   else delete turns[type];
-  const next: MediaMemory = { ...memory, halfTurn: turns };
-  if (Object.keys(turns).length === 0) delete next.halfTurn;
-  const written = setMediaMemory(info, next);
+  const written = setMediaMemory(info, withMediaTurns(memory, turns));
   writeFileAtomic(infoFile, JSON.stringify(written, null, 2) + '\n');
   return written;
 }

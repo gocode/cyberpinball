@@ -274,7 +274,7 @@ test('médias par moment : vidéo de chargement, musique et son de lancement du 
   assert.equal(loading.kind, 'video');
   assert.equal(loading.fit, 'cover');
   assert.equal(path.basename(mediaPathFromUrl(loading.url!)!), '(Loading) Alpha (Williams 1991).mp4');
-  assert.deepEqual(loading.orient, { edge: 'left', halfTurn: false }, 'tournée par le rendu d’après le bord des flippers');
+  assert.deepEqual(loading.orient, { edge: 'left', turn: 0 }, 'tournée par le rendu d’après le bord des flippers');
   // Sans vidéo de chargement : l'écran de chargement de secours.
   const none = m.typeMedia(bravo!, 'playfield', 'Loading');
   assert.equal(none.url, undefined);

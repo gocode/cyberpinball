@@ -12,6 +12,7 @@
 // message à un seul bouton OK aussi (noté au journal).
 
 import { t, tn } from './i18n';
+import { IniDocument } from './ini';
 import { ROLES, type ObservedDisplay, type Rect, type RoleId } from './model';
 import { VPX_PLAY_SETTINGS, vpxDisplayName, type VpxDisplayIdFormat } from './vpx';
 
@@ -291,6 +292,38 @@ export interface VpxWindowMove<W extends PlacedVpxWindow> {
   to: Rect;
 }
 
+export interface VpxWindowSize {
+  width: number;
+  height: number;
+}
+
+/** Réglages de taille des fenêtres annexes dans VPinballX.ini et dans le .ini d'une table. */
+const WINDOW_SIZE_SECTIONS: readonly [RoleId, string][] = [
+  ['backglass', 'Backglass'],
+  ['dmd', 'ScoreView'],
+  ['topper', 'Topper'],
+];
+
+/** Tailles demandées à VPX pour ses fenêtres annexes, `inis` du plus général au plus précis (VPinballX.ini puis le .ini de la table). */
+export function vpxAskedSizes(inis: readonly (string | undefined)[]): Partial<Record<RoleId, VpxWindowSize>> {
+  const docs = inis.filter((text): text is string => text !== undefined).map((text) => IniDocument.parse(text));
+  const sizes: Partial<Record<RoleId, VpxWindowSize>> = {};
+  for (const [role, section] of WINDOW_SIZE_SECTIONS) {
+    const read = (key: string) => docs.reduce((found, doc) => Number(doc.get(section, section + key)) || found, 0);
+    const [width, height] = [read('Width'), read('Height')];
+    if (width > 0 && height > 0) sizes[role] = { width, height };
+  }
+  return sizes;
+}
+
+/** Taille que VPX donne à une fenêtre demandée sur un écran : réduite en proportion si elle en dépasse (Window.cpp, « Constrain window to screen »). */
+export function vpxFittedSize(asked: VpxWindowSize, screen: VpxWindowSize): VpxWindowSize {
+  let { width, height } = asked;
+  if (width > screen.width) [width, height] = [screen.width, Math.trunc((height * screen.width) / width)];
+  if (height > screen.height) [width, height] = [Math.trunc((width * screen.height) / height), screen.height];
+  return { width, height };
+}
+
 const centerOf = (r: Rect) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 });
 const holds = (r: Rect, p: { x: number; y: number }) => p.x >= r.x && p.x < r.x + r.width && p.y >= r.y && p.y < r.y + r.height;
 const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(max, v));
@@ -310,12 +343,17 @@ const clamp = (v: number, min: number, max: number) => Math.max(min, Math.min(ma
  * morceaux décalés). Une fenêtre plus petite que son écran garde sa taille. Le redimensionnement
  * ne concerne que les versions de VPX qui repèrent les écrans par leur nom (10.8.1), les seules où
  * des fenêtres peuvent être confondues, et qui suivent une fenêtre redimensionnée de l'extérieur.
+ *
+ * Une fenêtre que VPX a réduite parce que l'écran où il l'a ouverte est plus petit que la taille
+ * demandée (`asked`, vpxAskedSizes) reprend celle qu'il lui aurait donnée sur l'écran du rôle : sinon
+ * elle reste petite dans un coin (DMD 1920 × 1080 ouvert sur un 1280 × 390, ramené en 693 × 390).
  */
 export function vpxWindowMoves<W extends PlacedVpxWindow>(
   windows: readonly W[],
   screens: Partial<Record<RoleId, Rect>>,
   confused: readonly RoleId[],
   displays: readonly Rect[],
+  asked: Partial<Record<RoleId, VpxWindowSize>> = {},
 ): VpxWindowMove<W>[] {
   const moves: VpxWindowMove<W>[] = [];
   for (const window of windows) {
@@ -335,7 +373,13 @@ export function vpxWindowMoves<W extends PlacedVpxWindow>(
       continue;
     }
     const offset = { x: window.rect.x - from.x, y: window.rect.y - from.y };
-    const { width, height } = window.rect;
+    let { width, height } = window.rect;
+    const wanted = asked[role];
+    if (wanted) {
+      const shrunk = vpxFittedSize(wanted, from);
+      // Exactement la taille réduite : une fenêtre que le joueur a redimensionnée garde la sienne.
+      if ((shrunk.width !== wanted.width || shrunk.height !== wanted.height) && width === shrunk.width && height === shrunk.height) ({ width, height } = vpxFittedSize(wanted, target));
+    }
     const to = {
       x: target.x + clamp(offset.x, 0, Math.max(0, target.width - width)),
       y: target.y + clamp(offset.y, 0, Math.max(0, target.height - height)),

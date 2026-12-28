@@ -68,6 +68,22 @@ test('bibliothèque des contrôleurs recopiée, seul LoadEM appelé : pas de ROM
   assert.equal(table('LoadEM', "' LoadVPM \"1\", \"wpc.vbs\", 1").usesPinmame, false, 'appel en commentaire');
 });
 
+// Harry Potter and the Goblet of Fire (07/12/2026) : « PinMAME » sans nom de ROM, PinMAME jamais démarré, et le
+// nom sous lequel la config DOF connaît la table était jeté : ni DOF de VPX ni relais.
+test('PinMAME demandé sans nom de ROM lisible : le nom B2S reste, pour relayer le DOF', () => {
+  // Sans la routine qui pose GameName : aucun nom de ROM n'est lisible.
+  const facts = scriptFacts(['Const cGameName = "inventee"', 'LoadVPM "01560000", "sys80.vbs", 3.26', ...LIBRARY.slice(0, LIBRARY.indexOf('Sub StartRom'))].join('\r\n'));
+  assert.equal(facts.usesPinmame, true);
+  assert.deepEqual(facts.roms, []);
+  assert.equal(facts.b2sName, 'inventee');
+});
+
+test('PinMAME avec son nom de ROM : pas de nom B2S, le DOF de VPX suit la ROM', () => {
+  const facts = table('LoadVPM "01560000", "sys80.vbs", 3.26', 'Controller.GameName = cGameName');
+  assert.deepEqual(facts.roms, ['inventee']);
+  assert.equal(facts.b2sName, undefined);
+});
+
 test('PinMAME demandé : la ROM reste réclamée', () => {
   for (const call of [
     'LoadVPM "01560000", "WPC.VBS", 3.26',

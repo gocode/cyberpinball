@@ -177,13 +177,42 @@ test('fond du playfield : cover, tourné pour que les flippers du média tombent
   }
 });
 
+test('quart de tour réglé : chaque bord des flippers × chaque quart, ancien halfTurn relu comme 180°', () => {
+  const b = borne();
+  const alpha = b.tables[0]!;
+  const bravo = b.tables[1]!;
+  fs.writeFileSync(path.join(b.medias(alpha), '(Playfield) Alpha (Williams 1991).png'), png(1920, 1080));
+  fs.writeFileSync(path.join(b.medias(bravo), '(Playfield) Bravo (Bally 1980).png'), png(1080, 1920));
+  const withMemory = (table: typeof alpha, medias: Record<string, unknown>) => ({ ...table, info: { ...table.info, CyberPinball: { medias } } });
+  for (const rotation of [0, 90, 180, 270] as const) {
+    const m = new MenuMedias({ root: b.root, dataDir: b.dataDir, rotation, b2s: false });
+    for (const quarter of [0, 90, 180, 270]) {
+      const memory = quarter ? { turn: { Playfield: quarter } } : {};
+      m.invalidate();
+      assert.equal(m.roleMedia(withMemory(bravo, memory), 'playfield').rotation, (rotation + quarter) % 360, `portrait, flippers ${edgeOfRotation(rotation)} +${quarter}`);
+      assert.equal(m.roleMedia(withMemory(alpha, memory), 'playfield').rotation, (rotation + 90 + quarter) % 360, `paysage, flippers ${edgeOfRotation(rotation)} +${quarter}`);
+    }
+    m.invalidate();
+    assert.equal(m.roleMedia(withMemory(bravo, { halfTurn: { Playfield: true } }), 'playfield').rotation, (rotation + 180) % 360, 'ancien halfTurn : 180°');
+  }
+});
+
+test('média illisible : le rendu reçoit le quart de tour réglé', () => {
+  const b = borne();
+  const alpha = b.tables[0]!;
+  fs.writeFileSync(path.join(b.medias(alpha), '(Playfield) Alpha (Williams 1991).mp4'), Buffer.from('pas une vidéo'));
+  const table = { ...alpha, info: { ...alpha.info, CyberPinball: { medias: { turn: { Playfield: 270 } } } } };
+  const view = new MenuMedias({ root: b.root, dataDir: b.dataDir, rotation: 90, b2s: false }).roleMedia(table, 'playfield');
+  assert.deepEqual(view.orient, { edge: 'left', turn: 270 });
+});
+
 test('média du playfield aux dimensions illisibles : le rendu recalcule la rotation', () => {
   const b = borne();
   const alpha = b.tables[0]!;
   fs.writeFileSync(path.join(b.medias(alpha), '(Playfield) Alpha (Williams 1991).mp4'), Buffer.from('pas une vidéo'));
   const view = new MenuMedias({ root: b.root, dataDir: b.dataDir, rotation: 90, b2s: false }).roleMedia(alpha, 'playfield');
   assert.equal(view.kind, 'video');
-  assert.deepEqual(view.orient, { edge: 'left', halfTurn: false });
+  assert.deepEqual(view.orient, { edge: 'left', turn: 0 });
 });
 
 test('écrans annexes : jamais tournés, le fronton étiré à son écran ; DMD ou FullDMD selon les proportions de son écran', () => {

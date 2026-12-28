@@ -6,7 +6,7 @@ import { healthLines } from '../health';
 import { setLanguage } from '../i18n';
 import type { ObservedDisplay, Rect, RoleId } from '../model';
 import { vpxSettingsFor } from '../vpx';
-import { confusableRoles, VPX_ANCILLARY_WINDOWS, VPX_GAME_TITLES, vpxWindowMoves } from '../vpxwindows';
+import { confusableRoles, VPX_ANCILLARY_WINDOWS, VPX_GAME_TITLES, vpxAskedSizes, vpxFittedSize, vpxWindowMoves } from '../vpxwindows';
 import { frontendSource } from './frontend-source';
 
 // Poste à 3 écrans (27 octobre 2026) : le fronton et le DMD sont deux PL2294H. VPX 10.8.1 ouvre
@@ -167,4 +167,20 @@ test('en VR, l’aperçu du casque ouvert sur l’écran du fronton est ramené 
   const preview = { title: 'Visual Pinball VR Preview', rect: { x: 1920, y: 0, width: 1920, height: 1080 } };
   const moves = vpxWindowMoves([preview], { playfield: pfTwin.bounds, backglass: bg.bounds }, confused, [pfTwin.bounds, bg.bounds]);
   assert.deepEqual(moves, [{ window: preview, role: 'playfield', to: { x: 0, y: 0, width: 1920, height: 1080 } }]);
+});
+
+// Invariant : une fenêtre ramenée a la taille que VPX lui aurait donnée en l'ouvrant sur le bon écran.
+test('Score View réduite parce qu’ouverte sur un petit écran du même nom : ramenée à la taille demandée', () => {
+  const dmdScreen = { x: 5760, y: 0, width: 1920, height: 1080 };
+  const small = { x: 7680, y: 0, width: 1280, height: 390 };
+  // Ce que VPX fait d'un 1920 × 1080 demandé sur un 1280 × 390.
+  assert.deepEqual(vpxFittedSize({ width: 1920, height: 1080 }, small), { width: 693, height: 390 });
+  const asked = vpxAskedSizes(['[ScoreView]\nScoreViewWidth = 1920\nScoreViewHeight = 1080\n[Topper]\nTopperWidth = 1280\nTopperHeight = 390\n', '[Topper]\nTopperWidth = 97\n']);
+  assert.deepEqual(asked, { dmd: { width: 1920, height: 1080 }, topper: { width: 97, height: 390 } });
+  const window = { title: 'Visual Pinball Score View', rect: { x: 7680, y: 0, width: 693, height: 390 } };
+  const move = (rect: typeof window.rect, sizes: Parameters<typeof vpxWindowMoves>[4] = asked) => vpxWindowMoves([{ ...window, rect }], { dmd: dmdScreen }, ['dmd'], [dmdScreen, small], sizes).map((m) => m.to);
+  assert.deepEqual(move(window.rect), [{ x: 5760, y: 0, width: 1920, height: 1080 }]);
+  // Redimensionnée par le joueur, ou taille demandée inconnue : elle garde la sienne.
+  assert.deepEqual(move({ x: 7680, y: 0, width: 600, height: 300 }), [{ x: 5760, y: 0, width: 600, height: 300 }]);
+  assert.deepEqual(move(window.rect, {}), [{ x: 5760, y: 0, width: 693, height: 390 }]);
 });

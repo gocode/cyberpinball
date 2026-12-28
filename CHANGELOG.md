@@ -15,6 +15,13 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.99 · 2026-12-29
+
+- Table dont le score n'est dessiné que par son PuP-Pack (Die Hard Trilogy) : quand le pack manque, la fiche de la table dit qu'il n'y aura pas non plus de score, et plus seulement pas de vidéos.
+- Deux écrans du même nom : la fenêtre du DMD que VPX avait ouverte, réduite, sur le plus petit reprend sa taille en revenant sur l'écran du DMD.
+- DOF : une table originale dont le script évoque PinMAME sans nommer de ROM retrouve ses effets (contacteurs, LED) au lieu de rester muette.
+- Médias des jeux : le demi-tour du plateau et de la vidéo de chargement devient une rotation de 0, 90, 180 ou 270° (un quart de tour de plus à chaque appui, aperçu tourné comme le front-end l'affichera). Il remet droit un écran de chargement dessiné de côté dans un fichier en portrait, comme ceux de PinUP Popper. L'ancien réglage « demi-tour » est relu comme 180°.
+
 ### 0.3.1-essai.98 · 2026-12-28
 
 - Reprise d'une installation : si tu avais donné à une table une autre ROM que celle de son script, par un alias de VPinMAME, la table arrive avec cette ROM, même quand les deux sont présentes. Ses records, ses réglages, ses couleurs et ses sons sont ceux de la ROM que tu jouais.

@@ -223,7 +223,7 @@ test('rien n’est écrit avant validation : planifier ne touche à aucun fichie
   const incoming = f.put(f.importDir, 'logo.png');
   const before = snapshot(f.root);
   const pages = ownMediaPages(f.table(), f.root, 'GameHelp');
-  const draft: MediaDraft = { pages: { Wheel: [{ from: incoming, mode: 'move' }], GameHelp: [{ file: pages[1]! }, { file: pages[0]! }] }, halfTurn: { Playfield: true }, volume: 50 };
+  const draft: MediaDraft = { pages: { Wheel: [{ from: incoming, mode: 'move' }], GameHelp: [{ file: pages[1]! }, { file: pages[0]! }] }, turn: { Playfield: 180 }, volume: 50 };
   const plan = planMediaChanges(f.table(), draft, context(f));
   assert.ok(plan.ops.length > 0);
   assert.deepEqual(snapshot(f.root), before);
@@ -236,7 +236,7 @@ test('brouillon identique à aujourd’hui : aucun changement, aucune opération
   const pages = ownMediaPages(f.table(), f.root, 'GameHelp');
   const draft = emptyMediaDraft();
   draft.pages.GameHelp = pages.map((file) => ({ file }));
-  draft.halfTurn.Playfield = false;
+  draft.turn.Playfield = 0;
   draft.volume = 100;
   const plan = planMediaChanges(f.table(), draft, context(f));
   assert.deepEqual(plan.ops, []);
@@ -247,19 +247,19 @@ test('brouillon identique à aujourd’hui : aucun changement, aucune opération
   assert.equal(draftChangeCount(draft, current, mediaMemory(f.table().info)), 1);
 });
 
-test('.info : demi-tour et volume écrits sous CyberPinball.medias, les autres champs conservés, l’ancien à la corbeille', () => {
+test('.info : rotation et volume écrits sous CyberPinball.medias, les autres champs conservés, l’ancien à la corbeille', () => {
   const f = fixture();
   const draft = emptyMediaDraft();
-  draft.halfTurn.Playfield = true;
+  draft.turn.Playfield = 180;
   draft.volume = 75;
   const { plan, trashDir } = apply(f, draft);
-  assert.deepEqual(plan.steps.map((s) => [s.type, s.text]), [['Playfield', 'Demi-tour ajouté'], [undefined, 'Volume de ce jeu : 100 % → 75 %']]);
+  assert.deepEqual(plan.steps.map((s) => [s.type, s.text]), [['Playfield', 'Rotation ajoutée : 180°'], [undefined, 'Volume de ce jeu : 100 % → 75 %']]);
   assert.equal(plan.infoFile, path.join(f.folder, `${FOLDER}.info`));
   const info = readInfo(path.join(f.folder, `${FOLDER}.info`));
   assert.deepEqual(info.Info, { Title: 'Terminator 2', Manufacturer: 'Williams', Year: 1991 });
   assert.equal(info.User?.StartCount, 7);
   assert.deepEqual((info as Record<string, unknown>).Autre, { garde: true });
-  assert.deepEqual(mediaMemory(info), { halfTurn: { Playfield: true }, volume: 75 });
+  assert.deepEqual(mediaMemory(info), { turn: { Playfield: 180 }, volume: 75 });
   assert.deepEqual(list(trashDir), [`${FOLDER}.info`]);
   // Le menu tourne le plateau d'un demi-tour de plus.
   f.put(f.medias, `(Playfield) ${FOLDER}.png`);
@@ -267,17 +267,19 @@ test('.info : demi-tour et volume écrits sous CyberPinball.medias, les autres c
 
   // Retour aux valeurs par défaut : les champs disparaissent.
   const back = emptyMediaDraft();
-  back.halfTurn.Playfield = false;
+  back.turn.Playfield = 0;
   back.volume = 100;
   apply(f, back);
   assert.deepEqual(mediaMemory(readInfo(path.join(f.folder, `${FOLDER}.info`))), {});
 });
 
 test('mémoire : les autres champs de CyberPinball.medias (sources des téléchargements) sont gardés', () => {
-  assert.deepEqual(nextMemory({ sources: { Wheel: { origin: 'VPinMediaDB', url: 'https://github.com/superhac/vpinmediadb/raw/refs/heads/main/BunvWvh9/wheel.png', date: '2026-10-21T12:00:00.000Z' } }, halfTurn: { Loading: true } }, { pages: {}, halfTurn: { Loading: false, Playfield: true } }), {
+  assert.deepEqual(nextMemory({ sources: { Wheel: { origin: 'VPinMediaDB', url: 'https://github.com/superhac/vpinmediadb/raw/refs/heads/main/BunvWvh9/wheel.png', date: '2026-10-21T12:00:00.000Z' } }, halfTurn: { Loading: true } }, { pages: {}, turn: { Loading: 0, Playfield: 270 } }), {
     sources: { Wheel: { origin: 'VPinMediaDB', url: 'https://github.com/superhac/vpinmediadb/raw/refs/heads/main/BunvWvh9/wheel.png', date: '2026-10-21T12:00:00.000Z' } },
-    halfTurn: { Playfield: true },
+    turn: { Playfield: 270 },
   });
+  // L'ancien oui/non est relu comme 180° et réécrit en turn.
+  assert.deepEqual(nextMemory({ halfTurn: { Loading: true } }, { pages: {}, turn: {} }), { turn: { Loading: 180 } });
 });
 
 test('plan refusé : format que le menu ne lit pas pour ce type, fichier disparu, plusieurs fichiers pour un type à page unique', () => {
