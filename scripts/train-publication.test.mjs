@@ -41,6 +41,34 @@ test('train : une préversion interrompue est relancée une seule fois ; le plan
   }
 });
 
+test('train : la fin de l\'envoi se lit au verrou aussitôt (envoiFini), sans attendre le bilan du lot suivant (28/12/2026, 00 h 24 rejoué)', async () => {
+  let fini = false;
+  const bench = trainBench({ envoi: async () => { await wait(80); fini = true; return true; } });
+  const { root, branch, dir, said, runTrain } = bench;
+  const lock = path.join(dir, 'chef-publication.lock');
+  let pendantLaLente;
+  // La suite lente passe pendant l'envoi : elle relit le verrou une fois l'envoi fini, train encore au travail.
+  const verify = async (options) => {
+    if (options.lents !== false) {
+      for (let i = 0; i < 200 && !fini; i++) await wait(10);
+      await wait(20);
+      pendantLaLente = readJson(lock, {});
+    }
+    return { ok: true, failures: [], flaky: [] };
+  };
+  try {
+    enqueueMerge({ branche: 'a', head: branch('a', [['a1.txt', 'a\n']]) }, dir);
+    assert.equal(await runTrain({ deps: { verify } }), 0, said.join('\n'));
+    assert.equal(pendantLaLente?.pid, process.pid, 'verrou lu pendant que le train tient encore la main');
+    assert.equal(pendantLaLente.envoi, undefined, 'l\'envoi fini n\'est plus dit ouvert');
+    assert.equal(pendantLaLente.envoiFini?.version, '0.0.1-essai.2');
+    assert.equal(pendantLaLente.envoiFini?.ok, true);
+    assert.ok(said.some((t) => /Envoi fini : la 0\.0\.1-essai\.2 est en ligne/.test(t)), said.join('\n'));
+  } finally {
+    cleanup(root);
+  }
+});
+
 test('train : une reprise notée pour une version déjà en ligne n\'est jamais relancée, et l\'état resté faux est réparé', async () => {
   // GitHub lisible : constaté avant le plan, rien n'est lancé. Illisible : publier.mjs répond « existe déjà », sans faux échec.
   for (const illisible of [false, true]) {

@@ -10,7 +10,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { nouveauxPoints, resoudreNotesSupprimees } from './conflit-notes.mjs';
 import { bloqueesStatus, enqueueMerge, mergeQueued, readMergeQueue } from './publication-groupee.mjs';
-import { confier } from './fusionner.mjs';
+import { confier, premierePreversion, preversionEnLigne } from './fusionner.mjs';
 import { writeJson } from './coordination.mjs';
 
 const NOTE = '## Français\n\n- Point un.\n- Point deux.\n\n## English\n\n- Point one.\n- Point two.\n';
@@ -181,14 +181,61 @@ test('suivi : la commande attend en file puis rend le vrai résultat (conflit lu
     assert.ok(!said.some((t) => /est publiée/.test(t)), said.join('\n'));
 
     // 3. Fusionnée, mais la publication échoue : code 1, dit clairement.
+    const troisieme = commit('c.txt', '3\n', 'fusion d\'une troisième branche');
     occupe();
     said = [];
-    fin = confier(options(said));
+    fin = confier({ ...options(said), head: troisieme });
     await wait(100);
     writeJson(path.join(dir, 'train-etat.json'), { etat: 'vert', sha: head, publication: 'echec', date: new Date().toISOString() });
     fs.rmSync(lock, { force: true });
     assert.equal(await fin, 1);
     assert.ok(said.some((t) => /publication de la préversion a ÉCHOUÉ/.test(t)), said.join('\n'));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('suivi : la préversion de la branche en ligne, la commande rend la main sans attendre que le train enchaîne ses lots (28/12/2026, 00 h 24 rejoué)', async () => {
+  const { root, main, commit } = makeRepo();
+  try {
+    commit('a.txt', '1\n', 'départ');
+    const dir = path.join(main, '.git', 'coordination');
+    fs.mkdirSync(dir, { recursive: true });
+    const lock = path.join(dir, 'chef-publication.lock');
+    const verrou = (extra) => writeJson(lock, { pid: process.pid, since: new Date().toISOString(), branche: 'train', etat: 'publication', maj: new Date().toISOString(), ...extra });
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const head = commit('x.txt', 'x\n', 'Merge branch x');
+
+    // Les cas lus du verrou : envoi ouvert, fabrication de sa version, envoi fini en échec, train d'avant ce correctif.
+    assert.equal(premierePreversion(head, main), undefined);
+    assert.equal(preversionEnLigne(head, main, { phase: 'verification' }), false, 'aucune préversion ne la contient');
+    commit('b.txt', '2\n', 'Merge branch y');
+    commit('CHANGELOG.md', '## 0.0.1-essai.3\n', 'Version 0.0.1-essai.3');
+    assert.equal(premierePreversion(head, main), '0.0.1-essai.3');
+    assert.equal(preversionEnLigne(head, main, undefined), false, 'sans train, le suivi d\'avant décide');
+    assert.equal(preversionEnLigne(head, main, { phase: 'fabrication' }), false, 'commit « Version » posé, envoi pas encore lancé');
+    assert.equal(preversionEnLigne(head, main, { phase: 'attente', envoi: '0.0.1-essai.3' }), false, 'son envoi est ouvert (ou un train d\'avant ce correctif)');
+    assert.equal(preversionEnLigne(head, main, { phase: 'verification', envoiFini: { version: '0.0.1-essai.3', ok: false } }), false, 'son envoi a échoué');
+    assert.equal(preversionEnLigne(head, main, { phase: 'verification', envoiFini: { version: '0.0.1-essai.3', ok: true } }), true);
+    assert.equal(preversionEnLigne(head, main, { phase: 'lente' }), true, 'suite lente après son envoi');
+    commit('c.txt', '3\n', 'Merge branch z');
+    commit('CHANGELOG.md', '## 0.0.1-essai.4\n', 'Version 0.0.1-essai.4');
+    assert.equal(premierePreversion(head, main), '0.0.1-essai.3', 'la première qui la contient, pas la dernière');
+    assert.equal(preversionEnLigne(head, main, { phase: 'fabrication' }), true, 'le lot suivant se fabrique : la sienne est déjà en ligne');
+    assert.equal(preversionEnLigne(head, main, { phase: 'attente', envoi: '0.0.1-essai.4' }), true, 'l\'envoi suivant ne la retient pas');
+
+    // De bout en bout : la commande attend son envoi, puis rend 0 pendant que le train vérifie le lot suivant.
+    verrou({ phase: 'attente', envoi: '0.0.1-essai.3' });
+    const said = [];
+    const fin = confier({ dir, main, branche: 'x', head, say: (t) => said.push(t), pas: 20, wait: 0, suivi: 5_000 });
+    let rendu;
+    fin.then((code) => (rendu = code));
+    await wait(150);
+    assert.equal(rendu, undefined, 'envoi encore ouvert : la commande attend');
+    verrou({ phase: 'verification', lot: ['autre'], envoiFini: { version: '0.0.1-essai.3', ok: true, fin: new Date().toISOString() } });
+    assert.equal(await fin, 0);
+    assert.ok(said.some((t) => /0\.0\.1-essai\.3, qui contient cette branche, est en ligne/.test(t)), said.join('\n'));
+    assert.ok(fs.existsSync(lock), 'le train tourne encore');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

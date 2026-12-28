@@ -713,7 +713,10 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
   const setState = (etat, phase, extra = {}) => writeJson(leaderFile, { ...readJson(leaderFile, {}), etat, phase, pid: process.pid, maj: new Date().toISOString(), finPrevue: undefined, ...extra });
   // Pendant un envoi, le train attend sans tenir le dossier principal ; la fin prévue est celle de l'envoi.
   let envoi;
-  const idle = () => (envoi ? setState('attente', 'attente', { envoi: envoi.version, finPrevue: envoi.finPrevue, lot: undefined, candidat: undefined }) : setState('attente', 'attente', { envoi: undefined, lot: undefined, candidat: undefined }));
+  // L'envoi fini (préversion en ligne ou en échec) n'est plus « ouvert », même tant que le train n'en a pas tiré le bilan :
+  // fusionner rend la main dès que la préversion de sa branche est en ligne, sans attendre le lot suivant ni la suite lente.
+  const envoiOuvert = () => (envoi && !envoi.fini ? envoi.version : undefined);
+  const idle = () => (envoiOuvert() ? setState('attente', 'attente', { envoi: envoi.version, finPrevue: envoi.finPrevue, lot: undefined, candidat: undefined }) : setState('attente', 'attente', { envoi: undefined, lot: undefined, candidat: undefined }));
   const key = (f) => path.basename(String(f));
   /** proto/ecrans rouge et le train à l'arrêt : la réparation est lancée (une seule à la fois) ou conclue (scripts/reparation.mjs). */
   const surRouge = async () => {
@@ -760,7 +763,7 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
       let encore = [];
       if (merged.length) {
         if (!prepare(cand, say)) throw new Error('candidat non préparé');
-        setState('publication', 'recherche', { envoi: envoi?.version });
+        setState('publication', 'recherche', { envoi: envoiOuvert() });
         say(`Reprise de ${r.branche} (essai ${essai}/${REPRISES_MAX}) : ${(r.fichiers ?? []).join(', ') || 'contrôles'} rejoué(s) sur ${BASE} (${base.slice(0, 8)}) + la branche.`);
         encore = (await recheck({ cwd: cand, failures: r.fichiers ?? [], say })).map(key);
       }
@@ -797,7 +800,7 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
         if (entries.length && retenues.length) say(`Train à l'arrêt : seule la réparation (${entries.map((e) => e.branche).join(', ')}) passe ; ${retenues.join(', ')} attend(ent) en file.`);
       }
       if (!entries.length) return { vide: true };
-      setState('publication', 'fusion', { envoi: envoi?.version });
+      setState('publication', 'fusion', { envoi: envoiOuvert() });
       resetCandidate(main, cand, base);
       const { merged, conflicts } = mergeQueued(cand, entries, say);
       for (const c of conflicts) markMerge(c.entry.branche, c.fichiers.length ? { etat: 'conflit', fichiers: c.fichiers, base: c.base, surBase: base } : { etat: 'erreur', message: c.message }, dir);
@@ -814,7 +817,7 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
       const chemin = { chemin: certified ? PORTE_CERTIFIEE : PORTE };
       const expected = expectedSuiteMs(readDurations(dir), undefined, chemin);
       // Le lot et le candidat sont écrits pour la vue du train (scripts/train-vue.mjs).
-      setState('publication', 'verification', { finPrevue: new Date(Date.now() + expected).toISOString(), envoi: envoi?.version, lot: noms, candidat: candSha.slice(0, 8) });
+      setState('publication', 'verification', { finPrevue: new Date(Date.now() + expected).toISOString(), envoi: envoiOuvert(), lot: noms, candidat: candSha.slice(0, 8) });
       if (certified) say(`Arbre déjà certifié vert par ${certified.branche} (${certified.head.slice(0, 8)}, tous les tests rapides passés) : tests rapides sautés.`);
       say(`Candidat ${candSha.slice(0, 8)} (${noms.join(', ')} sur ${base.slice(0, 8)}) : porte rapide${certified ? ' sans tests rapides' : ''} (sans les tests lents), fin prévue vers ${hhmm(Date.now() + expected)}${envoi ? `, pendant l'envoi de la ${envoi.version}` : ''}. ${BASE} n'avance qu'une fois elle verte ; la suite lente passe ensuite.`);
       const result = await verify({ cwd: cand, say, complete: true, train: true, testsRapides: !certified, lents: false, garde: placeTrain });
@@ -851,7 +854,7 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
           const sha = k === 0 ? base : merged[k - 1].apres;
           resetCandidate(main, cand, sha);
           if (!prepare(cand, say)) throw new Error('candidat non préparé');
-          setState('publication', 'recherche', { envoi: envoi?.version });
+          setState('publication', 'recherche', { envoi: envoiOuvert() });
           say(`${isole ? 'Confirmation' : 'Recherche'} : ${k === 0 ? `${BASE} seul` : `lot jusqu'à ${merged[k - 1].entry.branche}`} (${sha.slice(0, 8)}), ${echecs.length} échec(s) rejoué(s)${isole ? ', un à la fois' : ''}.`);
           cache.set(k, (await recheck({ cwd: cand, failures: echecs, say, ...(isole ? { concurrence: 1 } : {}) })).map(key));
         }
@@ -935,7 +938,7 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
 
   /** Le lot est vert dans le candidat : proto/ecrans avance dessus (avance rapide), et la file est soldée. */
   const advance = async ({ merged, base, candSha, rouge }) => {
-    setState('publication', 'avance', { envoi: envoi?.version });
+    setState('publication', 'avance', { envoi: envoiOuvert() });
     const waited = Date.now();
     let last;
     for (;;) {
@@ -1002,7 +1005,7 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
       return {};
     }
     const expected = expectedSuiteMs(readDurations(dir), undefined, { chemin: SANS_TESTS_RAPIDES });
-    setState('publication', 'lente', { finPrevue: new Date(Date.now() + expected).toISOString(), envoi: envoi?.version, lot: undefined, candidat: sha.slice(0, 8) });
+    setState('publication', 'lente', { finPrevue: new Date(Date.now() + expected).toISOString(), envoi: envoiOuvert(), lot: undefined, candidat: sha.slice(0, 8) });
     say(`Suite lente complète sur ${BASE} (${sha.slice(0, 8)}, ${due.lots} lot(s) publiés depuis ${hhmm(due.depuis)}), fin prévue vers ${hhmm(Date.now() + expected)}${envoi ? `, pendant l'envoi de la ${envoi.version}` : ''}. Les préversions ne l'attendent pas.`);
     let result;
     for (let essai = 1; ; essai++) {
@@ -1264,7 +1267,7 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
         const certified = certifiedBy(main, dir, before);
         const chemin = { chemin: certified ? PORTE_CERTIFIEE : PORTE };
         const expected = expectedSuiteMs(readDurations(dir), undefined, chemin);
-        setState('publication', 'verification', { finPrevue: new Date(Date.now() + expected).toISOString(), envoi: envoi?.version });
+        setState('publication', 'verification', { finPrevue: new Date(Date.now() + expected).toISOString(), envoi: envoiOuvert() });
         if (certified) say(`Arbre déjà certifié vert par ${certified.branche} (${certified.head.slice(0, 8)}, tous les tests rapides passés) : tests rapides sautés.`);
         say(`Porte rapide${certified ? ' sans tests rapides' : ''} sur ${BASE} (${before.slice(0, 8)}, ${pending} commit(s) à publier), fin prévue vers ${hhmm(Date.now() + expected)}${envoi ? `, pendant l'envoi de la ${envoi.version}` : ''}.`);
         const result = await verify({ cwd: main, say, complete: true, train: true, testsRapides: !certified, lents: false, garde: placeTrain });
@@ -1316,7 +1319,16 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
       const envoiMs = Math.max(60_000, totalMs - libereMs);
       envoi = { ...lot, ...run.freed, done: run.done, finPrevue: new Date(Date.now() + envoiMs).toISOString(), fini: false };
       const ouvert = envoi;
-      run.done.then(() => { ouvert.fini = true; }, () => { ouvert.fini = true; });
+      // Fin de l'envoi : le verrou le dit aussitôt (envoiFini), lu par fusionner.mjs. Le 28/12/2026, la 0.3.1-essai.83 était
+      // en ligne à 00 h 24, et le fusionner de ses branches attendait encore à 00 h 47 la fin du lot suivant (jusqu'à 2 h).
+      const finEnvoi = (ok) => {
+        ouvert.fini = true;
+        const verrou = readJson(leaderFile, {});
+        if (verrou.pid !== process.pid) return;
+        writeJson(leaderFile, { ...verrou, envoi: verrou.envoi === ouvert.version ? undefined : verrou.envoi, envoiFini: { version: ouvert.version, ok, fin: new Date().toISOString() } });
+        if (ok) say(`Envoi fini : la ${ouvert.version} est en ligne (bilan de la publication au prochain lot).`);
+      };
+      run.done.then((r) => finEnvoi(r?.code === 0), () => finEnvoi(false));
       idle();
       say(`Dossier principal rendu : envoi de la ${envoi.version} sur GitHub (fin prévue vers ${hhmm(Date.now() + envoiMs)}) ; les branches en file sont fusionnées pendant ce temps.`);
     }

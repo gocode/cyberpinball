@@ -66,6 +66,32 @@ export function dansUnePreversion(head, main) {
   return Boolean(version) && isAncestor(head, version, main);
 }
 
+/** Numéro de la première préversion qui contient ce commit (le plus ancien commit « Version … » de BASE qui en descend). */
+export function premierePreversion(head, main) {
+  const sujets = spawnSync('git', ['log', '--ancestry-path', '--reverse', '--format=%s', '--extended-regexp', '--grep=^Version [0-9]', `${head}..${BASE}`], { cwd: main, encoding: 'utf8', windowsHide: true }).stdout ?? '';
+  return /^Version (\S+)/.exec(sujets.split(/\r?\n/)[0] ?? '')?.[1];
+}
+
+/**
+ * La préversion qui contient ce commit est-elle en ligne, alors que le train tourne encore (lot suivant, suite lente) ?
+ * Le 28/12/2026, la 0.3.1-essai.83 était en ligne à 00 h 24 et le fusionner de ses cinq branches attendait encore à
+ * 00 h 47 que le train soit libre : un train qui enchaîne les lots retenait chaque session jusqu'à 2 h après sa
+ * publication. Pas en ligne : son envoi encore ouvert, un envoi fini en échec, ou sa fabrication en cours (le commit
+ * « Version … » existe déjà, l'envoi pas encore). Un train d'avant ce correctif laisse « envoi » au verrou jusqu'au lot
+ * suivant : la commande attend alors comme avant.
+ */
+export function preversionEnLigne(head, main, chef) {
+  if (!chef) return false;
+  const version = premierePreversion(head, main);
+  if (!version || chef.envoi === version) return false;
+  if (chef.envoiFini?.version === version) return chef.envoiFini.ok === true;
+  if (chef.phase === 'fabrication') {
+    const derniere = spawnSync('git', ['log', '-1', '--format=%s', '--extended-regexp', '--grep=^Version [0-9]', BASE], { cwd: main, encoding: 'utf8', windowsHide: true }).stdout?.trim();
+    if (derniere === `Version ${version}`) return false;
+  }
+  return true;
+}
+
 /** Réponse de `verifier` : l'intégration de proto/ecrans a changé l'outillage, la vérification se fait par un nouveau processus. */
 const RELANCER = Symbol('relancer');
 /** Posée pour le processus relancé : il ne se relance pas une seconde fois. */
@@ -214,7 +240,9 @@ export async function confier({ dir, main, branche, head, say, publier = true, w
       // La suite lente passe après la publication : ni l'envoi fini, ni elle, ne retiennent la session (un envoi encore ouvert, si).
       const chef = trainHolder(dir);
       const lenteSeule = chef?.phase === 'lente' && !chef.envoi;
-      if (chef && !lenteSeule && ecoule() < suivi) {
+      // Sa préversion en ligne, la session a fini, même si le train enchaîne (lot suivant, suite lente).
+      const enLigne = !lenteSeule && preversionEnLigne(head, main, chef);
+      if (chef && !lenteSeule && !enLigne && ecoule() < suivi) {
         await sleep(pas);
         continue;
       }
@@ -235,7 +263,7 @@ export async function confier({ dir, main, branche, head, say, publier = true, w
         say(`La branche est fusionnée dans ${BASE}, mais aucune préversion ne la contient encore : ${chef ? 'le train tourne encore' : 'le train ne tourne plus'}. Le prochain lot l'emporte ; s'il n'y en a pas, lance npm run publication-groupee depuis le dossier principal (journal : .git/coordination/train.txt).`);
         return 0;
       }
-      say(chef && !lenteSeule ? `Le train tourne encore après ${Math.round(suivi / 60_000)} min : la branche est fusionnée, je n'attends pas plus (journal : .git/coordination/train.txt).` : `${lenteSeule ? 'La préversion contenant cette branche est publiée ; la suite lente complète passe maintenant sur ' + BASE + ' (si elle tombe, le train s\'arrête, lance la réparation et le dit en tête de chaque npm run fusionner).' : 'Le train a fini : la préversion contenant cette branche est publiée.'} Rien d'autre à faire ici.`);
+      say(enLigne ? `La préversion ${premierePreversion(head, main)}, qui contient cette branche, est en ligne ; le train continue avec la suite (si la suite lente tombe, il s'arrête, lance la réparation et le dit en tête de chaque npm run fusionner). Rien d'autre à faire ici.` : chef && !lenteSeule ? `Le train tourne encore après ${Math.round(suivi / 60_000)} min : la branche est fusionnée, je n'attends pas plus (journal : .git/coordination/train.txt).` : `${lenteSeule ? 'La préversion contenant cette branche est publiée ; la suite lente complète passe maintenant sur ' + BASE + ' (si elle tombe, le train s\'arrête, lance la réparation et le dit en tête de chaque npm run fusionner).' : 'Le train a fini : la préversion contenant cette branche est publiée.'} Rien d'autre à faire ici.`);
       return 0;
     }
     if (!entry) {
