@@ -8,6 +8,7 @@ export function openPinballFxModes(
   launch: (mode: PinballFxGameMode) => void,
   open: (build: () => Built) => void,
   openSheet: (table: TableEntry) => void,
+  playersOnly = false,
 ): boolean {
   const midnight = table.emulator === 'pinballfxmidnight' && isPinballFxMidnightId(table.pinballFxMidnightTable);
   const standard = table.emulator === 'pinballfx' && typeof table.pinballFxTable === 'number' &&
@@ -32,8 +33,8 @@ export function openPinballFxModes(
       playMode('Hotseat_2', t('{count} joueurs', { count: 2 })),
       playMode('Hotseat_3', t('{count} joueurs', { count: 3 })),
       playMode('Hotseat_4', t('{count} joueurs', { count: 4 })),
-      ...(standard ? [{ label: t('Autres modes'), door: 'sheet.play' as const, run: more }] : []),
-      { label: t('Retour à la fiche'), door: 'sheet.back', run: back },
+      ...(standard && !playersOnly ? [{ label: t('Autres modes'), door: 'sheet.play' as const, run: more }] : []),
+      { label: playersOnly ? t('Retour') : t('Retour à la fiche'), door: 'sheet.back', run: back },
     ],
     back,
   });

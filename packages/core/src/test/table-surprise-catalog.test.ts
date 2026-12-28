@@ -161,7 +161,7 @@ test('S23–S28 : raccordement commun avant await ; continuations Zen repassent 
   assert.ok(play.indexOf('if (reserved && !launchReservation.owns(reserved)) return undefined;') < play.indexOf('launchReservation.reserve()'), 'un ancien jeton ne peut jamais acquérir une nouvelle réservation');
   assert.match(play, /finally \{\s*launchReservation\.release\(owner\);/, 'la réservation se libère en premier, quoi qu’il arrive');
   assert.match(src, /pendingPlay = \{ frontends: \[\], play: \(\) => play\(table, autoStopAfterMs, mode, \{\}, undefined, true\)/);
-  assert.match(src, /if \(surprise.busy \|\| \(state.phase === 'menu' && launchReservation.busy\)\) \{\s*if \(action.type === 'key' && surpriseCancelKey/);
+  assert.match(src, /if \(surprise.busy \|\| \(state.phase === 'menu' && launchReservation.busy && !surpriseChoosing\)\) \{\s*if \(action.type === 'key' && surpriseCancelKey/);
   assert.ok(play.indexOf('launchReservation.owns(owner)', play.indexOf('await backups.yieldToGame()')) > play.indexOf('await backups.yieldToGame()'));
   assert.match(src, /surprise: role === 'playfield' \? surprise.view\(\) : undefined/);
   assert.match(src, /if \(!fromPhone && !input.isAutoRepeat\) surpriseGesture.input/);
@@ -176,6 +176,7 @@ test('S31 : Pinball FX tirable dans toutes ses boutiques, comme au Start', () =>
   const src = frontendSource();
   const body = src.slice(src.indexOf('function surprisePlayable('), src.indexOf('const surpriseCatalog ='));
   assert.match(body, /detectPinballFx\(loc\.dataDir\)/); assert.match(body, /detectPinballFx3\(loc\.dataDir\)/);
+  assert.match(body, /pinballfxmidnight.*isPinballFxMidnightId.*detectPinballFxMidnight\(loc\.dataDir\)/, 'Pinball M tirable si son identifiant et son installation sont valides');
   assert.doesNotMatch(body, /store === 'steam'|hkcuValue/);
 });
 test('S29 : une grande collection entièrement exclue ne lit aucun moteur ni logo', () => {

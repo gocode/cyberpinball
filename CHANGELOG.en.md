@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.95 · 2026-12-28
+
+- Surprise table: when the draw lands on a Pinball FX or Pinball M table, the player count choice (1, 2, 3 or 4 players) opens before the launch. Back closes it and returns without launching a table or drawing again. Thanks to lechable472-cloud for the idea, the code and the test on their cabinet.
+- Surprise table: Pinball M can now come out of the draw when its game is installed. Exclusions, collection, guest mode and parental control apply to every table, and the table is checked again right before launching.
+
 ### 0.3.1-essai.94 · 2026-12-28
 
 - Real DMD: with the VPX 10.9 trial version, the front-end shows its image on the DMD again, and VPX sends it the in-game picture.

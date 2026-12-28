@@ -149,6 +149,7 @@ import {
   pinballFxLaunchCommand,
   pinballFxDirectFailureHint,
   pinballFxMidnightCommand,
+  isPinballFxMidnightId,
   isPinballFxMidnightMode,
   zenEntryKey,
   type PinballFxGameMode,
@@ -1935,9 +1936,12 @@ function surprisePlayable(table: TableEntry): boolean {
   }
   // Pinball FX dans toutes ses boutiques (Steam, Epic…) et FX3 : la détection du Start.
   if (table.emulator === 'pinballfx') return table.pinballFxTable !== undefined && Boolean(detectPinballFx(loc.dataDir));
+  if (table.emulator === 'pinballfxmidnight') return isPinballFxMidnightId(table.pinballFxMidnightTable) && Boolean(detectPinballFxMidnight(loc.dataDir));
   if (table.emulator === 'pinballfx3') return table.pinballFx3Table !== undefined && Boolean(detectPinballFx3(loc.dataDir));
   return false;
 }
+/** Le tirage a choisi une table Pinball FX ou M et attend le nombre de joueurs : la réservation tient, mais les touches vont au sélecteur. */
+let surpriseChoosing = false;
 const surpriseCatalog = player.service('surprise-catalog', () => createSurpriseCatalog({
   dataDir: player.dir(), guest: () => guest.active, playable: surprisePlayable,
   collections: () => collections.all().map((c) => ({ id: c.id, tables: c.tables.map((table) => table.id) })), // masquées comprises : leur exclusion du tirage vaut toujours
@@ -1955,7 +1959,17 @@ const surprise = new SurpriseSession({
   released: () => surpriseGesture.released,
   launch: async (id, reservation) => {
     const table = collections.exact()?.tables.find((entry) => entry.id === id);
-    if (table) await play(table, process.env.CYBERPINBALL_AUTOPILOT ? Number(process.env.CYBERPINBALL_PARTIE_MS) || 10_000 : undefined, undefined, {}, reservation);
+    if (!table) return;
+    let fxGameMode: PinballFxGameMode | undefined;
+    if (table.emulator === 'pinballfx' || table.emulator === 'pinballfxmidnight') {
+      const context = surpriseContext();
+      if (!context) return;
+      surpriseChoosing = true;
+      try { fxGameMode = await library.chooseSurprisePlayers(table); } finally { surpriseChoosing = false; }
+      if (!fxGameMode || surpriseContext() !== context ||
+        !launchReservation.owns(reservation) || !surpriseCatalog.eligible(table, collections.exact()?.id)) return;
+    }
+    await play(table, process.env.CYBERPINBALL_AUTOPILOT ? Number(process.env.CYBERPINBALL_PARTIE_MS) || 10_000 : undefined, undefined, { fxGameMode }, reservation);
   },
   changed: () => broadcast(),
   empty: () => {
@@ -3442,7 +3456,7 @@ function remoteScreen(): { title: string; item?: string; zone?: string } {
 
 /** Un toucher sur la liste du téléphone : comme un clic à la borne, il met d'abord fin au mode attente (et à l'ouverture). */
 function remoteWakes(): boolean {
-  if (surprise.busy || (state.phase === 'menu' && launchReservation.busy)) return false;
+  if (surprise.busy || (state.phase === 'menu' && launchReservation.busy && !surpriseChoosing)) return false;
   const noticed = hours.activity();
   if (attract.activity() || noticed) {
     leaveAttract();
@@ -6781,7 +6795,7 @@ export function startFrontend(): void {
     }
     // Réveil d'un clic dans le vide (souris-roue.js) : rien d'autre à faire quand l'écran ne dormait plus.
     if (action.type === 'wake') return;
-    if (surprise.busy || (state.phase === 'menu' && launchReservation.busy)) {
+    if (surprise.busy || (state.phase === 'menu' && launchReservation.busy && !surpriseChoosing)) {
       if (action.type === 'key' && surpriseCancelKey(action.code)) { surprise.cancel(); launchReservation.cancelPending(); }
       return;
     }
@@ -7811,7 +7825,7 @@ function handleKey(input: Input, fromPhone = false): boolean {
   // Un bouton de la combinaison appuyé pendant qu'un autre est tenu ne fait rien d'autre. Le
   // téléphone n'y entre pas : on ne déverrouille le mode invité qu'à la borne.
   if (!fromPhone && guest.input(input.code, true, unlockListening())) return true;
-  if (surprise.busy || (state.phase === 'menu' && launchReservation.busy)) {
+  if (surprise.busy || (state.phase === 'menu' && launchReservation.busy && !surpriseChoosing)) {
     if (surpriseCancelKey(input.code)) { surprise.cancel(); launchReservation.cancelPending(); }
     return true;
   }

@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.95 · 2026-12-28
+
+- Table surprise : quand le tirage tombe sur une table Pinball FX ou Pinball M, le choix du nombre de joueurs (1 joueur, 2, 3 ou 4) s'ouvre avant le lancement. Retour le ferme et rend la main sans lancer de table ni refaire de tirage. Merci à lechable472-cloud pour l'idée, le code et l'essai sur sa borne.
+- Table surprise : Pinball M peut désormais sortir au tirage quand son jeu est installé. Exclusions, collection, mode invité et contrôle parental valent pour toutes les tables, et la table est revérifiée juste avant le lancement.
+
 ### 0.3.1-essai.94 · 2026-12-28
 
 - DMD réel : avec la version d'essai de VPX 10.9, le front-end affiche de nouveau son image sur le DMD, et VPX lui envoie celle des parties.
