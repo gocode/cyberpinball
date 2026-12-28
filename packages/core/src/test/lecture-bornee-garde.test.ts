@@ -1,10 +1,13 @@
 // Garde de la lecture bornée (boundedread.ts), sur toutes les sources : aucun fichier binaire lu d'un
 // bloc sans dire pourquoi sa taille est bornée. Défaut d'origine : lecture-bornee.test.ts.
 //
-// Fichier à part, sans processus lancé : il reste un test rapide, passé par les contrôles express de
-// chaque branche. Rangé avec les essais de fichiers creux (fsutil, donc test lent), il ne tournait que
-// dans la suite complète du train : une lecture d'icône non bornée (26/11/2026) a ainsi passé la
-// vérification de sa branche et mis proto/ecrans au rouge.
+// Fichier à part, sans processus lancé : il reste un test rapide. Rangé avec les essais de fichiers
+// creux (fsutil, donc test lent), il ne tournait que dans la suite complète du train : une lecture
+// d'icône non bornée (26/11/2026) a ainsi passé la vérification de sa branche et mis proto/ecrans au
+// rouge. Depuis que chaque branche ne passe que les tests rapides qu'elle touche, il n'était plus choisi
+// (aucune branche ne le cite) : le 27/12/2026, la porte du train est tombée sur tout un lot. Le marqueur
+// ci-dessous le fait passer à chaque vérification de branche (scripts/verifier.mjs).
+// garde-depot : relit toutes les sources à la recherche des lectures entières non bornées.
 
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';

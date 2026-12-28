@@ -129,6 +129,31 @@ export function relitLeDepot(source) {
   return noms.some((n) => new RegExp(String.raw`readdirSync\(\s*` + n + String.raw`\s*[,)]`).test(text));
 }
 
+/** Lecture d'un dossier (ou de la liste git), quel qu'en soit l'argument. */
+const LIT_UN_DOSSIER = /\breaddir(?:Sync)?\s*\(|\bopendir(?:Sync)?\s*\(|['"]ls-files['"]|\bglob(?:Sync)?\s*\(/;
+
+/** Un dossier de sources du dépôt écrit en clair : 'app/src', 'packages/core/src', 'scripts', ou path.join(…, 'app', 'src'). */
+const DOSSIER_DU_DEPOT = new RegExp(
+  [
+    String.raw`['"\x60](?:app\/(?:src|renderer)|packages\/[\w-]+(?:\/src)?|scripts|interne|docs)\/?['"\x60]`,
+    String.raw`['"]app['"]\s*,\s*['"](?:src|renderer)['"]`,
+    String.raw`['"]packages['"]\s*,\s*['"][\w-]+['"]\s*,\s*['"]src['"]`,
+  ].join('|'),
+);
+
+/**
+ * Règle plus large que relitLeDepot, réservée aux tests rapides (quelques secondes de plus par branche) : le test lit
+ * un dossier et nomme en clair un dossier de sources du dépôt, quel que soit le chemin entre les deux (liste parcourue
+ * par une fonction récursive, variable de dépôt maison). Le 27/12/2026, lecture-bornee-garde, qui parcourt ainsi
+ * 'app/src' et 'packages/core/src', n'a pas tourné sur la branche qui ajoutait une lecture non bornée, et la porte du
+ * train est tombée sur tout le lot ; ecritures-atomiques, copie-sure et jonctions échappaient de même. Les tests lents
+ * gardent la règle étroite : ceux que celle-ci ajouterait ne font qu'importer un script (banc, outil interne).
+ */
+export function litUnDossierDuDepot(source) {
+  const text = source ?? '';
+  return LIT_UN_DOSSIER.test(text) && DOSSIER_DU_DEPOT.test(text);
+}
+
 /** Les fichiers de test qui importent ou citent un des fichiers changés (noms de base, sans extension). */
 export function testsForChanges(changed, tests, sourceOf) {
   const bases = new Set();
@@ -169,13 +194,17 @@ export function touchedTests(changed, tests, all = tests) {
  * Parmi `tests`, ceux que passe la vérification d'une branche : les gardes du dépôt (// garde-depot), touchées ou non,
  * et ceux qui importent ou citent un fichier changé. Rapides comme lents : tous les tests rapides passent une fois par
  * lot, à la porte du train, et la suite lente complète une fois par préversion (scripts/publication-groupee.mjs).
- * `relecteurs` (tests rapides) : aussi ceux qui relisent le dépôt sans le marqueur (relitLeDepot), une soixantaine de
- * vérifications transversales (vocabulaire, couleurs, sorties…) qu'aucun fichier changé ne nomme. Les lents qui relisent
- * le dépôt sans marqueur sont les gardes lourdes, laissées au train.
+ * `relecteurs` (tests rapides) : aussi ceux qui relisent le dépôt sans le marqueur (relitLeDepot, litUnDossierDuDepot),
+ * environ quatre-vingts vérifications transversales (vocabulaire, couleurs, sorties, écritures…) qu'aucun fichier changé
+ * ne nomme. Les lents qui relisent le dépôt sans marqueur sont les gardes lourdes, laissées au train.
  */
 export function testsDeBranche(changed, tests, all = tests, { relecteurs = false } = {}) {
   const touched = new Set(touchedTests(changed, tests, all).map((t) => t.name));
-  return tests.filter((t) => t.garde || touched.has(t.name) || (relecteurs && relitLeDepot(t.source())));
+  const relit = (t) => {
+    const source = t.source();
+    return relitLeDepot(source) || litUnDossierDuDepot(source);
+  };
+  return tests.filter((t) => t.garde || touched.has(t.name) || (relecteurs && relit(t)));
 }
 
 /** Dépendances installées ou réglages de compilation : un tel changement touche tous les tests, sans qu'aucun ne le cite. */

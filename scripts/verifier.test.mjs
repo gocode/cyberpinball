@@ -160,6 +160,28 @@ test('gardes du dépôt : un dossier de sources lu par une variable ou une liste
   assert.ok(relitLeDepot(`import { scan${'All'} } from './i18n-scan';\ndescribeReport(scan${'All'}());`));
 });
 
+test('gardes du dépôt : un test rapide qui parcourt un dossier de sources nommé en clair passe à chaque branche (27/12/2026)', async () => {
+  const { collectTests, litUnDossierDuDepot, testsDeBranche } = await import('./verifier.mjs');
+  const lit = 'readdir' + 'Sync';
+  // La forme de lecture-bornee-garde : une liste de dossiers en clair, parcourue par une fonction récursive.
+  assert.ok(litUnDossierDuDepot(`function sources(d) { return fs.${lit}(d); }\nfor (const dir of ['app/src', 'packages/core/src']) sources(path.join(REPO, dir));`));
+  assert.ok(litUnDossierDuDepot(`fs.${lit}(path.join(root, 'app', 'renderer'))`));
+  assert.ok(litUnDossierDuDepot(`const d = path.join(base, 'packages', 'core', 'src');\nfor (const f of fs.${lit}(d, { recursive: true })) lire(f);`));
+  assert.ok(!litUnDossierDuDepot(`fs.${lit}(fs.mkdtempSync('x'))`), 'dossier temporaire');
+  assert.ok(!litUnDossierDuDepot(`import x from '../../scripts/outil.mjs';`), 'un script importé, aucun dossier lu');
+  if (!fs.existsSync(path.join(repo, 'packages', 'core', 'dist', 'test'))) return;
+  // Les gardes rapides qui échappaient à la vérification des branches : choisies même quand la branche ne touche rien.
+  const all = collectTests(repo);
+  const rapides = all.filter((t) => !t.slow);
+  const choisis = new Set(testsDeBranche(['scripts/rien.mjs'], rapides, all, { relecteurs: true }).map((t) => t.name));
+  for (const name of ['lecture-bornee-garde', 'ecritures-atomiques', 'copie-sure', 'jonctions']) {
+    const t = all.find((x) => x.name === `${name}.test.js`);
+    assert.ok(t, `${name}.test.js existe encore`);
+    if (t.slow) continue;
+    assert.ok(choisis.has(t.name), `${name}.test.js relit les sources du dépôt : choisi à chaque vérification de branche`);
+  }
+});
+
 test('vérification de branche : seulement les tests lents que la branche touche ; la suite complète, tous', async () => {
   const { slowTestsFor } = await import('./avant-fusion.mjs');
   const t = (name, slow, source = '') => ({ name, slow, source: () => source });
