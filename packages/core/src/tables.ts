@@ -123,6 +123,8 @@ export function scanTables(tablesDir: string): TableEntry[] {
   const entries: TableEntry[] = [];
   for (const dirent of fs.readdirSync(tablesDir, { withFileTypes: true })) {
     if (dirent.isDirectory()) {
+      // Dossiers de travail (« .<nom>.preparation » d'une copie UnSpike) : une demi-table n'est pas une table.
+      if (dirent.name.startsWith('.')) continue;
       const folder = path.join(tablesDir, dirent.name);
       const listing = fs.readdirSync(folder);
       for (const f of listing) {

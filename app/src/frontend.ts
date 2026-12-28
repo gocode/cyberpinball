@@ -310,6 +310,11 @@ import {
   repairPupForPlay,
   repairPupForPlayChecked,
   repairScriptAfterStop,
+  installPlayer,
+  removePlayer,
+  summarizePlayer,
+  playerSummaryLines,
+  sweepPlayerLeftovers,
   trashDirFor,
   accelerator,
   shownKeys,
@@ -6902,6 +6907,8 @@ export function startFrontend(): void {
   tables = scanOrdered();
   // Tables qui avaient choisi un autre VPX de la même série que celui de Cyber Pinball (10.8.0) : repassées sur le nôtre (autres-vpx.ts).
   if (loc.dataDir && repairReplacedOtherVpx(loc.dataDir, install?.version, tables, (line) => console.log(line))) tables = scanOrdered();
+  // Joueur automatique resté dans un dossier de tables après un arrêt brutal de l'essai : retiré (autoplayer.ts).
+  for (const file of sweepPlayerLeftovers(tables.map((t) => t.file))) console.log(`Joueur automatique : retiré de ${path.basename(file)} (resté après un arrêt).`); // i18n-ignore : journal des essais
   // Faux scores des afficheurs à segments, retirés du journal et des records une seule fois (segscore-purge.ts).
   // registre-donnees : ignoré — le module part du dossier de la borne et parcourt lui-même tous les profils.
   const purged = purgeSegmentFakes({ dataDir: loc.dataDir, tables, isSegment: (t) => tableScores.segments(t), keyOf: (t) => tableKey(presenceTable(t)), log: (line) => console.log(line) });
@@ -7346,6 +7353,12 @@ export function startFrontend(): void {
         const wanted = step.slice('vpx-partie:'.length);
         autopilotVpx = wanted === 'own' || wanted === 'trial' ? wanted : undefined;
         console.log(`Autopilote : VPX des parties suivantes : ${autopilotVpx === 'own' ? 'celui de Cyber Pinball' : autopilotVpx === 'trial' ? "celui d'essai" : 'celui de chaque table'}.`); // i18n-ignore : journal des essais
+        return true;
+      }
+      // Joueur automatique des essais de la borne (autoplayer.ts) : pour les parties qui suivent, sous autopilote seulement.
+      if (step === 'joueur:on' || step === 'joueur:off') {
+        autopilotPlayer = step === 'joueur:on';
+        console.log(`Autopilote : joueur automatique ${autopilotPlayer ? 'actif' : 'arrêté'} pour les parties suivantes.`); // i18n-ignore : journal des essais
         return true;
       }
       // Le fichier en base64url : ni virgule (séparateur des étapes) ni « % » (développé par le .vbs qui pose la variable).
@@ -9554,6 +9567,12 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   const vrLogFrom = vrGame && fs.existsSync(vpxLog) ? fs.statSync(vpxLog).size : 0;
   // Cadence des images de la partie (game-cadence.ts) : le bilan que le plugin du DMD écrira, à partir d'ici.
   const cadenceLogFrom = simulated === undefined ? vpxLogSize(vpxLog) : undefined;
+  // Joueur automatique (essais de la borne sous autopilote) : posé à côté de la table, retiré dès que la partie finit.
+  const playerOut = autopilotPlayer && process.env.CYBERPINBALL_AUTOPILOT && played.emulator === 'vpx' && !vrGame ? path.join(loc.dataDir, 'logs', `joueur-${table.id}.csv`) : undefined;
+  if (playerOut) {
+    const put = installPlayer(played.file, playerOut);
+    console.log(put.ok ? `Joueur automatique (${table.id}) : posé, relevé dans ${path.basename(playerOut)}.` : `Joueur automatique (${table.id}) : non posé (${put.reason}).`); // i18n-ignore : journal des essais
+  }
   // Autres programmes de borne ouverts pendant la partie (PinUP Popper, dmdext…), même acceptés au démarrage : dits
   // par-dessus VPX (une fois par jour et par programme), et écrits avec la cadence de la partie (coexistence.ts).
   const openDuringGame = simulated === undefined ? programsDuringGame(runningProcessNames(), Boolean(otherVpx)) : [];
@@ -10014,6 +10033,11 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // VPX parti : un contrôleur 32 bits (VPinSPA des tables Stern Spike) vit encore dans son DllHost, qui
   // continuerait l'émulation et le son, et figerait la partie suivante (com-surrogates.ts).
   if (simulated === undefined) logGameComSurrogates('after');
+  if (playerOut) {
+    removePlayer(played.file);
+    for (const line of playerSummaryLines(table.id, summarizePlayer(readTextIfExists(playerOut) ?? ''))) console.log(line); // i18n-ignore : journal des essais
+    fs.rmSync(playerOut, { force: true }); // le relevé brut ne reste pas sur la borne : le résumé est au journal
+  }
   // Le menu ne rouvre sa sortie qu'une fois arrêté ce qui jouait encore pour la table (30/11/2026, Ghostbusters).
   // Puis l'ancienne sortie par défaut est rendue, une fois le menu revenu sur la sienne (menuAudioReturns).
   if (routesVpxAudio) void menuAudioReturns(vpxAudioLabel, giveBackVpxAudio);
@@ -10317,6 +10341,9 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
  * du choix de la table. Rien n'est écrit dans ses fichiers ; posé par applyTableVpx avec les .ini de ce VPX, comme un choix.
  */
 let autopilotVpx: 'own' | 'trial' | undefined;
+
+/** Sous autopilote seulement (étape « joueur:on ») : le joueur automatique des parties de VPX (autoplayer.ts). Jamais posé hors autopilote. */
+let autopilotPlayer = false;
 
 /** Ce que la partie de la table lancera comme VPX (décision, mode de la borne, version d'essai) : applyTableVpx la pose, les textes l'annoncent. */
 function tableVpxPlan(table: TableEntry) {

@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.97 · 2026-12-28
+
+- Table UnSpike : si Cyber Pinball est coupé pendant la préparation de la copie, la copie inachevée n'apparaît plus dans la roue.
+
 ### 0.3.1-essai.96 · 2026-12-28
 
 - Les réglages d'un PuP-Pack se gardent par mode de jeu (VR, écrans) : seuls les petits fichiers de réglage sont mis de côté, jamais les vidéos, et ceux du mode de la partie sont remis tout seuls au lancement. Le premier réglage d'un mode est pris tel quel ; ce que tu règles dans un mode ne change que ce mode.

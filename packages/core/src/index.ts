@@ -325,6 +325,7 @@ export * from './devkey';
 export * from './i18n';
 export * from './icons';
 export * from './scriptpatch';
+export * from './autoplayer';
 export * from './journal-table';
 export * from './scriptcompat';
 export * from './vpxclr';

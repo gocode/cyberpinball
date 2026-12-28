@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.97 · 2026-12-28
+
+- UnSpike table: if Cyber Pinball is stopped while the copy is being prepared, the unfinished copy no longer shows up in the wheel.
+
 ### 0.3.1-essai.96 · 2026-12-28
 
 - A PuP-Pack's settings are kept per play mode (VR, screens): only the small settings files are set aside, never the videos, and those of the game's mode are put back by themselves at launch. The first setting of a mode is taken as it is; what you set in one mode only changes that mode.

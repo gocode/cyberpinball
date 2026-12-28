@@ -20,6 +20,15 @@ function tablesFixture(): string {
   return dir;
 }
 
+test('inventaire : un dossier de travail laissé par une préparation coupée n’est pas une table', () => {
+  const dir = tablesFixture();
+  const before = scanTables(dir).map((t) => t.id);
+  const half = path.join(dir, '.Terminator 2 (UnSpike).preparation');
+  fs.mkdirSync(half);
+  fs.writeFileSync(path.join(half, 'Terminator 2 (UnSpike).vpx'), '');
+  assert.deepEqual(scanTables(dir).map((t) => t.id), before);
+});
+
 test('découpe titre, fabricant, année et version, et retire le préfixe VPUniverse', () => {
   assert.deepEqual(parseTableName('Terminator 2 (Williams 1991) g5k 1.25'), {
     title: 'Terminator 2',
