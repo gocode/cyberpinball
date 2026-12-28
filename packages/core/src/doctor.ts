@@ -7,6 +7,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { applyOps, formatSize, isInside, safeName, canLink, sizeOf, type FileOp, type OpContext } from './fileops';
 import { findMangledDirs, findPartialCopies } from './copytree';
+import { readDirentsFollowingLinks } from './dirlink';
 import { formatDate, formatDateTime, formatList, t, tn } from './i18n';
 import { IniDocument } from './ini';
 import { dmdScoreModeOf } from './dmdpupscore';
@@ -3877,7 +3878,8 @@ function samePathCI(a: string, b: string): boolean {
 }
 
 function listDirs(dir: string): string[] {
-  return readDirents(dir)
+  // Un pack rangé en lien (PupVideos vers une copie par mode) est un dossier.
+  return readDirentsFollowingLinks(dir)
     .filter((d) => d.isDirectory())
     .map((d) => d.name);
 }

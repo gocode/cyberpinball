@@ -15,6 +15,14 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.96 · 2026-12-28
+
+- Les réglages d'un PuP-Pack se gardent par mode de jeu (VR, écrans) : seuls les petits fichiers de réglage sont mis de côté, jamais les vidéos, et ceux du mode de la partie sont remis tout seuls au lancement. Le premier réglage d'un mode est pris tel quel ; ce que tu règles dans un mode ne change que ce mode.
+- Dans « Options du PuP-Pack », tu vois et tu changes l'option retenue pour la VR et celle pour les écrans.
+- Dans un groupe de versions, une version peut devenir celle de la VR : une partie dans le casque lance celle-là, sans choix on garde la version de la roue.
+- Sur la fiche, « Autres façons de jouer » passe de la VR aux écrans et retour, sans descendre dans le Menu système.
+- Un dossier PupVideos en lien (jonction vers PupVideos_2D et PupVideos_VR) est maintenant vu par le diagnostic et par les options du PuP-Pack ; installer une option n'écrit que dans la copie visée et ne casse pas le lien. « Reprendre mes copies VR et écrans » garde les réglages de chaque copie sans rien toucher à tes dossiers.
+
 ### 0.3.1-essai.95 · 2026-12-28
 
 - Table surprise : quand le tirage tombe sur une table Pinball FX ou Pinball M, le choix du nombre de joueurs (1 joueur, 2, 3 ou 4) s'ouvre avant le lancement. Retour le ferme et rend la main sans lancer de table ni refaire de tirage. Merci à lechable472-cloud pour l'idée, le code et l'essai sur sa borne.

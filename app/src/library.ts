@@ -369,6 +369,7 @@ import { createDofMenu } from './dof-menu';
 import { loadEventSettings, saveEventSettings } from './dof-evenements-jeu';
 import { planJob, type InstallPlanRequest, type InstallPlanResult } from './install-plan';
 import { createGameVersionsMenu } from './game-versions-menu';
+import { createModeConfigMenu } from './mode-config-menu';
 import { buildTrialUnspikeWarning, buildVpxChoice, createOtherVpxMenu, createPlanVpx, otherVpxLimitsText, playedWithText, trialVpxLabel, vpxChoiceCursor } from './autres-vpx-menu';
 import { createHardwareDmdMenu } from './hardware-dmd-menu';
 import { dmdReelHealthProblems, restoreDmdUtilSettings } from './dmd-reel-partie';
@@ -3545,6 +3546,12 @@ export function createLibrary(host: LibraryHost) {
       onCabinet.push(...versions);
       short.push(t('autre version'));
     }
+    // VR ou écrans, d'un geste (les réglages des PuP-Packs suivent : mode-config-menu.ts).
+    const playMode = table.emulator === 'vpx' ? modeConfigMenuFor(undefined).switchAction(table, here) : [];
+    if (playMode.length) {
+      onCabinet.push(...playMode);
+      short.push(t('VR ou écrans'));
+    }
     // Table gérée par UnSpike : la copie qui fait tourner le programme de la machine avec UnSpike (unspike-menu.ts).
     const target = table.emulator === 'vpx' ? spikeOriginal(kept('script', () => cachedScript(table.file, host.dataDir))?.spikeMaps) : undefined;
     if (target) {
@@ -4238,6 +4245,9 @@ export function createLibrary(host: LibraryHost) {
         },
       ],
     }));
+    // Un réglage par mode de jeu (VR, écrans) : l'option retenue pour chacun, et la reprise de copies déjà séparées à la main.
+    const modes = modeConfigMenuFor(s);
+    sections.push(...modes.sections(packs));
     const actions: Action[] = packs.flatMap((p) =>
       p.variants.map((v) => {
         const state = v === p.applied ? (p.incomplete ? t('appliquée en partie') : t('appliquée')) : p.twins.includes(v) ? t('mêmes fichiers que l’appliquée') : undefined;
@@ -4246,10 +4256,11 @@ export function createLibrary(host: LibraryHost) {
           label: packs.length > 1 ? `${p.pack} : ${v.label}` : v.label,
           detail: [traitsLabel(v), state, advice].filter(Boolean).join(' · '),
           tone: v === p.applied && !p.incomplete ? ('ok' as const) : undefined,
-          run: () => applyPupOption(s, table, p, v),
+          run: () => void applyPupOption(s, table, p, v),
         };
       }),
     );
+    actions.push(...modes.actions(table, packs, () => go({ kind: 'pupOptions', file: table.file, flash: s.flash })));
     actions.push(
       {
         label: t('Jouer'),
@@ -4280,22 +4291,26 @@ export function createLibrary(host: LibraryHost) {
    * annoncée qu'après relecture du pack : l'option doit être reconnue en place (appliedOption),
    * sinon le message dit ce qui manque.
    */
-  function applyPupOption(s: Extract<Screen, { kind: 'pupOptions' }>, table: TableEntry, pack: TablePupPack, variant: PupVariant): void {
+  function applyPupOption(s: Extract<Screen, { kind: 'pupOptions' }>, table: TableEntry, pack: TablePupPack, variant: PupVariant): boolean {
     if (variant === pack.applied && !pack.incomplete && pack.memory?.chosen === 'user') {
       s.flash = t('« {option} » est déjà appliquée.', { option: variant.label });
-      return host.broadcast();
+      host.broadcast();
+      return true;
     }
     // Un fichier de l'option manque : rien n'est touché, plutôt qu'un pack à moitié changé.
     const missing = missingSources(pack.root, variant);
     if (missing.length) {
       s.flash = t('« {option} » non appliquée, rien n’a changé : {files} introuvable dans le pack.', { option: variant.label, files: formatList(missing.slice(0, 3), 'and') });
       s.pup = undefined;
-      return host.broadcast();
+      host.broadcast();
+      return false;
     }
     const trashDir = trashDirFor(layout()!.trash, `PuP-Pack ${path.basename(table.folder)}`); // i18n-ignore : nom de dossier
+    let applied = false;
     try {
       applyOps(pupOptionOps(table, pack.root, pack.pack, variant, { ...(pack.memory ?? {}), chosen: 'user' }), { trashDir });
       const check = checkAppliedOption(pack.root, variant.label);
+      applied = check.ok;
       const done = t('« {option} » appliquée : elle sert dès la prochaine partie. « Jouer » pour la voir.', { option: variant.label });
       s.flash = !check.ok
         ? t('« {option} » n’est pas en place après la copie : {reason}.', { option: variant.label, reason: check.reasons.join(', ') })
@@ -4308,6 +4323,24 @@ export function createLibrary(host: LibraryHost) {
     s.pup = undefined;
     reloadTables(table.file);
     host.broadcast();
+    return applied;
+  }
+
+  /** Les réglages par mode de jeu (mode-config-menu.ts) ; `s` : l'écran des options qui porte leur message, sinon rien à appliquer. */
+  function modeConfigMenuFor(s: Extract<Screen, { kind: 'pupOptions' }> | undefined) {
+    return createModeConfigMenu({
+      dataDir: host.dataDir,
+      openCustom: (build, at) => openCustom(build, at),
+      apply: (pack, variant) => {
+        const table = s && find(s.file);
+        return table && s ? applyPupOption(s, table, pack, variant) : false;
+      },
+      flash: (text) => {
+        if (s) s.flash = text;
+      },
+      playMode: () => host.playMode?.(),
+      reloadSheet: (other) => reloadTables(other.file),
+    });
   }
 
   // ---------- Régler l'affichage en partie ----------

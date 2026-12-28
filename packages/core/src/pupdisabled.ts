@@ -27,6 +27,7 @@ import { renameWithRetry } from './atomicwrite';
 import { applyOps, type OpContext } from './fileops';
 import { t } from './i18n';
 import { isJunkName } from './puppack';
+import { readDirentsFollowingLinks } from './dirlink';
 
 /** Dossier des PuP-Packs à côté de la table, celui que lit le plugin PUP. */
 export const PUP_FOLDER = 'pupvideos';
@@ -50,13 +51,8 @@ export function isDisabledPupFolderName(name: string): boolean {
   return same(name, PUP_DISABLED_FOLDER);
 }
 
-function dirents(dir: string): fs.Dirent[] {
-  try {
-    return fs.readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return [];
-  }
-}
+// Un lien vers un dossier (PupVideos rangé en jonction vers une copie du pack) compte pour un dossier.
+const dirents = readDirentsFollowingLinks;
 
 function child(folder: string, name: string): string | undefined {
   const found = dirents(folder).find((d) => d.isDirectory() && same(d.name, name));

@@ -13,6 +13,14 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.96 · 2026-12-28
+
+- A PuP-Pack's settings are kept per play mode (VR, screens): only the small settings files are set aside, never the videos, and those of the game's mode are put back by themselves at launch. The first setting of a mode is taken as it is; what you set in one mode only changes that mode.
+- In "PuP-Pack options", you see and change the option kept for VR and the one for the screens.
+- In a version group, one version can become the VR one: a game in the headset launches it, and without a choice the wheel version is kept.
+- On the sheet, "Other ways to play" switches between VR and the screens and back, without going down into the System menu.
+- A PupVideos folder that is a link (junction to PupVideos_2D and PupVideos_VR) is now seen by the diagnosis and by the PuP-Pack options; installing an option only writes in the copy the link points to and does not break the link. "Take over my VR and screens copies" keeps the settings of each copy without touching your folders.
+
 ### 0.3.1-essai.95 · 2026-12-28
 
 - Surprise table: when the draw lands on a Pinball FX or Pinball M table, the player count choice (1, 2, 3 or 4 players) opens before the launch. Back closes it and returns without launching a table or drawing again. Thanks to lechable472-cloud for the idea, the code and the test on their cabinet.

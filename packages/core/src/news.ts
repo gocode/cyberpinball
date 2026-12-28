@@ -128,6 +128,22 @@ export const NEWS: readonly NewsItem[] = [
   },
 
   {
+    // Les réglages d'un PuP-Pack par mode de jeu et la version de la VR (19/12/2026, packages/core/src/modeconfig.ts).
+    // Date à poser au jour de la version finale.
+    id: 'config-par-mode',
+    date: '2026-12-19',
+    version: '0.3.1',
+    get title() { return t('Jouer en VR ou sur les écrans, sans rien reconfigurer'); },
+    get detail() { return t('Chaque PuP-Pack garde ses réglages pour la VR et pour les écrans, remis au lancement.'); },
+    get more() {
+      return [t('Sur la fiche, « Autres façons de jouer » passe de la VR aux écrans et retour. Dans « Options du PuP-Pack », choisis l’option de chaque mode ; aucune vidéo n’est copiée. Dans « Versions », une version peut devenir celle de la VR.')];
+    },
+    get where() { return t('Fiche de la table › Autres façons de jouer'); },
+    reach: { kind: 'sheet', part: 'machine' },
+    noPreview: 'Aperçu à faire par la démonstration interne des aperçus (nouveautes-apercus.ps1) avec une table à PuP-Pack ; non faisable hors écran dans la session qui a écrit le code.', // i18n-ignore : raison technique, jamais affichée
+  },
+
+  {
     // Les réglages rapides de la roue, ouverts par les deux MagnaSave appuyés ensemble (19/12/2026,
     // app/src/wheel-quick.ts). Date à poser au jour de la version finale.
     id: 'roue-reglages-rapides',

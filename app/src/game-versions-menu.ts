@@ -4,7 +4,7 @@
 
 // Index de recherche (18/12/2026) : `opens: false` marque un écran par donnée (une table, un fichier, un téléchargement, un créateur…), de geste ou de confirmation : rien à y chercher (system-index.ts).
 import * as path from 'node:path';
-import { gameGroupOf, setDefaultVersion, t, tn, type TableEntry } from '@cyberpinball/core';
+import { gameGroupOf, setDefaultVersion, setVrVersion, t, tn, vrVersionOf, type TableEntry } from '@cyberpinball/core';
 import type { Action, Built, SheetAction } from './library-types';
 
 export interface GameVersionsHost {
@@ -59,7 +59,7 @@ export function createGameVersionsMenu(host: GameVersionsHost) {
         ...members.map(
           (m, i): Action => ({
             label: versionLabel(m),
-            detail: [path.basename(m.file), i === 0 ? t('sur la roue') : '', m.file === table.file ? t('cette fiche') : ''].filter(Boolean).join(' · '),
+            detail: [path.basename(m.file), i === 0 ? t('sur la roue') : '', vrVersionOf(table, host.tables())?.file === m.file ? t('pour la VR') : '', m.file === table.file ? t('cette fiche') : ''].filter(Boolean).join(' · '),
             tone: i === 0 ? 'ok' : undefined,
             opens: false as const, run: () => openOne(m, table, back),
           }),
@@ -101,6 +101,32 @@ export function createGameVersionsMenu(host: GameVersionsHost) {
         run: () => {
           setDefaultVersion(version.folder, undefined);
           console.log(`Version par défaut de ${path.basename(version.folder)} : laissée à la règle.`); // i18n-ignore : journal
+          host.reload(version.file);
+          host.openSheet(host.find(version.file) ?? version);
+        },
+      });
+    }
+    // Une version pour la VR (une table VR seule, et la même en 2D) : la roue garde la sienne, la partie en VR prend celle-ci (modeversions.ts).
+    const forVr = vrVersionOf(version, host.tables());
+    if (forVr?.file !== version.file) {
+      actions.push({
+        label: t('En faire la version de la VR'),
+        detail: t('Une partie dans le casque la lance à la place de la version de la roue'),
+        run: () => {
+          setVrVersion(version.folder, version.file);
+          console.log(`Version de la VR de ${path.basename(version.folder)} : ${path.basename(version.file)}.`); // i18n-ignore : journal
+          host.reload(version.file);
+          host.openSheet(host.find(version.file) ?? version);
+        },
+      });
+    }
+    if (forVr) {
+      actions.push({
+        label: t('Plus de version propre à la VR'),
+        detail: t('La VR joue la version de la roue, comme les écrans'),
+        run: () => {
+          setVrVersion(version.folder, undefined);
+          console.log(`Version de la VR de ${path.basename(version.folder)} : retirée.`); // i18n-ignore : journal
           host.reload(version.file);
           host.openSheet(host.find(version.file) ?? version);
         },

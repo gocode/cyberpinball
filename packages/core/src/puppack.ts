@@ -14,6 +14,7 @@ import { pupDrawnDisplays, pupLayout, type PupWindow } from './pup-layout';
 import { spikeTable } from './unspike';
 import { roleZone, zoneRatio } from './zones';
 import { isPupFolderName } from './pupdisabled';
+import { readDirentsFollowingLinks } from './dirlink';
 
 export const PUP_FILES = ['screens.pup', 'playlists.pup', 'triggers.pup'] as const;
 
@@ -1911,13 +1912,7 @@ function listFiles(dir: string): string[] {
   return files;
 }
 
-function readDirents(dir: string): fs.Dirent[] {
-  try {
-    return fs.readdirSync(dir, { withFileTypes: true });
-  } catch {
-    return [];
-  }
-}
+const readDirents = readDirentsFollowingLinks;
 
 function readText(file: string): string {
   try {

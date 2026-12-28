@@ -56,6 +56,8 @@ const FRIENDS: Extra = { backup: 'friends' };
 export const DATA_ENTRIES: readonly DataEntry[] = [
   // ----- Borne : écrans, boutons, son, VPX -----
   machine('cabinet.json', CABINET),
+  // Réglages des PuP-Packs et DMDDevice.ini gardés par mode de jeu, VR ou écrans (modeconfig.ts).
+  machine('modes/', SETTINGS),
   machine('cabinet-v1.json', CABINET),
   machine('cabinet-avant-monnayeurs.json', CABINET),
   machine('cabinet-monnayeurs-credit2.json', CABINET),

@@ -285,6 +285,8 @@ export interface LibraryHost {
   displays?(): ObservedDisplay[];
   /** Version de VPX installée et active ; undefined : pas installé. */
   vpxVersion?(): string | undefined;
+  /** Mode de jeu de la borne, VR ou écrans (mode-config-menu.ts) : le bouton de la fiche qui passe de l'un à l'autre. */
+  playMode?(): import('./mode-config-menu').PlayModeSwitch | undefined;
   /** Le VPX d'essai installé (10.9 bêta) que les tables peuvent choisir ; `global` : le mode d'essai de la borne l'applique aux tables sans choix. */
   trialVpx?(): { version: string; own: string | undefined; global: boolean } | undefined;
   /** Le VPX que la partie de cette table lancera (choix de la table, règle UnSpike, mode de la borne) : ce que les textes annoncent. `bySetting` : il vient du mode de la borne. */

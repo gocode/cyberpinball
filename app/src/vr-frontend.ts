@@ -618,10 +618,7 @@ export function createVrFrontend(ctx: VrFrontendContext) {
     run: () => {
       const readiness = probeVr();
       if (!readiness.ready) return void library.openSystem();
-      vrMode = vrMode === 'auto' ? 'off' : 'auto';
-      writeVrMode(loc.dataDir, vrMode);
-      ovrProbe.set(vrMode === 'auto');
-      console.log(`Réalité virtuelle : ${vrMode === 'auto' ? `activée (${readiness.runtime})` : 'désactivée'}.`); // i18n-ignore : journal
+      toggleVrMode('');
       library.openSystem();
     },
   });
@@ -2005,6 +2002,36 @@ export function createVrFrontend(ctx: VrFrontendContext) {
   }
 
   /**
+   * La partie qui part sera-t-elle en VR ? Les conditions de prepareVr, sans rien préparer ni écrire au journal :
+   * le mode de la partie décide des réglages des PuP-Packs et de la version de la table (mode-config.ts, modeversions.ts).
+   */
+  function willPlayVr(): boolean {
+    if (vrMode !== 'auto' || !probeVr().ready) return false;
+    return !(headset && !HEADSET_TRIAL_DIR && !headsetDetected());
+  }
+
+  /** Bascule l'option VR (Menu système et fiche de la table) : la seule place qui l'écrit. */
+  function toggleVrMode(where: string): void {
+    vrMode = vrMode === 'auto' ? 'off' : 'auto';
+    writeVrMode(loc.dataDir, vrMode);
+    ovrProbe.set(vrMode === 'auto');
+    console.log(`Réalité virtuelle : ${vrMode === 'auto' ? 'activée' : 'désactivée'}${where}.`); // i18n-ignore : journal
+  }
+
+  /** Le bouton de la fiche : passe de la VR aux écrans et retour, sans le Menu système (mode-config-menu.ts). */
+  function playModeSwitch(): { vr: boolean; available: boolean; toggle(): void } {
+    const readiness = probeVr();
+    return {
+      vr: vrMode === 'auto',
+      available: readiness.ready,
+      toggle: () => {
+        if (vrMode !== 'auto' && !readiness.ready) return;
+        toggleVrMode(', depuis la fiche'); // i18n-ignore : journal
+      },
+    };
+  }
+
+  /**
    * Partie en VR (vr.ts) : l'INI préparé pour VPX, ou undefined (désactivée, aucun runtime OpenXR,
    * préparation impossible) : la partie se joue alors comme d'habitude, sur les écrans.
    */
@@ -2364,6 +2391,8 @@ export function createVrFrontend(ctx: VrFrontendContext) {
     headsetTurn,
     headsetSources,
     prepareVr,
+    willPlayVr,
+    playModeSwitch,
     checkVrPlaceAfterGame,
     checkVrRoomAfterGame,
   };

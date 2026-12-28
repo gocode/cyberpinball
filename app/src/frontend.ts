@@ -3,7 +3,8 @@ import { prepareClassicPov } from './vpx-launch-compat';
 import { findWheelTable } from './wheel-table';
 import { createParentalMenu } from './parental-menu';
 import { createParentalMedia } from './parental-media';
-import { ParentalControl, b2sCacheDir, collapseVersions, representativeIn, romAudioDir } from '@cyberpinball/core';
+import { ParentalControl, b2sCacheDir, collapseVersions, representativeIn, romAudioDir, tablePinmameDir, versionForMode } from '@cyberpinball/core';
+import { dmdIniDirs, syncDmdIni, syncPackModes } from './mode-config';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { networkInterfaces } from 'node:os';
@@ -2737,6 +2738,7 @@ const library = createLibrary({
   listDrives: () => listDrives(),
   ejectDrive: (drive) => ejectDrive(drive, OFFSCREEN),
   vpxVersion: () => vpxInstall(loc)?.version,
+  playMode: () => vrFront.playModeSwitch(),
   trialVpx: () => {
     const trial = installedTrialVpx(loc.root, loc.dataDir);
     return trial ? { version: trial.version, own: loc.root ? activeComponent(loc.root, 'vpx')?.version : undefined, global: Boolean(loc.root && trialVpxInUse(loc.root, loc.dataDir)) } : undefined;
@@ -8991,6 +8993,8 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   if (reserved && !launchReservation.owns(reserved)) return undefined;
   const owner = reserved ?? launchReservation.reserve();
   if (!owner) return undefined;
+  // Une partie en VR depuis la roue prend la version du jeu choisie pour la VR (modeversions.ts) ; une version lancée exprès reste telle quelle.
+  if (!mode && !hooks.double && table.emulator === 'vpx') table = versionForMode(table, tables, vrFront.willPlayVr());
   const reservedContext = reserved ? surpriseContext() : undefined;
   // Une application ouverte (Edge), un jeu de la rubrique Jeux ou le jeu caché se ferme : la partie prend les écrans.
   applicationsMenu.close();
@@ -9210,6 +9214,9 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   if (!otherVpx) await b2sDmdScore(table, loc.dataDir, pupFacts(cachedScript(table.file, loc.dataDir))).catch(() => false);
   // PuP-Pack : ce qui l'empêcherait de s'afficher est réglé avant la partie, sans rien demander.
   // Avec un autre VPX, c'est PinUP Player qui lit le pack, tel que l'installation du joueur l'a réglé.
+  // Avant ses réparations : les réglages des PuP-Packs de la table remis pour le mode de la partie (VR ou écrans), mode-config.ts.
+  if (!otherVpx && simulated === undefined && loc.root) syncPackModes(table, { dataDir: loc.dataDir, vr: !displayMode && vrFront.willPlayVr(), log: (line) => console.log(line) });
+  if (!otherVpx && simulated === undefined && loc.root) syncDmdIni(table, { dirs: dmdIniDirs([tablePinmameDir(table.folder, path.join(loc.root, 'pinmame')), installationHintsIfKnown()?.pinmame]), dataDir: loc.dataDir, vr: !displayMode && vrFront.willPlayVr(), log: (line) => console.log(line) });
   if (!otherVpx) preparePupPack(table);
   // Vidéos du DMD trop grandes (dmd-video-shrink.ts) : ramenées à la taille du DMD, sinon la partie se fige à chaque scène.
   if (!otherVpx) await shrinkTableDmdVideos(table);
