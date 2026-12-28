@@ -49,6 +49,7 @@ export * from './backtrail';
 export * from './loadingprogress';
 export * from './collections';
 export * from './atomicwrite';
+export * from './dossier-travail';
 export * from './filecache';
 export * from './backup';
 export * from './fileops';

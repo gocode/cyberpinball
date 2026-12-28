@@ -65,6 +65,26 @@ export function renameWithRetry(from: string, to: string, opts: RenameRetryOptio
   }
 }
 
+/** Codes of a read that Windows fails for a moment (antivirus, disk waking up): UNKNOWN is any Win32 code libuv does not map. */
+const BUSY_READ_CODES: ReadonlySet<string> = new Set(['UNKNOWN', 'EBUSY', 'EPERM', 'EACCES']);
+/** 105 ms at most in all: the callers read on the main thread. */
+const READ_RETRY_DELAYS_MS: readonly number[] = [15, 30, 60];
+
+/** fs.readFileSync in UTF-8, retried on a passing Windows error; any other error (ENOENT...) is thrown at once. */
+export function readTextWithRetry(file: string, opts: { read?: (file: string) => string; sleep?: (ms: number) => void } = {}): string {
+  const read = opts.read ?? ((f: string) => fs.readFileSync(f, 'utf8'));
+  const sleep = opts.sleep ?? sleepSync;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return read(file);
+    } catch (error) {
+      const delay = READ_RETRY_DELAYS_MS[attempt];
+      if (delay === undefined || !BUSY_READ_CODES.has(String((error as NodeJS.ErrnoException).code))) throw error;
+      sleep(delay);
+    }
+  }
+}
+
 /** renameWithRetry without blocking: the wait yields between two attempts. */
 export async function renameWithRetryAsync(from: string, to: string, opts: RenameRetryAsyncOptions = {}): Promise<void> {
   const rename = opts.rename ?? ((a: string, b: string) => fs.promises.rename(a, b));

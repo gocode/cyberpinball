@@ -408,7 +408,7 @@ export function createAcquirer(events: AcquireEvents) {
     events.adBlocker?.attach(s);
     // Vérification de Cloudflare ou case CAPTCHA qui reste ou revient : le bandeau propose le navigateur de l'utilisateur.
     challenges = watchCloudflareChallenge(s, {
-      visibleId: () => (open && !open.view.webContents.isDestroyed() ? open.view.webContents.id : undefined),
+      visibleId: () => (open && open.view.webContents?.isDestroyed() === false ? open.view.webContents.id : undefined),
       stuck: (text) => setStatus(text, true),
       passed: (text) => open?.status === text && setStatus(''),
       log: journalIncident,
@@ -761,7 +761,7 @@ export function createAcquirer(events: AcquireEvents) {
    * page de connexion de Google vient d'être refusée, et la liaison par code est proposée à la place.
    */
   function jukeboxLine(): { kind: 'playlist' | 'video' | 'account'; text: string; button: string } | undefined {
-    if (!open || !events.jukebox || open.view.webContents.isDestroyed()) return undefined;
+    if (!open || !events.jukebox || open.view.webContents?.isDestroyed() !== false) return undefined;
     if (open.googleRefused && events.jukebox.account) return { kind: 'account', ...googleBannerLine(events.jukebox.accountState?.()) };
     const kind = events.jukebox.accepts(open.view.webContents.getURL());
     if (!kind) return undefined;
@@ -1008,7 +1008,7 @@ export function createAcquirer(events: AcquireEvents) {
     if (phone === Boolean(open.phonePending)) return;
     open.phonePending = phone;
     if (phone) open.win.webContents.focus();
-    else if (!barTyping && !open.view.webContents.isDestroyed()) open.view.webContents.focus();
+    else if (!barTyping && open.view.webContents?.isDestroyed() === false) open.view.webContents.focus();
   }
 
   /** Actions de la feuille « Plus » du téléphone : celles du bandeau, qu'il ne peut pas toucher. */
@@ -1438,7 +1438,7 @@ export function createAcquirer(events: AcquireEvents) {
    */
   function recreate(): boolean {
     const o = open;
-    if (!o || o.win.isDestroyed() || o.view.webContents.isDestroyed()) return false;
+    if (!o || o.win.isDestroyed() || o.view.webContents?.isDestroyed() !== false) return false;
     if (downloads.size || grabs.size) {
       console.log('Navigateur intégré : un téléchargement est en cours, la fenêtre n’est pas recréée'); // i18n-ignore : journal
       return false;
@@ -1463,7 +1463,7 @@ export function createAcquirer(events: AcquireEvents) {
   function checkPlacement(win: BrowserWindow, view: WebContentsView, label: string | undefined): void {
     if (OFFSCREEN) return;
     setTimeout(() => {
-      if (win.isDestroyed() || view.webContents.isDestroyed()) return;
+      if (win.isDestroyed() || view.webContents?.isDestroyed() !== false) return;
       const report = recoverExact(win) ?? coverReport(win).text;
       const line = (state: string) => console.log(`Navigateur intégré : fenêtre sur ${label ?? 'l’écran principal'}, ${report} ; ${state}.`); // i18n-ignore : journal
       view.webContents
@@ -1610,7 +1610,7 @@ export function createAcquirer(events: AcquireEvents) {
   /** Ferme une vue cachée (sa page, si elle vit encore) et la laisse partir. */
   function closeHidden(view: WebContentsView): void {
     hiddenViews.delete(view);
-    if (!view.webContents.isDestroyed()) view.webContents.close();
+    if (view.webContents?.isDestroyed() === false) view.webContents.close();
   }
 
   /** Attend la fin du chargement de la page (ou le délai). */

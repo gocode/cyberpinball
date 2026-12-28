@@ -2987,6 +2987,21 @@ function pointAtTable(table: TableEntry | number): void {
   state = { ...state, index: tableIndexOf(table, tables, state.index, (line) => console.log(line)), medallion: undefined };
 }
 
+/**
+ * Met la roue sur cette table et la garde : la roue ne montre que la collection affichée, et une table qui n'y figure pas était
+ * remplacée par la dernière table jouée de cette collection (Masters .fpt demandé, Simpsons lancé, 27/12/2026). Une table absente
+ * de la collection affichée passe donc sur « Toutes les tables » ; ce qui a été fait se dit (rendu, pour le journal).
+ */
+function selectTableOnWheel(table: TableEntry): string {
+  pointAtTable(table);
+  const shown = (): boolean => { const shelf = collections.shelf(); return shelf.tables[shelf.index] === table; };
+  if (shown()) return '';
+  const was = collections.current().label;
+  collections.choose('all');
+  pointAtTable(table);
+  return shown() ? `collection « ${was} » remplacée par « Toutes les tables » : la table n'y figurait pas` : 'table introuvable sur la roue, même dans « Toutes les tables »'; // i18n-ignore : journal des essais
+}
+
 /** Ce que le menu dit du médaillon Catalogue : l'avant-première et ce qu'elle contient. */
 function catalogueCard() {
   return { title: t('Catalogue'), subtitle: creatorCatalogMenu.summary(), catalogueMedallion: true, favorite: false, plays: 0 };
@@ -6871,9 +6886,11 @@ export function startFrontend(): void {
   tables = scanOrdered();
   // Tables qui avaient choisi un autre VPX de la même série que celui de Cyber Pinball (10.8.0) : repassées sur le nôtre (autres-vpx.ts).
   if (loc.dataDir && repairReplacedOtherVpx(loc.dataDir, install?.version, tables, (line) => console.log(line))) tables = scanOrdered();
-  // Faux scores des afficheurs à segments, retirés du journal une seule fois (segscore-purge.ts).
+  // Faux scores des afficheurs à segments, retirés du journal et des records une seule fois (segscore-purge.ts).
   // registre-donnees : ignoré — le module part du dossier de la borne et parcourt lui-même tous les profils.
-  if (purgeSegmentFakes({ dataDir: loc.dataDir, tables, isSegment: (t) => tableScores.segments(t), log: (line) => console.log(line) })) tableScores.reload();
+  const purged = purgeSegmentFakes({ dataDir: loc.dataDir, tables, isSegment: (t) => tableScores.segments(t), keyOf: (t) => tableKey(presenceTable(t)), log: (line) => console.log(line) });
+  if (purged.lines) tableScores.reload();
+  if (purged.bests) levelTracker.reload();
   // Entrées 10.7 et 10.6 d'autres installations : passées une fois sur la copie gérée, avec leurs tables (vpx-gere.ts).
   const managedHost = managedVpxHost();
   if (managedHost) void migrateToManagedVpx(managedHost, tables).then((n) => { if (n) tables = scanOrdered(); }, (error) => console.log(`VPX géré : migration en échec (${(error as Error).message}).`)); // i18n-ignore : journal
@@ -7307,6 +7324,48 @@ export function startFrontend(): void {
           quit();
           return true;
         }
+      }
+      // Plusieurs parties dans un seul lancement (outil de test de la borne) : le VPX des parties suivantes, puis la table suivante.
+      if (step.startsWith('vpx-partie:')) {
+        const wanted = step.slice('vpx-partie:'.length);
+        autopilotVpx = wanted === 'own' || wanted === 'trial' ? wanted : undefined;
+        console.log(`Autopilote : VPX des parties suivantes : ${autopilotVpx === 'own' ? 'celui de Cyber Pinball' : autopilotVpx === 'trial' ? "celui d'essai" : 'celui de chaque table'}.`); // i18n-ignore : journal des essais
+        return true;
+      }
+      // Le fichier en base64url : ni virgule (séparateur des étapes) ni « % » (développé par le .vbs qui pose la variable).
+      if (step.startsWith('table-partie:')) {
+        const file = Buffer.from(step.slice('table-partie:'.length), 'base64url').toString('utf8');
+        const table = tables.find((entry) => samePath(entry.file, file));
+        if (!table) throw new Error(`table « ${file} » introuvable dans la roue`); // i18n-ignore : erreur de l'autopilote, lue dans le journal des essais
+        if (state.phase === 'library') library.leave();
+        const how = selectTableOnWheel(table);
+        broadcast();
+        console.log(`Autopilote : roue sur la table ${table.id}${how ? ` (${how})` : ''}.`); // i18n-ignore : journal des essais
+        return true;
+      }
+      // Avant « Jouer » : la fiche ouverte (ou, sans fiche, la table de la roue) est celle que l'essai demande. Sinon l'essai s'arrête
+      // ici, rien n'est lancé : une partie sur la mauvaise table (Masters demandée, Simpsons lancée, 27/12/2026) ne passe plus pour réussie.
+      if (step.startsWith('table-ouverte:')) {
+        const file = Buffer.from(step.slice('table-ouverte:'.length), 'base64url').toString('utf8');
+        const open = (state.phase === 'library' ? library.table() : undefined) ?? tables[state.index]?.file;
+        if (!open || !samePath(open, file)) throw new Error(`la table demandée est « ${file} », mais « ${open ?? 'aucune'} » est sélectionnée (phase « ${state.phase} ») : rien n'est lancé`); // i18n-ignore : erreur de l'autopilote, lue dans le journal des essais
+        console.log(`Autopilote : table vérifiée avant de jouer : ${path.basename(open)}.`); // i18n-ignore : journal des essais
+        return true;
+      }
+      // La fin de la partie attendue, pas un délai : « playing » quitté (au plus <ms>), puis un message de retour de partie
+      // (ROM pas démarrée, joystick, plantage) écrit au journal et refermé, pour que la partie suivante parte de la roue.
+      if (step.startsWith('until-fin-partie:')) {
+        const most = Number(step.slice('until-fin-partie:'.length)) || 120_000;
+        const started = Date.now();
+        while ((state.phase === 'playing' || state.phase === 'loading') && Date.now() - started < most) await new Promise((resolve) => setTimeout(resolve, 250));
+        const took = ((Date.now() - started) / 1000).toFixed(1);
+        if (state.phase === 'playing' || state.phase === 'loading') throw new Error(`fin de partie jamais atteinte en ${Math.round(most / 1000)} s (phase « ${state.phase} »)`); // i18n-ignore : erreur de l'autopilote
+        if (state.phase === 'message') {
+          console.log(`Autopilote : fin de partie après ${took} s, message « ${state.message?.title ?? ''} » refermé.`); // i18n-ignore : journal des essais
+          state = { ...state, phase: 'menu', message: undefined };
+          broadcast();
+        } else console.log(`Autopilote : fin de partie après ${took} s (phase « ${state.phase} »).`); // i18n-ignore : journal des essais
+        return true;
       }
       // « Capturer les écrans pour un rapport » du menu en partie, sans le menu (démonstration des retours, parcours « captures »).
       if (step !== 'captures-ecrans') return false;
@@ -10212,11 +10271,17 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   }
 }
 
+/**
+ * Sous autopilote seulement (pas « vpx-partie: », outil de test de la borne, --vpx) : le VPX des parties suivantes, à la place
+ * du choix de la table. Rien n'est écrit dans ses fichiers ; posé par applyTableVpx avec les .ini de ce VPX, comme un choix.
+ */
+let autopilotVpx: 'own' | 'trial' | undefined;
+
 /** Ce que la partie de la table lancera comme VPX (décision, mode de la borne, version d'essai) : applyTableVpx la pose, les textes l'annoncent. */
 function tableVpxPlan(table: TableEntry) {
   const globalTrial = Boolean(loc.root && trialVpxInUse(loc.root, loc.dataDir));
   const trial = installedTrialVpx(loc.root, loc.dataDir);
-  const choice = engineChoiceOf(table.info, table.file);
+  const choice = autopilotVpx ?? engineChoiceOf(table.info, table.file);
   const engine = table.emulator === 'vpx' ? spikeFactsOf(table, loc.dataDir)?.engine : undefined;
   const unspike = (choice === 'trial' || (!choice && globalTrial)) && engine === 'unspike';
   // Même reconnaissance que la partie (vpmuFactsOf : script, sinon layout .nix de VPMU).
@@ -10237,7 +10302,7 @@ function applyTableVpx(table: TableEntry): void {
   if (!decision.game) return;
   setGameVpx(decision.game);
   Object.assign(loc, locations());
-  console.log(`Partie (${table.id}) : VPX ${decision.game.kind === 'trial' ? `d'essai ${decision.game.version}` : 'de Cyber Pinball'}, choisi pour cette table.`); // i18n-ignore : journal
+  console.log(`Partie (${table.id}) : VPX ${decision.game.kind === 'trial' ? `d'essai ${decision.game.version}` : 'de Cyber Pinball'}, ${autopilotVpx ? "imposé par l'autopilote" : 'choisi pour cette table'}.`); // i18n-ignore : journal
 }
 
 function clearTableVpx(): void {

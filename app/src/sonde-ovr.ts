@@ -193,6 +193,8 @@ export class OvrProbe {
     }
     this.unavailable = false;
     const child = spawn(exe, ['--ovr', dll], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'], ...(this.opts.env && { env: this.opts.env }) });
+    // Le programme s'est arrêté pendant une écriture (EPIPE) : l'erreur arrive hors du try, sa fin est traitée par « exit ».
+    child.stdin.on('error', () => {});
     this.child = child;
     this.pulse = undefined;
     this.startedAt = Date.now();

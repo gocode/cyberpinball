@@ -13,6 +13,17 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.89 · 2026-12-28
+
+- Tables with segment displays: your personal best no longer keeps a false score already removed from your score log (for example 2,000,000 on Canasta 86). At the first start, it goes back to your best score still on record, even if your cabinet had already done the first cleanup.
+- On these same tables, a number the table shows on several displays while idle is no longer taken for a game, even when another display stays at zero.
+- In-game LED effects: the game-start animation could drop an LED frame and send an error report; it no longer does.
+- Screens: a screen turning off or on while Cyber Pinball reads the list of screens no longer causes an error.
+- Sound: the table volume and the volume of each output can be adjusted live during a game again; since prerelease 49 they only took effect at the next game.
+- VR headset and score reading of UnSpike tables: a helper program that stops on its own no longer causes an error.
+- Media from sites and table music: a temporary folder still held by Windows (antivirus) no longer makes the download or the recording fail.
+- Settings: a read that Windows refuses for a brief moment is retried instead of causing an error.
+
 ### 0.3.1-essai.84 · 2026-12-28
 
 - DOFLinx (Pinball FX, Midnight, FX3): a 32-bit DOF present in Windows no longer triggers the .NET error "Could not load file or assembly DirectOutput.dll". Cyber Pinball starts DOFLinx with its own copy of DOF, without touching yours or VPX.

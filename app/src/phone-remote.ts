@@ -1700,7 +1700,7 @@ export function createPhoneRemote(opts: PhoneRemoteOptions) {
       // `mirror` : le miroir de la fenêtre est possible ; la page du téléphone n'en propose le bouton que dans ce cas.
       return { page: { title: p.title.slice(0, 120), host: p.host, canBack: true, canForward: false }, actions: external.actions(), ...(external.capture ? { mirror: true } : {}) };
     }
-    if (!target || target.view.webContents.isDestroyed()) return undefined;
+    if (!target || target.view.webContents?.isDestroyed() !== false) return undefined;
     const wc = target.view.webContents;
     let host = '';
     try {

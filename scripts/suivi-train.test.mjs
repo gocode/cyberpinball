@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { nouveauxPoints, resoudreNotesSupprimees } from './conflit-notes.mjs';
+import { ajoutsDesDeuxCotes, nouveauxPoints, resoudreConflitsSimples, resoudreNotesSupprimees } from './conflit-notes.mjs';
 import { bloqueesStatus, enqueueMerge, mergeQueued, readMergeQueue } from './publication-groupee.mjs';
 import { confier, premierePreversion, preversionEnLigne } from './fusionner.mjs';
 import { writeJson } from './coordination.mjs';
@@ -101,6 +101,77 @@ test('notes : un conflit sur autre chose qu\'une note n\'est jamais touché', ()
     assert.throws(() => git('merge', '--no-edit', 'b'));
     assert.equal(resoudreNotesSupprimees(main).resolu, false);
     assert.match(git('status', '--porcelain'), /UU a\.txt/, 'le conflit reste entier pour la session');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+const FICHE = '# Fiche\n\n### Premier problème\n- Symptôme : un.\n- Correctif : un.\n';
+const section = (titre) => `\n### ${titre}\n- Symptôme : ${titre}.\n- Correctif : ${titre}.\n`;
+
+test('fiches : deux sections ajoutées au même endroit sont gardées toutes deux, séparées, la nôtre d\'abord', () => {
+  const texte = ajoutsDesDeuxCotes(FICHE, FICHE + section('Nôtre'), FICHE + section('Leur'));
+  assert.equal(texte, FICHE + section('Nôtre') + section('Leur'));
+  const sansLigneVide = ajoutsDesDeuxCotes(FICHE, `${FICHE}### Nôtre\n- a.\n`, `${FICHE}### Leur\n- b.\n`);
+  assert.equal(sansLigneVide, `${FICHE}### Nôtre\n- a.\n\n### Leur\n- b.\n`, 'deux titres jamais collés');
+});
+
+test('fiches : un bloc qui retouche une ligne de la base n\'est jamais fusionné par ajouts', () => {
+  assert.equal(ajoutsDesDeuxCotes(FICHE, FICHE.replace('Correctif : un.', 'Correctif : un, revu.'), FICHE.replace('Correctif : un.', 'Correctif : autre.')), null);
+  assert.equal(ajoutsDesDeuxCotes(FICHE, FICHE.replace('- Correctif : un.\n', '') + section('Nôtre'), FICHE + section('Leur')), null, 'une ligne retirée d\'un côté, à côté de l\'ajout de l\'autre');
+});
+
+/** proto/ecrans et une branche qui complètent chacun la même fiche, en fin de fichier (11 h 33). */
+function ficheCompletee({ codeAussi = false } = {}) {
+  const repo = makeRepo();
+  const { git, commit } = repo;
+  commit('a.txt', '1\n', 'code de départ');
+  commit('fiches/console.md', FICHE, 'départ');
+  git('checkout', '-q', '-b', 'claude/correctif');
+  if (codeAussi) commit('a.txt', 'branche\n', 'code de la branche');
+  const head = commit('fiches/console.md', FICHE + section('Celui de la branche'), 'correctif et sa fiche');
+  git('checkout', '-q', 'proto/ecrans');
+  if (codeAussi) commit('a.txt', 'base\n', 'code de la base');
+  commit('fiches/console.md', FICHE + section('Celui déjà fusionné'), 'autre correctif fusionné');
+  return { ...repo, head };
+}
+
+test('fiches : au train, une fiche complétée par la branche et par proto/ecrans ne fait plus de conflit (11 h 33 rejoué)', () => {
+  const { root, main, git, head } = ficheCompletee();
+  try {
+    const said = [];
+    const { merged, conflicts } = mergeQueued(main, [{ branche: 'claude/correctif', head }], (t) => said.push(t));
+    assert.deepEqual(conflicts, [], said.join('\n'));
+    assert.equal(merged.length, 1);
+    assert.equal(fs.readFileSync(path.join(main, 'fiches', 'console.md'), 'utf8'), FICHE + section('Celui déjà fusionné') + section('Celui de la branche'));
+    assert.equal(git('status', '--porcelain'), '', 'fusion terminée, arbre propre');
+    assert.ok(said.some((t) => /Conflit résolu seul : fiches\/console\.md complété des deux côtés/.test(t)), said.join('\n'));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('fiches : côté session, l\'intégration de proto/ecrans se résout de même', () => {
+  const { root, main, git } = ficheCompletee();
+  try {
+    git('checkout', '-q', 'claude/correctif');
+    assert.throws(() => git('merge', '--no-edit', 'proto/ecrans'));
+    assert.equal(resoudreConflitsSimples(main).resolu, true);
+    assert.equal(git('status', '--porcelain'), '');
+    assert.match(fs.readFileSync(path.join(main, 'fiches', 'console.md'), 'utf8'), /Celui de la branche[\s\S]*Celui déjà fusionné/, 'la branche d\'abord, de son côté');
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('fiches : un conflit de code à côté de la fiche, rien n\'est touché : la session tranche le tout', () => {
+  const { root, main, git } = ficheCompletee({ codeAussi: true });
+  try {
+    assert.throws(() => git('merge', '--no-edit', 'claude/correctif'));
+    assert.equal(resoudreConflitsSimples(main).resolu, false);
+    const etat = git('status', '--porcelain');
+    assert.match(etat, /UU a\.txt/);
+    assert.match(etat, /UU fiches\/console\.md/, 'la fiche reste en conflit elle aussi');
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

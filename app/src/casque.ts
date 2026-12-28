@@ -478,6 +478,8 @@ export class HeadsetMenu {
     const panels = headsetPanels(this.opts.sources(), this.opts.playfieldRotation(), { standardHead: this.opts.standardHead?.() });
     if (!panels.length) return;
     const child = spawn(exe, HEADSET_TRIAL_DIR ? ['--essai-surfaces', HEADSET_TRIAL_DIR] : ['--chargeur', loader], { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+    // Le programme s'est arrêté pendant une écriture (EPIPE) : l'erreur arrive hors du try, sa fin est traitée par « exit ».
+    child.stdin.on('error', () => {});
     this.child = child;
     this.cycle.started(child);
     this.viewsOpened = false;

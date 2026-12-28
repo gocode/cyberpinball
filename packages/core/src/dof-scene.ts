@@ -74,6 +74,8 @@ const HOLDS: ReadonlySet<DofEventKind> = new Set(['flipper', 'flasher']);
  * les bandes sont éteintes : ni lueur de fond (GI), ni flipper tenu qui reste allumé.
  */
 const MAX_HOLD = 1200;
+/** Un départ plus loin que ça dans le futur : l'horloge de Windows a reculé, l'effet s'efface. */
+const CLOCK_BACK_MS = 1000;
 /** Flipper tenu : le bas reste allumé ce temps-là après le flip, puis s'éteint même si le bouton reste enfoncé. */
 const FLIPPER_HOLD_MS = 450;
 /** Le même événement reçu deux fois de suite (touche et script) ne rejoue pas l'effet. */
@@ -177,12 +179,20 @@ export function createDofScene(palette: DofScenePalette, intensity = 1): DofScen
   const opposite = complement(palette.primary);
   const contrastPalette = ledFxPalette([opposite, GOLD, WHITE, palette.primary]);
 
+  /**
+   * Âge d'un effet, jamais négatif : l'image est datée avant la lecture des événements, un effet déclenché
+   * une milliseconde plus tard était « né dans le futur » (couleur introuvable, l'image entière perdue).
+   */
+  const ageOf = (a: Active, now: number): number => Math.max(0, now - a.start);
+
   /** Fin du maintien : le relâché, ou pour un flipper au plus tard FLIPPER_HOLD_MS après le flip. */
   function releasedAt(a: Active): number | undefined {
     return a.kind === 'flipper' ? Math.min(a.released ?? Infinity, a.start + FLIPPER_HOLD_MS) : a.released;
   }
 
   function alive(a: Active, now: number): boolean {
+    // Horloge de Windows reculée : l'effet ne reste pas allumé jusqu'à ce qu'elle rattrape son départ.
+    if (a.start - now > CLOCK_BACK_MS) return false;
     const released = releasedAt(a);
     if (a.hold && released === undefined) return now - a.start < MAX_HOLD;
     const end = a.hold ? released! + Math.max(150, LIFE[a.kind] - (released! - a.start)) : a.start + LIFE[a.kind];
@@ -191,7 +201,7 @@ export function createDofScene(palette: DofScenePalette, intensity = 1): DofScen
 
   /** Couleur et force (0..1) d'un effet pour une LED : p hauteur (0 en bas, 1 en haut), x de 0 à 1. */
   function shade(a: Active, p: number, x: number, now: number): [Rgb, number] {
-    const t = now - a.start;
+    const t = ageOf(a, now);
     const fadeOut = (life: number) => clamp01(1 - t / life);
     switch (a.kind) {
       case 'flipper': {
@@ -328,7 +338,7 @@ export function createDofScene(palette: DofScenePalette, intensity = 1): DofScen
       const layers: Uint8Array[] = [];
       for (const a of actives) {
         const fx = FX[a.kind];
-        if (fx && n > 0) layers.push(renderLedFx(fx.id, strip, now - a.start, { palette: fx.contrast ? contrastPalette : fxPalette, brightness: 1, seed: a.seed, durationMs: LIFE[a.kind] }));
+        if (fx && n > 0) layers.push(renderLedFx(fx.id, strip, ageOf(a, now), { palette: fx.contrast ? contrastPalette : fxPalette, brightness: 1, seed: a.seed, durationMs: LIFE[a.kind] }));
       }
       for (let i = 0; i < n; i++) {
         const { x: cx, y } = ledXY(strip, i);

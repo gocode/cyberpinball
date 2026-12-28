@@ -130,6 +130,8 @@ export function windowsRecognizer(scriptDir: string, log: (line: string) => void
         fs.mkdirSync(scriptDir, { recursive: true });
         const script = writeTempPowershellScript('unspike-ocr', OCR_SCRIPT, scriptDir);
         const mine = spawn(powershellExe(), powershellFileArgs(script), { windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
+        // Le programme s'est arrêté pendant une écriture (EPIPE) : l'erreur arrive hors du try, sa fin est traitée par « exit ».
+        mine.stdin.on('error', () => {});
         child = mine;
         try {
           if (mine.pid) os.setPriority(mine.pid, os.constants.priority.PRIORITY_BELOW_NORMAL);

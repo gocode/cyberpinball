@@ -38,7 +38,7 @@ import { printControles, rerunAlone, run, runControles } from './controles.mjs';
 import { fichiersEnEchec, shortReport } from './sortie-tests.mjs';
 import { collectTests } from './verifier.mjs';
 import { runAvantFusion } from './avant-fusion.mjs';
-import { resoudreNotesSupprimees } from './conflit-notes.mjs';
+import { resoudreConflitsSimples } from './conflit-notes.mjs';
 import { installer as installerDependances } from './dependances.mjs';
 import { bloqueesStatus, dropMerge, enqueueMerge, launchTrain, readMergeQueue, readTrainState, refusBrief, refusStatus, readRefus, requestLeger, trainHolder, trainStatus } from './publication-groupee.mjs';
 import { arretStatus, arretTrain, repriseEstimee } from './reparation.mjs';
@@ -121,7 +121,7 @@ async function verifier({ cwd, dir, branche, say }) {
   announce({ branche, etape: 'integration', finPrevue: iso(Date.now() + DUREE_FUSION_MS) }, dir);
   const before = git(['rev-parse', 'HEAD'], cwd);
   const merge = await run('git', ['merge', '--no-edit', BASE], { cwd });
-  if (merge.code !== 0 && !resoudreNotesSupprimees(cwd, { say }).resolu) {
+  if (merge.code !== 0 && !resoudreConflitsSimples(cwd, { say }).resolu) {
     const conflicts = git(['diff', '--name-only', '--diff-filter=U'], cwd);
     say(`Conflit en intégrant ${BASE} :\n${conflicts.split('\n').map((f) => `  - ${f}`).join('\n')}\nRésous, commite (git commit --no-edit), puis relance npm run fusionner.`);
     return false;

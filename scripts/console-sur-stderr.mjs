@@ -18,6 +18,10 @@ import { environnementSansConsole } from './env-tests.mjs';
 import './veille-tests.mjs';
 import { isolerTemp } from './temp-tests.mjs';
 
+// Réglage de la console de gestion, hérité par les sessions qu'elle lance : il garde en mémoire l'état des fichiers, et un
+// test qui modifie un fichier puis le relit échouait selon l'endroit d'où il était lancé (28/12/2026).
+delete process.env.PILOTAGE_SIGNATURES_MS;
+
 // Le dossier temporaire du processus, à lui et vidé à la sortie (scripts/temp-tests.mjs).
 isolerTemp();
 // Sans les réglages de la console de pilotage hérités par le processus (scripts/env-tests.mjs).

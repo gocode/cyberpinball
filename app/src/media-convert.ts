@@ -334,7 +334,7 @@ export function createConverter() {
   }
 
   function page(): Promise<WebContentsView> {
-    if (view && !view.webContents.isDestroyed()) return Promise.resolve(view);
+    if (view && view.webContents?.isDestroyed() === false) return Promise.resolve(view);
     loading ??= (async () => {
       const s = session.fromPartition(PARTITION);
       if (!s.protocol.isProtocolHandled('https')) s.protocol.handle('https', handle);
@@ -344,14 +344,14 @@ export function createConverter() {
       v.webContents.once('destroyed', () => hiddenViews.delete(v));
       v.webContents.once('render-process-gone', () => {
         if (view === v) view = undefined;
-        if (!v.webContents.isDestroyed()) v.webContents.close();
+        if (v.webContents?.isDestroyed() === false) v.webContents.close();
       });
       v.webContents.setAudioMuted(true);
       v.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
       try {
         await v.webContents.loadURL(`${ORIGIN}/`);
       } catch (error) {
-        if (!v.webContents.isDestroyed()) v.webContents.close();
+        if (v.webContents?.isDestroyed() === false) v.webContents.close();
         throw error;
       }
       view = v;
@@ -371,7 +371,7 @@ export function createConverter() {
           // Le minuteur de la page ne peut pas tourner si son rendu est figé. Ne pas réutiliser
           // cette page, ni laisser les conversions suivantes s'accumuler derrière elle.
           if (view === v) view = undefined;
-          if (!v.webContents.isDestroyed()) v.webContents.close();
+          if (v.webContents?.isDestroyed() === false) v.webContents.close();
         }, TIMEOUT_MS))),
       ]);
     } finally {

@@ -15,6 +15,17 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.89 · 2026-12-28
+
+- Tables à afficheurs à segments : ton record personnel ne garde plus un faux score déjà retiré de ton journal (par exemple 2 000 000 sur Canasta 86). Au premier démarrage, il reprend ton meilleur score encore enregistré, même si ta borne avait déjà fait le premier nettoyage.
+- Sur ces mêmes tables, un nombre que la table montre au repos sur plusieurs afficheurs n'est plus pris pour une partie, même quand un autre afficheur reste à zéro.
+- Effets LED en partie : l'animation du début de partie pouvait faire tomber une image des LED et envoyer un rapport d'erreur ; ce n'est plus le cas.
+- Écrans : un écran qui s'éteint ou se rallume pendant que Cyber Pinball lit la liste des écrans ne provoque plus d'erreur.
+- Son : le volume de la table et celui de chaque sortie se règlent de nouveau en direct pendant la partie ; depuis l'essai 49, ils n'étaient pris en compte qu'à la partie suivante.
+- Casque VR et lecture du score des tables UnSpike : un programme d'aide qui s'arrête tout seul ne provoque plus d'erreur.
+- Médias des sites et musiques des tables : un dossier temporaire encore tenu par Windows (antivirus) ne fait plus échouer le téléchargement ou l'enregistrement.
+- Réglages : une lecture que Windows refuse un court instant est refaite au lieu de provoquer une erreur.
+
 ### 0.3.1-essai.84 · 2026-12-28
 
 - DOFLinx (Pinball FX, Midnight, FX3) : un DOF 32 bits présent dans Windows ne provoque plus l'erreur .NET "Impossible de charger le fichier ou l'assembly DirectOutput.dll". Cyber Pinball lance DOFLinx avec sa propre copie de DOF, sans toucher à la tienne ni à VPX.

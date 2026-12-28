@@ -9,12 +9,17 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import {
   createPlayerKey,
+  emptyLevels,
   emptyRankings,
   FAKE_PURGE_BACKUP,
+  FAKE_PURGE_FILE,
+  levelsDir,
+  loadLevels,
   loadRankings,
   loadScoreJournal,
   mergeRankings,
   purgeSegmentFakes,
+  saveLevels,
   saveScoreJournal,
   scoreJournalFile,
   signScore,
@@ -26,7 +31,8 @@ const NOW = new Date('2026-12-27T12:00:00Z');
 const game = (at: string, scores: number[], how: PlayedScore['how'] = 'rom'): PlayedScore[] => scores.map((score, i) => ({ at, score, how, ...(scores.length > 1 ? { player: i + 1, of: scores.length } : {}) }));
 const tables = ['Segments/Segments.vpx', 'Memoire/Memoire.vpx'].map((id) => ({ id }) as TableEntry);
 const [SEG, MEM] = tables.map((t) => t.id) as [string, string];
-const purge = (dataDir: string) => purgeSegmentFakes({ dataDir, tables, isSegment: (t) => t.id === SEG, now: NOW, log: () => {} });
+const run = (dataDir: string) => purgeSegmentFakes({ dataDir, tables, isSegment: (t) => t.id === SEG, keyOf: (t) => `cle:${t.id}`, now: NOW, log: () => {} });
+const purge = (dataDir: string) => run(dataDir).lines;
 
 test('journal : seul le même nombre chez trois joueurs ou plus, sur une table aux afficheurs, est retiré', () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-purge-'));
@@ -58,8 +64,47 @@ test('journal : seul le même nombre chez trois joueurs ou plus, sur une table a
 test('journal : sans aucune table (disque absent), la purge attend le prochain démarrage', () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-purge-'));
   saveScoreJournal(scoreJournalFile(dataDir), { v: 1, tables: { [SEG]: game('2026-12-20T20:00:00.000Z', [9, 9, 9, 9]) } });
-  assert.equal(purgeSegmentFakes({ dataDir, tables: [], isSegment: () => true, now: NOW, log: () => {} }), 0);
+  assert.equal(purgeSegmentFakes({ dataDir, tables: [], isSegment: () => true, keyOf: (t) => t.id, now: NOW, log: () => {} }).lines, 0);
   assert.equal(purge(dataDir), 4);
+  fs.rmSync(dataDir, { recursive: true, force: true });
+});
+
+test('record personnel : le faux nombre cède la place au meilleur vrai score, même sur une borne déjà purgée', () => {
+  const fake = game('2026-12-22T21:45:39.353Z', [2_000_000, 2_000_000, 2_000_000, 2_000_000]);
+  const real = game('2026-12-23T08:33:37.033Z', [1_017_610]);
+  const bests = { [`cle:${SEG}`]: 2_000_000, [`cle:${MEM}`]: 2_000_000 };
+  for (const already of [false, true]) {
+    const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-purge-'));
+    const other = path.join(dataDir, 'profils', 'invite01');
+    const file = scoreJournalFile(dataDir);
+    if (already) {
+      // Ce que la 0.3.1-essai.77 a laissé : journal propre, copie d'avant, marque de la première purge.
+      saveScoreJournal(file, { v: 1, tables: { [SEG]: real } });
+      saveScoreJournal(`${file}${FAKE_PURGE_BACKUP}`, { v: 1, tables: { [SEG]: [...real, ...fake] } });
+      fs.writeFileSync(path.join(dataDir, FAKE_PURGE_FILE), JSON.stringify({ v: 1, removed: 4 }));
+    } else saveScoreJournal(file, { v: 1, tables: { [SEG]: [...real, ...fake] } });
+    saveScoreJournal(scoreJournalFile(other), { v: 1, tables: {} });
+    saveLevels(levelsDir(dataDir), { ...emptyLevels(), xp: 10_051, bests });
+    saveLevels(levelsDir(other), { ...emptyLevels(), bests: { [`cle:${SEG}`]: 2_000_000 } });
+
+    assert.deepEqual(run(dataDir), { lines: already ? 0 : 4, bests: 2 });
+    const level = loadLevels(levelsDir(dataDir)).state;
+    assert.deepEqual(level.bests, { [`cle:${SEG}`]: 1_017_610, [`cle:${MEM}`]: 2_000_000 }, 'l’autre table garde le sien');
+    assert.equal(level.xp, 10_051, 'l’XP ne bouge pas');
+    assert.deepEqual(loadLevels(levelsDir(other)).state.bests, {}, 'sans vrai score, plus de record');
+
+    saveLevels(levelsDir(dataDir), { ...level, bests });
+    assert.deepEqual(run(dataDir), { lines: 0, bests: 0 }, 'une seule fois');
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
+});
+
+test('record personnel : un vrai record au-dessus du faux nombre ne bouge pas', () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-purge-'));
+  saveScoreJournal(scoreJournalFile(dataDir), { v: 1, tables: { [SEG]: game('2026-12-22T21:45:39.353Z', [2_000_000, 2_000_000, 2_000_000]) } });
+  saveLevels(levelsDir(dataDir), { ...emptyLevels(), bests: { [`cle:${SEG}`]: 2_345_670 } });
+  assert.deepEqual(run(dataDir), { lines: 3, bests: 0 });
+  assert.equal(loadLevels(levelsDir(dataDir)).state.bests[`cle:${SEG}`], 2_345_670);
   fs.rmSync(dataDir, { recursive: true, force: true });
 });
 

@@ -4,7 +4,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { renameWithRetry, writeFileAtomic } from './atomicwrite';
+import { readTextWithRetry, renameWithRetry, writeFileAtomic } from './atomicwrite';
 import {
   activeConfiguration,
   addConfiguration,
@@ -229,7 +229,7 @@ export function forgetOwnedMemory(home: string, iniPath: string): void {
  * Tout fichier JSON qu'un humain ou un autre outil peut écrire passe par ici.
  */
 export function readJsonFile(file: string): unknown {
-  return JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, ''));
+  return JSON.parse(readTextWithRetry(file).replace(/^﻿/, ''));
 }
 
 /**

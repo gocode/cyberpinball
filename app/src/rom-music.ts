@@ -24,6 +24,7 @@ import {
   layoutOf,
   loadedRoms,
   noteRomAudio,
+  removeWorkFolder,
   prepareRomScratch,
   readRomAudioState,
   readVpxScript,
@@ -315,7 +316,7 @@ export class RomMusic {
     } catch (error) {
       this.note(rom, { result: 'failed', detail: (error as Error).message.split('\n')[0] });
     } finally {
-      fs.rmSync(scratch, { recursive: true, force: true });
+      await removeWorkFolder(scratch);
       this.current = undefined;
       this.opts.onChange(recorded);
     }

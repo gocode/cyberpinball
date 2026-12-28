@@ -140,6 +140,19 @@ export function uniformScore(vals: readonly (number | null | undefined)[]): numb
   return first > 0 && shown.every((v) => v === first) ? first : undefined;
 }
 
+/** Chiffres significatifs (sans les zéros de fin) qu'un premier coup ne donne pas : 10 000 ou 2 500 se marquent d'un coup, 1 017 610 non. */
+const LEAP_MIN_DIGITS = 4;
+const leapNumber = (v: number): boolean => String(v).replace(/0+$/, '').length >= LEAP_MIN_DIGITS;
+
+/**
+ * Le nombre d'attente de la ROM recopié sur une partie des afficheurs (rapport p8Fz65tjW6, Canasta 86, 8 s après le
+ * chargement : 1017610/0/0/0 puis 1017610/0/1017610) : un afficheur passe d'un coup de zéro au nombre exact d'un autre,
+ * sans être monté. Un joueur ne fait pas ça. Rend ce nombre, sinon undefined.
+ */
+function copiedNumber(vals: readonly (number | null)[], held: readonly (number | undefined)[]): number | undefined {
+  return vals.find((v, i): v is number => v !== null && leapNumber(v) && !held[i] && vals.some((w, j) => j !== i && w === v)) ?? undefined;
+}
+
 /**
  * Lecture des afficheurs, de seconde en seconde : un échantillon par lecture pour le suivi des parties
  * (gametracker.ts). Un nombre n'est retenu qu'après deux lectures identiques de suite : un afficheur multiplexé que
@@ -157,6 +170,8 @@ export class SegScoreReader {
   private held: (number | undefined)[] = [];
   /** Scores d'avant la remise à zéro (ou d'avant la partie) : revoir les mêmes n'est pas une partie. */
   private before: number[] = [];
+  /** Afficheurs passés d'un coup de zéro à leur nombre, sans être montés depuis. */
+  private leapt: boolean[] = [];
   private armed = false;
   private inGame = false;
   private lastActivity = 0;
@@ -194,7 +209,25 @@ export class SegScoreReader {
     // Une lecture où tous les afficheurs montrent le même nombre n'est pas une lecture de score : ni base, ni départ de
     // partie, ni score tenu. Le temps passe quand même (fin de partie au silence).
     const same = uniformScore(vals);
-    if (same !== undefined) {
+    const copied = same === undefined && !warm && (this.inGame || this.armed) ? copiedNumber(vals, this.held) : undefined;
+    const rejected = (reason: string, value: number) => ({ reason, value, masks: blocks.map((b) => ({ id: b.id, masks: b.masks })) });
+    // Aucun point n'est monté depuis la remise à zéro : ce n'était pas une partie, c'est l'attente. Un vrai score, lui,
+    // reste tenu, et seule la copie est écartée (plus bas).
+    if (copied !== undefined && this.held.every((h, i) => !h || this.leapt[i])) {
+      vals.forEach((v, i) => {
+        if (v !== null) this.held[i] = v;
+      });
+      this.before = this.held.map((v) => v ?? 0);
+      this.leapt = [];
+      this.inGame = false;
+      this.armed = false;
+      return {
+        sample: { at, inGame: false, ball: 0, scores: this.before, void: true },
+        shown: raw,
+        rejected: rejected('nombre d’attente recopié sur plusieurs afficheurs, partie annulée', copied), // i18n-ignore : journal
+      };
+    }
+    if (same !== undefined || copied !== undefined) {
       if (this.inGame && at - this.lastActivity > this.idleMs) {
         this.inGame = false;
         this.armed = false;
@@ -203,7 +236,7 @@ export class SegScoreReader {
       return {
         sample: { at, inGame: this.inGame && !warm, ball: 0, scores: this.held.map((v) => v ?? 0) },
         shown: raw,
-        rejected: { reason: `même nombre sur les ${vals.length} afficheurs`, value: same, masks: blocks.map((b) => ({ id: b.id, masks: b.masks })) }, // i18n-ignore : journal
+        rejected: same !== undefined ? rejected(`même nombre sur les ${vals.length} afficheurs`, same) : rejected('nombre d’un joueur recopié sur un autre afficheur', copied!), // i18n-ignore : journal
       };
     }
 
@@ -221,7 +254,9 @@ export class SegScoreReader {
       });
       this.before = this.held.map((v) => v ?? 0);
       this.armed = total(this.held) === 0;
+      this.leapt = [];
     } else if (reset) {
+      this.leapt = [];
       this.before = this.held.map((v) => v ?? 0);
       this.held = vals.map(() => 0);
       this.armed = true;
@@ -229,7 +264,9 @@ export class SegScoreReader {
     } else {
       const beforeHeld = [...this.held];
       vals.forEach((v, i) => {
-        if (v !== null) this.held[i] = v;
+        if (v === null || v === this.held[i]) return;
+        this.leapt[i] = !this.held[i];
+        this.held[i] = v;
       });
       if (this.inGame) {
         if (changed) this.lastActivity = at;
@@ -257,6 +294,7 @@ export class SegScoreReader {
     this.pending = new Array<{ v: number | null } | undefined>(count).fill(undefined);
     this.held = new Array<number | undefined>(count).fill(undefined);
     this.before = new Array<number>(count).fill(0);
+    this.leapt = [];
     this.armed = false;
     this.inGame = false;
     this.firstAt = undefined;

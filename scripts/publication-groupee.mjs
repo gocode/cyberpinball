@@ -78,7 +78,7 @@ import { versionOnlyDiff } from './compilation-faite.mjs';
 import { NIVEAU_CIBLE, PORTE, PORTE_CERTIFIEE, SANS_TESTS_RAPIDES, placeGardee } from './avant-fusion.mjs';
 import { shortReport } from './sortie-tests.mjs';
 import { githubToken } from './jeton-github.mjs';
-import { resoudreNotesSupprimees } from './conflit-notes.mjs';
+import { resoudreConflitsSimples } from './conflit-notes.mjs';
 import { arretStatus, arretTrain, marquerFusionnees, reagirAuRouge, surVert } from './reparation.mjs';
 import { creerVeille } from './veille-train.mjs';
 
@@ -327,8 +327,9 @@ export function mergeQueued(cwd, entries, say = console.log) {
     let r = gitRun(['merge', '--ff-only', entry.head], cwd);
     if (r.status !== 0) {
       r = gitRun(['merge', '--no-ff', '--no-edit', '-m', `Merge branch '${entry.branche}' into ${BASE}`, entry.head], cwd);
-      // Une note changements/*.md supprimée par une publication et retouchée par la branche : résolue seule (27/11/2026).
-      if (r.status !== 0 && resoudreNotesSupprimees(cwd, { say }).resolu) r = { status: 0 };
+      // Une note changements/*.md supprimée par une publication et retouchée par la branche (27/11/2026), ou un document .md
+      // complété des deux côtés au même endroit (28/12/2026) : résolus seuls.
+      if (r.status !== 0 && resoudreConflitsSimples(cwd, { say }).resolu) r = { status: 0 };
       if (r.status !== 0) {
         const fichiers = git(['diff', '--name-only', '--diff-filter=U'], cwd).split('\n').filter(Boolean);
         const message = `${r.stdout}${r.stderr}`.trim().slice(0, 800);

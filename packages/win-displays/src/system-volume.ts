@@ -476,11 +476,11 @@ const IID_ICHANNEL_AUDIO_VOLUME = '1C158861-B533-4B30-B1CF-E853E51C59B8';
 const CHANNEL_GET_COUNT = 3;
 const CHANNEL_SET_VOLUME = 4;
 const CHANNEL_GET_VOLUME = 6;
-let channelProtos: { count: koffi.TypeObject; set: koffi.TypeObject; get: koffi.TypeObject } | undefined;
+let channelProtos: { set: koffi.TypeObject; get: koffi.TypeObject } | undefined;
 
+/** Le compte des canaux partage le prototype de loadApi : koffi refuse deux types du même nom. */
 function channelApi() {
   channelProtos ??= {
-    count: koffi.proto('int32_t __stdcall CP_GetChannelCount(void *self, _Out_ uint32_t *count)'),
     set: koffi.proto('int32_t __stdcall CP_SetChannelVolume(void *self, uint32_t index, float level, void *context)'),
     get: koffi.proto('int32_t __stdcall CP_GetChannelVolume(void *self, uint32_t index, _Out_ float *level)'),
   };
@@ -493,7 +493,7 @@ function withChannelVolume(w: Api, session: unknown, use: (channel: unknown, cou
   if (call(session, QUERY_INTERFACE, w.proto.queryInterface, guid(IID_ICHANNEL_AUDIO_VOLUME), channel) < 0 || !channel[0]) return;
   try {
     const count = [0];
-    if (call(channel[0], CHANNEL_GET_COUNT, channelApi().count, count) < 0) return;
+    if (call(channel[0], CHANNEL_GET_COUNT, w.proto.channelCount, count) < 0) return;
     use(channel[0], count[0]!);
   } finally {
     call(channel[0], RELEASE, w.proto.release);

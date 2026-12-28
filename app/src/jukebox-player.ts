@@ -863,7 +863,7 @@ export function createJukeboxPlayer(host: JukeboxPlayerHost) {
     win.on('closed', () => {
       if (online?.view === view) closeOnline();
       // Vue déjà fermée (lecture arrêtée avant la fenêtre) : son webContents n'existe plus.
-      else if (view.webContents && !view.webContents.isDestroyed()) view.webContents.close();
+      else if (view.webContents?.isDestroyed() === false) view.webContents.close();
     });
     const contents = view.webContents;
     contents.setWindowOpenHandler(() => ({ action: 'deny' }));
@@ -897,12 +897,12 @@ export function createJukeboxPlayer(host: JukeboxPlayerHost) {
       // Fenêtre déjà fermée.
     }
     // La vue retirée ne se détruit pas d'elle-même (Electron) : sa page et son son s'arrêtent ici.
-    if (!view.webContents.isDestroyed()) view.webContents.close();
+    if (view.webContents?.isDestroyed() === false) view.webContents.close();
   }
 
   async function onlineScript(code: string): Promise<unknown> {
     const o = online;
-    if (!o || o.view.webContents.isDestroyed()) return undefined;
+    if (!o || o.view.webContents?.isDestroyed() !== false) return undefined;
     return o.view.webContents.executeJavaScript(code).catch(() => undefined);
   }
 
@@ -1026,7 +1026,7 @@ export function createJukeboxPlayer(host: JukeboxPlayerHost) {
 
   function previewScript(code: string): Promise<unknown> {
     const p = preview;
-    if (!p || p.view.webContents.isDestroyed()) return Promise.resolve(undefined);
+    if (!p || p.view.webContents?.isDestroyed() !== false) return Promise.resolve(undefined);
     return p.view.webContents.executeJavaScript(code).catch(() => undefined);
   }
 
@@ -1095,7 +1095,7 @@ export function createJukeboxPlayer(host: JukeboxPlayerHost) {
       } catch {
         // Fenêtre déjà fermée.
       }
-      if (!p.view.webContents.isDestroyed()) p.view.webContents.close();
+      if (p.view.webContents?.isDestroyed() === false) p.view.webContents.close();
     }
     if (resume && resumeAfterPreview) {
       resumeAfterPreview = false;
@@ -1348,7 +1348,7 @@ export function createJukeboxPlayer(host: JukeboxPlayerHost) {
     }),
     /** Capture de la vue du lecteur YouTube (elle n'est pas dans celle de sa fenêtre). */
     onlineCapture: async (): Promise<Buffer | undefined> => {
-      if (!online || online.view.webContents.isDestroyed()) return undefined;
+      if (!online || online.view.webContents?.isDestroyed() !== false) return undefined;
       const view = online.view;
       const b = view.getBounds();
       // Clip masqué (vue réduite à rien, placeView) : rien à l'écran, rien à capturer ; le compositeur
@@ -1359,7 +1359,7 @@ export function createJukeboxPlayer(host: JukeboxPlayerHost) {
         try {
           image = await view.webContents.capturePage();
         } catch (error) {
-          if (attempt >= 3 || view.webContents.isDestroyed()) {
+          if (attempt >= 3 || view.webContents?.isDestroyed() !== false) {
             host.log(`Juke-box : vue en ligne pas capturée (${(error as Error).message}).`); // i18n-ignore : journal
             return undefined;
           }

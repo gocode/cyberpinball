@@ -222,7 +222,51 @@ test('quatre afficheurs à 2000000 pendant 10 s : aucun score, et les masques br
   }
 });
 
-test('1017610 / 0 / 1017610 : un vrai score, deux joueurs qui n\'ont pas le même', () => {
+test('nombre d\'attente recopié sur une partie des afficheurs (Canasta 86, 8 s après le chargement) : pas une partie', () => {
+  const load = [...twice(0, [0, 0, 0, 0]), ...twice(7000, [0, 0, 0, 0])];
+  const { tracker, reads } = playWide([
+    ...load,
+    ...twice(8000, [1_017_610, 0, 0, 0]),
+    ...twice(10000, [1_017_610, 0, 1_017_610, 0]),
+    ...twice(14000, [0, 0, 0, 0]),
+    ...twice(16000, [1_017_610, 0, 0, 0]),
+  ], { warmupMs: 6000 });
+  assert.deepEqual(tracker.games(), []);
+  assert.equal(reads.find((r) => r.rejected)?.rejected?.value, 1_017_610);
+  // Les deux d'un coup, puis une vraie partie : elle seule est gardée.
+  const next = playWide([
+    ...load,
+    ...twice(8000, [1_017_610, 0, 1_017_610, 0]),
+    ...twice(12000, [0, 0, 0, 0]),
+    ...twice(15000, [310, 0, 0, 0]),
+    ...twice(20000, [48_210, 0, 0, 0]),
+  ], { warmupMs: 6000 });
+  assert.deepEqual(next.tracker.games().map((g) => g.scores), [[48_210]]);
+});
+
+test('le score d\'une vraie partie recopié sur un autre afficheur : la partie reste, la copie ne compte pas', () => {
+  const { tracker } = playWide([
+    ...twice(0, [null, null, null]),
+    ...twice(3000, [0, 0, 0]),
+    ...twice(6000, [310, 0, 0]),
+    ...twice(9000, [1_017_610, 0, 0]),
+    ...twice(12000, [1_017_610, 0, 1_017_610]),
+  ]);
+  assert.deepEqual(tracker.games().map((g) => g.scores), [[1_017_610]]);
+});
+
+test('deux joueurs au même premier coup (10 000) : une vraie partie', () => {
+  const { tracker } = playWide([
+    ...twice(0, [null, null, null]),
+    ...twice(3000, [0, 0, 0]),
+    ...twice(6000, [10_000, 0, 0]),
+    ...twice(9000, [10_000, 10_000, 0]),
+    ...twice(12000, [10_000, 35_000, 0]),
+  ]);
+  assert.deepEqual(tracker.games().map((g) => g.scores), [[10_000, 35_000]]);
+});
+
+test('1017610 / 0 / 1017610 après des points montés : deux joueurs à égalité, gardés', () => {
   const { tracker } = playWide([
     ...twice(0, [null, null, null]),
     ...twice(3000, [0, 0, 0]),

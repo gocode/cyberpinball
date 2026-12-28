@@ -588,7 +588,8 @@ export function createGrilleScene(palette: DofScenePalette, options: GrilleScene
       for (const a of actives) if (a.kind === kind && a.side === side && HOLDS.has(kind) && a.released === undefined) a.released = now;
     },
     render(side, grid, now) {
-      actives = actives.filter((a) => now < end(a));
+      // Horloge de Windows reculée : un effet né plus d'une seconde dans le futur s'efface au lieu de rester allumé.
+      actives = actives.filter((a) => now < end(a) && a.start - now <= 1000);
       const leds = layout(grid);
       const out = new Uint8Array(leds.length * 3);
       const mirrored = side === 'right';
@@ -609,7 +610,7 @@ export function createGrilleScene(palette: DofScenePalette, options: GrilleScene
         for (const a of actives) {
           const k = applies(a, side) * a.power;
           if (k <= 0) continue;
-          const [col, f] = shade(a, led, now - a.start, mirrored);
+          const [col, f] = shade(a, led, Math.max(0, now - a.start), mirrored);
           const w = clamp01(f) * k;
           if (w <= 0.002) continue;
           const m = Math.max(col[0], col[1], col[2]) / 255;

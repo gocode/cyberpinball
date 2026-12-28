@@ -6,6 +6,7 @@
 // facile à vérifier contre la documentation.
 
 import * as koffi from 'koffi';
+import { readSettling } from './lecture-stable';
 import { desktopBounds, edidMaxRefresh, parseEdid, t, type Connection, type EdidInfo, type ObservedDisplay, type Rotation } from '@cyberpinball/core';
 import { displayRefresh, displayResolution } from './orientation';
 import { monitorContainerId } from './audio';
@@ -81,6 +82,11 @@ interface Luid {
 /** Liste les écrans actifs, triés de gauche à droite puis de haut en bas. */
 export function probeDisplays(): ObservedDisplay[] {
   if (process.platform !== 'win32') throw new Error(t('La détection des écrans ne fonctionne que sous Windows pour le moment.'));
+  return readSettling((strict) => readDisplays(strict));
+}
+
+/** Une lecture des écrans. `strict` : un écran que Windows ne sait plus nommer la fait échouer, pour la refaire ; sinon il reste sans nom. */
+function readDisplays(strict: boolean): ObservedDisplay[] {
   const w = loadApi();
   const { paths, modes, pathCount } = queryActivePaths(w);
   const displays: ObservedDisplay[] = [];
@@ -109,7 +115,7 @@ export function probeDisplays(): ObservedDisplay[] {
     // Écran tourné d'un quart de tour : certains pilotes laissent à la source sa définition d'avant
     // rotation (displaygeometry.ts) ; la taille de l'image vient du mode en cours.
     const bounds = desktopBounds(source, displayResolution(gdiName));
-    const target = getTargetName(w, targetAdapter, targetId);
+    const target = strict ? getTargetName(w, targetAdapter, targetId) : targetNameOrNone(w, targetAdapter, targetId);
     displays.push({
       gdiName,
       friendlyName: target.friendlyName,
@@ -232,6 +238,15 @@ function getTargetName(w: Api, adapter: Luid, id: number) {
   };
 }
 
+/** Le nom de l'écran, vide quand Windows ne le donne pas (écran en train de s'éteindre, code 31). */
+function targetNameOrNone(w: Api, adapter: Luid, id: number): { friendlyName: string; devicePath: string } {
+  try {
+    return getTargetName(w, adapter, id);
+  } catch {
+    return { friendlyName: '', devicePath: '' };
+  }
+}
+
 /** Même appel que SDL quand le nom convivial est vide : le premier moniteur rattaché à la source. */
 function getMonitorDescription(w: Api, gdiName: string): string | undefined {
   const buf = Buffer.alloc(DISPLAY_DEVICE_SIZE);
@@ -307,6 +322,7 @@ function check(rc: number, what: string): void {
   if (rc !== 0) throw new Error(`${what} a échoué (code Win32 ${rc}).`); // i18n-ignore : erreur technique d'un appel Win32
 }
 export * from './windows';
+export * from './lecture-stable';
 export * from './thumbnails';
 export { captureRegion, captureScreen, isBlank, type CapturedFrame } from './capture';
 export * from './orientation';

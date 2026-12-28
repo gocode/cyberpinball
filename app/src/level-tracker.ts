@@ -92,6 +92,8 @@ export interface LevelTracker {
   facts(): BadgeFacts;
   /** Au démarrage : niveau de départ (une fois), badges, semaines à verser. */
   start(): void;
+  /** Le fichier a été réécrit à côté (faux records retirés, segscore-purge.ts) : relu. */
+  reload(): void;
   /** Une partie finie : ce qu'elle a rapporté (l'écran de retour, game-return.ts) ; undefined : rien ne compte (invité, essai). */
   gameEnded(f: GameFacts): GameReport | undefined;
   liveFinished(entry: HistoryGame): void;
@@ -346,6 +348,9 @@ export function createLevelTracker(host: LevelTrackerHost): LevelTracker {
     view: () => ({ ...levelOf(state.xp), ...(gain && Date.now() - gain.at < GAIN_SHOWN_MS ? { gain } : {}) }),
     facts,
     start,
+    reload() {
+      if (!frozen) state = loadLevels(dir, now()).state;
+    },
     gameEnded(f) {
       if (frozen || !host.active()) return undefined;
       const previous = state.bests[tableKey(f.table)];

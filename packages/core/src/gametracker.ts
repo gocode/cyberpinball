@@ -30,6 +30,8 @@ export interface GameSample {
   /** Joueurs de la partie et joueur en cours (1 à 4), quand la carte de la ROM les dit ; absents sinon. */
   players?: number;
   player?: number;
+  /** Ce qui passait pour une partie n'en était pas une (segscore.ts, nombre d'attente de la ROM) : la partie en cours est oubliée. */
+  void?: boolean;
 }
 
 export interface TrackedGame {
@@ -64,6 +66,12 @@ export class GameTracker {
     const s: GameSample = { ...sample, scores: sample.scores.map((v) => (isScore(v) ? v : 0)) };
     let ended: TrackedGame | undefined;
     const total = (g: readonly number[]) => g.reduce((a, b) => a + b, 0);
+    if (s.void) {
+      this.current = undefined;
+      this.idleSince = undefined;
+      this.shown = s.scores;
+      return undefined;
+    }
     if (s.inGame) {
       this.idleSince = undefined;
       const c = this.current;

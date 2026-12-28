@@ -29,6 +29,7 @@ import {
   b2sBackglassesBeside,
   checkSiteSearch,
   partSearchUrl,
+  removeWorkFolder,
   siteQuery,
   type NeedKind,
   formatTransfer,
@@ -384,11 +385,11 @@ export function createMediaSites(ctx: MediaSitesContext) {
   async function run(job: SiteJob): Promise<void> {
     const dir = root();
     const source = sourceSite(job.hit.site)!;
-    const fail = (error: string, extra: Partial<SiteJob> = {}) => {
+    const fail = async (error: string, extra: Partial<SiteJob> = {}): Promise<void> => {
       // Retiré par l'utilisateur : il quitte la file, rien n'est gardé.
       if (job.cancelled) {
         jobs.delete(job.key);
-        if (dir) fs.rmSync(folder, { recursive: true, force: true });
+        if (dir) await removeWorkFolder(folder);
       } else {
         Object.assign(job, { state: 'failed', error, seconds: undefined }, extra);
         console.log(`Médias des sites : ${mediaSite(job.hit.site).name}, « ${job.hit.title} » non reçu (${error}).`); // i18n-ignore : journal
@@ -417,7 +418,7 @@ export function createMediaSites(ctx: MediaSitesContext) {
       info: true,
     });
     const incoming = path.join(folder, 'recu');
-    fs.rmSync(folder, { recursive: true, force: true });
+    await removeWorkFolder(folder);
     let resolveDone!: (r: { file: string } | { error: string }) => void;
     const done = new Promise<{ file: string } | { error: string }>((r) => (resolveDone = r));
     /** Le fichier a commencé d'arriver (vue cachée ou page affichée). */
@@ -500,7 +501,7 @@ export function createMediaSites(ctx: MediaSitesContext) {
     ]);
     if (watch) clearInterval(watch);
     if ('error' in got) {
-      fs.rmSync(folder, { recursive: true, force: true });
+      await removeWorkFolder(folder);
       return fail(got.error);
     }
     await complete(job, got.file, folder);
@@ -516,7 +517,7 @@ export function createMediaSites(ctx: MediaSitesContext) {
     job.state = 'unpacking';
     ctx.changed();
     const files = path.join(folder, 'fichiers');
-    fs.rmSync(files, { recursive: true, force: true });
+    await removeWorkFolder(files);
     try {
       if (await unpackArchive(file, files)) fs.rmSync(file, { force: true });
       else {
@@ -530,7 +531,7 @@ export function createMediaSites(ctx: MediaSitesContext) {
         }),
       );
     }
-    fs.rmSync(incoming, { recursive: true, force: true });
+    await removeWorkFolder(incoming);
     const offered = hitTypes(job.hit);
     // Un .directb2s demandé pour le fronton (base VPS, 17/11/2026) : son image, posée à côté, est
     // le média ; le fichier lui-même n'en est pas un.
@@ -724,7 +725,7 @@ export function createMediaSites(ctx: MediaSitesContext) {
     const key = `web:${stamp.getTime().toString(36)}${(webCount++).toString(36)}`;
     const files = path.join(web, key.slice(4), 'fichiers');
     const base: Omit<WebReceipt, 'files'> = { key, table: request.table, type: request.type, url: urls[0] ?? '', filename, date: stamp.toISOString(), ...(windows ? { windows: true } : {}) };
-    fs.rmSync(files, { recursive: true, force: true });
+    await removeWorkFolder(files);
     try {
       if (await unpackArchive(file, files)) fs.rmSync(file, { force: true });
       else {
@@ -734,7 +735,7 @@ export function createMediaSites(ctx: MediaSitesContext) {
       }
     } catch (error) {
       fs.rmSync(file, { force: true });
-      fs.rmSync(path.dirname(files), { recursive: true, force: true });
+      await removeWorkFolder(path.dirname(files));
       const receipt: WebReceipt = { ...base, files: [], refused: [{ name: filename, reason: tLater('archive illisible ({error})', { error: (error as Error).message.split('\n')[0]! }) }] };
       for (const listener of webListeners) listener(receipt);
       return ctx.changed();
@@ -763,7 +764,7 @@ export function createMediaSites(ctx: MediaSitesContext) {
     if (receipt.files.length || receipt.convert!.length) {
       loadWeb().push(receipt);
       saveWeb();
-    } else fs.rmSync(path.dirname(files), { recursive: true, force: true });
+    } else await removeWorkFolder(path.dirname(files));
     for (const listener of webListeners) listener(receipt);
     ctx.changed();
   }
