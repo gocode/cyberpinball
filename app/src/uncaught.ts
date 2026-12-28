@@ -16,7 +16,7 @@
 import { createHash } from 'node:crypto';
 import * as path from 'node:path';
 import { app, BrowserWindow, crashReporter, type WebContents } from 'electron';
-import { appendErrorLog, errorLogEntry, errorLogFile, incidentLogEntry, mayReviveWindow, newCrashReports, type ErrorLogKind } from '@cyberpinball/core';
+import { appendErrorLog, errorLogEntry, errorLogFile, incidentLogEntry, mayReviveWindow, newCrashReports, crashDumpSignature, readCrashDump, type ErrorLogKind } from '@cyberpinball/core';
 import { isQuitting } from './app-lifetime';
 
 /**
@@ -196,8 +196,12 @@ export function journalNativeCrashes(dataDir: string): void {
   const logs = path.join(dataDir, 'logs');
   try {
     for (const report of newCrashReports(path.join(app.getPath('crashDumps'), 'reports'), path.join(logs, 'plantages-vus.txt'))) {
-      write(errorLogFile(logs), incidentLogEntry(`Plantage natif de Cyber Pinball ou d’un de ses processus le ${report.at.toISOString()} ; rapport : ${report.file}`, undefined, new Date(), 'crash')); // i18n-ignore : journal
-      appCrash({ code: 'native', detail: '', about: `Plantage natif de Cyber Pinball le ${report.at.toISOString()}` }); // i18n-ignore : lu par l'équipe
+      // Quel processus, quel module : sans cela, un rapport ne se rattache à aucune cause (minidump.ts).
+      const dump = readCrashDump(report.file);
+      const place = crashDumpSignature(dump);
+      const where = `${place ? ` ; ${place}` : ''}${dump?.version ? ` ; version ${dump.version}` : ''}`;
+      write(errorLogFile(logs), incidentLogEntry(`Plantage natif de Cyber Pinball ou d’un de ses processus le ${report.at.toISOString()}${where} ; rapport : ${report.file}`, undefined, new Date(), 'crash')); // i18n-ignore : journal
+      appCrash({ code: 'native', detail: place, about: `Plantage natif de Cyber Pinball le ${report.at.toISOString()}${where}` }); // i18n-ignore : lu par l'équipe
     }
   } catch (error) {
     console.warn(`Rapports de plantage illisibles : ${(error as Error).message}`); // i18n-ignore : journal

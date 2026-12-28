@@ -382,7 +382,7 @@ test('knocker : records lus avant la partie et au retour, sonné seulement si un
   assert.match(play, /const played = double\?\.table \?\? table;/);
   // Le double relit son tableau : VPReg.stg, ou la mémoire de la ROM d'après sa carte (table-double.ts).
   assert.match(play, /const recordsAfter = sternRecords \? sternRecords\.read\(\) : double \? double\.records\(\) : readTableRecords\(played\);\s+double\?\.finish\(\);/);
-  assert.match(play, /const entered = result\.ok \? newGameRecords\(recordsBefore, recordsAfter\) : \[\];/);
+  assert.match(play, /const entered = gamePlayed \? newGameRecords\(recordsBefore, recordsAfter\) : \[\];/);
   // Entre amis, seulement le record du groupe battu (la première place d'un tableau qui en avait une).
   assert.match(play, /if \(double \? entered\.some\(\(s\) => s\.rank === 1 && \(hooks\.board\?\.length \?\? 0\) > 0\) : entered\.length\) playUiSound\('knocker'\);/);
   // Lecture d'avant au lancement, avant la partie ; le knocker après le retour au menu (broadcast).

@@ -10165,9 +10165,12 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   // Volume réglé à la porte pendant la partie : gardé comme choix du joueur (rom-volume.ts).
   if (romVolumeWatched) romVolumes.afterGame(table);
   // Un score entré au tableau d'honneur pendant la partie : le knocker sonne au retour au menu.
-  const entered = result.ok ? newGameRecords(recordsBefore, recordsAfter) : [];
+  // VPX planté en se fermant, la partie finie (launcher.ts, gameEnded) : son écran le dit, mais elle compte, avec ses scores.
+  const gamePlayed = result.ok || result.gameEnded === true;
+  if (gamePlayed && !result.ok) console.log(`Partie (${table.id}) : VPX s'est arrêté en se fermant, après la fin de la partie ; elle compte, avec ses scores.`); // i18n-ignore : journal
+  const entered = gamePlayed ? newGameRecords(recordsBefore, recordsAfter) : [];
   for (const s of entered) console.log(`Record (${table.id}) : ${s.score}${s.initials ? ` (${s.initials})` : ''}, place ${s.rank}.`);
-  if (result.ok) {
+  if (gamePlayed) {
     // Les parties du test automatique ne comptent pas dans les statistiques.
     if (!autoStopAfterMs) recordPlayerPlay(statsDir(), table, startedAt, result.seconds);
     // Tables du jour : une partie d'au moins une minute, sur sa version exacte, quel que soit le VPX (partie-comptee.ts) ;
@@ -10176,7 +10179,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     // Le niveau (level-tracker.ts) : la partie, ses scores s'ils sont relevés, ses records, son mode.
     const levelFacts = { table: presenceTable(table), seconds: result.seconds, entered: double ? [] : entered.map((e) => e.rank), newTable: (table.info.User?.StartCount ?? 0) === 0, at: new Date(), ...(vrGame !== undefined ? { mode: 'vr' as const } : vision3dMenu.setting().mode === 'on' ? { mode: 'vision3d' as const } : {}) };
     // Retour de partie (game-return.ts) : seul à la table, hors essai ; le moment des badges attend son bilan.
-    const returnShown = !autoStopAfterMs && !double && !socialClosed();
+    const returnShown = result.ok && !autoStopAfterMs && !double && !socialClosed();
     if (returnShown) gameReturn.expect();
     const levelAfterGame = (scores?: number[]) => {
       let report: GameReport | undefined;
@@ -10230,10 +10233,11 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
       if (!scoresAtEnd) levelAfterGame();
     }
     const unseen = romNotStarted ?? (simulated === undefined ? joystickMessage(install.version) : undefined);
-    state = unseen ? { ...state, phase: 'message', message: unseen } : { ...state, phase: 'menu' };
+    if (result.ok) state = unseen ? { ...state, phase: 'message', message: unseen } : { ...state, phase: 'menu' };
     // Partie enregistrée : son écran (aperçu, utiliser pour la roue, garder, jeter) avant la roue.
-    if (recorded && !unseen) showRecording({ ...recorded, table: tables.find((t) => t.id === table.id) ?? recorded.table });
-  } else {
+    if (recorded && !unseen && result.ok) showRecording({ ...recorded, table: tables.find((t) => t.id === table.id) ?? recorded.table });
+  }
+  if (!result.ok) {
     // Toute partie échouée laisse sa trace au journal : le 12/11/2026, trois lancements d'Addams
     // Family arrêtés sur sa fenêtre d'options n'y avaient rien laissé.
     console.log(`Partie (${table.id}) : échec (${result.failure ?? 'inconnu'}) : ${result.message ?? ''}`); // i18n-ignore : journal

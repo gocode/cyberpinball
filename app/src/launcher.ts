@@ -15,7 +15,7 @@ import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { adminRefusalMessage, ADDBALL_GUARD_ENV, addBallNotice, closeCanal, isElevationRefusal, classifyVpxWindow, DIALOG_CLASS, findCoreVbs, IniDocument, installAddBallGuard, installSpikeCore, loadCabinet, openCanal, PINUP_PLAYER_PROCESSES, resolveLocations, spikeAction, spikeTableScript, repairMojibake, readTextIfExists, t, vpxClosing, vpxClosingLogged, VPX_CLOSING_REACT_MS, holeLine, loadingVerdict, vpxDrawsOwnLoading, vpxLaunchLog, vpxExitName, vpxMissingLibrary, vpxPupStopSilenceMs, vpxStuckInPup, isVpxPlayWindow, isVpxVrWindow, VPX_HUNG_EXIT_CODE, vpxCrashFile, watchVpxShutdown, type SpikeAction, type WindowsFault } from '@cyberpinball/core';
+import { adminRefusalMessage, vpxLogSilenceMs, vpxLoadExpired, ADDBALL_GUARD_ENV, addBallNotice, closeCanal, isElevationRefusal, classifyVpxWindow, DIALOG_CLASS, findCoreVbs, IniDocument, installAddBallGuard, installSpikeCore, loadCabinet, openCanal, PINUP_PLAYER_PROCESSES, resolveLocations, spikeAction, spikeTableScript, repairMojibake, readTextIfExists, t, vpxClosing, vpxClosingLogged, VPX_CLOSING_REACT_MS, holeLine, loadingVerdict, vpxDrawsOwnLoading, vpxLaunchLog, vpxExitName, vpxMissingLibrary, vpxPupStopSilenceMs, vpxStuckInPup, isVpxPlayWindow, isVpxVrWindow, VPX_HUNG_EXIT_CODE, vpxCrashFile, watchVpxShutdown, type SpikeAction, type WindowsFault } from '@cyberpinball/core';
 import { readWindowsFault } from './windows-fault';
 import { checkResidualAudio } from './audio-residual';
 import { createRetakeGuard, FOCUS_RETAKE_LIMIT } from './focus-guard';
@@ -37,6 +37,7 @@ import {
 } from '@cyberpinball/win-displays';
 
 import { findPlayerWindow, newRelatedPids, playerWindowTimeoutHints } from './vpx-player-window';
+import { startProgram } from './program-start';
 import { createLoadCover, COVER_VERIFY_MS, type LoadCover } from './vpx-cover';
 
 // Fenêtre de jeu : isVpxPlayWindow (vpxgamewindow.ts), jamais un titre écrit ici. En VR, c'est l'aperçu : la partie est dans le casque.
@@ -77,6 +78,11 @@ export interface LaunchResult {
    * ligne (rapports du 17/11/2026, dossier de VPX modifié). Absent : partie simulée, rien à dire.
    */
   logWritten?: boolean;
+  /**
+   * La partie est allée jusqu'à sa fin : VPX avait commencé à se fermer de lui-même (« Closing player… ») quand il
+   * s'est arrêté. Un plantage à ce moment-là n'efface ni la partie ni ses scores (rapports du 22 au 27/12/2026).
+   */
+  gameEnded?: boolean;
   /** Journal du VPX réellement lancé, y compris une installation classique externe. */
   logPath?: string;
   /** Le crash.txt que VPX a écrit à côté de la table en plantant (pile d'appels, modules), pour le rapport. */
@@ -199,6 +205,12 @@ function spikeActionFor(opts: LaunchOptions): SpikeAction | undefined {
   return spikeAction(script, loadCabinet(resolveLocations().dataDir)?.buttons, mapping);
 }
 
+/** Windows a refusé de lancer VPX : la nature du refus et sa phrase. */
+function startFailure(error: Error): { failure: LaunchFailure; message: string } {
+  const failure = isElevationRefusal(error) ? 'admin' : 'spawn';
+  return { failure, message: failure === 'admin' ? adminRefusalMessage('VPX') : t('Impossible de lancer VPX : {error}', { error: error.message }) };
+}
+
 export function launchVpx(opts: LaunchOptions): RunningGame {
   const timeoutMs = opts.timeoutMs ?? 90_000;
   const t0 = Date.now();
@@ -230,13 +242,21 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
   const exeName = path.basename(opts.exe);
   const exeBefore = new Set(processIdsByName(exeName));
   const pinupBefore = PINUP_PLAYER_PROCESSES.flatMap((exe) => processIdsByName(exe));
-  const child = spawn(opts.exe, args, {
-    cwd: path.dirname(opts.exe),
-    // Jamais lus : un tube plein bloquerait VPX (ou un de ses plugins) à la première écriture.
-    stdio: 'ignore',
-    windowsHide: false,
-    env: { ...process.env, ...opts.env, [ADDBALL_GUARD_ENV]: addBallLog },
-  });
+  const started = startProgram(
+    () => spawn(opts.exe, args, {
+      cwd: path.dirname(opts.exe),
+      // Jamais lus : un tube plein bloquerait VPX (ou un de ses plugins) à la première écriture.
+      stdio: 'ignore',
+      windowsHide: false,
+      env: { ...process.env, ...opts.env, [ADDBALL_GUARD_ENV]: addBallLog },
+    }),
+    (line) => console.log(line),
+  );
+  if ('error' in started) {
+    takeAddBallNotice(addBallLog, t0, opts.ini ?? path.join(opts.vpxPrefDir, 'VPinballX.ini'));
+    return { pid: undefined, stop: () => undefined, done: Promise.resolve({ ok: false, ...startFailure(started.error), exitCode: null, seconds: 0, notices: [], logTail: [], logWritten: false }) };
+  }
+  const child = started.child;
 
   let player: WindowInfo | undefined;
   let playingSince: number | undefined;
@@ -387,9 +407,9 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
           }
         }
         if (player) playerSeenAt = Date.now();
-        else if (Date.now() - t0 > timeoutMs && !failure) {
+        else if (!failure && Date.now() - t0 > timeoutMs && vpxLoadExpired(Date.now() - t0, timeoutMs, vpxLogSilenceMs(readLogEnd(opts.vpxPrefDir), Date.now(), t0))) {
           failure = 'timeout';
-          message = t("La fenêtre de jeu n'est pas apparue après {n} s.", { n: Math.round(timeoutMs / 1000) });
+          message = t("La fenêtre de jeu n'est pas apparue après {n} s.", { n: Math.round((Date.now() - t0) / 1000) });
           // Ce qui a été vu à la place : le journal dit la cause probable au lieu du seul délai.
           const hints = playerWindowTimeoutHints({
             visible: visibleWindowsOf(child.pid ?? -1).map((w) => ({ title: w.title, className: w.className })),
@@ -568,6 +588,7 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
       if (killTimer) clearTimeout(killTimer);
       const crash = vpxCrashFile(opts.table, t0);
       const logWritten = logWrittenSince(opts.vpxPrefDir, t0);
+      const gameEnded = !failure && playingSince !== undefined && vpxClosing(readLogEnd(opts.vpxPrefDir, 262_144), Date.now(), t0) !== undefined;
       let crashReport: string | undefined;
       try {
         crashReport = crash?.kind === 'report' ? fs.readFileSync(crash.file, 'utf8').slice(0, CRASH_REPORT_MAX) : undefined;
@@ -583,6 +604,9 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
       } else if (!failure && exitCode === VPX_HUNG_EXIT_CODE) {
         // « Fermer le programme » choisi dans la fenêtre « ne répond pas » de Windows : la partie a eu lieu.
         notices.push(t('VPX ne répondait plus en quittant : Windows l’a fermé.'));
+      } else if (!failure && gameEnded && exitCode !== 0 && exitCode !== null && !vpxExitName(exitCode) && !vpxMissingLibrary(exitCode)) {
+        // Code 1 ou -1 rendu en se fermant : ce n'est pas un plantage, et la partie est finie.
+        notices.push(`VPX s’est fermé avec le code ${exitCode} après la fin de la partie : elle compte.`); // i18n-ignore : journal
       } else if (!failure && exitCode !== 0 && exitCode !== null && !killTimer) {
         failure = 'crash';
         message = t("VPX s'est terminé avec le code {code}.", { code: exitCode });
@@ -600,6 +624,7 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
         notices,
         logTail: failure && logWritten ? readLogTail(opts.vpxPrefDir) : [],
         logWritten,
+        ...(gameEnded && { gameEnded: true }),
         logPath: path.join(opts.vpxPrefDir, 'vpinball.log'),
         ...(crashReport && { crashReport }),
       };
@@ -616,8 +641,7 @@ export function launchVpx(opts: LaunchOptions): RunningGame {
     };
     child.on('exit', (code) => finish(code));
     child.on('error', (error) => {
-      failure = isElevationRefusal(error) ? 'admin' : 'spawn';
-      message = failure === 'admin' ? adminRefusalMessage('VPX') : t('Impossible de lancer VPX : {error}', { error: error.message });
+      ({ failure, message } = startFailure(error));
       finish(null);
     });
   });

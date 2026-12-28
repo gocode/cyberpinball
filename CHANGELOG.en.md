@@ -13,6 +13,13 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.93 · 2026-12-28
+
+- A game played to the end now always counts, with its score, even if VPX stops badly while closing. It used to be lost. When VPX simply closes with code 1 or -1, the failure screen no longer appears.
+- A table that takes very long to load is no longer cut off after 90 seconds: as long as VPX is making progress, Cyber Pinball waits, up to 5 minutes.
+- When Windows refuses to start VPX, Cyber Pinball tries once more. If it is still refused, a message explains it and you return to the table screen.
+- The report of a Cyber Pinball crash now says which component failed, so its cause can be tracked down.
+
 ### 0.3.1-essai.92 · 2026-12-28
 
 - "The table is slow" no longer shows when the table holds the target frame rate on average, and records already stored by mistake are fixed.

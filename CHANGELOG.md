@@ -15,6 +15,13 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.93 · 2026-12-28
+
+- Une partie jouée jusqu'au bout compte toujours, avec son score, même si VPX s'arrête mal en se fermant. Elle était perdue jusque-là. Quand VPX se ferme juste avec un code 1 ou -1, l'écran d'échec ne s'affiche plus.
+- Une table très longue à charger n'est plus coupée au bout de 90 secondes : tant que VPX avance, Cyber Pinball attend, jusqu'à 5 minutes.
+- Quand Windows refuse un lancement de VPX, Cyber Pinball réessaie une fois. Si le refus persiste, un message l'explique et tu reviens à l'écran des tables.
+- Le rapport d'un plantage de Cyber Pinball indique maintenant quel composant est tombé, ce qui permet d'en chercher la cause.
+
 ### 0.3.1-essai.92 · 2026-12-28
 
 - « La table rame » ne s'affiche plus quand la table tient en moyenne la cadence visée, et les relevés déjà enregistrés à tort sont corrigés.
