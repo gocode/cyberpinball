@@ -1,14 +1,14 @@
 // Cyber Pup : sur quelle sortie jouer. Cyber Pinball sépare le son de Future Pinball par son mandataire de fmod, réglé
 // par cyberpinball-fmod.ini dans le dossier du jeu (plateau=, fronton= : noms Windows des sorties ; bruits= : part du
-// volume des bruits mécaniques). Cyber Pup lit le même fichier : les sons PuPSound du pack (banque SSF, bruits
-// mécaniques des tables PinEvent V2) vont au plateau avec les bruits du jeu, ses vidéos et sa musique au fronton.
-// Sans ce fichier (son non séparé) : tout sur la sortie par défaut, comme le jeu.
+// volume des bruits mécaniques). Cyber Pinball donne ce fichier à Cyber Pup (--son-reglages) : les sons PuPSound du
+// pack (banque SSF, bruits mécaniques des tables PinEvent V2) vont au plateau avec les bruits du jeu, ses vidéos et sa
+// musique au fronton. Sans ce fichier (son non séparé) : tout sur la sortie par défaut, comme le jeu.
+// Les sorties se cherchent au démarrage de Cyber Pup (cyberpup.cpp), jamais sur le fil qui répond à la table.
 #pragma once
 
 #include <windows.h>
 #include <mmdeviceapi.h>
 #include <propsys.h>
-#include <tlhelp32.h>
 
 #include <filesystem>
 #include <fstream>
@@ -70,36 +70,6 @@ inline SoundSettings ReadSoundSettings(const std::filesystem::path& file)
    return s;
 }
 
-// Le fichier de réglages du jeu en cours : à côté de « Future Pinball.exe » (le client de Cyber Pup). Vide : pas trouvé.
-inline std::filesystem::path RunningGameSettings()
-{
-   const HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
-   if (snap == INVALID_HANDLE_VALUE)
-      return {};
-   std::filesystem::path found;
-   PROCESSENTRY32W e { sizeof(e) };
-   for (BOOL ok = Process32FirstW(snap, &e); ok && found.empty(); ok = Process32NextW(snap, &e))
-   {
-      if (_wcsicmp(e.szExeFile, L"Future Pinball.exe") != 0)
-         continue;
-      const HANDLE p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, FALSE, e.th32ProcessID);
-      if (!p)
-         continue;
-      wchar_t exe[MAX_PATH * 2];
-      DWORD size = static_cast<DWORD>(std::size(exe));
-      if (QueryFullProcessImageNameW(p, 0, exe, &size))
-      {
-         const std::filesystem::path ini = std::filesystem::path(exe).parent_path() / L"cyberpinball-fmod.ini";
-         std::error_code ec;
-         if (std::filesystem::exists(ini, ec))
-            found = ini;
-      }
-      CloseHandle(p);
-   }
-   CloseHandle(snap);
-   return found;
-}
-
 // Identifiant Windows de la sortie de ce nom (PKEY_Device_FriendlyName, celui que fmod lit aussi). Vide : absente.
 inline std::wstring EndpointIdByName(const std::wstring& name)
 {
@@ -107,7 +77,7 @@ inline std::wstring EndpointIdByName(const std::wstring& name)
       return {};
    static const PROPERTYKEY kFriendlyName { { 0xa45c254e, 0xdf1c, 0x4efd, { 0x80, 0x20, 0x67, 0xd1, 0x46, 0xa8, 0x50, 0xe0 } }, 14 };
    std::wstring id;
-   // Appelé aussi depuis le fil du son du plugin : COM y est peut-être absent (sans effet s'il y est déjà).
+   // Appelé aussi depuis le fil qui cherche la sortie du plateau : COM y est absent (sans effet s'il y est déjà).
    const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
    struct ComScope { HRESULT hr; ~ComScope() { if (SUCCEEDED(hr)) CoUninitialize(); } } comScope { com };
    IMMDeviceEnumerator* enumerator = nullptr;

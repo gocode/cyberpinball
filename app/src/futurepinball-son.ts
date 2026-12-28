@@ -96,6 +96,8 @@ export interface FuturePinballSoundOptions {
 }
 
 export interface FuturePinballSound {
+  /** Le cyberpinball-fmod.ini écrit pour la partie (son séparé), que Cyber Pup lit aussi (--son-reglages) ; undefined : son non séparé. */
+  settingsFile?: string;
   /** À la fin de la partie : recopie le journal du mandataire dans celui de Cyber Pinball, retire le fichier de réglages. Ne lève jamais. */
   finish(): void;
 }
@@ -182,15 +184,17 @@ export function prepareFuturePinballSound(o: FuturePinballSoundOptions): FutureP
         gainLine = `volume de Windows illisible (${(error as Error).message}) ; pas de compensation entre les deux sorties`; // i18n-ignore : journal
       }
     }
+    const settingsFile = path.join(gameDir, FMOD_SETTINGS_FILE);
     // registre-donnees : ignoré — dans le dossier de Future Pinball, pas dans celui des données
-    fs.writeFileSync(path.join(gameDir, FMOD_SETTINGS_FILE), fmodSettingsText({ playfield: split.playfield, backglass: split.backglass }, mix), 'utf8');
+    fs.writeFileSync(settingsFile, fmodSettingsText({ playfield: split.playfield, backglass: split.backglass }, mix), 'utf8');
     log(`${prefix}son séparé : ${split.line} Ce qui ne passe pas par le son du jeu (PinMAME, PinUP Player) suit la sortie par défaut de Windows.`); // i18n-ignore : journal
     if (gainLine) log(`${prefix}son : ${gainLine}.`); // i18n-ignore : journal
     log(`${prefix}son : équilibre, bruits mécaniques à ${mix.noise} % du volume du jeu, musique et voix à ${mix.music} % (${mix.fromPlayer ? 'volumes relatifs de la table' : 'par défaut : les bruits des tables sont mixés bien plus fort que la musique ; le volume de la sortie de Windows n’est jamais touché'}).`); // i18n-ignore : journal
     return {
+      settingsFile,
       finish() {
         try {
-          fs.rmSync(path.join(gameDir, FMOD_SETTINGS_FILE), { force: true });
+          fs.rmSync(settingsFile, { force: true });
           let raw: string | undefined;
           try {
             // lecture entière : journal du mandataire, quelques dizaines de Ko au plus

@@ -154,6 +154,12 @@ export const messages: Record<string, string> = {
   'Rien ne manque pour jouer : VPX s’est arrêté pendant la partie. Une autre partie peut se dérouler sans cet arrêt.': 'Nothing is missing to play: VPX stopped during the game. Another game can run without this stop.',
   'Le script de la table s’est arrêté': 'The table’s script stopped',
   'VPX s’est arrêté pendant la partie': 'VPX stopped during the game',
+  'La carte graphique a cessé de répondre': 'The graphics card stopped responding',
+  'Windows a perdu le contact avec la carte graphique pendant que VPX dessinait la table ({reason}). Si d’autres tables s’arrêtent ainsi, la table n’est pas en cause.':
+    'Windows lost contact with the graphics card while VPX was drawing the table ({reason}). If other tables stop this way, the table is not to blame.',
+  'À essayer, dans l’ordre : installer un autre pilote de la carte graphique (installation propre), couper l’overclocking et les surcouches, puis vérifier la température de la carte.':
+    'To try, in this order: install another graphics card driver (clean install), turn off overclocking and overlays, then check the card’s temperature.',
+  'Prends un pilote NVIDIA de la série {branch} : c’est la dernière qui gère ta {gpu}.': 'Choose an NVIDIA driver from the {branch} series: it is the last one that supports your {gpu}.',
   'VPX a planté en se fermant': 'VPX crashed while closing',
   'La partie s’est jouée jusqu’au bout : VPX s’est arrêté ({exit}) après sa fin, en se fermant.': 'The game was played to the end: VPX stopped ({exit}) after it, while closing.',
   'Pendant la fermeture, le plugin DMDUtil de VPX a relancé la recherche du DMD réel (ZeDMD), puis a été déchargé avant qu’elle finisse. C’est un défaut de VPX 10.8.1, pas de la table ; Cyber Pinball fait désormais attendre la fin de cette recherche.': 'While closing, VPX’s DMDUtil plugin started looking for the real DMD (ZeDMD) again, then was unloaded before it finished. This is a VPX 10.8.1 flaw, not the table’s; Cyber Pinball now waits for that search to end.',

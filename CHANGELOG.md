@@ -15,6 +15,14 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.100 · 2026-12-29
+
+- Quand Windows perd la carte graphique pendant une partie, l'écran d'arrêt le dit en clair et propose quoi essayer, au lieu d'un simple code d'erreur.
+- Le conseil de mise à jour du pilote graphique tient compte de toutes tes cartes : avec une GeForce GTX 750, 900 ou 10, il indique la série NVIDIA 580, la dernière qui les gère.
+- Cyber Pup : l'écran de chargement reste jusqu'à ce que les écrans du PuP-Pack soient ouverts. Le plateau ne montre plus quelques secondes la table à moitié allumée avant les vidéos du pack (Masters of the Universe).
+- Cyber Pup : la sortie du plateau des bruits mécaniques du pack est trouvée au démarrage, plus au premier son, qui retenait la table une vingtaine de millisecondes.
+- Le journal de la borne compare désormais chaque partie à la dernière partie de la même table sous l'autre VPX (10.9 d'essai ou 10.8.1) : au niveau, ou en retrait avec les écarts (images par seconde, images en retard, à-coups). Le pilote NVIDIA est aussi reconnu quand VPX 10.9 l'attend pendant un à-coup.
+
 ### 0.3.1-essai.99 · 2026-12-29
 
 - Table dont le score n'est dessiné que par son PuP-Pack (Die Hard Trilogy) : quand le pack manque, la fiche de la table dit qu'il n'y aura pas non plus de score, et plus seulement pas de vidéos.

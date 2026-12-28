@@ -130,7 +130,7 @@ function filesOf(dir: string): string[] {
 }
 
 /** Les fichiers d'un dossier <name> sont-ils lus tels quels ? */
-function isRead(kind: ColorKind, files: readonly string[], name: string): boolean {
+export function isRead(kind: ColorKind, files: readonly string[], name: string): boolean {
   if (kind === 'serum') return files.some((f) => SERUM_EXT.includes(ext(f)) && same(stem(f), name));
   return files.some((f) => (ext(f) === '.pal' && (same(stem(f), name) || same(stem(f), PIN2DMD))) || same(f, PAC_FILE));
 }

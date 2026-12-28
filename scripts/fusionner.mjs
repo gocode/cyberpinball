@@ -37,7 +37,7 @@ import {
 import { printControles, rerunAlone, run, runControles } from './controles.mjs';
 import { fichiersEnEchec, shortReport } from './sortie-tests.mjs';
 import { collectTests } from './verifier.mjs';
-import { runAvantFusion } from './avant-fusion.mjs';
+import { passerPlaceAuTrain, runAvantFusion } from './avant-fusion.mjs';
 import { resoudreConflitsSimples } from './conflit-notes.mjs';
 import { installer as installerDependances } from './dependances.mjs';
 import { bloqueesStatus, dropMerge, enqueueMerge, launchTrain, readMergeQueue, readTrainState, refusBrief, refusStatus, readRefus, requestLeger, trainHolder, trainStatus } from './publication-groupee.mjs';
@@ -179,7 +179,7 @@ async function verifier({ cwd, dir, branche, say }) {
     return stable() ? head : false;
   }
   if (cert) say('Le travail a changé depuis la dernière vérification verte : nouvelle vérification.');
-  const result = await runAvantFusion({ cwd, say });
+  const result = await runAvantFusion({ cwd, say, passerAuTrain: true });
   if (!result.ok) return false;
   // Le commit certifié est celui du début de la vérification ; s'il a bougé depuis, rien n'est confié.
   return git(['rev-parse', 'HEAD'], cwd) === result.head ? result.head : false;
@@ -385,6 +385,8 @@ export async function fusionner({ cwd = REPO, say = console.log, leger = false, 
     throw error;
   }
   if (leger) requestLeger(branche, dir);
+  // Le train va demander une place pour ce lot : la prochaine libérée est pour lui (avant-fusion.mjs, passerPlaceAuTrain).
+  passerPlaceAuTrain(dir);
   enqueueMerge({ branche, head }, dir);
   say(`Vérifiée : ${branche} (${head.slice(0, 8)}) confiée au train de fusion.`);
   return confier({ dir, main, branche, head, say, publier });

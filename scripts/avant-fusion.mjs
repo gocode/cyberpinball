@@ -28,10 +28,11 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  APRES_TESTS_MS, DUREE_FUSION_MS, REPO, BASE, announce, coordinationDir, currentBranch, estReparation, expectedSuiteMs, git, lockHolder,
+  APRES_TESTS_MS, DUREE_FUSION_MS, REPO, BASE, TRAIN_ATTEND_PLACE, alive, announce, coordinationDir, currentBranch, estReparation, expectedSuiteMs, git, lockHolder,
   markTrainWaiting, readDurations, readFlaky, readJson, recordDuration, sleep, trainWaiting, tryLock, withdraw, workFingerprint, writeCertificate, writeJson,
 } from './coordination.mjs';
 import { TEST_TIMEOUT_MS, printControles, rerunAlone, runControles, runSerie } from './controles.mjs';
+import { VERROU_TRAIN } from './jetons-tests.mjs';
 import { GENRES, avertissementsLents, lireDurees } from './durees-tests.mjs';
 import { shortReport, totals } from './sortie-tests.mjs';
 import { changedFiles, collectTests, testsDeBranche } from './verifier.mjs';
@@ -120,6 +121,32 @@ export function placeGardee() {
 
 /** Posée par le train qui se relance, héritée par le nouveau : la place qu'il lui passe ({ file, pid }). */
 export const PLACE_TRAIN_ENV = 'CYBERPINBALL_PLACE_TRAIN';
+
+/**
+ * Une branche vérifiée part au train : la place qu'elle rend est pour lui. Le 28/12/2026 à 20 h 38, config-par-mode-vr a
+ * rendu la sienne en entrant dans la file ; une branche qui attendait l'a prise sept secondes plus tard, dix-sept avant que
+ * le train, tout juste lancé, la demande, et il a attendu la fin d'une autre vérification. Le marqueur de place du train est
+ * posé avant de la rendre, au nom de ce processus (fusionner, qui attend ensuite le train) : sans rafraîchissement, il tient
+ * TRAIN_ATTEND_MAX_MS (coordination.mjs), le temps que le train se lance et demande sa place ; le train le retire dès qu'il
+ * en tient une (prendrePlace). Rien si le train tient déjà une place (il la garde d'un lot à l'autre), ni s'il attend déjà.
+ * Rend true si le marqueur est posé.
+ */
+export function passerPlaceAuTrain(dir) {
+  const chef = readJson(path.join(dir, VERROU_TRAIN));
+  if (chef?.pid && alive(chef.pid) && suiteSlots(dir).some((f) => lockHolder(f)?.pid === chef.pid)) return false;
+  const file = path.join(dir, TRAIN_ATTEND_PLACE);
+  const held = readJson(file);
+  if (held?.pid && held.pid !== process.pid && !held.passation && alive(held.pid)) return false;
+  const now = iso(Date.now());
+  writeJson(file, { pid: process.pid, pour: 'place', passation: true, debut: now, since: now, maj: now });
+  return true;
+}
+
+/** Le train tient une place : le marqueur posé pour lui par une branche (passerPlaceAuTrain) n'a plus d'objet. */
+function retirerPassation(dir) {
+  const file = path.join(dir, TRAIN_ATTEND_PLACE);
+  if (readJson(file)?.passation) fs.rmSync(file, { force: true });
+}
 
 /**
  * Attend une place de vérification et rend sa libération. Le train passe avant les branches : tant qu'il attend (marqueur
@@ -231,7 +258,10 @@ export async function prendrePlace({ dir, branche, expected, train = false, say 
     }
   } finally {
     retirerAttente();
-    if (train) markTrainWaiting(dir, false, 'place');
+    if (train) {
+      markTrainWaiting(dir, false, 'place');
+      retirerPassation(dir);
+    }
   }
 }
 
@@ -263,8 +293,9 @@ export const PORTE_CERTIFIEE = 'porte-certifiee';
  * gardés), pour un arbre qu'une branche a déjà passé aux contrôles express complets (le train).
  * `lents: false` : la porte du train, sans aucun test lent : le lot part, la suite lente passe ensuite sur proto/ecrans.
  * `garde` (le train, placeGardee) : la place de vérification lui reste à la fin, pour le lot suivant.
+ * `passerAuTrain` (fusionner) : vérification verte et certifiée, la place rendue est pour le train (passerPlaceAuTrain).
  */
-export async function runAvantFusion({ cwd = REPO, say = console.log, complete = false, train = false, testsRapides = true, lents = true, garde } = {}) {
+export async function runAvantFusion({ cwd = REPO, say = console.log, complete = false, train = false, testsRapides = true, lents = true, garde, passerAuTrain = false } = {}) {
   const dir = coordinationDir(cwd);
   const branche = currentBranch(cwd);
   const durations = complete ? 'durees.json' : 'durees-branche.json';
@@ -294,6 +325,7 @@ export async function runAvantFusion({ cwd = REPO, say = console.log, complete =
   note({ etape: 'tests', finPrevue: iso(started + expected + DUREE_FUSION_MS) });
   // Une branche ne passe que les tests qu'elle touche (et les gardes) ; le train et la suite complète, tous.
   const changed = complete || train ? undefined : changedFiles(cwd, BASE);
+  let certifie = false;
   try {
     const controles = await runControles({ cwd, say, tests: testsRapides, cibles: changed });
     printControles(controles, say);
@@ -350,13 +382,18 @@ export async function runAvantFusion({ cwd = REPO, say = console.log, complete =
       else if (fin.head !== verifie.head || !fin.propre) say(`Le travail a changé pendant la vérification (${verifie.head.slice(0, 8)} -> ${fin.head.slice(0, 8)}) : pas de certificat, npm run fusionner refera la vérification.`);
       // Vérification ciblée : le commit sous `commit`, pas `head`, que lit certifiedBy (publication-groupee.mjs) : un train
       // lancé avant ce changement, qui ne connaît pas le niveau, ne la prend pas pour toute la suite rapide.
-      else if (complete) writeCertificate(branche, { empreinte: verifie.empreinte, head: verifie.head, base: verifie.base, niveau: 'complete' }, dir);
-      else writeCertificate(branche, { empreinte: verifie.empreinte, commit: verifie.head, base: verifie.base, niveau: NIVEAU_CIBLE }, dir);
+      else {
+        if (complete) writeCertificate(branche, { empreinte: verifie.empreinte, head: verifie.head, base: verifie.base, niveau: 'complete' }, dir);
+        else writeCertificate(branche, { empreinte: verifie.empreinte, commit: verifie.head, base: verifie.base, niveau: NIVEAU_CIBLE }, dir);
+        certifie = true;
+      }
       note({ etape: 'testee', finPrevue: iso(Date.now() + APRES_TESTS_MS) });
     }
     say(`\n${complete ? 'Suite complète' : 'Vérification de branche'} : vert (${Math.round((Date.now() - started) / 60_000)} min, ${t.pass ?? 0} tests lents passés${flaky.length ? `, ${flaky.length} instable(s)` : ''}).${train ? '' : ' Suite : npm run fusionner.'}`);
     return { ok: true, failures: [], flaky, head: verifie?.head, certifie: Boolean(verifie?.propre) };
   } finally {
+    // Avant de la rendre : la place d'une branche qui part au train est pour lui, aucune branche ne la prend entre les deux.
+    if (certifie && passerAuTrain) passerPlaceAuTrain(dir);
     release();
   }
 }

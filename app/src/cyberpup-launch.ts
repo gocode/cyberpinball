@@ -98,9 +98,11 @@ export function cyberPupPids(): number[] {
 
 /**
  * Lance Cyber Pup pour la table, s'il doit jouer son pack ; rend vrai s'il est parti. `roleRect` : la place de
- * chaque écran du joueur. Jamais d'exception : sans Cyber Pup, la table se joue sans les écrans de son pack.
+ * chaque écran du joueur. `soundSettings` : le cyberpinball-fmod.ini de la partie quand le son du jeu est séparé
+ * (futurepinball-son.ts) ; Cyber Pup y trouve, dès son démarrage, la sortie du fronton et celle du plateau. Jamais
+ * d'exception : sans Cyber Pup, la table se joue sans les écrans de son pack.
  */
-export function startCyberPup(file: string, folder: string, roleRect: (role: CyberPupRole) => Rect | undefined, log: (line: string) => void): boolean {
+export function startCyberPup(file: string, folder: string, roleRect: (role: CyberPupRole) => Rect | undefined, log: (line: string) => void, opts: { soundSettings?: string } = {}): boolean {
   const player = fpPupPlayerFor(file, folder);
   const said = describeFpPupPlayer(player);
   if (said) log(said);
@@ -114,7 +116,8 @@ export function startCyberPup(file: string, folder: string, roleRect: (role: Cyb
     const screens = cyberPupScreenArgs(roleRect);
     // Les appels de la table, gardés pour la dernière partie seulement : le banc de Cyber Pup les rejoue hors écran.
     const record = path.join(journal, 'appels.jsonl'); // i18n-ignore : nom de fichier
-    const child = spawn(exe, cyberPupArgs({ plugin, table: file, journal, screens, record }), { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+    const soundSettings = opts.soundSettings && fs.existsSync(opts.soundSettings) ? opts.soundSettings : undefined;
+    const child = spawn(exe, cyberPupArgs({ plugin, table: file, journal, screens, record, ...(soundSettings ? { soundSettings } : {}) }), { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
     if (child.pid === undefined) {
       log('Cyber Pup ne démarre pas ; la table se joue sans les écrans de son pack.'); // i18n-ignore : journal
       return false;

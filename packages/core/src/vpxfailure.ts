@@ -7,6 +7,7 @@
 // et le nomme, pour toute table : erreur du script (exécution ou compilation), élément FlexDMD
 // introuvable, code de sortie de Windows connu.
 
+import { deviceLostLines, vpxDeviceLost } from './gpulost';
 import { t } from './i18n';
 import { repairMojibake } from './mojibake';
 import { knownVpxCrash, type KnownVpxCrash } from './vpxcrashsite';
@@ -221,6 +222,8 @@ export interface VpxLaunchFacts {
   crashReport?: string;
   /** La table a un PuP-Pack actif (pupdisabled.ts) : « Essayer sans le PuP-Pack » a un sens. */
   pupActive?: boolean;
+  /** Les cartes graphiques de la borne (tech-facts.ts), pour le conseil de pilote (gpulost.ts). */
+  gpus?: readonly string[];
 }
 
 /**
@@ -258,6 +261,8 @@ export interface VpxFailureDiagnosis {
   startup?: true;
   /** Arrêté juste après le démarrage du PuP-Pack, actif (vpxPupStartCrash) : Start propose de jouer sans lui. */
   withoutPup?: true;
+  /** Windows a perdu la carte graphique (vpxDeviceLost) : la panne est celle de la borne, toutes tables. */
+  deviceLost?: true;
 }
 
 /**
@@ -271,8 +276,18 @@ export function diagnoseVpxFailure(
   script?: string,
   launch: VpxLaunchFacts = {},
 ): VpxFailureDiagnosis | undefined {
-  const error = vpxScriptError(logTail.slice(-SCRIPT_ERROR_LINES), script);
   const exit = vpxExitName(exitCode);
+  // Carte graphique perdue : avant tout le reste, le code de sortie et ce qui la précède n'en sont que la suite.
+  const lost = exitCode ? vpxDeviceLost(logTail) : undefined;
+  if (lost) {
+    return {
+      title: t('La carte graphique a cessé de répondre'),
+      lines: deviceLostLines(lost, launch.gpus),
+      journal: `VPX arrêté (${file}) : carte graphique perdue par Windows (${lost}) ; ${exit ?? `code ${exitCode}`}${faultNote(launch.fault)}.`, // i18n-ignore : journal
+      deviceLost: true,
+    };
+  }
+  const error = vpxScriptError(logTail.slice(-SCRIPT_ERROR_LINES), script);
   if (!error && !exit) return undefined;
   const early = !error && !vpxMissingLibrary(exitCode) ? vpxStartupCrash(exitCode, launch) : undefined;
   if (early && exit) return early(exit, file);

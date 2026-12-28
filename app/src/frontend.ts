@@ -382,6 +382,7 @@ import {
   type IntroFiles,
   volumeOutputIds,
   diagnoseVpxFailure,
+  type VpxFailureDiagnosis,
   crashSignature,
   vpxExitName,
   readVpxScript as readTableScript,
@@ -483,7 +484,7 @@ import { createFuturePinballDof } from './futurepinball-dof';
 import { watchPupVpxPlacement } from './pup-vpx-placement';
 import { watchVirtualDmdPlacement } from './virtual-dmd-placement';
 import { publishFpTablePack } from './fp-pack-launch';
-import { cyberPupPids, fpPackPinup, startCyberPup, stopCyberPup } from './cyberpup-launch';
+import { cyberPupPids, cyberPupScreensOpen, fpPackPinup, startCyberPup, stopCyberPup } from './cyberpup-launch';
 import { closePupStartedDuringGame, detectFuturePinball, futurePinballBamMenu, futurePinballButtonKeys, futurePinballNudgeKeys, futurePinballPlan, placeDmdMirror, placeFuturePinballWindow, placeVirtualDmd, startDmdMirror } from './futurepinball-play';
 import { bridgeNudgeKeys } from './nudge-keys';
 import { observedDisplays, simulatedDisplays } from './displays';
@@ -8573,7 +8574,8 @@ async function playPinballFxGame(table: TableEntry, autoStopAfterMs: number | un
   // PuP-Pack rangé avec la table (PinEvent V2…) : publié à PinUP Player avant que la table ne le demande (fp-pack-launch.ts).
   // Sans PinUP Player qui convienne au pack, Cyber Pup le joue (cyberpup-launch.ts) : rien n'est alors publié à PinUP Player.
   const fpPupLog = (line: string) => console.log(`${zenName} (${table.id}) : ${line}`); // i18n-ignore : journal
-  if (fp && simulated === undefined && !startCyberPup(table.file, table.folder, (role) => roleRects.find((r) => r.role === role)?.rect, fpPupLog)) publishFpTablePack(table.file, table.folder, fpPupLog);
+  // Son séparé : Cyber Pup lit les sorties du fronton et du plateau dans le réglage que fpSound vient d'écrire.
+  if (fp && simulated === undefined && !startCyberPup(table.file, table.folder, (role) => roleRects.find((r) => r.role === role)?.rect, fpPupLog, { soundSettings: fpSound?.settingsFile })) publishFpTablePack(table.file, table.folder, fpPupLog);
   const command: { file: string; args: string[]; cwd?: string; bam?: true } | undefined = fp
     ? fp.command
     : fx && table.pinballFxTable !== undefined
@@ -8650,6 +8652,8 @@ async function playPinballFxGame(table: TableEntry, autoStopAfterMs: number | un
           onLoaded: () => {
             if (gameOpened) startPlaying();
           },
+          // Cyber Pup joue le pack : l'écran de chargement reste jusqu'à ses écrans (le fronton montrerait sinon le cadre du jeu).
+          packScreensOpen: cyberPupScreensOpen,
         })
       : undefined;
   const onGameOpened = () => {
@@ -11163,6 +11167,7 @@ function explain(result: LaunchResult, table: TableEntry, repaired?: string, liv
     ...(result.fault && { fault: result.fault }),
     ...(result.crashReport && { crashReport: result.crashReport }),
     pupActive: library.pupActive(table),
+    gpus: (loadTechFacts(loc.dataDir)?.pc?.gpus ?? []).map((g) => g.name),
   });
   if (known) {
     console.log(known.journal);
@@ -11173,7 +11178,7 @@ function explain(result: LaunchResult, table: TableEntry, repaired?: string, liv
     // VPX arrêté en démarrant, ses fichiers modifiés : Valider les remet (startVpxInstall).
     // Arrêt au démarrage du PuP-Pack : Valider rejoue sans lui.
     const action: Message['action'] = known.startup && changedFiles.length ? 'install-vpx' : live ? 'live' : known.withoutPup ? 'no-pup' : 'replay';
-    return { title: known.title, lines, action, table: table.file, report: failureReport(result, table, known.title, known.startup) };
+    return { title: known.title, lines, action, table: table.file, report: failureReport(result, table, known.title, known) };
   }
   const lines = [result.message ?? t('Erreur inconnue.')];
   if (repaired) lines.push(t('Cyber Pinball a corrigé le script de la table ({fix}) : relance-la.', { fix: repaired }));
@@ -11191,13 +11196,13 @@ function explain(result: LaunchResult, table: TableEntry, repaired?: string, liv
 }
 
 /** Ce qu'une partie échouée confie au formulaire des retours : la table, la raison, et de quoi regrouper ce plantage. */
-function failureReport(result: LaunchResult, table: TableEntry, reason: string, startup = false): Message['report'] {
+function failureReport(result: LaunchResult, table: TableEntry, reason: string, known?: VpxFailureDiagnosis): Message['report'] {
   const code = vpxExitName(result.exitCode);
   return {
-    about: [table.title, code ? t('VPX arrêté : {code}', { code }) : reason].join(' · '),
+    about: [table.title, code && !known?.deviceLost ? t('VPX arrêté : {code}', { code }) : reason].join(' · '),
     table: table.title,
-    // Arrêté en démarrant : la panne est celle de VPX, pas de la table ; ses plantages se regroupent, toutes tables.
-    signature: crashSignature('vpx', code?.split(',')[0] ?? result.failure ?? 'inconnu', startup ? 'demarrage' : table.id),
+    // Arrêté en démarrant, ou carte graphique perdue : la panne n'est pas celle de la table ; ces plantages se regroupent, toutes tables.
+    signature: crashSignature('vpx', code?.split(',')[0] ?? result.failure ?? 'inconnu', known?.deviceLost ? 'carte-graphique' : known?.startup ? 'demarrage' : table.id),
   };
 }
 

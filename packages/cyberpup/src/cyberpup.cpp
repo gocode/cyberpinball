@@ -14,7 +14,7 @@
 //   cyberpup.exe --plugin <dossier de plugin-pup64.dll> --table <table .fpt>
 //                [--ecran fronton|dmd|topper=x,y,l,h]... [--journal <dossier>] [--enregistrer <appels.jsonl>]
 //                [--hors-ecran] [--muet] [--images <dossier>] [--duree <s>]
-//                [--son-reglages <cyberpinball-fmod.ini du jeu>]   (sinon : celui de Future Pinball en cours, s'il y en a un)
+//                [--son-reglages <cyberpinball-fmod.ini du jeu>]   (sans lui : son non séparé, tout sur la sortie par défaut)
 //   cyberpup.exe --reparer      retire le nom de l'objet laissé par une partie interrompue
 //   cyberpup.exe --version
 
@@ -28,6 +28,7 @@
 #include <plog/Initializers/RollingFileInitializer.h>
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cstdio>
 #include <filesystem>
 #include <iostream>
@@ -61,8 +62,15 @@ string g_tablePath, g_vpxPath, g_prefPath;
 Clock::time_point g_start;
 Mixer g_mixer;     // vidéos et musique du pack (fronton)
 Mixer g_soundBank; // sons PuPSound, quand le son du jeu est séparé (plateau)
-SoundSettings g_soundSettings; // --son-reglages (vide : celui du jeu en cours, lu au premier son)
-bool g_soundBankDecided = false, g_soundBankOwn = false, g_muted = false;
+SoundSettings g_soundSettings; // --son-reglages (vide : son du jeu non séparé)
+bool g_muted = false;
+// Où vont les sons PuPSound : décidé au démarrage par le fil qui cherche la sortie du plateau (StartSoundBank).
+enum class SoundBankRoute { Pending, Playfield, Pack };
+std::atomic<SoundBankRoute> g_soundBankRoute { SoundBankRoute::Pack };
+std::mutex g_soundBankMutex;
+std::condition_variable g_soundBankDecided;
+std::thread g_soundBankResolver;
+bool g_soundBankLate = false;
 std::atomic<bool> g_stop { false };
 DWORD g_mainThread = 0;
 
@@ -191,35 +199,70 @@ void MSGPIAPI OnGetVpxApi(const unsigned int, void*, void* msgData) { *static_ca
 void MSGPIAPI OnGetLogApi(const unsigned int, void*, void* msgData) { *static_cast<LoggingPluginAPI**>(msgData) = &g_logApi; }
 void MSGPIAPI OnGetScriptApi(const unsigned int, void*, void* msgData) { *static_cast<ScriptablePluginAPI**>(msgData) = &g_scriptApi; }
 
-// Le mélange des sons PuPSound : celui du plateau quand le son du jeu y est séparé, choisi au premier son (le jeu tourne
-// alors, son fichier de réglages est à côté de lui), sinon celui du fronton.
+// La sortie du plateau des sons PuPSound (son du jeu séparé, plateau= du réglage) se cherche au démarrage, dans un fil
+// à part : MMDevice puis waveOut prennent jusqu'à 26 ms. Cherchée au premier son, elle retenait le fil principal, celui
+// qui répond à la table (premier PuPSound 17 ms, fil principal occupé 26 ms au lieu d'environ 7, MOTU, borne, 22/12/2026).
+void ResolvePlayfield(SoundSettings s)
+{
+   const auto t0 = Clock::now();
+   bool found = false;
+   const UINT device = WaveOutByName(s.playfield, &found);
+   SoundBankRoute route = SoundBankRoute::Pack;
+   if (found && g_soundBank.Start(false, device))
+   {
+      g_soundBank.SetGain(static_cast<float>(s.noisePct) / 100.f);
+      route = SoundBankRoute::Playfield;
+   }
+   const double ms = std::chrono::duration<double, std::milli>(Clock::now() - t0).count();
+   if (route == SoundBankRoute::Playfield)
+      PLOGI << "sons PuPSound : plateau (" << Utf8(s.playfield.c_str()) << ", bruits " << s.noisePct << " %), réglage " << Utf8(s.file.c_str()) << ", sortie trouvée en " << ms << " ms au démarrage";
+   else
+      PLOGW << "sons PuPSound : sortie du plateau " << (found ? "impossible à ouvrir" : "introuvable") << " (" << Utf8(s.playfield.c_str()) << ") : sur la sortie du pack";
+   {
+      std::lock_guard lock(g_soundBankMutex);
+      g_soundBankRoute = route;
+   }
+   g_soundBankDecided.notify_all();
+}
+
+void StartSoundBank(const SoundSettings& s)
+{
+   if (s.playfield.empty())
+      PLOGI << "sons PuPSound : sur la sortie du pack (son du jeu non séparé" << (s.file.empty() ? ", aucun réglage" : "") << ")";
+   else if (g_muted)
+      PLOGI << "sons PuPSound : muets (--muet)";
+   else
+   {
+      g_soundBankRoute = SoundBankRoute::Pending;
+      g_soundBankResolver = std::thread(ResolvePlayfield, s);
+   }
+}
+
+// Le mélange des sons PuPSound : celui du plateau quand sa sortie est ouverte, sinon celui du fronton. Jamais de
+// recherche ici (fil principal) : au pire, si le premier son arrive avant la fin de la recherche (en pratique, elle
+// finit pendant le chargement de la table), une attente de 50 ms au plus, puis la sortie du pack pour ce son.
 Mixer* SoundBankMixer()
 {
-   if (!g_soundBankDecided)
+   SoundBankRoute route = g_soundBankRoute.load();
+   if (route == SoundBankRoute::Pending)
    {
-      g_soundBankDecided = true;
-      SoundSettings s = g_soundSettings;
-      if (s.file.empty())
-         s = ReadSoundSettings(RunningGameSettings());
-      if (s.playfield.empty())
-         PLOGI << "sons PuPSound : sur la sortie du pack (son du jeu non séparé" << (s.file.empty() ? ", aucun réglage" : "") << ")";
-      else if (g_muted)
-         PLOGI << "sons PuPSound : muets (--muet)";
-      else
+      std::unique_lock lock(g_soundBankMutex);
+      g_soundBankDecided.wait_for(lock, std::chrono::milliseconds(50), [] { return g_soundBankRoute.load() != SoundBankRoute::Pending; });
+      route = g_soundBankRoute.load();
+      if (route == SoundBankRoute::Pending && !g_soundBankLate)
       {
-         bool found = false;
-         const UINT device = WaveOutByName(s.playfield, &found);
-         if (found && g_soundBank.Start(false, device))
-         {
-            g_soundBank.SetGain(static_cast<float>(s.noisePct) / 100.f);
-            g_soundBankOwn = true;
-            PLOGI << "sons PuPSound : plateau (" << Utf8(s.playfield.c_str()) << ", bruits " << s.noisePct << " %), réglage " << Utf8(s.file.c_str());
-         }
-         else
-            PLOGW << "sons PuPSound : sortie du plateau " << (found ? "impossible à ouvrir" : "introuvable") << " (" << Utf8(s.playfield.c_str()) << ") : sur la sortie du pack";
+         g_soundBankLate = true;
+         PLOGW << "sons PuPSound : premier son avant la sortie du plateau, sur la sortie du pack en attendant";
       }
    }
-   return g_soundBankOwn ? &g_soundBank : &g_mixer;
+   return route == SoundBankRoute::Playfield ? &g_soundBank : &g_mixer;
+}
+
+void StopSoundBank()
+{
+   if (g_soundBankResolver.joinable())
+      g_soundBankResolver.join();
+   g_soundBank.Stop();
 }
 
 void MSGPIAPI OnAudioUpdate(const unsigned int, void*, void* msgData)
@@ -461,19 +504,20 @@ int wmain(int argc, wchar_t** argv)
    }
 
    // Fronton : la sortie du réglage du jeu quand Cyber Pinball le donne, sinon la sortie par défaut (celle du jeu).
+   // Plateau (sons PuPSound) : cherché en même temps dans un fil à part, bien avant le premier appel de la table.
    g_muted = opt.muted;
    UINT backglassOut = WAVE_MAPPER;
    if (!opt.soundSettings.empty())
-   {
       g_soundSettings = ReadSoundSettings(opt.soundSettings);
+   StartSoundBank(g_soundSettings);
+   if (!opt.soundSettings.empty())
+   {
       bool found = false;
       if (!g_soundSettings.backglass.empty())
          backglassOut = WaveOutByName(g_soundSettings.backglass, &found);
       PLOGI << "son du pack : " << (g_soundSettings.file.empty() ? "réglage illisible (" + opt.soundSettings.string() + "), sortie par défaut"
          : g_soundSettings.backglass.empty() ? string("sortie par défaut (son du jeu non séparé)")
          : found ? "fronton (" + Utf8(g_soundSettings.backglass.c_str()) + ")" : "fronton introuvable (" + Utf8(g_soundSettings.backglass.c_str()) + "), sortie par défaut");
-      if (g_soundSettings.file.empty())
-         g_soundSettings.file = L"-"; // illisible : pas de recherche du réglage du jeu, tout sur la sortie par défaut
    }
    const bool soundOk = g_mixer.Start(opt.muted, backglassOut);
    if (!soundOk)
@@ -500,7 +544,7 @@ int wmain(int argc, wchar_t** argv)
    {
       RemoveOurProgId();
       g_mixer.Stop();
-      g_soundBank.Stop();
+      StopSoundBank();
       return 4;
    }
    WatchStdin();
@@ -559,13 +603,13 @@ int wmain(int argc, wchar_t** argv)
    api.BroadcastMsg(g_host->m_endpointId, gameEndId, nullptr);
    pup->Unload();
    g_mixer.Stop();
-   g_soundBank.Stop();
+   StopSoundBank();
    for (Surface& s : g_surfaces)
       s.Close();
    g_recorder.Close();
    PLOGI << "réponse à la table : " << g_callMaxMs << " ms au plus (" << g_callMaxName << "), " << g_callSlow << " appels au-delà de 4 ms ; fil principal occupé " << loopMaxMs << " ms au plus";
    g_events.Emit("fin", "\"images\":" + std::to_string(frames) + ",\"objets\":" + std::to_string(g_objects) + ",\"appels\":" + std::to_string(g_calls)
-      + ",\"ecrans\":{" + lit + "},\"son\":{\"echantillons\":" + std::to_string(g_mixer.Received() + g_soundBank.Received()) + ",\"plateau\":" + (g_soundBankOwn ? "true" : "false") + ",\"flux\":" + std::to_string(g_mixer.MaxStreams())
+      + ",\"ecrans\":{" + lit + "},\"son\":{\"echantillons\":" + std::to_string(g_mixer.Received() + g_soundBank.Received()) + ",\"plateau\":" + (g_soundBankRoute == SoundBankRoute::Playfield ? "true" : "false") + ",\"flux\":" + std::to_string(g_mixer.MaxStreams())
       + "},\"reponse\":{\"max_ms\":" + std::to_string(static_cast<int>(g_callMaxMs + 0.5)) + ",\"lentes\":" + std::to_string(g_callSlow)
       + ",\"boucle_max_ms\":" + std::to_string(static_cast<int>(loopMaxMs + 0.5)) + "},\"non_pris_en_charge\":" + g_events.UnsupportedJson());
    CoUninitialize();

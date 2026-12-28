@@ -193,7 +193,7 @@ test('écran d’échec : arrêt reconnu = vraie raison, Valider rejoue (ou ouvr
   // Arrêté en démarrant, fichiers de VPX modifiés : Start les remet (vpx-fichiers-modifies.test.ts) ; sinon rejouer.
   // Arrêté au démarrage du PuP-Pack, actif : Start rejoue sans lui (arret-pup.test.ts).
   assert.match(front, /const action: Message\['action'\] = known\.startup && changedFiles\.length \? 'install-vpx' : live \? 'live' : known\.withoutPup \? 'no-pup' : 'replay';/);
-  assert.match(front, /return \{ title: known\.title, lines, action, table: table\.file, report: failureReport\(result, table, known\.title, known\.startup\) \};/);
+  assert.match(front, /return \{ title: known\.title, lines, action, table: table\.file, report: failureReport\(result, table, known\.title, known\) \};/);
   assert.match(front, /explain\(result, table, repaired, Boolean\(double\), changedFiles, vpxPatch\)/);
   assert.match(front, /state\.message\?\.action === 'replay' && is\(KEYS\.confirm\)/);
   assert.match(front, /state\.message\?\.action === 'live' && is\(KEYS\.confirm\)/);

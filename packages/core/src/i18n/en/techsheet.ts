@@ -311,6 +311,7 @@ export const messages: Record<string, string> = {
   "Processeur et carte graphique bridés : choisis « Performances élevées ».": "Processor and graphics card throttled: choose “High performance”.",
   "Alimentation : {mode}": "Power: {mode}",
   "Plus de deux ans : installe le pilote récent du fabricant de la carte.": "More than two years old: install the card maker’s recent driver.",
+  "Plus de deux ans : installe un pilote NVIDIA de la série {branch}, la dernière qui gère ta {gpu}.": "More than two years old: install an NVIDIA driver from the {branch} series, the last one that supports your {gpu}.",
   "{size} de mémoire": "{size} of memory",
   "Moins de 8 Go : une table lourde peut ralentir ou ne pas démarrer.": "Less than 8 GB: a heavy table may slow down or not start.",
   "ami {n}": "friend {n}",

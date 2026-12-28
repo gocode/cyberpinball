@@ -9,7 +9,8 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { readJson, writeJson, TRAIN_ATTEND, TRAIN_ATTEND_PLACE } from './coordination.mjs';
-import { prendrePlace, suiteSlots } from './avant-fusion.mjs';
+import { passerPlaceAuTrain, prendrePlace, suiteSlots } from './avant-fusion.mjs';
+import { VERROU_TRAIN } from './jetons-tests.mjs';
 import { PLACE_ENV, attentesPlusAnciennes, placeFigee } from './veilleur-places.mjs';
 
 const ICI = path.dirname(fileURLToPath(import.meta.url));
@@ -40,6 +41,12 @@ test('placeFigee : cycle après le délai de grâce, figée après le retard, ja
   assert.equal(placeFigee({ ...cycle, attendDepuis: iso(now - 30_000) }, { now }), undefined, 'délai de grâce');
   assert.equal(placeFigee(cycle, { now, avecJetons: new Set([11]) }), undefined, 'elle tient des jetons : elle fait des tests');
   assert.equal(placeFigee({ ...cycle, attend: 'jetons' }, { now }), undefined, 'elle attend des jetons, pas le train, et sa fin prévue est à venir');
+  // 28/12/2026 : elle n'attend que les jetons gardés au train (`reserveTrain`) : c'est un cycle.
+  const reserve = { ...cycle, attend: 'jetons', attendDepuis: iso(now - 20 * MIN), reserveTrain: iso(now - 3 * MIN) };
+  assert.equal(placeFigee(reserve, { now })?.raison, 'cycle');
+  assert.match(placeFigee(reserve, { now }).texte, /claude\/a attend depuis .* les jetons gardés au train/);
+  assert.equal(placeFigee({ ...reserve, reserveTrain: iso(now - 30_000) }, { now }), undefined, 'délai de grâce');
+  assert.equal(placeFigee(reserve, { now, avecJetons: new Set([11]) }), undefined, 'elle tient des jetons : elle fait des tests');
   const vieille = { pid: 12, branche: 'claude/b', since: iso(now - 90 * MIN), finPrevue: iso(now - 60 * MIN) };
   assert.equal(placeFigee(vieille, { now, attenteMs: 31 * MIN })?.raison, 'figee');
   assert.equal(placeFigee(vieille, { now, attenteMs: 5 * MIN }), undefined, 'le train vient d arriver');
@@ -250,6 +257,112 @@ test('la branche à qui le train reprend sa place en attend une autre, derrière
   } finally {
     if (fille) arreter([fille]);
     arreter(autres);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('28/12/2026, 20 h 38 rejoué : la branche qui n attend que les jetons gardés au train le dit dans sa place, le train la reprend', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'veilleur-part-'));
+  const jetons = path.join(dir, 'jetons');
+  fs.mkdirSync(jetons);
+  // Le train tourne (verrou du chef vivant) : 4 jetons lui restent. Places 2 et 3 : des branches qui en tiennent 6.
+  const chef = detenteur();
+  const autres = [detenteur(), detenteur()];
+  const script = path.join(dir, 'branche.mjs');
+  const url = (f) => pathToFileURL(path.join(ICI, f)).href;
+  fs.writeFileSync(script, [
+    `import { prendrePlace } from ${JSON.stringify(url('avant-fusion.mjs'))};`,
+    `import { prendreJetons } from ${JSON.stringify(url('jetons-tests.mjs'))};`,
+    `import { placeTenue } from ${JSON.stringify(url('veilleur-places.mjs'))};`,
+    `import { readJson } from ${JSON.stringify(url('coordination.mjs'))};`,
+    'const [dir, jetons] = process.argv.slice(2);',
+    "const rendrePlace = await prendrePlace({ dir, branche: 'claude/vigoureuse', expected: 60000, pause: 20 });",
+    "console.log('place');",
+    "const j = await prendreJetons({ dir: jetons, voulu: 6, min: 2, max: 10, pause: 20, parent: false, train: false, say: (l) => console.log(l) });",
+    "console.log('jetons ' + j.n + ' ' + JSON.stringify(readJson(placeTenue().file)));",
+    'j.rendre();',
+    'rendrePlace();',
+    "console.log('fini');",
+  ].join('\n'));
+  let fille;
+  try {
+    const slots = suiteSlots(dir);
+    writeJson(path.join(dir, VERROU_TRAIN), { pid: chef.pid, branche: 'train' });
+    autres.forEach((e, i) => {
+      writeJson(slots[i + 1], { pid: e.pid, since: iso(Date.now()), branche: `claude/autre${i + 1}`, finPrevue: iso(Date.now() + 10 * MIN) });
+      writeJson(path.join(jetons, `${e.pid}-1.json`), { pid: e.pid, n: 3, quoi: `claude/autre${i + 1}`, depuis: Date.now(), echeance: Date.now() + 5 * MIN });
+    });
+    const env = { ...process.env };
+    delete env.CYBERPINBALL_TRAIN;
+    delete env.CYBERPINBALL_JETONS_PARENT;
+    fille = spawn(process.execPath, [script, dir, jetons], { cwd: dir, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    let sortie = '';
+    fille.stdout.on('data', (d) => (sortie += d));
+    fille.stderr.on('data', (d) => (sortie += d));
+    const fin = new Promise((r) => fille.on('exit', r));
+    const voir = async (motif, quoi) => {
+      for (let i = 0; i < 250 && !motif.test(sortie); i++) await attendre(20);
+      assert.match(sortie, motif, `${quoi}\n${sortie}`);
+    };
+    await voir(/^place$/m, 'la fille a sa place');
+    // 4 jetons libres, tous gardés au train : sans eux, sa série partirait. Sa place le dit, en attente de jetons.
+    for (let i = 0; i < 250 && !readJson(slots[0])?.reserveTrain; i++) await attendre(20);
+    assert.equal(readJson(slots[0])?.attend, 'jetons', JSON.stringify(readJson(slots[0])));
+    assert.ok(readJson(slots[0])?.reserveTrain, 'sa place dit qu elle n attend que la part du train');
+    const dits = [];
+    const rendre = await avant(prendrePlace({ dir, branche: 'train/candidat', expected: MIN, train: true, say: (l) => dits.push(l), pause: 20, veilleur: { graceMs: 100 } }), 5_000, 'le train reprend la place');
+    assert.equal(readJson(slots[0])?.pid, process.pid, 'la place de la fille est au train');
+    assert.equal(readJson(slots[0])?.reprise?.branche, 'claude/vigoureuse');
+    assert.match(dits.join('\n'), /claude\/vigoureuse attend depuis \d\d:\d\d les jetons gardés au train, alors que le train attend sa place/);
+    await voir(/Le train a repris ma place de vérification : j'attendais le train, qui attendait ma place/, 'la fille le dit');
+    // Le train fait sa porte, puis rend la place ; les autres branches finissent leurs séries.
+    rendre();
+    for (const e of autres) fs.rmSync(path.join(jetons, `${e.pid}-1.json`), { force: true });
+    assert.equal(await avant(fin, 10_000, 'la fille finit'), 0, sortie);
+    const ligne = sortie.match(/^jetons (\d+) (.*)$/m);
+    assert.ok(ligne, sortie);
+    assert.equal(Number(ligne[1]), 6, 'la part du train reste au train');
+    assert.equal(JSON.parse(ligne[2]).reserveTrain, undefined, 'ses jetons pris, sa place ne dit plus attendre le train');
+  } finally {
+    if (fille) arreter([fille]);
+    arreter([chef, ...autres]);
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('28/12/2026, 20 h 38 rejoué : la place qu une branche vérifiée rend en partant au train est pour lui, pas pour la branche qui attend', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'veilleur-passation-'));
+  // Le train vient d'être lancé : son verrou est vivant, il n'a pas encore demandé de place.
+  const chef = detenteur();
+  const autres = [detenteur(), detenteur()];
+  try {
+    const slots = suiteSlots(dir);
+    writeJson(path.join(dir, VERROU_TRAIN), { pid: chef.pid, branche: 'train' });
+    autres.forEach((e, i) => writeJson(slots[i + 1], { pid: e.pid, since: iso(Date.now()), branche: `claude/autre${i + 1}`, finPrevue: iso(Date.now() + 10 * MIN) }));
+    // La branche vérifiée tient la place 1 et la rend en partant au train ; une autre attend une place.
+    const rendreVerifiee = await avant(prendrePlace({ dir, branche: 'claude/verifiee', expected: MIN, pause: 20 }), 5_000, 'la branche vérifiée');
+    let attente = false;
+    const enAttente = prendrePlace({ dir, branche: 'claude/arrivee', expected: MIN, pause: 20, say: () => {} }).then((r) => ((attente = true), r));
+    await attendre(100);
+    assert.equal(passerPlaceAuTrain(dir), true, 'marqueur posé pour le train');
+    assert.equal(readJson(path.join(dir, TRAIN_ATTEND_PLACE))?.passation, true);
+    rendreVerifiee();
+    await attendre(300);
+    assert.equal(attente, false, 'la branche qui attend ne prend pas la place du train');
+    assert.equal(readJson(slots[0]), undefined, 'la place reste libre');
+    // Le train demande sa place : il la prend, et retire le marqueur posé pour lui.
+    const rendreTrain = await avant(prendrePlace({ dir, branche: 'train/candidat', expected: MIN, train: true, pause: 20, say: () => {} }), 5_000, 'le train');
+    assert.equal(readJson(slots[0])?.branche, 'train/candidat');
+    assert.equal(readJson(path.join(dir, TRAIN_ATTEND_PLACE)), undefined, 'plus de marqueur');
+    // Le train tient une place : une passation suivante ne pose rien (il la garde d'un lot à l'autre).
+    writeJson(path.join(dir, VERROU_TRAIN), { pid: process.pid, branche: 'train' });
+    assert.equal(passerPlaceAuTrain(dir), false);
+    rendreTrain();
+    const rendreArrivee = await avant(enAttente, 5_000, 'la branche qui attendait');
+    rendreArrivee();
+    // Sans rafraîchissement (train jamais venu), le marqueur ne retient personne au-delà de son délai : trainWaiting.
+  } finally {
+    arreter([chef, ...autres]);
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });

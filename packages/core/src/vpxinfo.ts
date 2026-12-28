@@ -853,3 +853,144 @@ export function readVpxBackglassDisplays(file: string): number | undefined {
     if (fd !== undefined) fs.closeSync(fd);
   }
 }
+
+// ---------------------------------------------------------------------------
+// DMD dessinés dans la table : flashers DMD, écrans et segments, textbox DMD.
+// Sources de VPX : parts/flasher.cpp (Flasher::Load, vers 458-522 ; rendu vers 1388), parts/textbox.cpp (322).
+
+/** "textbox" element type in a GameItem (VPX: ItemTypeEnum, eItemTextbox). */
+const ITEM_TEXTBOX = 4;
+/** FlasherData::RenderMode : 0 flasher, 1 DMD, 2 display (CRT, LCD), 3 alphanumeric segments, 4 external render. */
+const FLASHER_DMD = 1;
+const FLASHER_DISPLAY = 2;
+const FLASHER_SEGMENTS = 3;
+
+export type VpxDisplayMode = 'dmd' | 'display' | 'segments';
+
+/**
+ * Flasher of the table that draws a display (RDMD 1 to 3, or IDMD in a table saved before 10.8.1). `profile` is the
+ * raw render style (RSTL): the DMD profile is `profile` + 1 in the [DMD] section of the ini ("Profile2…"), a segment
+ * display has its shape in `profile` / 8 and its shading profile in `profile` % 8.
+ */
+export interface VpxDmdFlasher {
+  name: string;
+  mode: VpxDisplayMode;
+  profile: number;
+  /** The table is older than 10.8.1: only the IDMD marker, none of the glass properties. */
+  legacyMarker: boolean;
+  visible: boolean;
+  /** Drawn in the backdrop (desktop view) rather than on the playfield (BGLS). */
+  desktopBackdrop: boolean;
+  /** Source of the images (LINK), "" for the default display of the table. */
+  source: string;
+  glass: {
+    /** Image stored in the table, drawn as the glass of the display; undefined: none. */
+    image?: string;
+    roughness: number;
+    /** Ambient light of the glass (GAMB, COLORREF), each channel from 0 to 255. */
+    ambient: { r: number; g: number; b: number };
+    padding: { top: number; bottom: number; left: number; right: number };
+  };
+}
+
+/** Textbox that shows the DMD: always the first DMD profile, the legacy one (textbox.cpp, SetupDMDRender(0)). */
+export interface VpxDmdTextbox {
+  name: string;
+  /** IDMD set, or the old VP10.0 way: the word "DMD" in its text. */
+  viaText: boolean;
+}
+
+export interface VpxDmdItems {
+  flashers: VpxDmdFlasher[];
+  textboxes: VpxDmdTextbox[];
+}
+
+/** NAME record: [length in bytes][UTF-16LE]. */
+function wideName(body: Buffer): string {
+  if (body.length < 4) return '';
+  return body.toString('utf16le', 4, Math.min(body.length, 4 + body.readUInt32LE(0))).replace(/\0+$/, '').trim();
+}
+
+const biffBool = (body: Buffer): boolean => body.length > 0 && body.some((b) => b !== 0);
+
+/**
+ * The displays the table draws itself: DMD, screen and segment flashers (with their style and their glass), and
+ * the DMD textboxes. Reads only the start of each GameItem. undefined if the table is unreadable.
+ */
+export function readVpxDmdItems(file: string): VpxDmdItems | undefined {
+  let fd: number | undefined;
+  try {
+    fd = fs.openSync(file, 'r');
+    const cfb = new CompoundFile(fd);
+    const game = cfb.children(cfb.entries[0]!).find((e) => e.type === 1 && e.name === 'GameStg');
+    if (!game) return undefined;
+    const out: VpxDmdItems = { flashers: [], textboxes: [] };
+    for (const entry of cfb.children(game).filter((e) => e.type === 2 && /^GameItem\d+$/.test(e.name))) {
+      const data = cfb.stream(entry, 64 * 1024);
+      if (data.length < 4) continue;
+      const type = data.readUInt32LE(0);
+      if (type === ITEM_TEXTBOX) {
+        let name = '';
+        let flag = false;
+        let text = '';
+        for (const { tag, body } of biffRecords(data.subarray(4))) {
+          if (tag === 'NAME') name = wideName(body);
+          else if (tag === 'IDMD') flag = biffBool(body);
+          else if (tag === 'TEXT') text = biffString(body);
+        }
+        const viaText = !flag && /dmd/i.test(text);
+        if (flag || viaText) out.textboxes.push({ name, viaText });
+        continue;
+      }
+      if (type !== ITEM_FLASHER) continue;
+      let name = '';
+      let renderMode = 0;
+      let legacyMarker = false;
+      let profile = 0;
+      let visible = true;
+      let desktopBackdrop = false;
+      let source = '';
+      let image: string | undefined;
+      let roughness = 0;
+      let ambient = 0;
+      const padding = { top: 0, bottom: 0, left: 0, right: 0 };
+      const float = (body: Buffer) => (body.length >= 4 ? body.readFloatLE(0) : 0);
+      // Same order as Flasher::Load: a later IDMD or RDMD wins.
+      for (const { tag, body } of biffRecords(data.subarray(4))) {
+        switch (tag) {
+          case 'NAME': name = wideName(body); break;
+          case 'IDMD': renderMode = biffBool(body) ? FLASHER_DMD : 0; legacyMarker = true; break;
+          case 'RDMD': if (body.length >= 4) { renderMode = body.readInt32LE(0); legacyMarker = false; } break;
+          case 'RSTL': if (body.length >= 4) profile = body.readInt32LE(0); break;
+          case 'FVIS': visible = biffBool(body); break;
+          case 'BGLS': desktopBackdrop = biffBool(body); break;
+          case 'LINK': source = biffString(body); break;
+          case 'IMAG': image = biffString(body) || undefined; break;
+          case 'GRGH': roughness = float(body); break;
+          case 'GAMB': if (body.length >= 4) ambient = body.readUInt32LE(0); break;
+          case 'GTOP': padding.top = float(body); break;
+          case 'GBOT': padding.bottom = float(body); break;
+          case 'GLFT': padding.left = float(body); break;
+          case 'GRHT': padding.right = float(body); break;
+        }
+      }
+      const mode: VpxDisplayMode | undefined = renderMode === FLASHER_DMD ? 'dmd' : renderMode === FLASHER_DISPLAY ? 'display' : renderMode === FLASHER_SEGMENTS ? 'segments' : undefined;
+      if (!mode) continue;
+      out.flashers.push({
+        name,
+        mode,
+        profile,
+        legacyMarker,
+        visible,
+        desktopBackdrop,
+        source,
+        glass: { image, roughness, ambient: { r: ambient & 0xff, g: (ambient >> 8) & 0xff, b: (ambient >> 16) & 0xff }, padding },
+      });
+    }
+    return out;
+  } catch {
+    return undefined;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
+  }
+}

@@ -7,7 +7,8 @@
 //   - chaque branche tient à jour, dans sa place (suite-<n>.lock), ce qu'elle attend (`attend`, `attendDepuis`) et quand
 //     elle a avancé pour la dernière fois (`progres` : jetons pris ou rendus) ;
 //   - le train qui attend une place regarde ses détenteurs à chaque tour : une branche qui attend le train depuis plus de
-//     GRACE_CYCLE_MS (cycle), ou qui n'avance plus depuis RETARD_FIGE_MS après sa fin prévue (figée), lui rend sa place.
+//     GRACE_CYCLE_MS (cycle : elle lui cède ses jetons, ou n'attend que la part de jetons gardée au train), ou qui
+//     n'avance plus depuis RETARD_FIGE_MS après sa fin prévue (figée), lui rend sa place.
 //     Le train la reprend et le dit dans son journal ;
 //   - la branche le voit avant sa série de tests suivante (placePerdue) et attend une nouvelle place, derrière le train.
 // Rien n'est arrêté : la branche continue, elle a seulement perdu son tour. Un détenteur qui tient des jetons fait des
@@ -225,6 +226,11 @@ export function placeFigee(holder, { now = Date.now(), avecJetons = new Set(), a
   const attendDepuis = date(holder.attendDepuis, undefined);
   if (holder.attend === 'train' && attendDepuis !== undefined && now - attendDepuis >= graceMs) {
     return { raison: 'cycle', texte: `${branche} attend le train depuis ${hhmm(attendDepuis)} alors que le train attend sa place` };
+  }
+  // Elle n'attend que les jetons gardés au train (jetons-tests.mjs, `reserveTrain`) : c'est encore attendre le train.
+  const reserveDepuis = date(holder.reserveTrain, undefined);
+  if (holder.attend === 'jetons' && reserveDepuis !== undefined && now - reserveDepuis >= graceMs) {
+    return { raison: 'cycle', texte: `${branche} attend depuis ${hhmm(reserveDepuis)} les jetons gardés au train, alors que le train attend sa place` };
   }
   const depuis = date(holder.progres, date(holder.since, now));
   const fin = date(holder.finPrevue, depuis);

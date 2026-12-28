@@ -13,6 +13,14 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.100 · 2026-12-29
+
+- When Windows loses the graphics card during a game, the stop screen says so plainly and suggests what to try, instead of a bare error code.
+- The graphics driver update advice takes all your cards into account: with a GeForce GTX 750, 900 or 10 series card, it points to the NVIDIA 580 series, the last one that supports them.
+- Cyber Pup: the loading screen stays until the PuP-Pack's screens are open. The playfield no longer shows the half-lit table for a few seconds before the pack's videos (Masters of the Universe).
+- Cyber Pup: the playfield output for the pack's mechanical sounds is found at startup, no longer on the first sound, which held the table up for about twenty milliseconds.
+- The cabinet log now compares each game with the last game of the same table under the other VPX (10.9 trial or 10.8.1): on par, or behind with the gaps (frames per second, late frames, stutters). The NVIDIA driver is also recognized when VPX 10.9 waits on it during a stutter.
+
 ### 0.3.1-essai.99 · 2026-12-29
 
 - Table whose score is drawn only by its PuP-Pack (Die Hard Trilogy): when the pack is missing, the table page now says there will be no score either, not just no videos.

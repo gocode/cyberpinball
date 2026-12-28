@@ -80,8 +80,56 @@ export function cyberPupScreenArgs(roleRect: (role: CyberPupRole) => Rect | unde
 
 /** Arguments complets de cyberpup.exe pour une partie. */
 /** `record` : fichier où chaque appel de la table est écrit (une ligne JSON), que le banc de Cyber Pup sait rejouer. */
-export function cyberPupArgs(opts: { plugin: string; table: string; journal: string; screens: string[]; record?: string; offscreen?: boolean; muted?: boolean }): string[] {
-  return ['--plugin', opts.plugin, '--table', opts.table, '--journal', opts.journal, ...opts.screens, ...(opts.record ? ['--enregistrer', opts.record] : []), ...(opts.offscreen ? ['--hors-ecran'] : []), ...(opts.muted ? ['--muet'] : [])];
+/**
+ * `soundSettings` : le cyberpinball-fmod.ini que Cyber Pinball vient d'écrire pour la partie (son du jeu séparé) ; Cyber Pup
+ * y lit la sortie du fronton (vidéos et musique du pack) et celle du plateau (bruits PuPSound). Absent : son non séparé,
+ * tout sur la sortie par défaut, comme le jeu.
+ */
+export function cyberPupArgs(opts: { plugin: string; table: string; journal: string; screens: string[]; record?: string; soundSettings?: string; offscreen?: boolean; muted?: boolean }): string[] {
+  return [
+    '--plugin',
+    opts.plugin,
+    '--table',
+    opts.table,
+    '--journal',
+    opts.journal,
+    ...opts.screens,
+    ...(opts.record ? ['--enregistrer', opts.record] : []),
+    ...(opts.soundSettings ? ['--son-reglages', opts.soundSettings] : []),
+    ...(opts.offscreen ? ['--hors-ecran'] : []),
+    ...(opts.muted ? ['--muet'] : []),
+  ];
+}
+
+/**
+ * Attente des écrans du pack, une fois la table chargée : Cyber Pup ouvre ses écrans environ 3 s après la fin du
+ * chargement (MOTU, borne, 22/12/2026) ; jusque-là le fronton montrerait le cadre du jeu, l'écran de chargement reste
+ * donc. Au plus {@link CYBERPUP_SCREENS_WAIT_MS} : un pack qui n'ouvre jamais ses écrans (erreur, vidéo absente) ne
+ * retient pas la partie.
+ */
+export const CYBERPUP_SCREENS_WAIT_MS = 15_000;
+
+export type PackScreensVerdict =
+  | { wait: true }
+  /** `none` : Cyber Pup ne joue pas ce pack ; `open` : ses écrans sont ouverts ; `timeout` : ils ne sont pas venus à temps. */
+  | { wait: false; reason: 'none' | 'open' | 'timeout'; waitedMs: number };
+
+export interface PackScreensWait {
+  /** Un relevé après la table chargée : `open` = cyberPupScreensOpen() (undefined : Cyber Pup ne joue pas le pack). */
+  step(open: boolean | undefined, now: number): PackScreensVerdict;
+}
+
+export function createPackScreensWait(maxMs = CYBERPUP_SCREENS_WAIT_MS): PackScreensWait {
+  let since: number | undefined;
+  return {
+    step(open, now) {
+      since ??= now;
+      const waitedMs = now - since;
+      if (open === undefined) return { wait: false, reason: 'none', waitedMs };
+      if (open) return { wait: false, reason: 'open', waitedMs };
+      return waitedMs >= maxMs ? { wait: false, reason: 'timeout', waitedMs } : { wait: true };
+    },
+  };
 }
 
 /**

@@ -10,6 +10,7 @@
 // (PowerShell en panne, essai hors Windows) n'est jamais affirmée : la ligne dit « Non relevé ».
 
 import { formatSize } from './fileops';
+import { legacyDriverAdvice } from './gpulost';
 import type { HealthLine, HealthState, HealthTarget } from './health';
 import { formatDate, formatDateTime, formatNumber, language, t, tn, type Language } from './i18n';
 import type { IconName } from './icons';
@@ -412,7 +413,7 @@ function pcBlock(f: TechFacts, now: number): TechBlock {
       detail: g.driver ? (g.driverDate ? t('Pilote {version} du {date}', { version: g.driver, date: day(g.driverDate)! }) : t('Pilote {version}', { version: g.driver })) : undefined,
       ...(old && { state: 'check' as const }),
     });
-    if (old) notes.push({ state: 'check', title: t('{gpu} : pilote du {date}', { gpu: g.name, date: day(g.driverDate)! }), detail: t('Plus de deux ans : un pilote récent du fabricant corrige souvent saccades et écrans noirs.') });
+    if (old) notes.push({ state: 'check', title: t('{gpu} : pilote du {date}', { gpu: g.name, date: day(g.driverDate)! }), detail: legacyDriverAdvice(g.name, pc.gpus!.map((c) => c.name)) ?? t('Plus de deux ans : un pilote récent du fabricant corrige souvent saccades et écrans noirs.') });
   }
   if (!pc.gpus?.length) rows.push({ label: t('Carte graphique'), value: NOT_READ(), state: 'quiet' });
   if (pc.board) rows.push({ label: t('Carte mère'), value: joined([pc.board.maker, pc.board.model]), detail: pc.board.bios ? (pc.board.biosDate ? t('BIOS {version} du {date}', { version: pc.board.bios, date: day(pc.board.biosDate)! }) : t('BIOS {version}', { version: pc.board.bios })) : undefined });
@@ -722,7 +723,7 @@ export function pcLines(facts: PcHealthFacts, now = Date.now()): HealthLine[] {
       check: 'pc',
       state: old ? 'check' : 'ok',
       title: t('{gpu} : pilote du {date}', { gpu: g.name, date: day(g.driverDate)! }),
-      ...(old && { detail: t('Plus de deux ans : installe le pilote récent du fabricant de la carte.') }),
+      ...(old && { detail: legacyDriverAdvice(g.name, facts.gpus.map((c) => c.name)) ?? t('Plus de deux ans : installe le pilote récent du fabricant de la carte.') }),
       go: go('pc'),
       target: SHEET('pc'),
     });

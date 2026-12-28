@@ -72,6 +72,8 @@ export const DATA_ENTRIES: readonly DataEntry[] = [
   machine('dmdserver.ini'),
   // Dernière partie à DMD sans client VPX au serveur du DMD (dmd-reel-partie.ts) : propre à la borne.
   machine('dmd-reel-partie.json'),
+  // Journal des réparations du DMD (dmd-reparation.ts), pour revenir en arrière : chemins et registre de ce Windows, jamais sauvegardé.
+  machine('reparations-dmd.json'),
   // Statistiques d'usage anonymes (statistiques.ts) : le journal des jours à envoyer, propre à la borne, jamais sauvegardé.
   machine('statistiques.json'),
   machine('reglages-windows.json', SETTINGS),

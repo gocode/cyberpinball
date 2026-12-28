@@ -96,7 +96,8 @@ const STALL_PLACES: readonly [RegExp, string][] = [
   [/^[\w-]*amsi[\w-]*\.dll$/, `un antivirus tiers (fournisseur AMSI), ${SCANS}`], // i18n-ignore : journal
   [/^vbscript\.dll$/, STALL_SCRIPT],
   [/^(avcodec|avformat|avutil|swscale|swresample)[-\w]*\.dll$/, STALL_VIDEO],
-  [/^(nvoglv|nvwgf2um|nvd3dum|igd|amdxx|atiu|aticfx|d3d1[01]|dxgi)[\w]*\.dll$/, STALL_GPU],
+  // nvgpucomp : le compilateur de shaders du pilote NVIDIA, vu sous VPX 10.9 en Direct3D 12 (borne, 22/12/2026).
+  [/^(nvoglv|nvwgf2um|nvd3dum|nvgpucomp|igd|amdxx|atiu|aticfx|d3d1[012]|dxgi)[\w]*\.dll$/, STALL_GPU],
   // VPX 10.8 en BGFX : la boucle de jeu attend le fil du rendu en dormant par tranches de 0,1 ms (player.cpp,
   // MultithreadedGameLoop : uOverSleep → SDL_DelayNS). Rapport du 21/11/2026 : 64 % des relevés là, le blocage ailleurs.
   [/^sdl3?\d*\.dll$/, 'une pause de VPX, qui attend le fil du rendu'], // i18n-ignore : journal
@@ -374,7 +375,24 @@ export interface TableCadenceEntry {
   gpuLoad?: number;
   /** Pré-réglage de VPX de la partie (playedQuality) : « custom » pour les réglages du joueur ou de la table. */
   quality?: QualityLevel | 'custom';
+  /** VPX qui a joué la partie (readVpxBuild), « 10.9.0-7328 » : la cadence d'une table se compare d'un VPX à l'autre. */
+  vpx?: string;
 }
+
+/**
+ * Le VPX qui a écrit ces lignes, lu dans sa ligne de démarrage (« Starting VPX - v10.9.0 Beta (Rev. 7328 … ») :
+ * « 10.9.0-7328 ». undefined : pas de ligne de démarrage (partie relue sans le début du journal).
+ */
+export function readVpxBuild(lines: readonly string[]): string | undefined {
+  for (const line of lines) {
+    const m = /Starting VPX - v(\d+\.\d+\.\d+)\b[^(]*\(Rev\. (\d+)/.exec(line);
+    if (m) return `${m[1]}-${m[2]}`;
+  }
+  return undefined;
+}
+
+/** La branche d'un VPX (« 10.9 » pour « 10.9.0-7328 ») : deux parties de la même branche ne se comparent pas. */
+const vpxBranch = (build: string | undefined) => (build ? /^(\d+\.\d+)/.exec(build)?.[1] : undefined);
 
 /** Ce que la partie dit de la carte graphique : sa charge et le pré-réglage joué. */
 export interface CadenceGpu {
@@ -416,7 +434,7 @@ export function tableCadence(logsDir: string, file: string): TableCadenceEntry[]
 }
 
 /** Range le bilan d'une partie ; undefined (rien d'écrit) quand la partie était trop courte pour juger. */
-export function recordGameCadence(logsDir: string, file: string, c: VpxCadence, targetFps: number | undefined, at = new Date(), vr = false, others: string[] = [], cap?: ScreenCap, av?: TableCadenceEntry['av'], cause?: TableCadenceEntry['cause'], gpu: CadenceGpu = {}): TableCadenceEntry | undefined {
+export function recordGameCadence(logsDir: string, file: string, c: VpxCadence, targetFps: number | undefined, at = new Date(), vr = false, others: string[] = [], cap?: ScreenCap, av?: TableCadenceEntry['av'], cause?: TableCadenceEntry['cause'], gpu: CadenceGpu = {}, vpx?: string): TableCadenceEntry | undefined {
   const verdict = cadenceVerdict(c, targetFps ?? 60, cap);
   if (!verdict) return undefined;
   const entry: TableCadenceEntry = {
@@ -439,9 +457,17 @@ export function recordGameCadence(logsDir: string, file: string, c: VpxCadence, 
     ...(cause && !av ? { cause } : {}),
     ...(gpu.gpuLoad !== undefined && Number.isFinite(gpu.gpuLoad) ? { gpuLoad: Math.round(gpu.gpuLoad * 100) / 100 } : {}),
     ...(gpu.quality ? { quality: gpu.quality } : {}),
+    ...(vpx ? { vpx } : {}),
   };
   const rest = readCadenceLog(logsDir).filter((g) => !sameFile(g.file, file));
-  const mine = [entry, ...tableCadence(logsDir, file)].slice(0, CADENCE_PER_TABLE);
+  const all = [entry, ...tableCadence(logsDir, file)];
+  const mine = all.slice(0, CADENCE_PER_TABLE);
+  // La dernière partie de chaque autre branche de VPX reste gardée, au-delà des trois : sans elle, trois parties en 10.9
+  // effaceraient la 10.8.1 à laquelle les comparer (cadenceVersusJournal).
+  for (const g of all.slice(CADENCE_PER_TABLE)) {
+    const branch = vpxBranch(g.vpx);
+    if (branch && !mine.some((m) => vpxBranch(m.vpx) === branch && Boolean(m.vr) === Boolean(g.vr))) mine.push(g);
+  }
   // Les tables jouées le plus récemment sont gardées.
   const kept = new Set<string>();
   for (const g of [...rest].sort((a, b) => b.at.localeCompare(a.at))) if (kept.size < CADENCE_TABLES - 1) kept.add(g.file.toLowerCase());
@@ -499,4 +525,35 @@ export function cadenceJournal(table: string, c: VpxCadence, targetFps: number |
   const mem = c.memMB !== undefined ? `, mémoire de VPX ${c.memMB} Mo` : ''; // i18n-ignore : journal
   const open = others.length ? ` ; ouverts pendant la partie : ${others.join(', ')}` : ''; // i18n-ignore : journal
   return `${head}${body}${worst}${mem} ; ${fr(c.durationS)} s mesurées${step}${open}.`; // i18n-ignore : journal
+}
+
+/** Écarts au-delà desquels un VPX est dit en retrait sur l'autre : 1 % de la cadence visée, 1 point d'images en retard, 3 ms au 99e centile. */
+export const VERSUS_FPS = 0.01;
+export const VERSUS_LATE = 1;
+export const VERSUS_P99 = 3;
+
+/**
+ * La partie qui vient d'être rangée, comparée à la dernière partie de la même table sous une autre branche de VPX (10.9
+ * contre 10.8.1), dans le casque comme hors du casque : de quoi dire si la 10.9 rame plus que la 10.8.1 sur cette borne
+ * sans refaire les deux parties (le 22/12/2026, une partie en 10.9 « laguait » et rien ne disait si la 10.8.1 tenait).
+ * undefined : pas de partie d'une autre branche à comparer, ou VPX inconnu.
+ */
+export function cadenceVersusJournal(table: string, history: readonly TableCadenceEntry[]): string | undefined {
+  const [now, ...before] = history;
+  const branch = vpxBranch(now?.vpx);
+  if (!now || !branch) return undefined;
+  const ref = before.find((g) => vpxBranch(g.vpx) && vpxBranch(g.vpx) !== branch && Boolean(g.vr) === Boolean(now.vr));
+  if (!ref) return undefined;
+  const one = (g: TableCadenceEntry) => `VPX ${g.vpx} ${fr(g.fps)} images/s${g.targetFps ? ` pour ${fr(g.targetFps)} visées` : ''}, 99e centile ${g.p99} ms, ${fr(g.late)} % en retard, ${g.stalls} à-coup(s)`; // i18n-ignore : journal
+  const sameTarget = !now.targetFps || !ref.targetFps || Math.abs(now.targetFps - ref.targetFps) < 1;
+  // Jugée sur la part de la cadence visée : deux parties visant des fréquences différentes ne se comparent pas en images/s.
+  const share = (g: TableCadenceEntry) => g.fps / (g.targetFps ?? 60);
+  const behind: string[] = [];
+  if (share(now) < share(ref) - VERSUS_FPS) behind.push(sameTarget ? `${fr(ref.fps - now.fps)} images/s de moins` : 'une part plus faible de sa cadence visée'); // i18n-ignore : journal
+  if (now.late > ref.late + VERSUS_LATE) behind.push(`${fr(now.late - ref.late)} point(s) d'images en retard de plus`); // i18n-ignore : journal
+  if (now.p99 > ref.p99 + VERSUS_P99) behind.push(`${now.p99 - ref.p99} ms de plus au 99e centile`); // i18n-ignore : journal
+  if (now.stalls > ref.stalls) behind.push(`${now.stalls - ref.stalls} à-coup(s) de plus`); // i18n-ignore : journal
+  const verdict = behind.length ? `EN RETRAIT sur la ${vpxBranch(ref.vpx)} : ${behind.join(', ')}` : `au niveau de la ${vpxBranch(ref.vpx)}`; // i18n-ignore : journal
+  const target = sameTarget ? '' : ' ; cadences visées différentes : écrans ou réglages changés entre les deux parties'; // i18n-ignore : journal
+  return `Cadence comparée d'un VPX à l'autre (${table}) : ${verdict} — cette partie ${one(now)} ; dernière partie en ${vpxBranch(ref.vpx)} (${ref.at.slice(0, 10)}) ${one(ref)}${target}.`; // i18n-ignore : journal
 }

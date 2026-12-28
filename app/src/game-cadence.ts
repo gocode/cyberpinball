@@ -3,7 +3,7 @@
 // qu'une table rame sur cette borne. Le plugin « CyberPinballDmd » écrit le bilan (cadence.h), dans toutes les parties.
 
 import * as fs from 'node:fs';
-import { cadenceJournal, compatFixesApplied, compileSitesJournal, flexAssetsJournal, gpuLoad, noteDefenderGame, readGpuFrames, readScreenCap, readVpxCadence, readVpxScript, readVpxTargetFps, recordGameCadence, repairMojibake, romStartJournal, scriptErrorsJournal, stallAntivirusOf, stallCauseOf, stallIsScan, stallPlaceJournal, tableCadence, vpxAudioJournal, type CadenceGpu } from '@cyberpinball/core';
+import { cadenceJournal, cadenceVersusJournal, compatFixesApplied, compileSitesJournal, flexAssetsJournal, gpuLoad, noteDefenderGame, readGpuFrames, readScreenCap, readVpxBuild, readVpxCadence, readVpxScript, readVpxTargetFps, recordGameCadence, repairMojibake, romStartJournal, scriptErrorsJournal, stallAntivirusOf, stallCauseOf, stallIsScan, stallPlaceJournal, tableCadence, vpxAudioJournal, type CadenceGpu } from '@cyberpinball/core';
 
 /** Taille du journal de VPX avant la partie : ce qu'il écrira de cette partie commence là. */
 export function vpxLogSize(file: string): number {
@@ -71,9 +71,13 @@ export function noteGameCadence(opts: { logsDir: string; tableFile: string; tabl
   try {
     // Charge de la carte graphique (bilan de notre VPX) et pré-réglage joué : le remède proposé si la table rame.
     const gpu = readGpuFrames(lines);
-    recordGameCadence(opts.logsDir, opts.tableFile, cadence, target, new Date(), opts.vr, opts.others, cap, stallAntivirusOf(lines), stallCauseOf(lines), { gpuLoad: gpu && gpuLoad(gpu), quality: opts.quality });
+    const recorded = recordGameCadence(opts.logsDir, opts.tableFile, cadence, target, new Date(), opts.vr, opts.others, cap, stallAntivirusOf(lines), stallCauseOf(lines), { gpuLoad: gpu && gpuLoad(gpu), quality: opts.quality }, readVpxBuild(lines));
+    const history = tableCadence(opts.logsDir, opts.tableFile);
+    // La même table sous l'autre VPX (10.9 contre 10.8.1) : dit si l'un rame plus que l'autre sur cette borne.
+    const versus = recorded && cadenceVersusJournal(opts.tableId, history);
+    if (versus) console.log(versus);
     // Defender en cause : prépare la proposition d'exclusion pour le retour sur la roue (jamais d'écran ici, la partie vient de finir).
-    const last = tableCadence(opts.logsDir, opts.tableFile)[0];
+    const last = history[0];
     if (last && opts.defender) noteDefenderGame(opts.logsDir, last, opts.defender.title, opts.defender.programs());
   } catch (error) {
     console.warn(`Cadence de la partie (${opts.tableId}) : relevé pas enregistré (${(error as Error).message}).`); // i18n-ignore : journal

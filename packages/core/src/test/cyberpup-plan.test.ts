@@ -7,6 +7,8 @@ import * as path from 'node:path';
 import { test } from 'node:test';
 import { REPO_ROOT } from './i18n-scan';
 import {
+  CYBERPUP_SCREENS_WAIT_MS,
+  createPackScreensWait,
   cyberPupArgs,
   cyberPupModeOf,
   cyberPupScreenArgs,
@@ -187,4 +189,44 @@ test('branchement : Cyber Pup est livré, lancé avant la table, suivi comme Pin
   // Les fenêtres de Cyber Pup portent les titres que le suivi reconnaît (pupScreenRole : PUPSCREEN0, 2 et 5).
   const host = read('packages/cyberpup/src/cyberpup.cpp');
   for (const title of ['PUPSCREEN0', 'PUPSCREEN2', 'PUPSCREEN5']) assert.ok(host.includes(title), title);
+});
+
+test('arguments : le réglage du son de la partie passe par --son-reglages, seulement quand il y en a un', () => {
+  const a = cyberPupArgs({ plugin: 'P', table: 'T', journal: 'J', screens: [], soundSettings: 'C:\\FP\\cyberpinball-fmod.ini' });
+  assert.deepEqual(a.slice(a.indexOf('--son-reglages'), a.indexOf('--son-reglages') + 2), ['--son-reglages', 'C:\\FP\\cyberpinball-fmod.ini']);
+  assert.ok(!cyberPupArgs({ plugin: 'P', table: 'T', journal: 'J', screens: [] }).includes('--son-reglages'), 'son non séparé : rien');
+  // L'application le donne : Cyber Pup ne cherche plus le fichier à côté de Future Pinball.
+  const read = (f: string) => fs.readFileSync(path.join(REPO_ROOT, f), 'utf8');
+  assert.match(read('app/src/frontend.ts'), /startCyberPup\([^\n]*soundSettings: fpSound\?\.settingsFile/);
+  assert.match(read('app/src/cyberpup-launch.ts'), /cyberPupArgs\(\{[^\n]*soundSettings/);
+  assert.doesNotMatch(read('packages/cyberpup/src/son-sorties.h'), /RunningGameSettings|Toolhelp32/);
+});
+
+test('attente des écrans du pack : jusqu’à leur ouverture, au plus 15 s, rien quand Cyber Pup ne joue pas', () => {
+  const none = createPackScreensWait();
+  assert.deepEqual(none.step(undefined, 1000), { wait: false, reason: 'none', waitedMs: 0 });
+  // MOTU sur la borne : écrans ouverts 3 s après la table chargée.
+  const motu = createPackScreensWait();
+  assert.deepEqual(motu.step(false, 10_000), { wait: true });
+  assert.deepEqual(motu.step(false, 12_000), { wait: true });
+  assert.deepEqual(motu.step(true, 13_000), { wait: false, reason: 'open', waitedMs: 3000 });
+  const never = createPackScreensWait();
+  never.step(false, 0);
+  assert.deepEqual(never.step(false, CYBERPUP_SCREENS_WAIT_MS - 1), { wait: true });
+  assert.deepEqual(never.step(false, CYBERPUP_SCREENS_WAIT_MS), { wait: false, reason: 'timeout', waitedMs: CYBERPUP_SCREENS_WAIT_MS });
+  // Branchée au chargement de la table Future Pinball.
+  const read = (f: string) => fs.readFileSync(path.join(REPO_ROOT, f), 'utf8');
+  assert.match(read('app/src/frontend.ts'), /packScreensOpen: cyberPupScreensOpen/);
+  assert.match(read('app/src/futurepinball-chargement.ts'), /packWait\.step\(opts\.packScreensOpen\?\.\(\)/);
+});
+
+test('sortie du plateau : cherchée au démarrage dans un fil à part, jamais au premier son', () => {
+  // Cherchée au premier son, elle retenait le fil qui répond à la table (fil principal occupé 26 ms au lieu de 7, MOTU, borne).
+  const host = fs.readFileSync(path.join(REPO_ROOT, 'packages/cyberpup/src/cyberpup.cpp'), 'utf8');
+  const mixer = host.slice(host.indexOf('Mixer* SoundBankMixer()'), host.indexOf('void StopSoundBank()'));
+  assert.ok(mixer.length > 0, 'SoundBankMixer() trouvée');
+  assert.doesNotMatch(mixer, /WaveOutByName|EndpointIdByName|ReadSoundSettings|\.Start\(/, 'aucune recherche ni ouverture de sortie au premier son');
+  assert.match(host, /std::thread\(ResolvePlayfield/);
+  const main = host.slice(host.indexOf('int wmain('));
+  assert.ok(main.indexOf('StartSoundBank(') > 0 && main.indexOf('StartSoundBank(') < main.indexOf('CoRegisterClassObject('), 'lancée avant que la table puisse appeler');
 });

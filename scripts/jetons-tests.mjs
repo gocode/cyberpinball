@@ -251,6 +251,7 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
     let devant = [];
     let avant = [];
     let part = 0;
+    let pourLeTrain = false;
     if (deverrouiller) {
       let pris;
       let tenus = [];
@@ -286,6 +287,12 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
           // `train` : les jetons d'une série du train (lancée par un sous-processus) comptent dans sa part (partDuTrain).
           fs.writeFileSync(file, JSON.stringify({ pid: process.pid, n, quoi, depuis: maintenant, echeance: maintenant + echeanceMs, ...(train ? { train: true } : {}), ...echeanceEveil }));
           pris = { n, file };
+        } else {
+          // Elle n'attend que la part gardée au train : sans elle, la série partirait. Si le train attend la place de cette
+          // branche, chacun attend l'autre ; la place le dit (`reserveTrain`), le train la reprend (veilleur-places.mjs,
+          // placeFigee). Le 28/12/2026 à 20 h 38, deux branches tenaient ainsi deux places pendant que le train en attendait
+          // une, sans que rien ne le voie : elles se disaient en attente de jetons, pas du train.
+          pourLeTrain = !train && !cede && !devant.length && !avant.length && part > 0 && plafond - totalTenu(tenus) >= minimum;
         }
       } finally {
         deverrouiller();
@@ -295,7 +302,7 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
         retirerAttente();
         if (train) markTrainWaiting(coordination, false);
         // La place dit au train que cette branche avance (veilleur-places.mjs) : plus d'attente, dernier progrès maintenant.
-        marquerPlace({ attend: undefined, attendDepuis: undefined, demandeDepuis: undefined, vu: undefined, progres: new Date().toISOString() });
+        marquerPlace({ attend: undefined, attendDepuis: undefined, demandeDepuis: undefined, vu: undefined, reserveTrain: undefined, progres: new Date().toISOString() });
         let rendu = false;
         const rendre = () => {
           if (rendu) return;
@@ -323,11 +330,15 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
         const change = tenue.attend !== attend;
         const vu = Date.parse(tenue.vu ?? '');
         const jetons = attend === 'jetons';
+        const reserve = jetons && pourLeTrain;
+        const reserveChange = Boolean(tenue.reserveTrain) !== reserve;
         // Seule une attente de jetons se rafraîchit : une branche qui attend le train garde sa place telle quelle, le train
         // qui la reprend (cycle) n'a pas à craindre une écriture concurrente.
-        if (change || (jetons && (!Number.isFinite(vu) || maintenant - vu >= ATTENTE_RAFRAICHIE_MS))) {
+        if (change || reserveChange || (jetons && (!Number.isFinite(vu) || maintenant - vu >= ATTENTE_RAFRAICHIE_MS))) {
           const iso = new Date(maintenant).toISOString();
-          marquerPlace({ attend, ...(change ? { attendDepuis: iso } : {}), demandeDepuis: jetons ? new Date(debut).toISOString() : undefined, vu: jetons ? iso : undefined });
+          // `reserveTrain` : depuis quand elle n'attend que la part du train, gardé tant que c'est vrai.
+          const reserveTrain = reserve ? (reserveChange ? iso : tenue.reserveTrain) : undefined;
+          marquerPlace({ attend, ...(change ? { attendDepuis: iso } : {}), demandeDepuis: jetons ? new Date(debut).toISOString() : undefined, vu: jetons ? iso : undefined, reserveTrain });
         }
       } else if (!train && !avecPlace() && Date.now() - attenteVue >= ATTENTE_RAFRAICHIE_MS) {
         // Sans place (ni celle d'une branche dont ce processus fait les tests) : au registre, rafraîchie toutes les 30 s.
