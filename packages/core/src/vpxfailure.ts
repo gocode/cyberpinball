@@ -10,6 +10,7 @@
 import { deviceLostLines, vpxDeviceLost } from './gpulost';
 import { t } from './i18n';
 import { repairMojibake } from './mojibake';
+import { romIncompleteFailure, romStartText } from './romstart';
 import { knownVpxCrash, type KnownVpxCrash } from './vpxcrashsite';
 import { describeWindowsFault, isPupPluginModule, type WindowsFault } from './windowsfault';
 
@@ -321,6 +322,17 @@ export function diagnoseVpxFailure(
       title: t('VPX a planté en se fermant'),
       lines,
       journal: `VPX arrêté en se fermant, après la partie (${file}) : ${exit}${cause}${faultNote(launch.fault)}.`, // i18n-ignore : journal
+    };
+  }
+  // ROM incomplète : PinMAME a continué sans un fichier (« NOT FOUND » puis « the game might not run correctly »), puis VPX a
+  // planté (rapport du 20/12/2026, acd_170hc.bin absent) : la cause est le zip, pas le PuP-Pack qui démarrait au même moment.
+  const incomplete = !error && exit ? romIncompleteFailure(logTail) : undefined;
+  if (incomplete && exit) {
+    const text = romStartText(incomplete);
+    return {
+      title: text.title,
+      lines: [t('VPX s’est arrêté ({exit}) quelques secondes après avoir lancé la ROM.', { exit }), ...text.lines],
+      journal: `VPX arrêté (${file}) : ${exit} ; ROM incomplète, ${incomplete.missing.join(', ')} manque dans ${incomplete.rom}.zip (PinMAME a continué sans)${faultNote(launch.fault)}.`, // i18n-ignore : journal
     };
   }
   // Planté juste après le démarrage du PuP-Pack : Start propose de jouer sans lui (rangé à part, rendu tel quel).

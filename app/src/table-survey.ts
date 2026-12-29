@@ -47,6 +47,10 @@ export interface QuickDoctorInput {
   cabinet?: DoctorContext['cabinet'];
   vpxLog?: string;
   romLibrary?: string;
+  /** VPinballX.ini de la borne et lunettes 3D choisies (stereotrap.ts). */
+  /** Texte du VPinballX.ini de la configuration active (pour le médecin). */
+  settingsIni?: DoctorContext['vpxIni'];
+  glasses3dOn?: DoctorContext['glasses3dOn'];
   orientation?: DoctorContext['orientation'];
   vpxDir?: string;
   dof?: DoctorContext['dof'];
@@ -80,6 +84,8 @@ export function diagnoseQuickly(input: QuickDoctorInput, table: TableEntry): Fin
     otherPackNames: otherPackNamesOf(input.tables, table, input.dataDir),
     scriptOf: (vpx) => cachedScript(vpx, input.dataDir),
     romLibrary: input.romLibrary,
+    vpxIni: input.settingsIni,
+    glasses3dOn: input.glasses3dOn,
     orientation: input.orientation,
     vpxDir: input.vpxDir,
     dof: input.dof,

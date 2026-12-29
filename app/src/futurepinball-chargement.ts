@@ -10,7 +10,7 @@
 // Appelé chaque seconde. Il ne déplace, ne redimensionne ni ne réduit aucune fenêtre du jeu, et ne donne le
 // focus à rien (setTopmost n'active pas).
 
-import { createBackboxLoadGate, createPackScreensWait, futurePinballOwnWindows } from '@cyberpinball/core';
+import { createBackboxLoadGate, createPackScreensWait, describePackScreensEnd, futurePinballOwnWindows, type PackScreensState } from '@cyberpinball/core';
 import { isHung, setTopmost, type WindowInfo } from '@cyberpinball/win-displays';
 
 export interface FuturePinballLoadingOptions {
@@ -25,8 +25,8 @@ export interface FuturePinballLoadingOptions {
   paint?(): Promise<string | undefined>;
   /** Appelé une fois, quand la table est chargée (et les écrans du pack ouverts, s'il y en a). */
   onLoaded?(): void;
-  /** Les écrans du PuP-Pack sont-ils ouverts ? (cyberPupScreensOpen ; undefined : rien à attendre) */
-  packScreensOpen?(): boolean | undefined;
+  /** Où en sont les écrans du PuP-Pack ? (cyberPupScreens ; undefined : rien à attendre) */
+  packScreens?(): PackScreensState | undefined;
   /** La fenêtre ne répond plus ? (IsHungAppWindow ; remplaçable pour les essais) */
   isHung?(w: WindowInfo): boolean;
   /** Horloge en ms (remplaçable pour les essais). */
@@ -76,7 +76,7 @@ export function createFuturePinballLoading(opts: FuturePinballLoadingOptions): F
       if (!wasHung && gate.hungSeen()) opts.log('le jeu charge la table (fenêtre qui ne répond plus) : l\'écran de chargement reste sur le playfield, le backbox n\'est pas découpé.'); // i18n-ignore : journal
       if (verdict.ready) {
         const table = verdict.reason === 'answers-again' ? 'table chargée (le jeu répond de nouveau)' : 'table chargée (aucun blocage vu après l\'ouverture du jeu)'; // i18n-ignore : journal
-        const pack = packWait.step(opts.packScreensOpen?.(), now());
+        const pack = packWait.step(opts.packScreens?.(), now());
         if (pack.wait) {
           if (!saidPackWait) {
             saidPackWait = true;
@@ -86,10 +86,7 @@ export function createFuturePinballLoading(opts: FuturePinballLoadingOptions): F
           loaded = true;
           release();
           if (raises) opts.log(`l'écran de chargement de Cyber Pinball a été relevé ${raises} fois devant la fenêtre du jeu pendant le chargement.`); // i18n-ignore : journal
-          const seconds = (pack.waitedMs / 1000).toFixed(1).replace('.', ',');
-          let start = table;
-          if (saidPackWait && pack.reason === 'timeout') start = `écrans du PuP-Pack toujours fermés ${seconds} s après la table chargée, la partie ne les attend plus`; // i18n-ignore : journal
-          else if (saidPackWait) start = `écrans du PuP-Pack ouverts ${seconds} s après la table chargée`; // i18n-ignore : journal
+          const start = pack.reason !== 'none' && (saidPackWait || pack.reason === 'stopped') ? describePackScreensEnd(pack.reason, pack.waitedMs) : table;
           opts.log(`${start} : le jeu prend les écrans, la découpe du backbox peut partir.`); // i18n-ignore : journal
           opts.onLoaded?.();
           return;

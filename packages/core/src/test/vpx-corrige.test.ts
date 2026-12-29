@@ -1065,6 +1065,11 @@ test('publication : constructions natives reprises, VPX corrigé certifié repri
   const recette = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'vpx-corrige.mjs'), 'utf8');
   assert.match(recette, /if \(!clean && !dofOnly && reusedBuild\(cmake\)\) return VPX_CORRIGE_EXE;\s*return withBuildLock\(/, 'compilation certifiée reprise avant le verrou');
   assert.match(recette, /const out = path\.join\(repo, 'build', 'vpx-corrige'\);/, 'le certificat relit build\\vpx-corrige, que la fabrication garde');
+  // 28/12/2026 : un seul certificat par série, dans le dossier de compilation commun, récrit par chaque construction d'un
+  // autre dossier (branche, version d'essai) ; la publication suivante attendait le verrou et reconstruisait.
+  assert.match(recette, /const BUILD_CERTIFICATE = path\.join\(repo, 'build', 'vpx-corrige\.construit\.json'\);/, 'un certificat par dossier, hors des fichiers livrés');
+  assert.doesNotMatch(recette, /path\.join\(vpxBuildDir\(\), 'construit\.json'\)/, 'plus de certificat commun à tous les dossiers');
+  assert.match(recette, /return recipeFingerprint\(\[[\s\S]*?\], \[vpxCorrigeSrcDir\(\), libdofSrcDir\(\), pinmameSrcDir\(\)\]\);/, 'sources sans third-party\\, que chaque construction remplit de nouveau');
 });
 
 test('correctif 02 : « Fit Table » garde le haut de la table, réglages connus du schéma de la 5436 seulement', () => {

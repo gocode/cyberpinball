@@ -484,7 +484,7 @@ import { createFuturePinballDof } from './futurepinball-dof';
 import { watchPupVpxPlacement } from './pup-vpx-placement';
 import { watchVirtualDmdPlacement } from './virtual-dmd-placement';
 import { publishFpTablePack } from './fp-pack-launch';
-import { cyberPupPids, cyberPupScreensOpen, fpPackPinup, startCyberPup, stopCyberPup } from './cyberpup-launch';
+import { cyberPupPids, cyberPupScreens, fpPackPinup, startCyberPup, stopCyberPup } from './cyberpup-launch';
 import { closePupStartedDuringGame, detectFuturePinball, futurePinballBamMenu, futurePinballButtonKeys, futurePinballNudgeKeys, futurePinballPlan, placeDmdMirror, placeFuturePinballWindow, placeVirtualDmd, startDmdMirror } from './futurepinball-play';
 import { bridgeNudgeKeys } from './nudge-keys';
 import { observedDisplays, simulatedDisplays } from './displays';
@@ -8123,7 +8123,7 @@ function preparePupPack(table: TableEntry): void {
     const { done, unsettled } = repairPupForPlayChecked(
       table,
       // Le journal de la partie précédente : un appel refusé par un plugin (fronton B2S) y réclame un correctif du script.
-      { tablesDir: layout.tables, script: cachedScript(table.file, loc.dataDir), cabinet: pupCabinet(loadCabinet(loc.dataDir)), orientation: currentPlayfieldOrientation(), dmdHidden: dmdHiddenFor(loc.dataDir, loadCabinet(loc.dataDir)?.id, table.id), b2sDmdScore: knownB2sDmdScore(table, loc.dataDir, cachedScript(table.file, loc.dataDir)), vpxLog: readVpxLogTail(vpxLogPath(loc)) },
+      { tablesDir: layout.tables, script: cachedScript(table.file, loc.dataDir), cabinet: pupCabinet(loadCabinet(loc.dataDir)), orientation: currentPlayfieldOrientation(), dmdHidden: dmdHiddenFor(loc.dataDir, loadCabinet(loc.dataDir)?.id, table.id), b2sDmdScore: knownB2sDmdScore(table, loc.dataDir, cachedScript(table.file, loc.dataDir)), vpxLog: readVpxLogTail(vpxLogPath(loc)), vpxIni: readTextIfExists(activeVpxIni(loc)), glasses3dOn: readAnaglyph(loc.dataDir).mode === 'on' },
       { trashDir: trashDirFor(layout.trash, `Avant la partie ${path.basename(table.folder)}`) }, // i18n-ignore : nom de dossier
     );
     for (const f of done) console.log(`PuP-Pack (${table.id}) : ${f.title} → ${f.fix!.label}`);
@@ -8653,7 +8653,7 @@ async function playPinballFxGame(table: TableEntry, autoStopAfterMs: number | un
             if (gameOpened) startPlaying();
           },
           // Cyber Pup joue le pack : l'écran de chargement reste jusqu'à ses écrans (le fronton montrerait sinon le cadre du jeu).
-          packScreensOpen: cyberPupScreensOpen,
+          packScreens: cyberPupScreens,
         })
       : undefined;
   const onGameOpened = () => {
@@ -10123,7 +10123,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   let romNotStarted: Message | undefined;
   let dmdGameLines: readonly string[] = [];
   if (cadenceLogFrom !== undefined) {
-    const gameLines = noteGameCadence({ logsDir: path.join(loc.dataDir, 'logs'), tableFile: played.file, tableId: table.id, vpxLog, from: cadenceLogFrom, vr: playedVr, others: openDuringGame, defender: { title: table.title, programs: () => defenderExclusion.programs() }, quality: qualityPrepared && !playedVr && !vrGame && !anaglyphGame ? playedQualityMode : undefined });
+    const gameLines = noteGameCadence({ logsDir: path.join(loc.dataDir, 'logs'), tableFile: played.file, tableId: table.id, vpxLog, from: cadenceLogFrom, vr: playedVr, others: openDuringGame, defender: { title: table.title, programs: () => defenderExclusion.programs() }, quality: qualityPrepared && !playedVr && !vrGame && (!anaglyphGame || anaglyphGame.flat) ? playedQualityMode : undefined });
     dmdGameLines = gameLines;
     // DMD réel : une table à DMD sans client VPX au serveur du DMD, dite au journal et à la Santé.
     const dmdReelLine = dmdReelAfterGame(loc.dataDir, table.id, gameLines, dmdMark);
@@ -10135,7 +10135,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
     // Fichier média de PuP-Pack abandonné comme endommagé par le plugin (série 27 de VPX) : le plugin le saute seul, le joueur n'a rien à faire ; aucun message, la seule trace est au journal.
     if (damagedLine) console.log(damagedLine);
     // Pré-réglages (mode Auto) : le temps de rendu de la carte graphique, seulement d'une partie sur les écrans sans lunettes 3D.
-    if (qualityPrepared && !playedVr && !vrGame && !anaglyphGame) {
+    if (qualityPrepared && !playedVr && !vrGame && (!anaglyphGame || anaglyphGame.flat)) {
       // Le mode Auto apprend pour cette table seule (qualite-vpx-table.ts) ; le mode de la borne suit la plupart des tables.
       const quality = tableQualityAfterGame(loc.dataDir, gameLines, activeVpxIni(loc), table.id, played.file);
       if (quality) console.log(quality);

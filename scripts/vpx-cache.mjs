@@ -92,6 +92,16 @@ export function sourcesFingerprint(src) {
 }
 
 /**
+ * Empreinte de la recette d'une construction : `files` lus en entier, et chaque dossier de `sources` tel que la recette
+ * l'a préparé, sans third-party\, qu'elle remplit de nouveau à chaque construction. Le 28/12/2026, ses bibliothèques
+ * d'import (tirées des DLL officielles, jamais deux fois les mêmes octets) changeaient l'empreinte de toutes les sources
+ * dès qu'un autre dossier construisait la même série : la publication suivante ne pouvait plus rien réutiliser.
+ */
+export function recipeFingerprint(files, sources) {
+  return [filesFingerprint(files), ...sources.map((src) => sourcesFingerprint(src))].join('-');
+}
+
+/**
  * Les sources de `src`, préparées par `prepare` (archive extraite, correctifs) si `key` a changé ou si un fichier n'est
  * plus celui que la recette a écrit. Le dossier de compilation `buildDir` repart alors de zéro.
  * Renvoie vrai si elles ont été préparées de nouveau.

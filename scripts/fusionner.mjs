@@ -32,7 +32,7 @@ import { spawnSync } from 'node:child_process';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  BASE, DUREE_FUSION_MS, REPO, announce, coordinationDir, currentBranch, git, mainDir, readCertificate, recentFlaky, sleep, withdraw, workFingerprint,
+  BASE, DUREE_FUSION_MS, REPO, announce, coordinationDir, currentBranch, git, mainDir, readCertificate, readQueue, recentFlaky, sleep, withdraw, workFingerprint,
 } from './coordination.mjs';
 import { printControles, rerunAlone, run, runControles } from './controles.mjs';
 import { fichiersEnEchec, shortReport } from './sortie-tests.mjs';
@@ -94,6 +94,27 @@ export function preversionEnLigne(head, main, chef) {
 
 /** Réponse de `verifier` : l'intégration de proto/ecrans a changé l'outillage, la vérification se fait par un nouveau processus. */
 const RELANCER = Symbol('relancer');
+/** Réponse de `verifier` : proto/ecrans contient déjà tout le travail de la branche ; rien à vérifier ni à confier. */
+const DEJA = Symbol('deja');
+
+/**
+ * Proto/ecrans contient-il déjà le commit de travail de `cwd` ? Rend la raison à dire, sinon undefined. Relu pendant
+ * l'attente d'une place (avant-fusion.mjs, AttenteSansObjet) : une branche fusionnée entre-temps n'en prend plus.
+ */
+export function dejaDansBase(cwd) {
+  if (!isAncestor('HEAD', BASE, cwd)) return undefined;
+  return `Rien à vérifier : ${BASE} contient déjà tout le travail de cette branche (${git(['log', '-1', '--format=%h %s', 'HEAD'], cwd)}).`;
+}
+
+/**
+ * Un autre fusionner (ou avant-fusion) de cette branche, vivant, dans la file des vérifications : l'entrée, sinon
+ * undefined. Une seule vérification par branche : le 28/12/2026, un second fusionner lancé à 20 h 34 depuis le même
+ * worktree, pendant que le premier vérifiait déjà (place tenue à 20 h 38), a attendu une place jusqu'à 22 h 20 et l'a
+ * prise devant quatre branches, alors que le premier avait fait fusionner le travail à 22 h 06 (0.3.1-essai.97).
+ */
+export function autreVerification(branche, dir, pid = process.pid) {
+  return readQueue(dir).find((e) => e.branche === branche && e.etape !== 'testee' && e.pid && e.pid !== pid);
+}
 /** Posée pour le processus relancé : il ne se relance pas une seconde fois. */
 const RELANCE_ENV = 'CYBERPINBALL_FUSIONNER_RELANCE';
 
@@ -127,6 +148,8 @@ async function verifier({ cwd, dir, branche, say }) {
     return false;
   }
   const after = git(['rev-parse', 'HEAD'], cwd);
+  // Intégration jusqu'au bout de proto/ecrans (branche déjà fusionnée, ou sans commit à elle) : rien à vérifier.
+  if (dejaDansBase(cwd)) return DEJA;
   if (before !== after) {
     say(`${BASE} intégré (${git(['log', '-1', '--format=%s', BASE], cwd)}).`);
     const changed = git(['diff', '--name-only', before, after], cwd).split('\n');
@@ -179,7 +202,8 @@ async function verifier({ cwd, dir, branche, say }) {
     return stable() ? head : false;
   }
   if (cert) say('Le travail a changé depuis la dernière vérification verte : nouvelle vérification.');
-  const result = await runAvantFusion({ cwd, say, passerAuTrain: true });
+  const result = await runAvantFusion({ cwd, say, abandon: () => dejaDansBase(cwd), passerAuTrain: true });
+  if (result.sansObjet) return DEJA;
   if (!result.ok) return false;
   // Le commit certifié est celui du début de la vérification ; s'il a bougé depuis, rien n'est confié.
   return git(['rev-parse', 'HEAD'], cwd) === result.head ? result.head : false;
@@ -362,6 +386,11 @@ export async function fusionner({ cwd = REPO, say = console.log, leger = false, 
   if (bloquees) say(`${bloquees}\n`);
   const status = trainStatus(dir);
   if (status) say(`${status}\n`);
+  const autre = autreVerification(branche, dir);
+  if (autre) {
+    say(`Un autre npm run fusionner de cette branche tourne déjà (processus ${autre.pid}, étape ${autre.etape ?? '?'}) : je n'en lance pas un second, qui revérifierait le même travail et prendrait une place de plus. Attends son résultat ; s'il ne répond plus, arrête-le (Stop-Process -Id ${autre.pid}), puis relance.`);
+    return 1;
+  }
   const previous = readMergeQueue(dir).find((e) => e.branche === branche);
   if (previous?.etat === 'en-file' && previous.head === git(['rev-parse', 'HEAD'], cwd)) {
     say('Cette branche est déjà dans la file du train, à ce commit.');
@@ -372,6 +401,11 @@ export async function fusionner({ cwd = REPO, say = console.log, leger = false, 
   try {
     head = await verifier({ cwd, dir, branche, say });
     withdraw(branche, dir);
+    if (head === DEJA) {
+      const version = premierePreversion(git(['rev-parse', 'HEAD'], cwd), main);
+      say(`${dejaDansBase(cwd) ?? `${BASE} contient déjà ce travail.`} Rien n'est confié au train${version ? ` ; il est dans la préversion ${version}` : ''}.`);
+      return 0;
+    }
     if (head === RELANCER) {
       say(`Outillage de vérification changé par l'intégration de ${BASE} : je me relance avec le nouveau code.`);
       return relancerFusionner(cwd);

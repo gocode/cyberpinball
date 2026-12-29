@@ -115,6 +115,7 @@ import { spikeProblems, spikeProblemText, spikeTable, type SpikeFacts } from './
 import { isVpxTable, parseTableName, readInfo, type TableEntry } from './tables';
 import { folderVersions, planFolderSplit, planOwnFolder, strangersByTitle } from './tableversions';
 import { findTableIni } from './vpx-settings';
+import { effectiveStereoMode } from './stereotrap';
 import { hasOwnCabinetView, importedViewFinding, touchesCabinetView } from './tableview';
 import { povViewFinding } from './povview';
 import { wideCabinetViewFinding } from './cabinet-fov';
@@ -231,6 +232,7 @@ export const FINDING_CODES = [
   'antivirusSlow',
   'lowRomVolume',
   'tableAudioMuted',
+  'stereo3dTrapped',
   'musicMissing',
   'dmdImagesMissing',
   'tableTooNew',
@@ -360,6 +362,10 @@ export interface DoctorContext {
   cabinet?: PupCabinet;
   /** Content of vpinball.log, if readable: what VPX said about the pack during the last game. */
   vpxLog?: string;
+  /** Text of the VPinballX.ini of the cabinet (stereo3d trap, stereotrap.ts); absent, only the table's .ini is read. */
+  vpxIni?: string;
+  /** Lunettes 3D chosen in Cyber Pinball (anaglyph.ts): its own stereo settings replace the .ini ones, nothing to warn about. */
+  glasses3dOn?: boolean;
   /**
    * Pack names expected by the other versions in the folder, which share
    * pupvideos; undefined if the script of one of them is not known.
@@ -1114,6 +1120,8 @@ export function diagnose(entry: TableEntry, ctx: DoctorContext): Finding[] {
   // Sound muted by the table's .ini, or music that VPX did not find during the last game (vpxgamelog.ts).
   const muted = tableAudioMutedFinding(entry.file);
   if (muted) findings.push(muted);
+  const stereo = ctx.glasses3dOn ? undefined : stereoTrappedFinding(entry.file, ctx.vpxIni ?? '');
+  if (stereo) findings.push(stereo);
   const music = (ctx.vpxLog ? musicNotFoundFinding(entry, ctx, ctx.vpxLog, roots) : undefined) ?? scriptMusicFinding(entry, ctx, roots);
   if (music) findings.push(music);
   if (ctx.vpxLog) {
@@ -1289,6 +1297,20 @@ const WINDOW_KEY = /^(Output|Display|FullScreen|WndX|WndY|Width|Height)$/i;
  * Sound muted for this table only: its .ini sets the backglass (music) or playfield volume to 0 in [Player],
  * often taken over from another installation. The repair removes these keys: the table follows the general setting.
  */
+function stereoTrappedFinding(tableFile: string, vpxIni: string): Finding | undefined {
+  const ini = findTableIni(tableFile);
+  const table = ini.exists ? fs.readFileSync(ini.path, 'utf8') : '';
+  const mode = effectiveStereoMode(table, vpxIni);
+  if (!mode) return undefined;
+  const where = IniDocument.parse(table).get('Player', 'Stereo3D')?.trim() ? path.basename(ini.path) : 'VPinballX.ini';
+  return {
+    code: 'stereo3dTrapped',
+    severity: 'info',
+    title: t('3D stéréo allumée dans un .ini'),
+    detail: t('{file} règle [Player] Stereo3D = {mode} : VPX partagerait l’image en deux (haut / bas, côte à côte…). Cyber Pinball met la 3D stéréo à 0 à chaque partie, sans lunettes 3D choisies, sans modifier ce fichier ; hors de Cyber Pinball, remets Stereo3D = 0.', { file: where, mode }),
+  };
+}
+
 function tableAudioMutedFinding(tableFile: string): Finding | undefined {
   const ini = findTableIni(tableFile);
   if (!ini.exists) return undefined;

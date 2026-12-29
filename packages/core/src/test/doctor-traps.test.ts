@@ -629,6 +629,8 @@ const TRAPS: Trap[] = [
     code: 'tableWindows',
     arm: (folder) => write(path.join(folder, `${TABLE}.ini`), '[ScoreView]\r\nScoreViewWndX = 760\r\nScoreViewWndY = 860\r\nScoreViewWidth = 400\r\nScoreViewHeight = 100\r\n\r\n[Player]\r\nCabinetAutofitPos = 0.1\r\n'),
   },
+  // 3D stéréo restée allumée dans VPinballX.ini (stereotrap.ts) : l'image coupée en deux.
+  { code: 'stereo3dTrapped', arm: () => {}, ctx: () => ({ vpxIni: '[Player]\r\nStereo3D = 1\r\nStereo3DEnabled = \r\n' }) },
   // Son coupé par le .ini de la table (vpxgamelog.ts) : repris d'une autre installation.
   { code: 'tableAudioMuted', arm: (folder) => write(path.join(folder, `${TABLE}.ini`), '[Player]\r\nMusicVolume = 0\r\n') },
   // Erreur d'initialisation, suivie d'erreurs répétées du DMD : le diagnostic ne doit pas annoncer une table saine.

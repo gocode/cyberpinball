@@ -18,6 +18,8 @@ export interface RomStartFailure {
   rom: string;
   /** Les fichiers que PinMAME n'a pas trouvés ; vide s'il n'en a nommé aucun. */
   missing: string[];
+  /** PinMAME a continué sans eux (« WARNING: the game might not run correctly ») : VPX plante ensuite (romIncompleteFailure). */
+  incomplete?: true;
 }
 
 const FAILED = /\bFailed to start emulation of rom '([^']+)'/;
@@ -46,6 +48,33 @@ export function romStartFailure(lines: readonly string[]): RomStartFailure | und
 }
 
 /**
+ * ROM incomplète : PinMAME ne dit pas « Failed to start emulation » mais continue sans le fichier, puis VPX plante
+ * (rapport du 20/12/2026, AC/DC, acd_170hc.bin absent du zip : 0xC0000005 dans pinmame64.dll quelques secondes plus tard).
+ * Le journal, sur des lignes sans date juste après « display_rom_load_results(): » :
+ *   acd_170hc.bin NOT FOUND (NO GOOD DUMP KNOWN)
+ *   WARNING: the game might not run correctly.
+ * Il faut les deux, et que la partie ne se soit pas fermée normalement (« Closing player ») : un fichier sans
+ * dump connu (« demo.u1 NO GOOD DUMP NOT FOUND ») ne gêne pas une partie qui se joue. La ROM est la dernière
+ * « Game found: name=… » avant le bilan.
+ */
+export function romIncompleteFailure(lines: readonly string[]): RomStartFailure | undefined {
+  const at = lines.findLastIndex((l) => /\bdisplay_rom_load_results\(\)/.test(l));
+  if (at < 0) return undefined;
+  if (lines.slice(at + 1).some((l) => /\bClosing player\b/.test(l) || /\bNew PinMAME game started\b/.test(l))) return undefined;
+  const missing: string[] = [];
+  let warned = false;
+  for (let i = at + 1; i < lines.length && !DATED.test(lines[i]!); i++) {
+    if (/^\s*WARNING: the game might not run correctly/i.test(lines[i]!)) warned = true;
+    const file = /^\s*(\S+)\s+NOT FOUND\b/.exec(lines[i]!)?.[1];
+    if (file && !missing.includes(file)) missing.push(file);
+  }
+  if (!warned || !missing.length) return undefined;
+  let rom: string | undefined;
+  for (let i = at - 1; i >= 0 && !rom; i--) rom = /\bGame found: name=([^,\s]+)/.exec(lines[i]!)?.[1];
+  return rom ? { rom, missing, incomplete: true } : undefined;
+}
+
+/**
  * Les fichiers manquants sont-ils arrivés depuis ? Le journal date de la dernière partie : un zip remplacé
  * entre-temps ne doit plus être signalé. Lus à la racine des zips que PinMAME consulte (pinmame\roms de la
  * table s'il existe, sinon la ROM de la bibliothèque).
@@ -67,6 +96,16 @@ function filesArrived(folder: string, failure: RomStartFailure, library: string 
 /** Titre et explication : ce qui s'est passé, puis quoi faire. */
 export function romStartText(failure: RomStartFailure): { title: string; lines: string[] } {
   const rom = failure.rom;
+  if (failure.incomplete) {
+    const file = failure.missing.slice(0, 6).join(', ') + (failure.missing.length > 6 ? ', …' : '');
+    return {
+      title: t('ROM incomplète : {file} manque dans {rom}.zip', { file, rom }),
+      lines: [
+        t('PinMAME a continué sans {file} (ROM {rom}), puis VPX a planté : le jeu n’a pas son programme.', { file, rom }),
+        t('Remplace {rom}.zip, dans pinmame\\roms de la table, par un zip complet de cette révision, puis relance la table.', { rom }),
+      ],
+    };
+  }
   const shown = failure.missing.slice(0, 6);
   const list = formatList(failure.missing.length > shown.length ? [...shown, '…'] : shown, 'and');
   return {
@@ -85,8 +124,9 @@ export function romStartText(failure: RomStartFailure): { title: string; lines: 
 
 /** La ligne du journal de la borne après la partie ; undefined si la ROM a démarré. */
 export function romStartJournal(table: string, lines: readonly string[]): string | undefined {
-  const failure = romStartFailure(lines);
+  const failure = romStartFailure(lines) ?? romIncompleteFailure(lines);
   if (!failure) return undefined;
+  if (failure.incomplete) return `ROM de la partie (${table}) : ROM incomplète, ${failure.missing.join(', ')} manque dans ${failure.rom}.zip ; PinMAME a continué sans, VPX a planté.`; // i18n-ignore : journal
   const files = failure.missing.length ? `fichiers introuvables : ${failure.missing.join(', ')}` : 'aucun fichier nommé'; // i18n-ignore : journal
   return `ROM de la partie (${table}) : PinMAME n’a pas pu démarrer « ${failure.rom} » ; ${files}.`; // i18n-ignore : journal
 }
@@ -103,7 +143,7 @@ export function romStartFinding(entry: { file: string; folder: string }, log: st
     const load = loads[i]!;
     if (key(load.file) !== key(entry.file)) continue;
     const session = lines.slice(load.index, loads[i + 1]?.index ?? lines.length);
-    const failure = romStartFailure(session);
+    const failure = romStartFailure(session) ?? romIncompleteFailure(session);
     if (!failure) {
       if (session.some((line) => /\bStarting script\b|\bStartup done\b/.test(line))) return undefined;
       continue;

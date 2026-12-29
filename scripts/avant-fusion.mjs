@@ -123,6 +123,15 @@ export function placeGardee() {
 export const PLACE_TRAIN_ENV = 'CYBERPINBALL_PLACE_TRAIN';
 
 /**
+ * Levée par prendrePlace quand `abandon` dit que l'attente n'a plus d'objet : le travail à vérifier est déjà dans
+ * proto/ecrans. Le 28/12/2026, un fusionner attendait une place depuis 20 h 34 pour une branche fusionnée à 22 h 06 ;
+ * il l'a prise à 22 h 20, devant quatre branches, pour revérifier un travail déjà publié dans la 0.3.1-essai.97.
+ */
+export class AttenteSansObjet extends Error {}
+/** Intervalle entre deux questions `abandon` pendant l'attente d'une place (chacune lance un git). */
+export const ABANDON_RELU_MS = 60_000;
+
+/**
  * Une branche vérifiée part au train : la place qu'elle rend est pour lui. Le 28/12/2026 à 20 h 38, config-par-mode-vr a
  * rendu la sienne en entrant dans la file ; une branche qui attendait l'a prise sept secondes plus tard, dix-sept avant que
  * le train, tout juste lancé, la demande, et il a attendu la fin d'une autre vérification. Le marqueur de place du train est
@@ -158,8 +167,10 @@ function retirerPassation(dir) {
  * autre avant sa série de tests suivante (jetons-tests.mjs), et la fonction rendue libère celle qu'elle tient à la fin.
  * `garde` (le train, placeGardee) : la place prise reste au train après la vérification, et la suivante la réutilise.
  * `veilleur` (essais) : { graceMs, retardMs }.
+ * `abandon` (une branche) : relu toutes les `abandonMs` pendant l'attente ; s'il rend une raison, l'attente s'arrête par
+ * AttenteSansObjet, sans place prise.
  */
-export async function prendrePlace({ dir, branche, expected, train = false, say = () => {}, note = () => {}, pause = 10_000, veilleur = {}, place: aRemplir, garde, depuis }) {
+export async function prendrePlace({ dir, branche, expected, train = false, say = () => {}, note = () => {}, pause = 10_000, veilleur = {}, place: aRemplir, garde, depuis, abandon, abandonMs = ABANDON_RELU_MS }) {
   const slots = suiteSlots(dir);
   const debut = Date.now();
   // Le rang de la branche parmi celles qui attendent une place (veilleur-places.mjs, attentesPlaceAvant) : celui de sa
@@ -185,6 +196,7 @@ export async function prendrePlace({ dir, branche, expected, train = false, say 
   let anormal;
   let attente;
   let attenteVue = 0;
+  let abandonVu = debut;
   const retirerAttente = () => {
     process.off('exit', retirerAttente);
     if (attente) fs.rmSync(attente, { force: true });
@@ -192,6 +204,11 @@ export async function prendrePlace({ dir, branche, expected, train = false, say 
   };
   try {
     for (;;) {
+      if (abandon && !train && Date.now() - abandonVu >= abandonMs) {
+        abandonVu = Date.now();
+        const raison = abandon();
+        if (raison) throw new AttenteSansObjet(raison);
+      }
       const laisse = !train && trainWaiting(dir, Date.now(), 'place');
       // Entre branches, chacune son tour : noter sa demande, et ne prendre une place libre que si celles qui attendent
       // depuis plus longtemps en laissent une (le train passe avant tout le monde, sans file).
@@ -293,9 +310,11 @@ export const PORTE_CERTIFIEE = 'porte-certifiee';
  * gardés), pour un arbre qu'une branche a déjà passé aux contrôles express complets (le train).
  * `lents: false` : la porte du train, sans aucun test lent : le lot part, la suite lente passe ensuite sur proto/ecrans.
  * `garde` (le train, placeGardee) : la place de vérification lui reste à la fin, pour le lot suivant.
+ * `abandon` (fusionner) : relu pendant l'attente d'une place (prendrePlace) ; une raison rendue arrête tout, sans test :
+ * { ok: false, sansObjet: raison }.
  * `passerAuTrain` (fusionner) : vérification verte et certifiée, la place rendue est pour le train (passerPlaceAuTrain).
  */
-export async function runAvantFusion({ cwd = REPO, say = console.log, complete = false, train = false, testsRapides = true, lents = true, garde, passerAuTrain = false } = {}) {
+export async function runAvantFusion({ cwd = REPO, say = console.log, complete = false, train = false, testsRapides = true, lents = true, garde, abandon, passerAuTrain = false } = {}) {
   const dir = coordinationDir(cwd);
   const branche = currentBranch(cwd);
   const durations = complete ? 'durees.json' : 'durees-branche.json';
@@ -315,7 +334,14 @@ export async function runAvantFusion({ cwd = REPO, say = console.log, complete =
   // Au plus SUITES_SIMULTANEES vérifications à la fois sur la machine, contrôles express compris :
   // trois ou quatre suites menées ensemble mettaient le processeur à 100 % (21/11/2026).
   // La branche de réparation du train à l'arrêt passe avant les autres, comme le train (coordination.mjs, estReparation).
-  const release = await prendrePlace({ dir, branche, expected, train: train || estReparation(cwd, dir), say, note, pause: 10_000, garde: train ? garde : undefined });
+  let release;
+  try {
+    release = await prendrePlace({ dir, branche, expected, train: train || estReparation(cwd, dir), say, note, pause: 10_000, garde: train ? garde : undefined, abandon: train ? undefined : abandon });
+  } catch (error) {
+    if (!(error instanceof AttenteSansObjet)) throw error;
+    leave();
+    return { ok: false, failures: [], flaky: [], sansObjet: error.message };
+  }
   const started = Date.now();
   // Le travail vérifié est fixé ICI, avant tout contrôle : le certificat porte sur ce commit et cette empreinte, jamais
   // sur ce que HEAD est devenu à la fin. Un commit ou une intégration de proto/ecrans faits pendant les tests étaient

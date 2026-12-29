@@ -36,7 +36,7 @@ import {
   type Nvidia3dVisionOutcome,
 } from '@cyberpinball/core';
 import type { Input } from 'electron';
-import { markVpxLog, prepareAnaglyphGame, readAnaglyph, readNvidiaOutcome, readVpxLogSince, restoreAnaglyphGame, writeAnaglyph, writeNvidiaOutcome, type AnaglyphGame, type VpxLogMark } from './anaglyph';
+import { markVpxLog, prepareAnaglyphGame, prepareFlatStereoGame, readAnaglyph, readNvidiaOutcome, readVpxLogSince, restoreAnaglyphGame, writeAnaglyph, writeNvidiaOutcome, type AnaglyphGame, type VpxLogMark } from './anaglyph';
 import type { Built, createLibrary, Row } from './library';
 import type { StereoChange } from './nvidia-3dvision';
 
@@ -350,7 +350,17 @@ export function createAnaglyphMenu(ctx: AnaglyphMenuContext) {
    */
   async function prepareGame(tableFile: string, gameIni: string): Promise<AnaglyphGame | undefined> {
     setting = readAnaglyph(dataDir);
-    if (setting.mode !== 'on') return undefined;
+    if (setting.mode !== 'on') {
+      // Piège : la stéréo laissée allumée dans un .ini (Stereo3D <> 0) coupe l'image en deux. Mise à plat pour la partie, sans toucher aux .ini.
+      try {
+        const flat = prepareFlatStereoGame(dataDir, tableFile, gameIni);
+        if (flat) console.log(`3D stéréo : Stereo3D est allumé dans ${path.basename(flat.original)} ou VPinballX.ini sans lunettes 3D choisies ; mis à 0 pour cette partie par la copie passée par -TableIni.`); // i18n-ignore : journal
+        return flat;
+      } catch (error) {
+        console.log(`3D stéréo : Stereo3D allumé dans un .ini, mais réglages de la partie pas écrits (${(error as Error).message}).`); // i18n-ignore : journal
+        return undefined;
+      }
+    }
     if (setting.kind === 'nvidia') {
       // Un manque que le front-end voit : VPX montrerait les deux vues côte à côte, la partie se joue à plat.
       // Vérifié sur les réglages que cette partie lira : le fichier de la table, puis son VPinballX.ini.
@@ -428,9 +438,9 @@ export function createAnaglyphMenu(ctx: AnaglyphMenuContext) {
     }
     try {
       const n = restoreAnaglyphGame(game);
-      if (n) console.log(`Lunettes 3D : ${n} réglage(s) de la table changé(s) pendant la partie, reporté(s) dans ${path.basename(game.original)}.`); // i18n-ignore : journal
+      if (n) console.log(`${game.flat ? '3D stéréo' : 'Lunettes 3D'} : ${n} réglage(s) de la table changé(s) pendant la partie, reporté(s) dans ${path.basename(game.original)}.`); // i18n-ignore : journal
     } catch (error) {
-      console.log(`Lunettes 3D : réglages de la table changés en jeu pas reportés (${(error as Error).message}).`); // i18n-ignore : journal
+      console.log(`${game.flat ? '3D stéréo' : 'Lunettes 3D'} : réglages de la table changés en jeu pas reportés (${(error as Error).message}).`); // i18n-ignore : journal
     }
   }
 

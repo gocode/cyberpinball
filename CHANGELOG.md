@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.101 · 2026-12-29
+
+- ROM incomplète : quand le zip d'une ROM n'a pas un fichier que PinMAME cherche (par exemple `acd_170hc.bin`) et que VPX plante ensuite, l'écran d'échec, le journal et le diagnostic disent "ROM incomplète : <fichier> manque dans <rom>.zip, remplace-le par un zip complet de cette révision", au lieu d'accuser le PuP-Pack.
+- 3D stéréo : un `VPinballX.ini` ou un .ini de table qui a `Stereo3D` allumé n'affiche plus la table en deux bandeaux. Sans lunettes 3D choisies, Cyber Pinball met la 3D stéréo à 0 pour la partie, sans modifier les fichiers, et le diagnostic signale ce réglage.
+
 ### 0.3.1-essai.100 · 2026-12-29
 
 - Quand Windows perd la carte graphique pendant une partie, l'écran d'arrêt le dit en clair et propose quoi essayer, au lieu d'un simple code d'erreur.

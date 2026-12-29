@@ -109,27 +109,41 @@ export function cyberPupArgs(opts: { plugin: string; table: string; journal: str
  */
 export const CYBERPUP_SCREENS_WAIT_MS = 15_000;
 
+/** Où en sont les écrans du pack. `stopped` : Cyber Pup s'est arrêté (plantage), ses écrans ne viendront pas. */
+export type PackScreensState = 'open' | 'closed' | 'stopped';
+
 export type PackScreensVerdict =
   | { wait: true }
-  /** `none` : Cyber Pup ne joue pas ce pack ; `open` : ses écrans sont ouverts ; `timeout` : ils ne sont pas venus à temps. */
-  | { wait: false; reason: 'none' | 'open' | 'timeout'; waitedMs: number };
+  /** `none` : Cyber Pup ne joue pas ce pack ; `open` : ses écrans sont ouverts ; `stopped` : il s'est arrêté ; `timeout` : ils ne sont pas venus à temps. */
+  | { wait: false; reason: 'none' | 'open' | 'stopped' | 'timeout'; waitedMs: number };
 
 export interface PackScreensWait {
-  /** Un relevé après la table chargée : `open` = cyberPupScreensOpen() (undefined : Cyber Pup ne joue pas le pack). */
-  step(open: boolean | undefined, now: number): PackScreensVerdict;
+  /** Un relevé après la table chargée : `state` = cyberPupScreens() (undefined : Cyber Pup ne joue pas le pack). */
+  step(state: PackScreensState | undefined, now: number): PackScreensVerdict;
 }
 
 export function createPackScreensWait(maxMs = CYBERPUP_SCREENS_WAIT_MS): PackScreensWait {
   let since: number | undefined;
   return {
-    step(open, now) {
+    step(state, now) {
       since ??= now;
       const waitedMs = now - since;
-      if (open === undefined) return { wait: false, reason: 'none', waitedMs };
-      if (open) return { wait: false, reason: 'open', waitedMs };
+      if (state === undefined) return { wait: false, reason: 'none', waitedMs };
+      if (state !== 'closed') return { wait: false, reason: state, waitedMs };
       return waitedMs >= maxMs ? { wait: false, reason: 'timeout', waitedMs } : { wait: true };
     },
   };
+}
+
+/**
+ * La fin de l'attente au journal : une phrase par cause. Les rapports des joueurs se lisent là ; un Cyber Pup planté
+ * y passait pour des écrans ouverts (29/12/2026).
+ */
+export function describePackScreensEnd(reason: 'open' | 'stopped' | 'timeout', waitedMs: number): string {
+  const seconds = (waitedMs / 1000).toFixed(1).replace('.', ',');
+  if (reason === 'open') return `écrans du PuP-Pack ouverts ${seconds} s après la table chargée`; // i18n-ignore : journal
+  if (reason === 'stopped') return `Cyber Pup arrêté ${seconds} s après la table chargée, avant la fin de l'attente : la partie n'attend plus les écrans du PuP-Pack`; // i18n-ignore : journal
+  return `écrans du PuP-Pack toujours fermés ${seconds} s après la table chargée, la partie ne les attend plus`; // i18n-ignore : journal
 }
 
 /**

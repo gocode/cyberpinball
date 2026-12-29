@@ -24,6 +24,7 @@ import {
   type FpPupPlayer,
   type PinupInstall,
   type Rect,
+  type PackScreensState,
 } from '@cyberpinball/core';
 import { locations, vpxInstall } from './paths';
 import { pinupPupVideos } from './fp-pack-launch';
@@ -81,14 +82,15 @@ interface Running {
 let running: Running | undefined;
 
 /**
- * Les écrans du pack sont-ils à l'écran ? undefined : Cyber Pup ne joue pas ce pack (rien à attendre). La table
+ * Où en sont les écrans du pack ? undefined : Cyber Pup ne joue pas ce pack (rien à attendre). La table
  * n'ouvre Cyber Pup qu'à la fin de son chargement, et ses écrans 3 s plus tard (MOTU, borne, 22/12/2026) : jusque-là
  * le fronton montre le cadre du jeu, d'où l'attente de l'écran de chargement (futurepinball-chargement.ts).
  */
-export function cyberPupScreensOpen(): boolean | undefined {
+export function cyberPupScreens(): PackScreensState | undefined {
   const run = running;
   if (!run) return undefined;
-  return run.ended || run.opened.size >= run.expected;
+  if (run.ended) return 'stopped';
+  return run.opened.size >= run.expected ? 'open' : 'closed';
 }
 
 /** Processus de Cyber Pup pendant la partie (ses fenêtres PUPSCREEN* sont suivies comme celles de PinUP Player). */

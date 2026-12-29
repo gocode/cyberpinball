@@ -188,7 +188,7 @@ test('chargement : la partie ne passe à « playing » qu\'une fois la table cha
   assert.match(app, /createBackboxLoadGate\(\)/, 'la même porte que la découpe');
   assert.match(app, /setTopmost\(ours, true\)/, 'notre fenêtre du playfield passe devant la fenêtre noire du jeu');
   // Table chargée, puis écrans du PuP-Pack ouverts (sans pack, ou au délai dépassé : aussitôt), frosty-euler 23/12/2026.
-  assert.match(app, /if \(verdict\.ready\) \{[^]*?const pack = packWait\.step\(opts\.packScreensOpen\?\.\(\), now\(\)\);\s*if \(pack\.wait\) \{[^]*?\} else \{\s*loaded = true;\s*release\(\);/, 'rendue au jeu dès que la table est chargée et les écrans du pack ouverts');
+  assert.match(app, /if \(verdict\.ready\) \{[^]*?const pack = packWait\.step\(opts\.packScreens\?\.\(\), now\(\)\);\s*if \(pack\.wait\) \{[^]*?\} else \{\s*loaded = true;\s*release\(\);/, 'rendue au jeu dès que la table est chargée et les écrans du pack ouverts');
   assert.doesNotMatch(app, /setWindowBounds|moveWindow|minimi[sz]e|ShowWindow/, 'la fenêtre du jeu n\'est ni déplacée ni réduite');
 });
 

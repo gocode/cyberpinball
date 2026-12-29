@@ -16,8 +16,9 @@
 // Le train de fusion passe avant les branches : tant qu'il attend des jetons, il le dit (train-attend.json, coordination.mjs)
 // et les séries des branches n'en prennent plus. Avant le 23/12/2026, le premier arrivé prenait les 10 jetons et le train
 // attendait la fin de la suite rapide d'une branche (« reprise au plus tard vers 12:47 »).
-// Tant qu'il attend une place, les branches qui en tiennent une passent avant les vérifications sans place (controles,
-// verifier d'une session) : leur fin libère la place du train (veilleur-places.mjs, placesEnAttenteDeJetons).
+// Tant qu'une place est attendue, par le train ou par une branche, les branches qui en tiennent une passent avant les
+// vérifications sans place (controles, verifier d'une session) : leur fin libère une place (veilleur-places.mjs,
+// placesEnAttenteDeJetons, attentesPlusAnciennes).
 //
 // Fichiers : <dossier git commun>/coordination/jetons/<pid>-<n°>.json, et le verrou jetons.lock le temps d'un relevé.
 
@@ -28,7 +29,8 @@ import { fileURLToPath } from 'node:url';
 import { alive, coordinationDir, currentBranch, estReparation, markTrainWaiting, readJson, trainWaiting, writeJson } from './coordination.mjs';
 import { echeancePassee, heureEcheance, tempsEveilMs } from './eveil.mjs';
 import {
-  ATTENTE_FRAICHE_MS, ATTENTE_RAFRAICHIE_MS, attentesPlusAnciennes, avecPlace, marquerPlace, placePerdue, placesEnAttenteDeJetons, placeTenue,
+  ATTENTE_FRAICHE_MS, ATTENTE_RAFRAICHIE_MS, attentesPlaceAvant, attentesPlusAnciennes, avecPlace, marquerPlace, placePerdue, placesEnAttenteDeJetons,
+  placeTenue,
 } from './veilleur-places.mjs';
 
 /** Variable que pose le train de fusion (scripts/publication-groupee.mjs) : son PID. Ses séries de tests passent avant les autres. */
@@ -248,6 +250,8 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
     }
     const deverrouiller = verrouiller(dossier);
     let cede = false;
+    // Qui attend une place : 'train', ou le nombre de branches qui en attendent une ; undefined, personne.
+    let attendue;
     let devant = [];
     let avant = [];
     let part = 0;
@@ -261,17 +265,22 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
         part = train ? 0 : partDuTrain(coordination, tenus, plafond);
         const libres = plafond - totalTenu(tenus) - part;
         cede = !train && trainWaiting(coordination);
-        // Le train attend une place : une vérification sans place laisse passer les branches qui en tiennent une et
-        // attendent des jetons, puisque leur fin libère la place du train (veilleur-places.mjs, placesEnAttenteDeJetons).
-        devant = !train && !cede && !avecPlace() && trainWaiting(coordination, Date.now(), 'place') ? placesEnAttenteDeJetons(coordination) : [];
+        // Une place est attendue, par le train ou par une branche (places-attente, avant-fusion.mjs) : une vérification sans
+        // place laisse passer les branches qui en tiennent une et attendent des jetons, puisque leur fin libère une place
+        // (veilleur-places.mjs, placesEnAttenteDeJetons). Avant le 28/12/2026, seule l'attente du train comptait : ce
+        // soir-là, die-hard-dmd et harry-potter-dof ont tenu deux des trois places de 22 h 18 et 22 h 31 à plus de 23 h 10,
+        // en attente de jetons pris par des controles de sessions sans place, demandés avant elles. Dix branches attendaient
+        // une place, trusting-swanson depuis 21 h 05.
+        if (!train && !cede) attendue = trainWaiting(coordination, Date.now(), 'place') ? 'train' : attentesPlaceAvant(coordination, Infinity).length || undefined;
+        devant = !train && !cede && !avecPlace() && attendue ? (attendue === 'train' ? placesEnAttenteDeJetons(coordination) : attentesPlusAnciennes(coordination, Infinity)) : [];
         // Entre branches, chacune son tour : les demandes plus anciennes passent d'abord, qu'elles tiennent une place
         // (notée dans la place : veilleur-places.mjs, attentesPlusAnciennes) ou non (registre : demandesSansPlace). Le train
         // n'attend personne, ni le sous-processus d'une branche qui tient une place (tests relancés à part) : il finit un
-        // travail en cours, qui libère cette place. Une branche qui tient une place pendant que le train en attend une ne
-        // cède pas aux demandes sans place : ce sont elles qui lui cèdent (`devant`), chacune attendrait l'autre.
+        // travail en cours, qui libère cette place. Une branche qui tient une place pendant qu'une autre (ou le train) en
+        // attend une ne cède pas aux demandes sans place : ce sont elles qui lui cèdent (`devant`), chacune attendrait l'autre.
         const sousVerification = avecPlace() && !placeTenue();
         if (!train && !cede && !devant.length && !sousVerification) {
-          const sansPlace = placeTenue() && trainWaiting(coordination, Date.now(), 'place') ? [] : demandesSansPlace(dossier, debut);
+          const sansPlace = placeTenue() && attendue ? [] : demandesSansPlace(dossier, debut);
           avant = [...attentesPlusAnciennes(coordination, debut), ...sansPlace];
         }
         // Une branche qui en voudrait plus que ce que la part du train lui laisse partirait avec moins, jamais attendre sans fin.
@@ -351,7 +360,7 @@ export async function prendreJetons({ cwd, dir, voulu, min = 1, quoi = '', say =
         const eveil = tempsEveilMs();
         const fin = tenus.length ? Math.min(...tenus.map((j) => heureEcheance(j, { eveil }))) : Date.now();
         if (cede) say(`Tests en attente : le train de fusion ou la réparation de son arrêt attend des jetons de processus, il passe d'abord (${totalTenu(tenus)} des ${plafond} pris : ${resume(tenus)}).`);
-        else if (devant.length) say(`Tests en attente : le train attend une place de vérification ; ${devant.join(', ')} en ${devant.length > 1 ? 'tiennent' : 'tient'} une et ${devant.length > 1 ? 'attendent' : 'attend'} des jetons pour la libérer, ${devant.length > 1 ? 'elles passent' : 'elle passe'} d'abord.`);
+        else if (devant.length) say(`Tests en attente : ${attendue === 'train' ? 'le train attend' : attendue > 1 ? `${attendue} branches attendent` : 'une branche attend'} une place de vérification ; ${devant.join(', ')} en ${devant.length > 1 ? 'tiennent' : 'tient'} une et ${devant.length > 1 ? 'attendent' : 'attend'} des jetons pour la libérer, ${devant.length > 1 ? 'elles passent' : 'elle passe'} d'abord.`);
         else if (avant.length) say(`Tests en attente : ${avant.join(', ')} ${avant.length > 1 ? 'demandent' : 'demande'} des jetons depuis plus longtemps, chacun son tour (${totalTenu(tenus)} des ${plafond} pris${tenus.length ? ` : ${resume(tenus)}` : ''}).`);
         else if (part && plafond - totalTenu(tenus) >= minimum) say(`Tests en attente : ${part} des ${plafond} jetons de processus du poste restent au train de fusion, toujours prêts pour lui ; ${totalTenu(tenus)} sont pris (${resume(tenus) || 'aucun'}), il en faut ${minimum}.`);
         else say(`Tests en attente : ${totalTenu(tenus)} des ${plafond} jetons de processus du poste sont pris (${resume(tenus)}), il en faut ${minimum} ; reprise au plus tard vers ${hhmm(fin)}.`);

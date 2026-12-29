@@ -1030,6 +1030,18 @@ export const messages: Record<string, string> = {
     'PinMAME couldn’t start ROM {rom}, without saying which file it is missing.',
   'Vérifie que {rom}.zip, dans pinmame\\roms de la table, est complet et de cette révision exacte, ou remplace-le, puis relance la table.':
     'Check that {rom}.zip, in the table’s pinmame\\roms, is complete and of this exact revision, or replace it, then start the table again.',
+  'ROM incomplète : {file} manque dans {rom}.zip':
+    'Incomplete ROM: {file} is missing from {rom}.zip',
+  'PinMAME a continué sans {file} (ROM {rom}), puis VPX a planté : le jeu n’a pas son programme.':
+    'PinMAME carried on without {file} (ROM {rom}), then VPX crashed: the game has no program to run.',
+  'Remplace {rom}.zip, dans pinmame\\roms de la table, par un zip complet de cette révision, puis relance la table.':
+    'Replace {rom}.zip, in the table’s pinmame\\roms, with a complete zip of this revision, then start the table again.',
+  'VPX s’est arrêté ({exit}) quelques secondes après avoir lancé la ROM.':
+    'VPX stopped ({exit}) a few seconds after starting the ROM.',
+  '3D stéréo allumée dans un .ini':
+    'Stereo 3D left on in an .ini',
+  '{file} règle [Player] Stereo3D = {mode} : VPX partagerait l’image en deux (haut / bas, côte à côte…). Cyber Pinball met la 3D stéréo à 0 à chaque partie, sans lunettes 3D choisies, sans modifier ce fichier ; hors de Cyber Pinball, remets Stereo3D = 0.':
+    '{file} sets [Player] Stereo3D = {mode}: VPX would split the picture in two (top / bottom, side by side…). Cyber Pinball sets stereo 3D to 0 for every game when no 3D glasses are chosen, without changing this file; outside Cyber Pinball, set Stereo3D = 0 again.',
   'Manque dans son zip : {files}':
     'Missing from its zip: {files}',
   'Ferme la table : la suite te dit quoi faire':

@@ -10,7 +10,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { ajoutsDesDeuxCotes, nouveauxPoints, resoudreConflitsSimples, resoudreNotesSupprimees } from './conflit-notes.mjs';
 import { bloqueesStatus, enqueueMerge, mergeQueued, readMergeQueue } from './publication-groupee.mjs';
-import { confier, premierePreversion, preversionEnLigne } from './fusionner.mjs';
+import { confier, dejaDansBase, premierePreversion, preversionEnLigne } from './fusionner.mjs';
 import { writeJson } from './coordination.mjs';
 
 const NOTE = '## Français\n\n- Point un.\n- Point deux.\n\n## English\n\n- Point one.\n- Point two.\n';
@@ -369,6 +369,24 @@ test('suivi : train à l\'arrêt, la commande reste en file sans échouer ni rel
     assert.equal(await fin, 0);
     assert.match(said.at(-1), /je rends la main/);
     assert.equal(fs.existsSync(lock), false);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('fusionner : une branche déjà dans proto/ecrans n’a rien à vérifier, ni au départ ni pendant son attente (28/12/2026)', () => {
+  const { root, main, git, commit } = makeRepo();
+  try {
+    commit('a.txt', '1\n', 'départ');
+    git('checkout', '-q', '-b', 'claude/doublon');
+    commit('b.txt', '2\n', 'le travail');
+    assert.equal(dejaDansBase(main), undefined, 'un commit à elle, pas encore fusionné : à vérifier');
+    // Un autre fusionner de la branche l'a fait fusionner pendant que celui-ci attendait une place.
+    git('checkout', '-q', 'proto/ecrans');
+    git('merge', '-q', '--no-ff', '--no-edit', 'claude/doublon');
+    commit('c.txt', '3\n', 'un autre lot');
+    git('checkout', '-q', 'claude/doublon');
+    assert.match(dejaDansBase(main) ?? '', /^Rien à vérifier : proto\/ecrans contient déjà tout le travail de cette branche \([0-9a-f]+ le travail\)\.$/);
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

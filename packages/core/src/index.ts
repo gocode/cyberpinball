@@ -10,6 +10,7 @@ export * from './vr';
 export * from './vr-profil';
 export * from './vision3d';
 export * from './anaglyph';
+export * from './stereotrap';
 export * from './nvidia3dvision';
 export * from './video-decode';
 export * from './casque';

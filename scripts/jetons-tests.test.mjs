@@ -358,6 +358,72 @@ test('chacun son tour sans place (27/12/2026, 18 h 35 rejoué) : des contrôles 
   }
 });
 
+test('28/12/2026 rejoué : tant qu une branche attend une place, des contrôles sans place laissent les jetons à celles qui en tiennent une', async () => {
+  // die-hard-dmd et harry-potter-dof tenaient deux des trois places depuis 22 h 18 et 22 h 31, en attente de jetons : des
+  // controles de sessions sans place, demandés avant elles, les prenaient l'un après l'autre. Dix branches attendaient une
+  // place ; seule l'attente du train faisait céder les demandes sans place.
+  const { DOSSIER_ATTENTES_PLACE } = await import('./veilleur-places.mjs');
+  const { suiteSlots } = await import('./avant-fusion.mjs');
+  const base = dossier();
+  const dir = path.join(base, 'jetons');
+  fs.mkdirSync(dir);
+  fs.mkdirSync(path.join(base, DOSSIER_ATTENTES_PLACE));
+  const vivant = () => spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)'], { stdio: 'ignore', windowsHide: true });
+  const occupe = vivant();
+  const enPlace = vivant();
+  const attend = vivant();
+  const iso = (ms) => new Date(ms).toISOString();
+  const [saPlace] = suiteSlots(base);
+  const placeQuiAttend = () => writeJson(saPlace, { pid: enPlace.pid, since: iso(Date.now()), branche: 'claude/die-hard-dmd', attend: 'jetons', attendDepuis: iso(Date.now()), demandeDepuis: iso(Date.now()), vu: iso(Date.now()) });
+  const occupes = path.join(dir, `${occupe.pid}-1.json`);
+  try {
+    // Personne n'attend de place : chacun son tour, les contrôles demandés avant la branche passent d'abord.
+    jetonDe(dir, { pid: occupe.pid, n: 10, quoi: 'claude/unspike (rapides)' });
+    let premiers;
+    const controles = prendreJetons({ dir, voulu: 6, min: 4, max: 10, quoi: 'claude/vpx-certificat (controles)', pause: 20, ...sansParent, train: false }).then((r) => (premiers = r));
+    await new Promise((r) => setTimeout(r, 100));
+    placeQuiAttend();
+    fs.rmSync(occupes);
+    await avantDelai(controles, 5_000, 'les contrôles plus anciens, sans place attendue');
+    assert.equal(premiers.n, 6);
+    premiers.rendre();
+    // Une branche attend une place : les contrôles laissent passer celle qui en tient une, même demandée après eux.
+    jetonDe(dir, { pid: occupe.pid, n: 10, quoi: 'claude/unspike (rapides)' });
+    const dits = [];
+    let seconds;
+    const suivants = prendreJetons({ dir, voulu: 6, min: 4, max: 10, quoi: 'claude/vpx-certificat (controles)', say: (l) => dits.push(l), pause: 20, ...sansParent, train: false }).then((r) => (seconds = r));
+    await new Promise((r) => setTimeout(r, 100));
+    placeQuiAttend();
+    writeJson(path.join(base, DOSSIER_ATTENTES_PLACE, `${attend.pid}.json`), { pid: attend.pid, branche: 'claude/trusting-swanson', depuis: iso(Date.now() - 2 * 60 * 60_000), vu: iso(Date.now()) });
+    fs.rmSync(occupes);
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(seconds, undefined, 'la branche qui tient une place passe d abord');
+    assert.match(dits.join('\n'), /une branche attend une place de vérification ; claude\/die-hard-dmd en tient une et attend des jetons pour la libérer, elle passe d'abord/);
+    // Elle a ses jetons (plus d'attente notée dans sa place) : les contrôles prennent les leurs.
+    writeJson(saPlace, { pid: enPlace.pid, since: iso(Date.now()), branche: 'claude/die-hard-dmd' });
+    await avantDelai(suivants, 5_000, 'les contrôles une fois la branche servie');
+    assert.equal(seconds.n, 6);
+    seconds.rendre();
+    // Et une branche qui tient une place ne cède pas aux contrôles sans place plus anciens qu'elle : chacune attendrait l'autre.
+    const { DOSSIER_ATTENTES } = await import('./jetons-tests.mjs');
+    const { noterPlace, rendrePlace } = await import('./veilleur-places.mjs');
+    fs.mkdirSync(path.join(dir, DOSSIER_ATTENTES), { recursive: true });
+    writeJson(path.join(dir, DOSSIER_ATTENTES, `${occupe.pid}-1.json`), { pid: occupe.pid, quoi: 'claude/unspike (controles)', demandeDepuis: iso(Date.now() - 30 * 60_000), vu: iso(Date.now()) });
+    writeJson(saPlace, { pid: process.pid, since: iso(Date.now()), branche: 'claude/harry-potter-dof' });
+    noterPlace({ file: saPlace, release: () => {} });
+    try {
+      const k = await avantDelai(prendreJetons({ dir, voulu: 4, max: 10, quoi: 'claude/harry-potter-dof (rapides)', pause: 20, ...sansParent, train: false }), 5_000, 'la branche en place pendant qu une autre attend une place');
+      assert.equal(k.n, 4);
+      k.rendre();
+    } finally {
+      rendrePlace();
+    }
+  } finally {
+    for (const p of [occupe, enPlace, attend]) p.kill();
+    fs.rmSync(base, { recursive: true, force: true });
+  }
+});
+
 /** La promesse, ou un échec si elle ne vient pas dans le délai. */
 function avantDelai(promesse, ms, quoi) {
   let minuteur;

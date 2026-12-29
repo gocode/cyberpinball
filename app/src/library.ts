@@ -390,6 +390,7 @@ import { createVpmuMenu } from './vpmu-menu';
 import { installedTrialVpx } from './vpx-essai';
 import { createSpikeScreens, spikeOriginal, spikeServices, spikeCopyOf, spikeTargetOf } from './unspike-menu';
 import { OFFSCREEN } from './offscreen';
+import { readAnaglyph } from './anaglyph';
 import { diagnoseQuickly, otherPackNamesOf, surveyInWorker, type QuickDoctorInput, type SurveyResult } from './table-survey';
 import { openPinballFxStore, zenSetup, type ZenSetup } from './pinballfx-install';
 import { openPinballFxModes } from './pinballfx-modes';
@@ -2762,6 +2763,8 @@ export function createLibrary(host: LibraryHost) {
       romLibrary: layout()?.roms,
       orientation: host.playfieldOrientation?.(),
       vpxDir: exe ? path.dirname(exe) : undefined,
+      vpxIni: readTextIfExists(activeVpxIni(locations())),
+      glasses3dOn: readAnaglyph(host.dataDir).mode === 'on',
       dmdPlaced: Boolean(cabinet && dmdPlaceOf(readDmdPlaces(host.dataDir), cabinet.id, table.id)),
       dmdHidden: dmdHiddenFor(host.dataDir, cabinet?.id, table.id),
       b2sDmdScore: knownB2sDmdScore(table, host.dataDir, script),
@@ -2815,6 +2818,8 @@ export function createLibrary(host: LibraryHost) {
       cabinet: pupCabinet(loadCabinet(host.dataDir)),
       orientation: host.playfieldOrientation?.(),
       romLibrary: layout()?.roms,
+      settingsIni: readTextIfExists(activeVpxIni(locations())),
+      glasses3dOn: readAnaglyph(host.dataDir).mode === 'on',
       unspike: { dll: registeredUnspike(), vpxExe: exe },
     };
   }

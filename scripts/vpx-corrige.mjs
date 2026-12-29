@@ -29,7 +29,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { cmakePath } from './casque-vr.mjs';
 import { ARCHIVES_DIR } from './miroir-composants.mjs';
-import { compileFromKnownState, filesFingerprint, matchingBuild, preparedSources, saveBuild, verifiedArchive } from './vpx-cache.mjs';
+import { compileFromKnownState, matchingBuild, preparedSources, recipeFingerprint, saveBuild, verifiedArchive } from './vpx-cache.mjs';
 import { windowsTar } from './paquet-application.mjs';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -37,6 +37,14 @@ const { copyTree } = createRequire(import.meta.url)(path.join(repo, 'packages', 
 const { writeFileAtomic } = createRequire(import.meta.url)(path.join(repo, 'packages', 'core', 'dist', 'atomicwrite.js'));
 export const VPX_CORRIGE_SOURCE = path.join(repo, 'packages', 'vpx-corrige');
 const out = path.join(repo, 'build', 'vpx-corrige');
+/**
+ * Certificat de la dernière construction de CE dossier : ses fichiers livrés (build\vpx-corrige) ne sont qu'à lui, le
+ * dossier de travail est commun à tous. Avant le 28/12/2026, un seul certificat par série, dans le dossier de
+ * compilation commun : chaque construction d'un autre dossier (branche, version d'essai) le récrivait avec ses propres
+ * binaires (MSVC ne refait jamais les mêmes octets), et la publication suivante attendait le verrou puis
+ * reconstruisait des fichiers déjà bons (25 min pour la 0.3.1-essai.96). Hors de build\vpx-corrige : jamais livré.
+ */
+const BUILD_CERTIFICATE = path.join(repo, 'build', 'vpx-corrige.construit.json');
 export const VPX_CORRIGE_EXE = path.join(out, 'VPinballX_BGFX64.exe');
 /** Le plugin PuP corrigé, posé dans <VPX>\plugins\pup (build\vpx-corrige\plugins\pup, natif\vpx-corrige\plugins\pup). */
 export const VPX_CORRIGE_PUP = 'plugin-pup64.dll';
@@ -593,9 +601,8 @@ export function buildVpxCorrige({ clean = false, quiet = false, dofOnly = false 
 
 /** Vrai si la dernière construction certifiée répond aux sources et aux fichiers livrés d'ici (message dit). */
 function reusedBuild(cmake) {
-  const certificate = path.join(vpxBuildDir(), 'construit.json');
   try {
-    if (!fs.existsSync(certificate) || !matchingBuild(certificate, buildInputs(cmake), builtOutputs())) return false;
+    if (!fs.existsSync(BUILD_CERTIFICATE) || !matchingBuild(BUILD_CERTIFICATE, buildInputs(cmake), builtOutputs())) return false;
   } catch {
     // Une entrée absente ou invalide impose de repasser par la construction.
     return false;
@@ -623,23 +630,24 @@ function buildInputs(cmake) {
   const located = spawnSync('where.exe', [cmake], { encoding: 'utf8', windowsHide: true });
   const cmakeExe = path.isAbsolute(cmake) ? cmake : located.stdout?.trim().split(/\r?\n/)[0];
   if (!cmakeExe) throw new Error('CMake : chemin de l’outil introuvable');
-  return filesFingerprint([
+  return recipeFingerprint([
     fileURLToPath(import.meta.url), path.join(repo, 'scripts', 'vpx-cache.mjs'),
     path.join(repo, 'scripts', 'casque-vr.mjs'),
     path.join(VPX_CORRIGE_SOURCE, 'correctifs'), LIBDOF_PATCHES, BGFX_PATCHES, PINMAME_PATCHES, LIBDOF_BENCH,
     path.join(repo, 'packages', 'installer', 'components.json'),
-    vpxCorrigeSrcDir(), path.join(vpxBuildDir(), 'CMakeCache.txt'), cmakeExe,
-    libdofSrcDir(), path.join(libdofBuildDir(), 'CMakeCache.txt'),
-    pinmameSrcDir(), path.join(pinmameBuildDir(), 'CMakeCache.txt'),
+    path.join(vpxBuildDir(), 'CMakeCache.txt'), cmakeExe,
+    path.join(libdofBuildDir(), 'CMakeCache.txt'),
+    path.join(pinmameBuildDir(), 'CMakeCache.txt'),
     // cl.exe charge notamment c1xx.dll et c2.dll : le pilote seul ne décrit pas le compilateur.
     path.dirname(msvcTool('cl.exe')),
-  ]);
+    // Les sources préparées, sans third-party\ que chaque construction remplit de nouveau (recipeFingerprint).
+  ], [vpxCorrigeSrcDir(), libdofSrcDir(), pinmameSrcDir()]);
 }
 
 function buildLocked(cmake, clean, dofOnly) {
-  const certificate = path.join(vpxBuildDir(), 'construit.json');
+  const certificate = BUILD_CERTIFICATE;
   const outputs = builtOutputs();
-  // Relu sous le verrou : la construction qu'on attendait a pu certifier ces mêmes sources.
+  // Relu sous le verrou : une construction de ce même dossier, qu'on attendait, a pu certifier ces mêmes sources.
   if (!clean && !dofOnly && reusedBuild(cmake)) return VPX_CORRIGE_EXE;
   if (clean) {
     for (const dir of [vpxCorrigeSrcDir(), vpxBuildDir(), libdofSrcDir(), libdofBuildDir(), pinmameSrcDir(), pinmameBuildDir()]) fs.rmSync(dir, { recursive: true, force: true });

@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.101 · 2026-12-29
+
+- Incomplete ROM: when a ROM zip lacks a file PinMAME looks for (for example `acd_170hc.bin`) and VPX then crashes, the failure screen, the log and the diagnosis say "Incomplete ROM: <file> is missing from <rom>.zip, replace it with a complete zip of this revision" instead of blaming the PuP-Pack.
+- Stereo 3D: a `VPinballX.ini` or table .ini with `Stereo3D` left on no longer shows the table as two bands. With no 3D glasses chosen, Cyber Pinball sets stereo 3D to 0 for the game without changing any file, and the diagnosis points the setting out.
+
 ### 0.3.1-essai.100 · 2026-12-29
 
 - When Windows loses the graphics card during a game, the stop screen says so plainly and suggests what to try, instead of a bare error code.

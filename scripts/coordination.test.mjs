@@ -9,9 +9,9 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {
   DUREE_PUBLICATION_DEFAUT_MS, DUREE_SUITE_DEFAUT_MS, IMMINENT_MS, PART_SANS_TESTS_RAPIDES, expectedPublicationMs, expectedSuiteMs, imminent, liveEntries, readDurations, readJson,
-  TRAIN_ATTEND, TRAIN_ATTEND_MAX_MS, TRAIN_ATTEND_PLACE, markTrainWaiting, recentFlaky, recordDuration, recordFlaky, recordPublication, trainWaiting, tryLock, writeJson,
+  TRAIN_ATTEND, TRAIN_ATTEND_MAX_MS, TRAIN_ATTEND_PLACE, announce, markTrainWaiting, recentFlaky, recordDuration, recordFlaky, recordPublication, trainWaiting, tryLock, writeJson,
 } from './coordination.mjs';
-import { flakyLine, outillageChange } from './fusionner.mjs';
+import { autreVerification, flakyLine, outillageChange } from './fusionner.mjs';
 import {
   ATTENTE_MAX_MS, dropMerge, enqueueMerge, pickSuspects, publicationPlan, publicationRetry, publicationSteps, readMergeQueue, stepsSummary, trainStatus, worthWaiting,
 } from './publication-groupee.mjs';
@@ -257,6 +257,58 @@ test('train : en attente, il pose son marqueur ; une fois la place prise, il le 
     libere();
     locks[1]();
     locks[2]();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('28/12/2026 rejoué : une branche fusionnée pendant qu’elle attend une place n’en prend pas, et sort de la file', async () => {
+  const { AttenteSansObjet, prendrePlace, suiteSlots } = await import('./avant-fusion.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-sans-objet-'));
+  try {
+    const locks = suiteSlots(dir).map((f) => tryLock(f));
+    assert.ok(locks.every(Boolean), 'trois places prises');
+    let fusionnee = false;
+    let questions = 0;
+    const abandon = () => {
+      questions++;
+      return fusionnee ? 'Rien à vérifier : proto/ecrans contient déjà tout le travail de cette branche.' : undefined;
+    };
+    const attente = prendrePlace({ dir, branche: 'claude/doublon', expected: 60_000, pause: 20, abandon, abandonMs: 20 });
+    let fin;
+    attente.then(() => (fin = 'place prise'), (e) => (fin = e));
+    await new Promise((r) => setTimeout(r, 200));
+    assert.equal(fin, undefined, 'elle attend tant que son travail n’est pas dans proto/ecrans');
+    assert.ok(questions >= 2, 'la question est reposée pendant l’attente');
+    assert.equal(fs.readdirSync(path.join(dir, 'places-attente')).length, 1, 'son attente est notée');
+    fusionnee = true;
+    await assert.rejects(attente, (e) => e instanceof AttenteSansObjet && /contient déjà tout le travail/.test(e.message));
+    assert.deepEqual(fs.readdirSync(path.join(dir, 'places-attente')), [], 'son attente est retirée : elle ne fait plus attendre les suivantes');
+    // Le train, lui, ne pose jamais la question : il vérifie proto/ecrans lui-même.
+    questions = 0;
+    const train = prendrePlace({ dir, branche: 'train', expected: 60_000, train: true, pause: 20, abandon, abandonMs: 20 });
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(questions, 0, 'aucune question pour le train');
+    locks[0]();
+    (await train)();
+    locks[1]();
+    locks[2]();
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test('fusionner : un second fusionner de la même branche est refusé tant que le premier vérifie (28/12/2026)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-doublon-'));
+  try {
+    // Le premier (un autre processus vivant : le parent de ce test) attend une place pour claude/doublon.
+    announce({ branche: 'claude/doublon', etape: 'attente-suite', pid: process.ppid, finPrevue: new Date(Date.now() + 3_600_000).toISOString() }, dir);
+    assert.equal(autreVerification('claude/doublon', dir)?.pid, process.ppid, 'le second le voit');
+    assert.equal(autreVerification('claude/doublon', dir, process.ppid), undefined, 'le premier ne se voit pas lui-même');
+    assert.equal(autreVerification('claude/autre', dir), undefined, 'une autre branche passe');
+    // Une vérification finie (« testee ») reste affichée un moment, sans retenir personne.
+    announce({ branche: 'claude/finie', etape: 'testee', pid: process.ppid, finPrevue: new Date(Date.now() + 3_600_000).toISOString() }, dir);
+    assert.equal(autreVerification('claude/finie', dir), undefined, 'vérification finie : un nouveau fusionner passe');
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }

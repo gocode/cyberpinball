@@ -9,6 +9,7 @@ import { REPO_ROOT } from './i18n-scan';
 import {
   CYBERPUP_SCREENS_WAIT_MS,
   createPackScreensWait,
+  describePackScreensEnd,
   cyberPupArgs,
   cyberPupModeOf,
   cyberPupScreenArgs,
@@ -207,17 +208,34 @@ test('attente des écrans du pack : jusqu’à leur ouverture, au plus 15 s, rie
   assert.deepEqual(none.step(undefined, 1000), { wait: false, reason: 'none', waitedMs: 0 });
   // MOTU sur la borne : écrans ouverts 3 s après la table chargée.
   const motu = createPackScreensWait();
-  assert.deepEqual(motu.step(false, 10_000), { wait: true });
-  assert.deepEqual(motu.step(false, 12_000), { wait: true });
-  assert.deepEqual(motu.step(true, 13_000), { wait: false, reason: 'open', waitedMs: 3000 });
+  assert.deepEqual(motu.step('closed', 10_000), { wait: true });
+  assert.deepEqual(motu.step('closed', 12_000), { wait: true });
+  assert.deepEqual(motu.step('open', 13_000), { wait: false, reason: 'open', waitedMs: 3000 });
   const never = createPackScreensWait();
-  never.step(false, 0);
-  assert.deepEqual(never.step(false, CYBERPUP_SCREENS_WAIT_MS - 1), { wait: true });
-  assert.deepEqual(never.step(false, CYBERPUP_SCREENS_WAIT_MS), { wait: false, reason: 'timeout', waitedMs: CYBERPUP_SCREENS_WAIT_MS });
+  never.step('closed', 0);
+  assert.deepEqual(never.step('closed', CYBERPUP_SCREENS_WAIT_MS - 1), { wait: true });
+  assert.deepEqual(never.step('closed', CYBERPUP_SCREENS_WAIT_MS), { wait: false, reason: 'timeout', waitedMs: CYBERPUP_SCREENS_WAIT_MS });
   // Branchée au chargement de la table Future Pinball.
   const read = (f: string) => fs.readFileSync(path.join(REPO_ROOT, f), 'utf8');
-  assert.match(read('app/src/frontend.ts'), /packScreensOpen: cyberPupScreensOpen/);
-  assert.match(read('app/src/futurepinball-chargement.ts'), /packWait\.step\(opts\.packScreensOpen\?\.\(\)/);
+  assert.match(read('app/src/frontend.ts'), /packScreens: cyberPupScreens,/);
+  assert.match(read('app/src/futurepinball-chargement.ts'), /packWait\.step\(opts\.packScreens\?\.\(\)/);
+});
+
+test('fin de l’attente des écrans du pack : ouverts, Cyber Pup arrêté ou plafond, chacune sa phrase au journal', () => {
+  const end = (state: 'open' | 'closed' | 'stopped', ms: number): string => {
+    const wait = createPackScreensWait();
+    wait.step('closed', 0);
+    const verdict = wait.step(state, ms);
+    assert.ok(!verdict.wait && verdict.reason !== 'none');
+    return describePackScreensEnd(verdict.reason, verdict.waitedMs);
+  };
+  assert.equal(end('open', 4000), 'écrans du PuP-Pack ouverts 4,0 s après la table chargée');
+  assert.equal(end('stopped', 2000), 'Cyber Pup arrêté 2,0 s après la table chargée, avant la fin de l\'attente : la partie n\'attend plus les écrans du PuP-Pack');
+  assert.equal(end('closed', CYBERPUP_SCREENS_WAIT_MS), 'écrans du PuP-Pack toujours fermés 15,0 s après la table chargée, la partie ne les attend plus');
+  // Un Cyber Pup arrêté n'est jamais donné pour des écrans ouverts, et le chargement écrit bien ces phrases.
+  const read = (f: string) => fs.readFileSync(path.join(REPO_ROOT, f), 'utf8');
+  assert.match(read('app/src/cyberpup-launch.ts'), /if \(run\.ended\) return 'stopped';\s*return run\.opened\.size >= run\.expected \? 'open' : 'closed';/);
+  assert.match(read('app/src/futurepinball-chargement.ts'), /describePackScreensEnd\(pack\.reason, pack\.waitedMs\)/);
 });
 
 test('sortie du plateau : cherchée au démarrage dans un fil à part, jamais au premier son', () => {

@@ -216,7 +216,7 @@ test('Menu système > Ma borne > Émulateurs > VPX > Pré-réglages, en tête ; 
   const frontend = fs.readFileSync(path.join(REPO_ROOT, 'app', 'src', 'frontend.ts'), 'utf8');
   assert.match(frontend, /library\.provideSystemItem\('vpx-presets', createVpxPresetsMenu\(/);
   assert.match(frontend, /if \(!vrGame && !displayMode\) \{\s*try \{\s*const quality = prepareQuality\(loc\.dataDir, activeVpxIni\(loc\), double\?\.ini\)/, 'pas dans le casque');
-  assert.match(frontend, /if \(qualityPrepared && !playedVr && !vrGame && !anaglyphGame\) \{\s*(?:\/\/[^\n]*\n\s*)?const quality = tableQualityAfterGame\(loc\.dataDir, gameLines, activeVpxIni\(loc\), table\.id, played\.file\)/);
+  assert.match(frontend, /if \(qualityPrepared && !playedVr && !vrGame && \(!anaglyphGame \|\| anaglyphGame\.flat\)\) \{\s*(?:\/\/[^\n]*\n\s*)?const quality = tableQualityAfterGame\(loc\.dataDir, gameLines, activeVpxIni\(loc\), table\.id, played\.file\)/);
 });
 
 // Une remontée ne réutilise pas les anciennes parties d'un niveau quitté entre-temps.

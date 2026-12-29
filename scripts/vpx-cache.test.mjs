@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { compileFromKnownState, filesFingerprint, matchingBuild, preparedSources, saveBuild, verifiedArchive, wipe } from './vpx-cache.mjs';
+import { compileFromKnownState, filesFingerprint, matchingBuild, preparedSources, recipeFingerprint, saveBuild, verifiedArchive, wipe } from './vpx-cache.mjs';
 
 test('VPX : seul un couple exécutable/PuP intact avec toutes ses entrées identiques est réutilisable', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-vpx-cache-'));
@@ -40,6 +40,44 @@ test('VPX : seul un couple exécutable/PuP intact avec toutes ses entrées ident
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('VPX : la construction d’un autre dossier (même série) laisse réutilisable celle d’ici (28/12/2026, 0.3.1-essai.96 rejouée)', () => inTemp((dir) => {
+  // Le 28/12, la publication de la 0.3.1-essai.96 a passé 25 min 41 s sur le VPX corrigé (attente du verrou, puis
+  // reconstruction de fichiers déjà bons) : d'autres dossiers venaient de construire dans le dossier de travail commun.
+  // Leurs bibliothèques d'import, régénérées dans third-party\, et leurs binaires (jamais deux fois les mêmes octets)
+  // avaient récrit le seul certificat de la série.
+  const recette = path.join(dir, 'recette.mjs');
+  fs.writeFileSync(recette, 'série 35');
+  const src = path.join(dir, 'travail', 'src-35');
+  fs.mkdirSync(path.join(src, 'third-party'), { recursive: true });
+  fs.mkdirSync(path.join(src, 'src'));
+  fs.writeFileSync(path.join(src, 'src', 'flasher.cpp'), 'corrigé');
+  const inputs = () => recipeFingerprint([recette], [src]);
+  const construire = (depot, octets) => {
+    // Chaque construction remplit third-party\ de nouveau et livre dans le build\ de son propre dossier.
+    fs.writeFileSync(path.join(src, 'third-party', 'pinmame64.lib'), octets);
+    const exe = path.join(dir, depot, 'build', 'vpx-corrige', 'VPinballX_BGFX64.exe');
+    fs.mkdirSync(path.dirname(exe), { recursive: true });
+    fs.writeFileSync(exe, octets);
+    const certificat = path.join(dir, depot, 'build', 'vpx-corrige.construit.json');
+    saveBuild(certificat, inputs(), [exe], fs.writeFileSync);
+    return { exe, certificat };
+  };
+  const principal = construire('principal', 'binaire du train');
+  const essai = construire('essai', 'binaire de la version d’essai');
+  assert.equal(matchingBuild(principal.certificat, inputs(), [principal.exe]), true, 'le train réutilise sa compilation, sans le verrou');
+  assert.equal(matchingBuild(essai.certificat, inputs(), [essai.exe]), true);
+  // L'ancien certificat commun (le dernier écrit) ne répondait plus aux fichiers du train.
+  assert.equal(matchingBuild(essai.certificat, inputs(), [principal.exe]), false);
+  // Une vraie modification des sources reste vue, et une source absente impose la construction.
+  fs.writeFileSync(path.join(src, 'src', 'flasher.cpp'), 'autre correctif');
+  assert.equal(matchingBuild(principal.certificat, inputs(), [principal.exe]), false);
+  fs.writeFileSync(path.join(src, 'src', 'flasher.cpp'), 'corrigé');
+  fs.writeFileSync(recette, 'série 35, recette changée');
+  assert.equal(matchingBuild(principal.certificat, inputs(), [principal.exe]), false, 'recette changée : construction');
+  fs.rmSync(src, { recursive: true });
+  assert.throws(inputs, /ENOENT/);
+}));
 
 test('VPX : une DLL du compilateur modifiée invalide les entrées même si cl.exe reste identique', () => {
   const tools = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-vpx-tools-'));
