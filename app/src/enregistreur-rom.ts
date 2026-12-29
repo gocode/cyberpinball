@@ -34,6 +34,8 @@ export interface RomRecordJob {
   result: string;
   /** « music » (défaut) : la musique de la ROM ; « boot » : sa première mise en route, pour sa mémoire. */
   mode?: 'music' | 'boot';
+  /** Mise en route sans aucune touche (Gottlieb System 3 : « 7 » y ouvre le diagnostic). */
+  noKeys?: boolean;
 }
 
 export interface RomRecordResult {
@@ -59,8 +61,8 @@ const jobFile = process.argv[2];
 if (!jobFile) throw new Error('Usage : CyberPinball.exe enregistreur-rom.js <tâche.json> (ELECTRON_RUN_AS_NODE=1)'); // i18n-ignore : usage
 const job = JSON.parse(fs.readFileSync(jobFile, 'utf8')) as RomRecordJob;
 const boot = job.mode === 'boot';
-const keyPressed = boot ? romBootKeyPressed : romKeyPressed;
-const keyboardWanted = boot ? romBootKeyboardWanted : romKeyboardWanted;
+const keyPressed = job.noKeys ? () => false : boot ? romBootKeyPressed : romKeyPressed;
+const keyboardWanted = job.noKeys ? () => false : boot ? romBootKeyboardWanted : romKeyboardWanted;
 
 const lib = koffi.load(job.dll);
 const AudioInfo = koffi.struct('CpPinmameAudioInfo', { format: 'int', channels: 'int', sampleRate: 'double', framesPerSecond: 'double', samplesPerFrame: 'int', bufferSize: 'int' });

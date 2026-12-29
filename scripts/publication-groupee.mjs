@@ -81,6 +81,7 @@ import { githubToken } from './jeton-github.mjs';
 import { resoudreConflitsSimples } from './conflit-notes.mjs';
 import { arretStatus, arretTrain, marquerFusionnees, reagirAuRouge, surVert } from './reparation.mjs';
 import { creerVeille } from './veille-train.mjs';
+import { LISTE_EN_RETARD } from './sortie-publier.mjs';
 
 export const ATTENTE_MAX_MS = 2 * 60_000;
 export const RETARD_MAX_MS = 60_000;
@@ -1112,13 +1113,17 @@ export async function publishGrouped({ cwd = process.cwd(), say = console.log, w
       say('Cette préversion était déjà en ligne : rien à reprendre.');
       return true;
     }
-    if (result.code !== 0) {
+    // En ligne et lue par les bornes d'aujourd'hui ; seule la liste des anciennes bornes est en retard, rattrapée par la
+    // première publication d'un autre jour : un avertissement, jamais un arrêt (29/12/2026, 0.3.1-essai.100).
+    if (result.code === LISTE_EN_RETARD) say(`Avertissement : la ${lot.version ?? 'préversion'} est en ligne et lue par les bornes d'aujourd'hui ; celles installées avant le 28/11/2026 ne la verront qu'à la prochaine publication d'un autre jour (UTC). Le train continue.`);
+    else if (result.code !== 0) {
       const head = lot.frozen ?? git(['rev-parse', 'HEAD'], main);
       const interrupted = publicationRetry({ before: lot.verified, head, subject: git(['log', '-1', '--format=%s', head], main), reprendre: lot.plan.reprendre, leger: lot.args[0] === '--leger', out: result.out ?? '' });
       const online = /^Publiée : https?:\/\//m.test(result.out ?? '');
       if (interrupted) writeJson(retryFile, interrupted);
       else if (online) fs.rmSync(retryFile, { force: true });
-      writeTrainState(dir, { ...readTrainState(dir), publication: 'echec' });
+      // Le commit de la publication en échec : npm run fusionner ne s'en croit concerné que s'il contient sa branche.
+      writeTrainState(dir, { ...readTrainState(dir), publication: 'echec', publicationSha: head, publicationVersion: lot.version, publicationEnLigne: online });
       if (online) say(`\nPréversion${lot.version ? ` ${lot.version}` : ''} en ligne, mais le contrôle des bornes a échoué : voir la sortie ci-dessus. Pas de relance sous le même numéro.`);
       else say(`\nPublication${lot.version ? ` de la ${lot.version}` : ''} en échec : voir la sortie ci-dessus. npm run publication-groupee la relance${lot.frozen ? ' (même numéro)' : ' telle quelle'}.`);
       return false;

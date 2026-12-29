@@ -121,10 +121,11 @@ export function trainBench({ verdict, envoi = async () => true, duringVerify = (
     if (problem) return { freed: Promise.resolve(undefined), done: Promise.resolve({ code: 1, out: problem }) };
     const done = (async () => {
       voirVeille('envoi');
+      // `envoi(n)` rend true (en ligne), false (coupé) ou la fin de publier.mjs elle-même ({ code, out, enLigne }).
       const ok = await envoi(n);
       events.push(`fin de l'envoi ${n}`);
-      if (ok) enLigne.add(version);
-      return { code: ok ? 0 : 1, out: '' };
+      if (ok === true || ok?.enLigne) enLigne.add(version);
+      return typeof ok === 'object' ? { code: ok.code, out: ok.out ?? '' } : { code: ok ? 0 : 1, out: '' };
     })();
     return { freed: Promise.resolve({ frozen, version }), done };
   };

@@ -76,6 +76,7 @@ import { githubToken, missingTokenMessage } from './jeton-github.mjs';
 import { snapshotAndPush } from './envoyer-github.mjs';
 import { compileOnce } from './compilation-faite.mjs';
 import { frozenProblem } from './publication-figee.mjs';
+import { LISTE_EN_RETARD, seulRetardDeListe } from './sortie-publier.mjs';
 import { DIRECT_DOWNLOADS, directDownloadProblems } from './telechargement-direct.mjs';
 import { toReview } from './manuels-a-reviser.mjs';
 import { releaseBody } from './page-release.mjs';
@@ -627,13 +628,14 @@ if (argv.includes('--brouillon')) {
   const unseen = [];
   if (check instanceof Error) unseen.push(`son flux n'est pas lisible par les bornes (${check.message})`);
   else if (check.latest.version !== version) unseen.push(`au bout d'une minute, les bornes lisent encore la version ${check.latest.version}`);
+  let listeEnRetard;
   if (listed instanceof Error) unseen.push(`la liste des releases est illisible (${listed.message})`);
   else if (listed !== version) {
-    unseen.push(
+    listeEnRetard =
       `les bornes installées avant le 28/11/2026, qui ne lisent que les ${listedCount} premières releases de la liste de GitHub, y trouvent au mieux la ${listed}. ` +
-        `GitHub range cette liste par jour, puis par nom d'étiquette comme du texte (« essai.100 » après « essai.74 ») : elles la verront à la première publication d'un autre jour (UTC). ` +
-        `Sur une borne en attente : CYBERPINBALL_MAJ_URL=${update.releaseAssetUrl(version, update.UPDATE_FEED_NAME, target)}`,
-    );
+      `GitHub range cette liste par jour, puis par nom d'étiquette comme du texte (« essai.100 » après « essai.74 ») : elles la verront à la première publication d'un autre jour (UTC). ` +
+      `Sur une borne en attente : CYBERPINBALL_MAJ_URL=${update.releaseAssetUrl(version, update.UPDATE_FEED_NAME, target)}`;
+    unseen.push(listeEnRetard);
   }
   if (!unseen.length) console.log(`Flux lu comme une borne, par les étiquettes et par les ${listedCount} premières releases de la liste : version ${version}${privateRepo ? ' (essai privé : seules les bornes qui ont ce canal d’essai la voient)' : prerelease ? ' (préversion : seules les bornes qui acceptent les préversions la voient)' : ''}.`);
   if (!prerelease) {
@@ -644,5 +646,10 @@ if (argv.includes('--brouillon')) {
     runAfterFinal({ version });
   }
   // Publiée, mais pas vue : la publication échoue (le train le signale, sans la relancer : le numéro est pris).
+  // Seule la liste des anciennes bornes en retard : code à part (scripts/sortie-publier.mjs), le train continue.
+  if (seulRetardDeListe(unseen, listeEnRetard)) {
+    console.error(`\nPublication arrêtée : la release ${version} est publiée (${published.json.html_url}) et lue par les bornes d'aujourd'hui, mais ${listeEnRetard}.`);
+    process.exit(LISTE_EN_RETARD);
+  }
   if (unseen.length) fail(`la release ${version} est publiée (${published.json.html_url}), mais ${unseen.join(' ; ')}.`);
 }

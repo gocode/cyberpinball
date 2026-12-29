@@ -287,6 +287,8 @@ export interface ScriptFacts {
   roms: string[];
   /** Several ROM names and no way to tell which one the script picks (romchoice.ts). */
   romUndecided?: true;
+  /** Gottlieb System 3 table (gts3.vbs): its blank ROM memory needs loading factory settings (romfirstboot.ts). */
+  gts3?: true;
   /**
    * Folder, next to the table, from which FlexDMD or UltraDMD loads the DMD images,
    * videos and fonts (ProjectFolder). Optional to play (playable.ts):
@@ -643,6 +645,7 @@ export function scriptFacts(vbs: string): ScriptFacts {
   const choice = chosenRomFirst(code, usesPinmame ? roms : [], variables);
   const facts: ScriptFacts = { usesPinmame, roms: choice.roms };
   if (choice.undecided) facts.romUndecided = true;
+  if (usesPinmame && /(?:\bLoadVPM(?:ALT)?\b|\bGetTextFile\b)[^\r\n]*"gts3\.vbs"/i.test(code)) facts.gts3 = true;
   const spike = spikeTable(code);
   if (spike) facts.spike = spike;
   // Table que Cyber Pinball sait préparer pour UnSpike (repères souvent en commentaire : script entier).

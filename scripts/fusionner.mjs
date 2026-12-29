@@ -271,8 +271,16 @@ export async function confier({ dir, main, branche, head, say, publier = true, w
         continue;
       }
       const etat = readTrainState(dir);
-      if (etat.publication === 'echec' && Date.parse(etat.date) >= fusionneeA - 60_000) {
-        say(`La publication de la préversion a ÉCHOUÉ après la fusion de ${branche} (la branche, elle, est bien dans ${BASE}). Lance npm run publication-groupee depuis le dossier principal ; journal : .git/coordination/train.txt.`);
+      // Seule compte une publication qui contient la branche : celle d'un lot d'avant, en échec juste après la fusion,
+      // ne la concerne pas, le lot suivant l'emporte (29/12/2026 : quatre branches avaient lu « ÉCHOUÉ » pour la 0.3.1-essai.100).
+      const sienne = !etat.publicationSha || isAncestor(head, etat.publicationSha, main);
+      if (etat.publication === 'echec' && Date.parse(etat.date) >= fusionneeA - 60_000 && sienne) {
+        const version = etat.publicationVersion ? `la ${etat.publicationVersion}` : 'la préversion';
+        say(
+          etat.publicationEnLigne
+            ? `${version[0].toUpperCase()}${version.slice(1)}, qui contient ${branche}, est en ligne, mais un contrôle d'après publication a échoué (journal : .git/coordination/train.txt). Rien ne se relance sous le même numéro : la branche est fusionnée et publiée, la cause est à voir dans le journal.`
+            : `La publication de ${version} a ÉCHOUÉ après la fusion de ${branche} (la branche, elle, est bien dans ${BASE}). Lance npm run publication-groupee depuis le dossier principal ; journal : .git/coordination/train.txt.`,
+        );
         return 1;
       }
       // Publiée seulement si une préversion la contient : un train qui se relance, ou une suite lente d'un lot d'avant,

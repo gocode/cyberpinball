@@ -25,9 +25,11 @@ import {
   readVpxScript,
   romBootWanted,
   romKey,
+  romMemoryMissing,
   romMemoryNeeds,
   romStartSwitches,
   ROM_BOOT_PLAN,
+  seedGts3Memory,
   tablePinmameDir,
   writeRomBootState,
   type RomBootState,
@@ -95,7 +97,7 @@ export class RomFirstBoot {
     const root = this.opts.root();
     const pinmameDir = tablePinmameDir(table.folder, root ? path.join(root, 'pinmame') : undefined);
     const romDirs = [...(pinmameDir ? [path.join(pinmameDir, 'roms')] : []), ...(root ? [layoutOf(root).roms] : [])];
-    return romMemoryNeeds({ roms: loadedRoms(table.folder, facts.roms), undecided: facts.romUndecided, pinmameDir, romDirs });
+    return romMemoryNeeds({ roms: loadedRoms(table.folder, facts.roms), undecided: facts.romUndecided, system3: facts.gts3, pinmameDir, romDirs });
   }
 
   /** La liste des tables a changé (une table installée) : relue au prochain repos. */
@@ -124,8 +126,9 @@ export class RomFirstBoot {
    */
   async beforeGame(table: TableEntry, hooks: { starting?: () => void; stopper?: (stop: () => void) => void } = {}): Promise<boolean> {
     let needs = this.needs(table);
-    // Plusieurs ROM possibles : celles qui échouent à chaque fois ne retardent pas toutes les parties.
-    if (needs.length > 1) needs = needs.filter((n) => romBootWanted(this.state, n.rom));
+    // Plusieurs ROM possibles, ou une mémoire à refaire : ce qui échoue à chaque fois ne retarde pas toutes les parties.
+    const several = needs.length > 1;
+    needs = needs.filter((n) => !(several || n.repair) || romBootWanted(this.state, n.rom));
     if (!needs.length) return true;
     hooks.starting?.();
     let stopped = false;
@@ -175,7 +178,7 @@ export class RomFirstBoot {
     const next = this.queue.shift();
     if (!next) return;
     // Faite entre-temps (une partie jouée, la mémoire posée) : rien à refaire.
-    if (fs.existsSync(next.need.file)) return;
+    if (!romMemoryMissing({ roms: [next.need.rom], pinmameDir: next.need.pinmameDir, system3: next.need.system3 })) return;
     this.start(next, true);
   }
 
@@ -254,14 +257,17 @@ export class RomFirstBoot {
         pcm: path.join(scratch, 'son.pcm'),
         result: path.join(scratch, 'resultat.json'),
         mode: 'boot',
+        ...(need.system3 ? { noKeys: true } : {}),
       };
+      // Gottlieb System 3 : partie d'une mémoire qui fait recharger les réglages d'usine (gts3Seed).
+      if (need.system3) seedGts3Memory(job.vpmPath, need.rom);
       if (!fs.existsSync(job.dll)) {
         this.note(need.rom, { result: 'failed', detail: `PinMAME de VPX introuvable (${job.dll})` }); // i18n-ignore : journal
         return false;
       }
       const jobFile = path.join(scratch, 'tache.json');
       fs.writeFileSync(jobFile, JSON.stringify(job, null, 1));
-      this.opts.log?.(`Mise en route des ROM : ${need.rom} (${table.title}) sans mémoire, mise en route${this.background ? ' d’office' : ' avant la partie'}.`); // i18n-ignore : journal
+      this.opts.log?.(`Mise en route des ROM : ${need.rom} (${table.title}) ${need.repair ? 'mémoire sans réglages d’usine' : 'sans mémoire'}, mise en route${this.background ? ' d’office' : ' avant la partie'}.`); // i18n-ignore : journal
       const exit = await this.run(running, jobFile);
       if (running.stopped) {
         this.opts.log?.(`Mise en route des ROM : ${need.rom} interrompue, reprise plus tard.`); // i18n-ignore : journal
@@ -275,7 +281,7 @@ export class RomFirstBoot {
       }
       const adopted = adoptRomMemory(path.join(scratch, 'pinmame', 'nvram', `${need.rom}.nv`), need);
       if (adopted === 'none') {
-        const why = exit === 'timeout' ? 'trop longue' : !result ? 'PinMAME s’est arrêté brutalement' : !result.ok ? `PinMAME : ${result.error ?? '?'}` : 'aucune mémoire écrite'; // i18n-ignore : journal
+        const why = exit === 'timeout' ? 'trop longue' : !result ? 'PinMAME s’est arrêté brutalement' : !result.ok ? `PinMAME : ${result.error ?? '?'}` : need.system3 ? 'réglages d’usine non chargés' : 'aucune mémoire écrite'; // i18n-ignore : journal
         this.note(need.rom, { result: 'failed', detail: why });
         this.opts.log?.(`Mise en route des ROM : ${need.rom} sans mémoire après la mise en route (${why}).`); // i18n-ignore : journal
         return false;

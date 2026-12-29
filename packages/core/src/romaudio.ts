@@ -394,6 +394,8 @@ export interface RomAudioRecord {
   detail?: string;
   /** Interrupteurs de la gouttière fermés. */
   switches?: number[];
+  /** Gottlieb System 3 : enregistré avec les réglages d'usine (avant le 28/12/2026 : sans crédit ni partie). */
+  factory?: true;
 }
 
 export type RomAudioState = Record<string, RomAudioRecord>;
@@ -426,10 +428,12 @@ export function noteRomAudio(state: RomAudioState, rom: string, outcome: Omit<Ro
  * muette ne le devient pas moins), ou si elle a échoué ROM_AUDIO_MAX_TRIES fois. `forced` : demandé
  * depuis l'écran des propositions, qui la réessaie quoi qu'il en soit.
  */
-export function romAudioWanted(state: RomAudioState, rom: string, fileExists: boolean, forced = false): boolean {
+export function romAudioWanted(state: RomAudioState, rom: string, fileExists: boolean, forced = false, system3 = false): boolean {
   if (forced) return true;
-  if (fileExists) return false;
   const r = state[romKey(rom)];
+  // System 3 enregistré sur une mémoire sans réglages : seule l'attraction y est, à refaire une fois.
+  if (system3 && r && !r.factory) return true;
+  if (fileExists) return false;
   if (!r) return true;
   if (r.result === 'silent') return false;
   if (r.result === 'failed') return r.tries < ROM_AUDIO_MAX_TRIES;

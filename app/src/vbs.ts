@@ -32,7 +32,7 @@ interface CacheEntry {
   fixes?: string;
 }
 
-const FACTS_VERSION = 23; // 23 : nom B2S gardé quand le nom de ROM est illisible (DOF des tables originales)
+const FACTS_VERSION = 24; // 24 : tables Gottlieb System 3 (gts3) ; 23 : nom B2S gardé quand le nom de ROM est illisible (DOF des tables originales) ; 22 : tables VPMU, nom B2S des tables LoadVPMALT (B2ScGameName)
 /** Un correctif de script ajouté rend les lectures plus anciennes périmées, sans numéro à penser à changer. */
 const FACTS_FIXES = COMPAT_FIXES.join(',');
 

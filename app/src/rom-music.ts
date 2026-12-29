@@ -34,6 +34,7 @@ import {
   romAudioWanted,
   romKey,
   romStartSwitches,
+  seedGts3Memory,
   ROM_AUDIO_SECONDS,
   t,
   tableRomsDir,
@@ -189,7 +190,7 @@ export class RomMusic {
     const next = forced >= 0 ? this.queue.splice(forced, 1)[0] : this.queue.shift();
     if (!next) return;
     // Déjà faite entre-temps (demandée depuis « Médias du jeu ») : rien à refaire d'office.
-    if (!next.forced && !romAudioWanted(this.state, next.rom, fs.existsSync(romAudioFile(this.opts.dataDir, next.rom)))) return;
+    if (!next.forced && !romAudioWanted(this.state, next.rom, fs.existsSync(romAudioFile(this.opts.dataDir, next.rom)), false, this.system3(next.table))) return;
     void this.record(next);
   }
 
@@ -214,7 +215,7 @@ export class RomMusic {
           if (!rom || seen.has(romKey(rom))) continue;
           const own = resolveMedia(table, root, 'Audio').source;
           if (own === 'vpx-name' || own === 'folder-name' || own === 'vpinfe') continue;
-          if (!romAudioWanted(this.state, rom, fs.existsSync(romAudioFile(this.opts.dataDir, rom)))) continue;
+          if (!romAudioWanted(this.state, rom, fs.existsSync(romAudioFile(this.opts.dataDir, rom)), false, this.system3(table))) continue;
           seen.add(romKey(rom));
           found.push({ rom, table, forced: false });
         } finally {
@@ -231,8 +232,14 @@ export class RomMusic {
     if (this.queue.length) this.opts.log?.(`Musique de la ROM : ${this.queue.length} à enregistrer (${this.queue.map((q) => q.rom).join(', ')}).`); // i18n-ignore : journal
   }
 
+  /** Table Gottlieb System 3 : sa ROM a besoin de ses réglages d'usine pour créditer (romfirstboot.ts). */
+  private system3(table: TableEntry): boolean {
+    return cachedScript(table.file, this.opts.dataDir)?.gts3 === true;
+  }
+
   private note(rom: string, outcome: Omit<RomAudioRecord, 'tries' | 'at'>): void {
-    this.state = noteRomAudio(this.state, rom, outcome);
+    const factory = this.current && this.system3(this.current.table);
+    this.state = noteRomAudio(this.state, rom, factory ? { ...outcome, factory: true } : outcome);
     try {
       writeRomAudioState(this.opts.dataDir, this.state);
     } catch {
@@ -256,6 +263,7 @@ export class RomMusic {
         this.note(rom, { result: 'failed', detail: t('{rom}.zip introuvable dans pinmame\\roms de la table et dans la bibliothèque de ROM', { rom }) });
         return;
       }
+      if (this.system3(table)) seedGts3Memory(path.join(scratch, 'pinmame'), rom);
       const switches = romStartSwitches(tableScript(table));
       const recordJob: RomRecordJob = {
         dll: pinmameDll(root),

@@ -261,6 +261,31 @@ test('suivi : la commande attend en file puis rend le vrai résultat (conflit lu
     fs.rmSync(lock, { force: true });
     assert.equal(await fin, 1);
     assert.ok(said.some((t) => /publication de la préversion a ÉCHOUÉ/.test(t)), said.join('\n'));
+
+    // 4. La publication d'un lot d'avant échoue juste après la fusion (29/12/2026, 0.3.1-essai.100 rejoué) : elle ne
+    // contient pas la branche, la commande n'y lit pas son échec et attend la préversion du lot suivant.
+    const etatTrain = path.join(dir, 'train-etat.json');
+    const quatrieme = commit('d.txt', '4\n', 'fusion d\'une quatrième branche');
+    occupe();
+    said = [];
+    fin = confier({ ...options(said), head: quatrieme, sansTrainMax: 100 });
+    await wait(100);
+    writeJson(etatTrain, { etat: 'vert', sha: head, publication: 'echec', publicationSha: troisieme, publicationVersion: '0.0.1-essai.2', publicationEnLigne: true, date: new Date().toISOString() });
+    fs.rmSync(lock, { force: true });
+    assert.equal(await fin, 0, said.join('\n'));
+    assert.ok(!said.some((t) => /ÉCHOUÉ|contrôle d'après publication/.test(t)), said.join('\n'));
+    assert.ok(said.some((t) => /aucune préversion ne la contient encore/.test(t)), said.join('\n'));
+
+    // 5. Celle qui la contient est en ligne, mais un contrôle d'après publication tombe : dit tel quel, sans relance à faire.
+    occupe();
+    said = [];
+    fin = confier({ ...options(said), head: quatrieme });
+    await wait(100);
+    writeJson(etatTrain, { etat: 'vert', sha: head, publication: 'echec', publicationSha: quatrieme, publicationVersion: '0.0.1-essai.3', publicationEnLigne: true, date: new Date().toISOString() });
+    fs.rmSync(lock, { force: true });
+    assert.equal(await fin, 1);
+    assert.ok(said.some((t) => /^La 0\.0\.1-essai\.3, qui contient x, est en ligne, mais un contrôle d'après publication a échoué/.test(t)), said.join('\n'));
+    assert.ok(!said.some((t) => /publication-groupee/.test(t)), said.join('\n'));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

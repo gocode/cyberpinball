@@ -13,6 +13,11 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.102 · 2026-12-29
+
+- Gottlieb System 3 tables: credits work again. A brand new machine with no memory kept every setting at zero, coin slot included: your coins dropped and "CREDITS 0" never moved. Cyber Pinball now loads the factory settings before the first game, and repairs the tables already affected on its own. You have nothing to do.
+- Gottlieb System 3 ROM music: it had been recorded without being able to start a game. It is recorded again once, with the in-game music.
+
 ### 0.3.1-essai.101 · 2026-12-29
 
 - Incomplete ROM: when a ROM zip lacks a file PinMAME looks for (for example `acd_170hc.bin`) and VPX then crashes, the failure screen, the log and the diagnosis say "Incomplete ROM: <file> is missing from <rom>.zip, replace it with a complete zip of this revision" instead of blaming the PuP-Pack.

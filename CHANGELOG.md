@@ -15,6 +15,11 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.102 · 2026-12-29
+
+- Tables Gottlieb System 3 : les crédits sont de nouveau pris. Une machine neuve sans mémoire gardait tous ses réglages à zéro, monnayeur compris : tes pièces tombaient et "CREDITS 0" ne bougeait pas. Cyber Pinball charge maintenant les réglages d'usine avant la première partie, et répare de lui-même les tables déjà touchées. Tu n'as rien à faire.
+- Musique des ROM Gottlieb System 3 : elle avait été enregistrée sans pouvoir lancer de partie. Elle est refaite une fois, avec la musique du jeu.
+
 ### 0.3.1-essai.101 · 2026-12-29
 
 - ROM incomplète : quand le zip d'une ROM n'a pas un fichier que PinMAME cherche (par exemple `acd_170hc.bin`) et que VPX plante ensuite, l'écran d'échec, le journal et le diagnostic disent "ROM incomplète : <fichier> manque dans <rom>.zip, remplace-le par un zip complet de cette révision", au lieu d'accuser le PuP-Pack.
