@@ -271,7 +271,7 @@ function recordsCopy(rows: [string, number][]): Buffer {
   return out;
 }
 
-test('records de la machine VPMU : lus dans le .nv déballé, le .nv nommé comme source ; absent ou vierge, aucun', () => {
+test('records de la machine VPMU : lus directement dans le .nv, le .nv nommé comme source ; absent ou vierge, aucun', () => {
   const dir = tmp('cp-vpmu-records-');
   const file = path.join(dir, 'jeu_invente_115.nv');
   assert.equal(readVpmuRecords(file).kind, 'absent');
@@ -290,6 +290,22 @@ test('records de la machine VPMU : lus dans le .nv déballé, le .nv nommé comm
   assert.equal(read.kind, 'read');
   assert.ok(read.kind === 'read' && read.file === file, 'la source est le .nv, pas le dossier temporaire');
   assert.deepEqual(read.kind === 'read' && read.records.map((r) => [r.rank, r.initials, r.score]), rows.slice(0, 5).map(([n, s], i) => [i + 1, n, s]));
+  // L'ordre des blocs n'est pas une date. Le numéro le plus élevé prime si son contrôle est bon.
+  const newer = copy('00000002', recordsCopy([['XYZ', 150_000_000], ...rows.slice(1)]));
+  const older = copy('00000001', recordsCopy(rows));
+  const write = (records: VpmuNv['records']) => fs.writeFileSync(file, buildVpmuNv({ records, eeprom: Buffer.alloc(0) }));
+  write([...newer, ...older]);
+  const preferred = readVpmuRecords(file);
+  assert.equal(preferred.kind === 'read' && preferred.records[0]?.initials, 'XYZ');
+  newer[1]!.data.fill(0);
+  write([...older, ...newer]);
+  assert.deepEqual(readVpmuRecords(file), read);
+  write([older[0]!, ...newer]);
+  assert.equal(readVpmuRecords(file).kind, 'unknown');
+  write([...older, ...older.map((r) => ({ ...r, name: r.name.replace('jeu_invente', 'autre') }))]);
+  assert.equal(readVpmuRecords(file).kind, 'unknown');
+  write(older.map((r) => ({ ...r, kind: 2 })));
+  assert.equal(readVpmuRecords(file).kind, 'absent');
   // Une machine dont le tableau n'a jamais été écrit : rien.
   fs.writeFileSync(file, buildVpmuNv({ records: copy('00000000', recordsCopy(rows.map(() => ['', 0]))), eeprom: Buffer.alloc(0) }));
   assert.notEqual(readVpmuRecords(file).kind, 'read');
