@@ -360,6 +360,30 @@ test('menu en partie : largeur et hauteur chacune seule, « Format » rend le 4:
   assert.equal(s.mode, undefined);
 });
 
+test('menu en partie, fenêtre du jeu Stern : posée en plein playfield, elle est réduite (sa place serait ignorée)', () => {
+  const h = host();
+  h.coverBlocked = 0;
+  const s = startOn(h, 'dmd');
+  s.spot = { screen: 0, hidden: false, zone: { x: 0, y: 0, width: 1, height: 1 } };
+  dmdMenuAction(h, s, { op: 'confirm' });
+  assert.deepEqual(s.spot.zone, { x: 0.25, y: 0.25, width: 0.5, height: 0.5 });
+  assert.match(s.notice!, /cacherait la table/);
+});
+
+test('menu en partie, fenêtre du jeu Stern (UnSpike) : elle se place mais ne se masque pas', () => {
+  const h = host({ hideBlocked: 'Ne se masque pas.' });
+  const s = startOn(h, 'dmd');
+  s.item = itemOf(h, 'DMD');
+  press(h, s, 'Digit1');
+  assert.equal(s.spot.hidden, false);
+  assert.equal(s.notice, 'Ne se masque pas.');
+  assert.equal(dmdMenuPanel(h, s, (c) => c.join(' ')).sections[0]!.items.find((i) => i.label === 'DMD')!.disabled, 'Ne se masque pas.');
+  // Les lignes de place restent ouvertes.
+  s.item = itemOf(h, 'Position horizontale');
+  press(h, s, 'Digit1');
+  assert.equal(s.mode, 'adjust');
+});
+
 test('menu en partie : quitter sans enregistrer demande, enregistrer reste dans le menu', () => {
   const h = host({ ownPlace: true });
   const s = startDmdMenu({ screen: 0, zone: band, hidden: false });

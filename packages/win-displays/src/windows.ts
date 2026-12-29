@@ -79,6 +79,7 @@ interface Api {
   MapVirtualKeyW: NativeFn;
   InitializeTouchInjection: NativeFn;
   InjectTouchInput: NativeFn;
+  DwmGetWindowAttribute: NativeFn;
 }
 
 let api: Api | undefined;
@@ -87,6 +88,7 @@ function loadApi(): Api {
   if (api) return api;
   const user32 = koffi.load('user32.dll');
   const kernel32 = koffi.load('kernel32.dll');
+  const dwmapi = koffi.load('dwmapi.dll');
   koffi.proto('bool __stdcall CP_EnumWindowsProc(void *hwnd, intptr_t lParam)');
   api = {
     EnumWindows: user32.func('bool __stdcall EnumWindows(CP_EnumWindowsProc *callback, intptr_t lParam)'),
@@ -125,6 +127,7 @@ function loadApi(): Api {
     MapVirtualKeyW: user32.func('uint32_t __stdcall MapVirtualKeyW(uint32_t code, uint32_t mapType)'),
     InitializeTouchInjection: user32.func('bool __stdcall InitializeTouchInjection(uint32_t count, uint32_t mode)'),
     InjectTouchInput: user32.func('bool __stdcall InjectTouchInput(uint32_t count, void *contacts)'),
+    DwmGetWindowAttribute: dwmapi.func('int32_t __stdcall DwmGetWindowAttribute(void *hwnd, uint32_t attribute, void *value, uint32_t size)'),
   };
   return api;
 }
@@ -139,6 +142,11 @@ export interface WindowInfo {
   title: string;
   className: string;
   visible: boolean;
+  /**
+   * Masquée par DWM alors que `visible` reste vrai : « Démarrer », « Rechercher » et « Expérience d’entrée Windows »
+   * fermés, en plein écran en tête de pile, ou une fenêtre d’un autre bureau virtuel. Rien n’est dessiné.
+   */
+  cloaked?: boolean;
   /** Réduite dans la barre des tâches. */
   minimized: boolean;
   /** Au premier plan permanent (WS_EX_TOPMOST), comme la barre des tâches devant une fenêtre ordinaire. */
@@ -146,6 +154,12 @@ export interface WindowInfo {
   /** Avec sa barre de titre et son cadre (WS_CAPTION) : fenêtre en mode fenêtré, par opposition à sans bordure. */
   framed?: boolean;
   rect:{ x: number; y: number; width: number; height: number };
+}
+
+function isCloaked(w: Api, hwnd: unknown): boolean {
+  const value = Buffer.alloc(4);
+  // DWMWA_CLOAKED ; un échec (DWM absent) laisse la fenêtre pour ce qu'elle dit d'elle.
+  return (w.DwmGetWindowAttribute(hwnd, 14, value, 4) as number) === 0 && value.readUInt32LE(0) !== 0;
 }
 
 function describe(w: Api, hwnd: unknown): WindowInfo {
@@ -167,6 +181,7 @@ function describe(w: Api, hwnd: unknown): WindowInfo {
     title: text.toString('utf16le', 0, textLen * 2),
     className: cls.toString('utf16le', 0, clsLen * 2),
     visible: Boolean(w.IsWindowVisible(hwnd)),
+    cloaked: isCloaked(w, hwnd),
     minimized: Boolean(w.IsIconic(hwnd)),
     topmost: (Number(w.GetWindowLongPtrW(hwnd, GWL_EXSTYLE)) & WS_EX_TOPMOST) !== 0,
     framed: (Number(w.GetWindowLongPtrW(hwnd, GWL_STYLE)) & WS_CAPTION) === WS_CAPTION,

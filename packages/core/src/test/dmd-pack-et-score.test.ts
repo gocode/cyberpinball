@@ -310,7 +310,9 @@ test('menu en « PuP-Pack et score » : la place réglée est celle du score, su
 test('menu en partie : la note suit la valeur choisie et la fenêtre du pack n’est jamais rétrécie (code de l’application)', () => {
   const source = fs.readFileSync(path.resolve(__dirname, '../../../../app/src/in-game-menu.ts'), 'utf8');
   assert.match(source, /saveDmdScoreMode\(game\.table, out\.dmdScore\);[\s\S]{0,260}menu\.state\.notice = dmdScoreNote\(out\.dmdScore, live\);/);
-  assert.match(source, /const vpx = g\.spa \|\| \(packScore && !score\?\.live\) \? undefined : vpxWindow\(/, 'plugin muet : la fenêtre du pack ne bouge pas');
+  // Table UnSpike d'abord : sa fenêtre est celle du jeu Stern, jamais un pack (packScore y est faux).
+  assert.match(source, /const vpx = (?:stern \? sternWindow\(\) : )?g\.spa \|\| \(packScore && !score\?\.live\) \? undefined : vpxWindow\(/, 'plugin muet : la fenêtre du pack ne bouge pas');
+  assert.match(source, /const packScore = !stern && /, 'partie UnSpike : jamais de place du score sur un pack');
   assert.match(source, /const spot = pack \? \{ screen: shown\.screen, zone: pack\.window, hidden: false \} : shown;/, 'le pack garde toute la zone du DMD');
   const front = fs.readFileSync(path.resolve(__dirname, '../../../../app/src/frontend.ts'), 'utf8');
   assert.match(front, /const decision = [^;]*await decideTableDisplays\(table,[^;]*;\s*\/\/ Pack et score[^\n]*\n\s*const scorePlan = decision \? await planDmdScore\(/, 'la décision précède le score du DMD');

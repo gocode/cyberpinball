@@ -16,7 +16,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 
-import { DmdScoreTracker, powershellExe, powershellFileArgs, writeTempPowershellScript, encodeGrayPng, prepareForOcr, readBandScore, scoreBand, SPIKE2_SCORE_ROWS, uncoveredSpikeWindow, type DmdReading, type OcrLine, type OcrVariant, type Rect, type WindowSlice } from '@cyberpinball/core';
+import { DmdScoreTracker, powershellExe, powershellFileArgs, writeTempPowershellScript, encodeGrayPng, prepareForOcr, readBandScore, scoreBand, SPIKE2_SCORE_ROWS, uncoveredSpikeWindow, windowsCoveringSpike, type DmdReading, type OcrLine, type OcrVariant, type Rect, type WindowSlice } from '@cyberpinball/core';
 import { captureScreen, listWindows, type CapturedFrame, type WindowInfo } from '@cyberpinball/win-displays';
 
 import type { SoloScoreWatch } from './solo-score-watch';
@@ -229,6 +229,8 @@ export interface DmdSource {
    * seulement ces lignes (fractions de sa hauteur), le reste n'est pas copié.
    */
   capture(rows?: { y0: number; y1: number }): DmdFrame | undefined;
+  /** Ce qui recouvre la fenêtre, pour le journal. */
+  why?(): string;
 }
 
 /**
@@ -247,6 +249,11 @@ export function spikeWindowSource(isGame?: (w: WindowInfo) => boolean): DmdSourc
       const bottom = Math.ceil(rows.y1 * r.height);
       const frame = captureScreen({ x: r.x, y: r.y + top, width: r.width, height: bottom - top });
       return frame && { ...frame, slice: { top, height: Math.round(r.height) } };
+    },
+    why() {
+      return windowsCoveringSpike(listWindows((w) => w.visible), isGame)
+        .map((w) => `${w.className} "${w.title}" (processus ${w.pid}, ${w.rect.width}x${w.rect.height} en ${w.rect.x},${w.rect.y})`)
+        .join(', ');
     },
   };
 }
@@ -323,7 +330,10 @@ export function watchSpikeDmdScore(o: SpikeDmdScoreOptions): SoloScoreWatch {
       const at = now();
       if (!frame) {
         noWindowSince ??= at;
-        if (at - noWindowSince > 60_000) once('fenetre', `${engine} (${o.table}) : lecture du score de l'écran : fenêtre du jeu Stern introuvable ou illisible depuis une minute.`); // i18n-ignore : journal
+        if (at - noWindowSince > 60_000) {
+          const why = source.why?.();
+          once('fenetre', `${engine} (${o.table}) : lecture du score de l'écran : fenêtre du jeu Stern introuvable ou illisible depuis une minute${why ? `, recouverte par ${why}` : ''}.`); // i18n-ignore : journal
+        }
         return;
       }
       noWindowSince = undefined;

@@ -13,6 +13,12 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.103 · 2026-12-29
+
+- UnSpike (SPIKE 2): when you move the Stern game window to a screen other than the DMD (the backglass, for example), it now stays there in later games instead of going back to the DMD screen every time.
+- UnSpike (SPIKE 2): "DMD position", in the two-MagnaSave menu, now moves the Stern game window during the game. Once saved, that place is used for this table in every game. Full screen on the playfield, it is shrunk to the centre so it does not hide the table.
+- UnSpike (SPIKE 2): the game score is now also read when the Stern window sits on the Windows main screen; invisible Windows windows ("Start", "Search") made it look covered.
+
 ### 0.3.1-essai.102 · 2026-12-29
 
 - Gottlieb System 3 tables: credits work again. A brand new machine with no memory kept every setting at zero, coin slot included: your coins dropped and "CREDITS 0" never moved. Cyber Pinball now loads the factory settings before the first game, and repairs the tables already affected on its own. You have nothing to do.

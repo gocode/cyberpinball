@@ -32,7 +32,7 @@ import { GAIN_VOLUME_MAX, mixText, RELATIVE_VOLUME_MAX, stepMix, TABLE_VOLUME_MA
 const isVolume = (id: DmdItemId): boolean => id === 'tableVolume' || id === 'volume' || id === 'musicVolume' || id === 'romGain' || id === 'pupVolume' || outIndex(id) >= 0;
 import type { ObservedDisplay, Rect, ScreenZone } from './model';
 import { vpxDisplayId, type VpxDisplayIdFormat } from './vpx';
-import { formatLabel, moveZone, moveZoneToScreen, planDrag, ratioLabel, resizeZone, setZoneAspect, zoneRect, ZONE_FORMATS } from './zones';
+import { formatLabel, moveZone, isFullZone, moveZoneToScreen, planDrag, ratioLabel, resizeZone, setZoneAspect, zoneRect, ZONE_FORMATS } from './zones';
 
 // ---------------------------------------------------------------------------
 // Places enregistrées
@@ -328,6 +328,13 @@ export interface DmdMenuHost {
   scoreLive?: boolean;
   /** Le DMD a une fenêtre dans cette partie : le réglage se voit en direct. Sinon, pourquoi. */
   live: true | string;
+  /** Le DMD ne se masque pas dans cette partie (fenêtre du jeu Stern d'UnSpike) : pourquoi, dit sur la ligne « DMD ». */
+  hideBlocked?: string;
+  /**
+   * Écran (index dans `screens`) que la fenêtre réglée ne doit pas couvrir en entier : le playfield pour la
+   * fenêtre du jeu Stern, qui cacherait la table et dont la place serait ignorée à la partie suivante.
+   */
+  coverBlocked?: number;
   /** « Tous les réglages de VPX » impossible : pourquoi (aucune touche n'ouvre son menu). */
   vpxMenuBlocked?: string;
   /**
@@ -618,6 +625,7 @@ function itemBlocked(host: DmdMenuHost, s: DmdMenuState, id: DmdItemId): string 
   if (id === 'vpx' || id === 'framing') return host.vpxMenuBlocked;
   if (id === 'recenter3d' && typeof host.vision3d === 'string') return host.vision3d;
   if (id === 'screen' && host.screens.length < 2) return t('Un seul écran branché.');
+  if (id === 'shown' && host.hideBlocked && !s.spot.hidden) return host.hideBlocked;
   if (['moveX', 'moveY', 'width', 'height', 'format'].includes(id) && s.spot.hidden) return t('DMD masqué : affiche-le d’abord (ligne « DMD »).');
   return undefined;
 }
@@ -900,7 +908,20 @@ function volumeStep(host: DmdMenuHost, direction: number, id: DmdItemId = 'volum
 }
 
 /** Touche ou bouton (KeyboardEvent.code, ou jeton de joystick) pendant le menu. */
+/** Une place qui couvrirait tout l'écran interdit (`coverBlocked`) est ramenée à la moitié, au centre, et le menu le dit. */
+function keepTableVisible(host: DmdMenuHost, s: DmdMenuState): void {
+  if (s.spot.screen !== host.coverBlocked || !isFullZone(s.spot.zone)) return;
+  s.spot = { ...s.spot, zone: { ...s.spot.zone, x: 0.25, y: 0.25, width: 0.5, height: 0.5 } };
+  s.notice = t('En plein écran, la fenêtre du jeu Stern cacherait la table : elle est réduite au centre du plateau.');
+}
+
 export function dmdMenuKey(host: DmdMenuHost, s: DmdMenuState, input: { code: string; isAutoRepeat?: boolean }): DmdMenuOutcome {
+  const out = menuKey(host, s, input);
+  keepTableVisible(host, s);
+  return out;
+}
+
+function menuKey(host: DmdMenuHost, s: DmdMenuState, input: { code: string; isAutoRepeat?: boolean }): DmdMenuOutcome {
   const is = (group: string[]) => group.includes(input.code);
   const k = host.keys;
   if (s.leaving) {
@@ -992,6 +1013,12 @@ export type DmdMenuAction =
     };
 
 export function dmdMenuAction(host: DmdMenuHost, s: DmdMenuState, action: DmdMenuAction): DmdMenuOutcome {
+  const out = menuAction(host, s, action);
+  keepTableVisible(host, s);
+  return out;
+}
+
+function menuAction(host: DmdMenuHost, s: DmdMenuState, action: DmdMenuAction): DmdMenuOutcome {
   switch (action.op) {
     case 'item':
       if (!ITEMS[action.index] || !visible(host, s, ITEMS[action.index]!.id) || s.leaving) return 'handled';

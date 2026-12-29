@@ -1,10 +1,12 @@
-// Avant une partie d'une table UnSpike : la place de la fenêtre du jeu Stern sur l'écran du DMD
-// (packages/core/src/unspike-screen.ts), écrite dans le screen.ini de chaque carte du jeu.
+// Avant une partie d'une table UnSpike : la place de la fenêtre du jeu Stern, celle réglée pour la table
+// au menu des 2 magnas ou sinon l'écran du DMD (packages/core/src/unspike-screen.ts), écrite dans le
+// screen.ini de chaque carte du jeu. Celle que le joueur a choisie en la glissant, sur ce même écran ou
+// un autre que celui du playfield, est gardée.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-import { frontGrilleDmdZone, installedRomsIni, planSpikeScreen, readKeptJson, spikeMachines, spikeMap, spikeScreenTarget, writeFileAtomic, type Cabinet, type FrontGrilleDmdMargin, type ObservedDisplay, type SpikeMonitor, type SpikeScreenRecord } from '@cyberpinball/core';
+import { frontGrilleDmdZone, installedRomsIni, planSpikeScreen, readKeptJson, spikeMachines, spikeMap, spikeOtherDisplays, spikeScreenTarget, writeFileAtomic, type Cabinet, type FrontGrilleDmdMargin, type ObservedDisplay, type SpikeMonitor, type SpikeScreenRecord, type SpikeTablePlace } from '@cyberpinball/core';
 import { unawareMonitor } from '@cyberpinball/win-displays';
 
 import { holdSpikeDofOff, spikeDofHoldLine } from './unspike-dof-host';
@@ -22,6 +24,8 @@ export interface SpikeScreenOptions {
   game?: string;
   cabinet: Cabinet;
   matched: ReadonlyMap<string, ObservedDisplay>;
+  /** Place réglée pour la table au menu des 2 magnas (« Position du DMD », in-game-menu.ts) dans cette configuration. */
+  place?: SpikeTablePlace;
   /** Marge du DMD de la Grille du fronton : la fenêtre se pose dans la zone réduite, comme le DMD de VPX. */
   dmdMargin?: FrontGrilleDmdMargin;
   /** Remplacé par les essais. */
@@ -57,11 +61,15 @@ export function placeSpikeScreen(o: SpikeScreenOptions): void {
   // Même accord que la place de la fenêtre : un seul DOF, celui de Cyber Pinball (unspike-dof-host.ts).
   const dofLine = spikeDofHoldLine(root, holdSpikeDofOff(root));
   if (dofLine) o.log(dofLine);
-  const found = spikeScreenTarget(o.cabinet, o.matched);
+  // La place réglée au menu par le joueur garde sa zone (fenêtre en 16:9 au centre) ; la marge de la Grille ne vise que la place par défaut.
+  const found = spikeScreenTarget(o.cabinet, o.matched, o.place);
   const target = found && o.dmdMargin && found.kind === 'dmd' ? { ...found, zone: frontGrilleDmdZone(found.zone, o.dmdMargin) } : found;
   if (!target) return o.log('UnSpike : fenêtre du jeu Stern non placée, aucun écran reconnu.'); // i18n-ignore : journal
-  const seen = (o.monitor ?? ((d: ObservedDisplay) => unawareMonitor(d.bounds)))(target.display);
+  const see = o.monitor ?? ((d: ObservedDisplay) => unawareMonitor(d.bounds));
+  const seen = see(target.display);
   if (!seen) return o.log('UnSpike : fenêtre du jeu Stern non placée, écran illisible.'); // i18n-ignore : journal
+  // Les écrans où le joueur peut aussi la déplacer et l'y retrouver (le fronton…), jamais celui du playfield.
+  const others = spikeOtherDisplays(o.cabinet, o.matched, target).flatMap((d) => see(d) ?? []);
 
   const nvram = path.join(root, 'nvram');
   let existing: string[] = [];
@@ -78,10 +86,12 @@ export function placeSpikeScreen(o: SpikeScreenOptions): void {
 
   const records = (readKeptJson(path.join(o.dataDir, RECORD)).value ?? {}) as Record<string, SpikeScreenRecord>;
   let written = 0;
+  let kept = 0;
   for (const machine of machines) {
     const file = path.join(nvram, machine, 'unspike', 'screen.ini');
     const key = file.toLowerCase();
-    const plan = planSpikeScreen(readText(file), records[key], target, seen);
+    const plan = planSpikeScreen(readText(file), records[key], target, seen, others);
+    if (plan.kept) kept += 1;
     try {
       if (plan.text !== undefined) {
         fs.mkdirSync(path.dirname(file), { recursive: true });
@@ -94,5 +104,7 @@ export function placeSpikeScreen(o: SpikeScreenOptions): void {
     }
   }
   writeFileAtomic(path.join(o.dataDir, RECORD), `${JSON.stringify(records, null, 2)}\n`);
-  o.log(`UnSpike : fenêtre du jeu Stern sur l'écran ${target.kind} (${seen.monitor.x},${seen.monitor.y} ${seen.monitor.width}x${seen.monitor.height}), ${written} screen.ini écrit(s) sur ${machines.length}.`); // i18n-ignore : journal
+  const where = target.kind === 'table' ? 'à la place réglée pour la table au menu, écran' : `sur l'écran ${target.kind}`; // i18n-ignore : journal
+  if (o.place && target.kind !== 'table') o.log(`UnSpike : place réglée pour la table au menu ${o.place.hidden ? 'masquée (la fenêtre du jeu ne se masque pas)' : 'sur un écran absent ou couvrant tout le playfield'}, écran du DMD pour cette partie.`); // i18n-ignore : journal
+  o.log(`UnSpike : fenêtre du jeu Stern ${where} (${seen.monitor.x},${seen.monitor.y} ${seen.monitor.width}x${seen.monitor.height}), ${written} screen.ini écrit(s) sur ${machines.length}${kept ? `, place choisie par le joueur gardée pour ${kept}` : ''}, ${others.length} autre(s) écran(s) permis.`); // i18n-ignore : journal
 }

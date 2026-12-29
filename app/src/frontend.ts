@@ -8,7 +8,7 @@ import { dmdIniDirs, syncDmdIni, syncPackModes } from './mode-config';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { networkInterfaces } from 'node:os';
-import { firewallStateText, pickLanAddress, tapAppliesTo } from '@cyberpinball/core';
+import { dmdPlaceOf, firewallStateText, pickLanAddress, readDmdPlaces, tapAppliesTo } from '@cyberpinball/core';
 import { backdropWorld, type FullDmdWorld } from '@cyberpinball/core';
 import { vpxAncillaryRole } from '@cyberpinball/core';
 import { app, BrowserWindow, clipboard, contentTracing, globalShortcut, ipcMain, net,powerMonitor, safeStorage, screen as electronScreen, session, shell, webContents, type Input, type Rectangle, type WebContents } from 'electron';
@@ -9277,7 +9277,7 @@ async function play(table: TableEntry, autoStopAfterMs?: number, mode?: 'display
   sternStuck = false;
   sternGame = table.emulator === 'vpx' && simulated === undefined ? spikeFactsOf(table, loc.dataDir) : undefined;
   if (sternGame?.engine !== 'unspike') sternGame = undefined;
-  if (sternGame) placeSternScreen(sternGame.game);
+  if (sternGame) placeSternScreen(table.id, sternGame.game);
   let sternReady: { end(): void } | undefined;
   let sternLaunched = 0;
   // Habillage FullDMD : le DMD de VPX posé dans le cadre du média FullDMD, que le fond de partie montre autour,
@@ -10944,14 +10944,16 @@ function sternMachineControl(table: TableEntry): RomAdjustControl | undefined {
   });
 }
 
-function placeSternScreen(game: string | undefined): void {
+function placeSternScreen(tableId: string, game: string | undefined): void {
   const dll = registeredUnspike();
   const cabinet = loadCabinet(loc.dataDir);
   if (!dll || !cabinet) return;
   try {
     const matched = matchScreens(cabinet.screens, observedDisplays()).matched;
+    // La place réglée pour la table au menu des 2 magnas (« Position du DMD ») dans cette configuration.
+    const place = dmdPlaceOf(readDmdPlaces(loc.dataDir), cabinet.id, tableId);
     const dmdMargin = frontGrille.dmdMargin();
-    placeSpikeScreen({ dataDir: loc.dataDir, emulators: emulatorsFolder(loc.root, loc.dataDir), dll, ...(game && { game }), ...(dmdMargin && { dmdMargin }), cabinet, matched, log: (line) => console.log(line) });
+    placeSpikeScreen({ dataDir: loc.dataDir, emulators: emulatorsFolder(loc.root, loc.dataDir), dll, ...(game && { game }), ...(dmdMargin && { dmdMargin }), cabinet, matched, ...(place && { place }), log: (line) => console.log(line) });
   } catch (error) {
     console.log(`UnSpike : fenêtre du jeu Stern non placée (${(error as Error).message}).`); // i18n-ignore : journal
   }

@@ -42,7 +42,7 @@ export const messages: Record<string, string> = {
   'Placer la fenêtre du jeu Stern': 'Place the Stern game window',
   'Sur l’écran du DMD, par un fichier dans ton dossier UnSpike': 'On the DMD screen, through a file in your UnSpike folder',
   'La fenêtre du jeu Stern s’ouvre là où ton UnSpike la laisse, tant que tu ne demandes pas à la placer.': 'The Stern game window opens where your UnSpike leaves it, until you ask to have it placed.',
-  'Le jeu Stern s’ouvre dans sa propre fenêtre, sur l’écran du DMD (à défaut, le fronton). Si tu la déplaces, elle reste où tu l’as mise.': 'The Stern game opens in its own window, on the DMD screen (failing that, the backglass). If you move it, it stays where you put it.',
+  'Le jeu Stern s’ouvre dans sa propre fenêtre, sur l’écran du DMD (à défaut, le fronton). Si tu la déplaces, à la souris ou en partie avec « Position du DMD » (les deux MagnaSave), elle reste où tu l’as mise.': 'The Stern game opens in its own window, on the DMD screen (failing that, the backglass). If you move it, with the mouse or in game with “DMD position” (both MagnaSave buttons), it stays where you put it.',
   'Contrôler et ranger la carte': 'Check and file the card',
   '{file}, {size} à écrire': '{file}, {size} to write',
   'Ouvrir la page de Stern': 'Open Stern’s page',

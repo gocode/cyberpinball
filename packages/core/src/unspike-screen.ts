@@ -41,18 +41,37 @@ function contain(area: Rect, aspect: number): Rect {
 export interface SpikeScreenTarget {
   display: ObservedDisplay;
   zone: ScreenZone;
-  /** « playfield » : une seule image pour tout, la fenêtre se fait petite, loin des flippers. */
-  kind: 'dmd' | 'backglass' | 'playfield';
+  /**
+   * « playfield » : une seule image pour tout, la fenêtre se fait petite, loin des flippers. « table » :
+   * la place réglée pour la table au menu des 2 magnas (« Position du DMD »), sans la marge de la Grille ; la fenêtre
+   * s'y taille en 16:9, au centre.
+   */
+  kind: 'dmd' | 'backglass' | 'playfield' | 'table';
   /** La zone est sur l'écran du playfield : la fenêtre doit tenir dedans. */
   onPlayfield: boolean;
   flippers: FlipperEdge;
 }
 
-/** L'écran du jeu Stern : le DMD (sa zone s'il partage un écran), sinon le fronton, sinon le playfield. */
-export function spikeScreenTarget(cabinet: Cabinet, matched: ReadonlyMap<string, ObservedDisplay>): SpikeScreenTarget | undefined {
+/** La place de la table enregistrée par le menu des 2 magnas (DmdPlace de dmdplace.ts). */
+export interface SpikeTablePlace {
+  /** Empreinte de l'écran de la configuration. */
+  screen: string;
+  zone: ScreenZone;
+  hidden?: boolean;
+}
+
+/**
+ * L'écran du jeu Stern : la place réglée pour la table au menu des 2 magnas (`own`), sinon le DMD (sa
+ * zone s'il partage un écran), sinon le fronton, sinon le playfield. La fenêtre du jeu ne se masque
+ * pas : une place « masqué » est ignorée.
+ */
+export function spikeScreenTarget(cabinet: Cabinet, matched: ReadonlyMap<string, ObservedDisplay>, own?: SpikeTablePlace): SpikeScreenTarget | undefined {
   const playfield = cabinet.roles.playfield;
   const playfieldDisplay = playfield ? matched.get(playfield) : undefined;
   const flippers = (playfieldDisplay && currentFlipperEdge(cabinet, playfieldDisplay)) || cabinet.playfield?.flipperEdge || 'bottom';
+  const ownDisplay = own && !own.hidden ? matched.get(own.screen) : undefined;
+  // Tout l'écran du playfield : la fenêtre cacherait la table, même réglée ainsi.
+  if (own && ownDisplay && !(own.screen === playfield && isFullZone(own.zone))) return { display: ownDisplay, zone: own.zone, kind: 'table', onPlayfield: own.screen === playfield, flippers };
   for (const role of ['dmd', 'backglass'] as const) {
     const fingerprint = cabinet.roles[role];
     const display = fingerprint ? matched.get(fingerprint) : undefined;
@@ -65,6 +84,20 @@ export function spikeScreenTarget(cabinet: Cabinet, matched: ReadonlyMap<string,
   }
   if (!playfieldDisplay) return undefined;
   return { display: playfieldDisplay, zone: playfield ? roleZone(cabinet, 'playfield') : FULL_ZONE, kind: 'playfield', onPlayfield: true, flippers };
+}
+
+/**
+ * Les autres écrans de la borne où le joueur peut poser la fenêtre du jeu Stern et l'y retrouver à la
+ * partie suivante (le fronton quand on la place sur le DMD, un topper…) : tous sauf celui du playfield,
+ * où elle cacherait la table et où UnSpike l'ouvre faute de place, et l'écran visé, vérifié avec sa zone.
+ */
+export function spikeOtherDisplays(cabinet: Cabinet, matched: ReadonlyMap<string, ObservedDisplay>, target: SpikeScreenTarget): ObservedDisplay[] {
+  const key = (d: ObservedDisplay) => d.devicePath || d.gdiName;
+  const playfield = cabinet.roles.playfield ? matched.get(cabinet.roles.playfield) : undefined;
+  const skip = new Set([key(target.display), ...(playfield ? [key(playfield)] : [])]);
+  const others = new Map<string, ObservedDisplay>();
+  for (const display of matched.values()) if (!skip.has(key(display))) others.set(key(display), display);
+  return [...others.values()];
 }
 
 /** Petite fenêtre au fond du plateau (le bord opposé aux flippers), pour l'écran unique. */
@@ -164,36 +197,45 @@ export function spikeLayout(target: SpikeScreenTarget, seen: SpikeMonitor): stri
   return [target.kind, target.display.devicePath || target.display.gdiName, x, y, width, height, z.x, z.y, z.width, z.height].join('|');
 }
 
-/** La place enregistrée se voit-elle bien sur l'écran visé (dans la zone, quand l'écran porte aussi le playfield) ? */
-function onTarget(place: SpikeSavedPlace, target: SpikeScreenTarget, seen: SpikeMonitor): boolean {
+/**
+ * La place enregistrée se voit-elle bien sur un écran permis : l'écran visé (dans la zone, quand il
+ * porte aussi le playfield) ou un autre écran de la borne que celui du playfield (`others`) ?
+ */
+function onAllowedScreen(place: SpikeSavedPlace, target: SpikeScreenTarget, seen: SpikeMonitor, others: readonly SpikeMonitor[]): boolean {
   const { x, y, w = 0, h = 0 } = place;
   const maximized = Boolean(place.maximized);
   if (x === undefined || y === undefined) return false;
   if (!maximized && (w < MIN_WIDTH || h < MIN_HEIGHT)) return false;
+  // Coordonnées « workspace » ramenées à l'écran, puis le centre de la fenêtre.
+  const centerIn = (m: SpikeMonitor, area: Rect) => {
+    const cx = x + (m.work.x - m.monitor.x) + w / 2;
+    const cy = y + (m.work.y - m.monitor.y) + h / 2;
+    return cx >= area.x && cx < area.x + area.width && cy >= area.y && cy < area.y + area.height;
+  };
+  // Posée par le joueur sur un autre écran que celui du playfield (le fronton…), agrandie ou non.
+  if (others.some((m) => centerIn(m, m.monitor))) return true;
   // Agrandie, elle couvrirait tout l'écran partagé avec le plateau.
   if (maximized && target.onPlayfield) return false;
-  const area = target.onPlayfield && target.kind !== 'playfield' ? targetArea(target, seen.monitor) : seen.monitor;
-  const cx = x + (seen.work.x - seen.monitor.x) + w / 2;
-  const cy = y + (seen.work.y - seen.monitor.y) + h / 2;
-  return cx >= area.x && cx < area.x + area.width && cy >= area.y && cy < area.y + area.height;
+  return centerIn(seen, target.onPlayfield && target.kind !== 'playfield' ? targetArea(target, seen.monitor) : seen.monitor);
 }
 
 /**
  * Le screen.ini à écrire (`text` absent : rien à changer) et ce qu'il faut en retenir. La place que
- * le joueur a choisie en déplaçant la fenêtre est gardée : sur le bon écran, différente de la nôtre,
- * et les écrans n'ont pas changé. Seul le guide anglais reste masqué dans tous les cas.
+ * le joueur a choisie en déplaçant la fenêtre est gardée : sur l'écran visé ou sur un autre écran de la
+ * borne que celui du playfield (`others`, tels qu'UnSpike les voit), différente de la nôtre, et l'écran
+ * visé n'a pas changé. Seul le guide anglais reste masqué dans tous les cas.
  */
-export function planSpikeScreen(current: string | undefined, record: SpikeScreenRecord | undefined, target: SpikeScreenTarget, seen: SpikeMonitor): { text?: string; record: SpikeScreenRecord } {
+export function planSpikeScreen(current: string | undefined, record: SpikeScreenRecord | undefined, target: SpikeScreenTarget, seen: SpikeMonitor, others: readonly SpikeMonitor[]): { text?: string; record: SpikeScreenRecord; kept: boolean } {
   const layout = spikeLayout(target, seen);
   const wanted = spikeWindowRect(target, seen);
   const saved = current === undefined ? {} : parseSpikeScreen(current);
   const ours = record?.written;
   const isOurs = ours !== undefined && saved.x === ours.x && saved.y === ours.y && saved.w === ours.width && saved.h === ours.height && !saved.maximized;
-  const keep = current !== undefined && !isOurs && (!record || record.layout === layout) && onTarget(saved, target, seen);
+  const keep = current !== undefined && !isOurs && (!record || record.layout === layout) && onAllowedScreen(saved, target, seen, others);
   const next: SpikeSavedPlace = keep ? { guide: 0 } : { x: wanted.x, y: wanted.y, w: wanted.width, h: wanted.height, maximized: 0, guide: 0 };
   const same = current !== undefined && KEYS.every((k) => next[k] === undefined || saved[k] === next[k]);
   const written = keep ? ours : wanted;
-  return { ...(same ? {} : { text: withSpikeScreen(current ?? '', next) }), record: { layout, ...(written && { written }) } };
+  return { ...(same ? {} : { text: withSpikeScreen(current ?? '', next) }), record: { layout, ...(written && { written }) }, kept: keep };
 }
 
 /**
@@ -219,7 +261,7 @@ export function spikeMachines(romsIni: string, game: string | undefined, existin
  * de la plus haute à la plus basse. Une fenêtre recouvrant moins de 1 % de la sienne (ombre, infobulle) ne compte pas.
  * `isGame` : la fenêtre d'UnSpike par défaut ; pour VPMU, la fenêtre Score View de VPX (vpmuScoreWindow).
  */
-export function uncoveredSpikeWindow<W extends { className: string; minimized: boolean; visible?: boolean; rect: Rect }>(windows: readonly W[], isGame: (w: W) => boolean = (w) => w.className === SPIKE_WINDOW_CLASS): W | undefined {
+export function uncoveredSpikeWindow<W extends { className: string; minimized: boolean; visible?: boolean; cloaked?: boolean; rect: Rect }>(windows: readonly W[], isGame: (w: W) => boolean = (w) => w.className === SPIKE_WINDOW_CLASS): W | undefined {
   let best = -1;
   windows.forEach((w, i) => {
     if (!isGame(w) || w.minimized || w.visible === false) return;
@@ -228,13 +270,24 @@ export function uncoveredSpikeWindow<W extends { className: string; minimized: b
   if (best < 0) return undefined;
   const spike = windows[best]!;
   const area = spike.rect.width * spike.rect.height;
-  const covered = windows.slice(0, best).some((w) => {
-    if (w.minimized || w.visible === false) return false;
-    const width = Math.min(w.rect.x + w.rect.width, spike.rect.x + spike.rect.width) - Math.max(w.rect.x, spike.rect.x);
-    const height = Math.min(w.rect.y + w.rect.height, spike.rect.y + spike.rect.height) - Math.max(w.rect.y, spike.rect.y);
-    return width > 0 && height > 0 && width * height > area / 100;
-  });
-  return covered ? undefined : spike;
+  return windows.slice(0, best).some((w) => covers(w, spike.rect, area)) ? undefined : spike;
+}
+
+function covers(w: { minimized: boolean; visible?: boolean; cloaked?: boolean; rect: Rect }, spike: Rect, area: number): boolean {
+  // Une fenêtre masquée par DWM se dit visible sans rien dessiner : « Démarrer » fermé couvre tout le plateau.
+  if (w.minimized || w.visible === false || w.cloaked) return false;
+  const width = Math.min(w.rect.x + w.rect.width, spike.x + spike.width) - Math.max(w.rect.x, spike.x);
+  const height = Math.min(w.rect.y + w.rect.height, spike.y + spike.height) - Math.max(w.rect.y, spike.y);
+  return width > 0 && height > 0 && width * height > area / 100;
+}
+
+/** Pour le journal quand le score ne se lit pas : les fenêtres posées sur la plus grande fenêtre du jeu. */
+export function windowsCoveringSpike<W extends { className: string; minimized: boolean; visible?: boolean; cloaked?: boolean; rect: Rect }>(windows: readonly W[], isGame: (w: W) => boolean = (w) => w.className === SPIKE_WINDOW_CLASS): W[] {
+  const games = windows.filter((w) => isGame(w) && !w.minimized && w.visible !== false);
+  if (!games.length) return [];
+  const spike = games.reduce((a, b) => (b.rect.width * b.rect.height > a.rect.width * a.rect.height ? b : a));
+  const area = spike.rect.width * spike.rect.height;
+  return windows.slice(0, windows.indexOf(spike)).filter((w) => covers(w, spike.rect, area));
 }
 
 /**
@@ -242,13 +295,13 @@ export function uncoveredSpikeWindow<W extends { className: string; minimized: b
  * (PuP-Pack, ScoreView de VPX) qui en couvrent une part visible. Le menu et les notifications de Cyber
  * Pinball (`own`) restent devant. `windows` : de la plus haute à la plus basse.
  */
-export function windowsOverSpike<W extends { pid: number; className: string; minimized: boolean; rect: Rect }>(windows: readonly W[], own: number): { spike: W; over: W[] } | undefined {
+export function windowsOverSpike<W extends { pid: number; className: string; minimized: boolean; cloaked?: boolean; rect: Rect }>(windows: readonly W[], own: number): { spike: W; over: W[] } | undefined {
   const at = windows.findIndex((w) => w.className === SPIKE_WINDOW_CLASS && !w.minimized);
   if (at < 0) return undefined;
   const spike = windows[at]!;
   const area = spike.rect.width * spike.rect.height;
   const over = windows.slice(0, at).filter((w) => {
-    if (w.pid === own || w.pid === spike.pid || w.minimized) return false;
+    if (w.pid === own || w.pid === spike.pid || w.minimized || w.cloaked) return false;
     const width = Math.min(w.rect.x + w.rect.width, spike.rect.x + spike.rect.width) - Math.max(w.rect.x, spike.rect.x);
     const height = Math.min(w.rect.y + w.rect.height, spike.rect.y + spike.rect.height) - Math.max(w.rect.y, spike.rect.y);
     return width > 0 && height > 0 && width * height > area / 10;

@@ -15,6 +15,12 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.103 · 2026-12-29
+
+- UnSpike (SPIKE 2) : la fenêtre du jeu Stern que tu déplaces sur un autre écran que le DMD (le fronton, par exemple) y reste aux parties suivantes ; elle n'est plus remise sur l'écran du DMD à chaque partie.
+- UnSpike (SPIKE 2) : "Position du DMD", au menu des deux MagnaSave, déplace maintenant la fenêtre du jeu Stern pendant la partie. Enregistrée, sa place est reprise pour cette table à chaque partie. Posée sur le plateau en plein écran, elle est réduite au centre pour ne pas cacher la table.
+- UnSpike (SPIKE 2) : le score de la partie se lit aussi quand la fenêtre du jeu Stern est sur l'écran principal de Windows ; des fenêtres invisibles de Windows ("Démarrer", "Rechercher") la faisaient passer pour recouverte.
+
 ### 0.3.1-essai.102 · 2026-12-29
 
 - Tables Gottlieb System 3 : les crédits sont de nouveau pris. Une machine neuve sans mémoire gardait tous ses réglages à zéro, monnayeur compris : tes pièces tombaient et "CREDITS 0" ne bougeait pas. Cyber Pinball charge maintenant les réglages d'usine avant la première partie, et répare de lui-même les tables déjà touchées. Tu n'as rien à faire.

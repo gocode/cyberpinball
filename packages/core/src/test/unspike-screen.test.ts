@@ -2,6 +2,7 @@
 // screen.ini écrit ou gardé, et les fenêtres remises derrière elle.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import type { Cabinet, ObservedDisplay, Rect } from '../model';
@@ -9,9 +10,11 @@ import {
   parseSpikeScreen,
   planSpikeScreen,
   spikeMachines,
+  spikeOtherDisplays,
   spikeScreenTarget,
   spikeWindowRect,
   uncoveredSpikeWindow,
+  windowsCoveringSpike,
   windowsOverSpike,
   withSpikeScreen,
   SPIKE_WINDOW_CLASS,
@@ -62,38 +65,147 @@ test('un seul écran : une petite fenêtre à l’opposé des flippers', () => {
 const target = () => spikeScreenTarget(cabinet({ playfield: 'P', backglass: 'B', dmd: 'D' }), MATCHED)!;
 
 test('sans screen.ini : la place du DMD, guide masqué', () => {
-  const plan = planSpikeScreen(undefined, undefined, target(), seen(DMD.bounds));
+  const plan = planSpikeScreen(undefined, undefined, target(), seen(DMD.bounds), []);
   assert.deepEqual(parseSpikeScreen(plan.text!), { x: -1920, y: 200, w: 1920, h: 1080, maximized: 0, guide: 0 });
+  assert.equal(plan.kept, false);
   // Relancé sans rien changer : rien à écrire.
-  assert.equal(planSpikeScreen(plan.text, plan.record, target(), seen(DMD.bounds)).text, undefined);
+  assert.equal(planSpikeScreen(plan.text, plan.record, target(), seen(DMD.bounds), []).text, undefined);
 });
 
 test('screen.ini enregistré par UnSpike sur le playfield : corrigé', () => {
   const broken = '[screen]\r\nx=100\r\ny=100\r\nw=1366\r\nh=768\r\nmaximized=0\r\n';
-  const plan = planSpikeScreen(broken, undefined, target(), seen(DMD.bounds));
+  // Le fronton est un écran permis, le playfield jamais.
+  const plan = planSpikeScreen(broken, undefined, target(), seen(DMD.bounds), [seen(FRONT.bounds)]);
   assert.equal(parseSpikeScreen(plan.text!).x, -1920);
   assert.equal(parseSpikeScreen(plan.text!).guide, 0);
   // Trop petite pour UnSpike : refaite aussi.
-  assert.equal(parseSpikeScreen(planSpikeScreen('[screen]\nx=-1900\ny=300\nw=10\nh=10\n', undefined, target(), seen(DMD.bounds)).text!).w, 1920);
+  assert.equal(parseSpikeScreen(planSpikeScreen('[screen]\nx=-1900\ny=300\nw=10\nh=10\n', undefined, target(), seen(DMD.bounds), []).text!).w, 1920);
 });
 
 test('place choisie par le joueur sur le DMD : gardée, sauf si les écrans ont changé', () => {
-  const first = planSpikeScreen(undefined, undefined, target(), seen(DMD.bounds));
+  const first = planSpikeScreen(undefined, undefined, target(), seen(DMD.bounds), []);
   const moved = withSpikeScreen(first.text!, { x: -1500, y: 400, w: 800, h: 450, guide: 1 });
-  const kept = planSpikeScreen(moved, first.record, target(), seen(DMD.bounds));
+  const kept = planSpikeScreen(moved, first.record, target(), seen(DMD.bounds), []);
   assert.deepEqual(parseSpikeScreen(kept.text!), { x: -1500, y: 400, w: 800, h: 450, maximized: 0, guide: 0 });
+  assert.equal(kept.kept, true);
   // Et gardée encore à la partie suivante.
-  assert.equal(planSpikeScreen(kept.text, kept.record, target(), seen(DMD.bounds)).text, undefined);
+  assert.equal(planSpikeScreen(kept.text, kept.record, target(), seen(DMD.bounds), []).text, undefined);
   const other = { x: -2560, y: 0, width: 2560, height: 1440 };
-  assert.equal(parseSpikeScreen(planSpikeScreen(kept.text, kept.record, target(), seen(other)).text!).w, 2560);
+  assert.equal(parseSpikeScreen(planSpikeScreen(kept.text, kept.record, target(), seen(other), []).text!).w, 2560);
+});
+
+// Rapport d'un joueur (21/12/2026) : FullDMD petit, fenêtre du jeu Stern glissée sur le fronton en partie,
+// revenue sur le FullDMD à chaque nouvelle partie. Le fronton est un écran permis : elle y reste.
+test('place choisie par le joueur sur un autre écran que le DMD (le fronton) : gardée partie après partie', () => {
+  const cab = cabinet({ playfield: 'P', backglass: 'B', dmd: 'D' });
+  const t = spikeScreenTarget(cab, MATCHED)!;
+  assert.deepEqual(spikeOtherDisplays(cab, MATCHED, t), [FRONT]);
+  const others = [seen(FRONT.bounds)];
+  const first = planSpikeScreen(undefined, undefined, t, seen(DMD.bounds), others);
+  // UnSpike enregistre la place où le joueur l'a laissée, en grand sur le fronton.
+  const moved = withSpikeScreen(first.text!, { x: 3840, y: 0, w: 1920, h: 1080 });
+  const kept = planSpikeScreen(moved, first.record, t, seen(DMD.bounds), others);
+  assert.equal(kept.kept, true);
+  // Rien à écrire : le fichier d'UnSpike reste tel quel, place du joueur comprise.
+  assert.equal(kept.text, undefined);
+  assert.deepEqual(parseSpikeScreen(moved), { x: 3840, y: 0, w: 1920, h: 1080, maximized: 0, guide: 0 });
+  const again = planSpikeScreen(moved, kept.record, t, seen(DMD.bounds), others);
+  assert.equal(again.text, undefined);
+  assert.equal(again.kept, true);
+  // Agrandie sur le fronton : gardée aussi.
+  assert.equal(planSpikeScreen(withSpikeScreen(moved, { maximized: 1 }), first.record, t, seen(DMD.bounds), others).kept, true);
+  // Fronton débranché (plus parmi les écrans permis) : la place du DMD revient.
+  assert.equal(parseSpikeScreen(planSpikeScreen(moved, kept.record, t, seen(DMD.bounds), []).text!).x, -1920);
+});
+
+test('écrans permis : jamais celui du playfield, ni l’écran visé, chacun une fois', () => {
+  const twice = new Map([...MATCHED, ['B2', FRONT]]);
+  const cab = cabinet({ playfield: 'P', backglass: 'B', dmd: 'D' });
+  assert.deepEqual(spikeOtherDisplays(cab, twice, spikeScreenTarget(cab, twice)!), [FRONT]);
+  // DMD en zone du playfield : seul le fronton reste.
+  const side = cabinet({ playfield: 'P', backglass: 'B', dmd: 'P' }, { zones: { dmd: { x: 0.75, y: 0, width: 0.25, height: 0.25 } } });
+  const sideTarget = spikeScreenTarget(side, MATCHED)!;
+  assert.equal(sideTarget.kind, 'dmd');
+  assert.deepEqual(spikeOtherDisplays(side, MATCHED, sideTarget), [FRONT, DMD]);
+  // Un seul écran : aucun autre.
+  const single = cabinet({ playfield: 'P' });
+  assert.deepEqual(spikeOtherDisplays(single, new Map([['P', PLAY]]), spikeScreenTarget(single, new Map([['P', PLAY]]))!), []);
+});
+
+// Le menu des 2 magnas (« Position du DMD ») règle aussi la fenêtre du jeu Stern : sa place pour la table l'emporte.
+test('place réglée pour la table au menu des 2 magnas : reprise à la partie suivante, en 16:9 au centre', () => {
+  const cab = cabinet({ playfield: 'P', backglass: 'B', dmd: 'D' });
+  const band = { x: 0, y: 0.5, width: 1, height: 0.5 };
+  const own = spikeScreenTarget(cab, MATCHED, { screen: 'B', zone: band })!;
+  assert.equal(own.kind, 'table');
+  assert.equal(own.display, FRONT);
+  assert.deepEqual(spikeWindowRect(own, seen(FRONT.bounds)), { x: 4320, y: 540, width: 960, height: 540 });
+  // Une zone du playfield réglée au menu : prise aussi, sans être poussée au coin opposé aux flippers.
+  const corner = { x: 0, y: 0, width: 0.25, height: 0.25 };
+  const side = spikeScreenTarget(cab, MATCHED, { screen: 'P', zone: corner })!;
+  assert.equal(side.kind, 'table');
+  assert.ok(side.onPlayfield);
+  assert.deepEqual(spikeWindowRect(side, seen(PLAY.bounds)), { x: 0, y: 0, width: 960, height: 540 });
+  // Masquée, sur un écran absent ou couvrant tout le playfield : la place ordinaire revient.
+  assert.equal(spikeScreenTarget(cab, MATCHED, { screen: 'B', zone: band, hidden: true })!.kind, 'dmd');
+  assert.equal(spikeScreenTarget(cab, MATCHED, { screen: 'X', zone: band })!.kind, 'dmd');
+  assert.equal(spikeScreenTarget(cab, MATCHED, { screen: 'P', zone: { x: 0, y: 0, width: 1, height: 1 } })!.kind, 'dmd');
+  // La place du menu remplace celle d'avant (glissée par le joueur sur le DMD) : la disposition a changé.
+  const first = planSpikeScreen(undefined, undefined, spikeScreenTarget(cab, MATCHED)!, seen(DMD.bounds), [seen(FRONT.bounds)]);
+  const dragged = withSpikeScreen(first.text!, { x: -1500, y: 400, w: 800, h: 450 });
+  const menu = planSpikeScreen(dragged, first.record, own, seen(FRONT.bounds), spikeOtherDisplays(cab, MATCHED, own).map((d) => seen(d.bounds)));
+  assert.deepEqual(parseSpikeScreen(menu.text!), { x: 4320, y: 540, w: 960, h: 540, maximized: 0, guide: 0 });
+  assert.equal(menu.kept, false);
+  // Puis le joueur la glisse ailleurs que sur le playfield : gardée, comme toute place choisie.
+  const moved = withSpikeScreen(menu.text!, { x: -1920, y: 200, w: 1920, h: 1080 });
+  assert.equal(planSpikeScreen(moved, menu.record, own, seen(FRONT.bounds), spikeOtherDisplays(cab, MATCHED, own).map((d) => seen(d.bounds))).kept, true);
 });
 
 test('écran partagé avec le plateau : une place hors de la zone, ou agrandie, est refaite', () => {
   const t = spikeScreenTarget(cabinet({ playfield: 'P', dmd: 'P' }, { zones: { dmd: { x: 0.75, y: 0, width: 0.25, height: 0.25 } } }), MATCHED)!;
-  const off = planSpikeScreen('[screen]\nx=100\ny=1000\nw=800\nh=450\n', undefined, t, seen(PLAY.bounds));
+  const off = planSpikeScreen('[screen]\nx=100\ny=1000\nw=800\nh=450\n', undefined, t, seen(PLAY.bounds), [seen(FRONT.bounds)]);
   assert.equal(parseSpikeScreen(off.text!).x, 2880);
-  const big = planSpikeScreen('[screen]\nx=3000\ny=10\nw=800\nh=450\nmaximized=1\n', undefined, t, seen(PLAY.bounds));
+  const big = planSpikeScreen('[screen]\nx=3000\ny=10\nw=800\nh=450\nmaximized=1\n', undefined, t, seen(PLAY.bounds), [seen(FRONT.bounds)]);
   assert.equal(parseSpikeScreen(big.text!).maximized, 0);
+});
+
+test('invariant, par l’appli : la place choisie sur le fronton est gardée avant chaque partie', () => {
+  // Dossiers inventés : l'UnSpike posé par Cyber Pinball, une carte du jeu déjà lancée.
+  // eslint-disable-next-line @typescript-eslint/no-require-imports
+  const S = require(path.join(__dirname, '..', '..', '..', '..', 'app', 'dist', 'unspike-screen.js'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cp-spikeplace-'));
+  try {
+    const data = path.join(root, 'data');
+    const emulators = path.join(root, 'emu');
+    const home = path.join(emulators, 'unspike', 'app');
+    const ini = path.join(home, 'nvram', 'jaws-1.0.0', 'unspike', 'screen.ini');
+    fs.mkdirSync(path.dirname(ini), { recursive: true });
+    fs.mkdirSync(data, { recursive: true });
+    const lines: string[] = [];
+    const place = () => S.placeSpikeScreen({
+      dataDir: data, emulators, dll: path.join(home, 'unspike-vpx.dll'), cabinet: cabinet({ playfield: 'P', backglass: 'B', dmd: 'D' }),
+      matched: MATCHED, monitor: (d: ObservedDisplay) => seen(d.bounds), log: (l: string) => lines.push(l),
+    });
+    place();
+    assert.equal(parseSpikeScreen(fs.readFileSync(ini, 'utf8')).x, -1920);
+    // Le joueur la glisse sur le fronton pendant la partie ; UnSpike l'enregistre.
+    fs.writeFileSync(ini, withSpikeScreen(fs.readFileSync(ini, 'utf8'), { x: 3840, y: 0, w: 1920, h: 1080 }));
+    for (let game = 0; game < 2; game += 1) {
+      place();
+      assert.deepEqual(parseSpikeScreen(fs.readFileSync(ini, 'utf8')), { x: 3840, y: 0, w: 1920, h: 1080, maximized: 0, guide: 0 });
+    }
+    assert.match(lines[lines.length - 1]!, /place choisie par le joueur gardée pour 1, 1 autre\(s\) écran\(s\) permis/);
+    // Place réglée ensuite au menu des 2 magnas, en bas du fronton : écrite à la partie suivante.
+    S.placeSpikeScreen({
+      dataDir: data, emulators, dll: path.join(home, 'unspike-vpx.dll'), cabinet: cabinet({ playfield: 'P', backglass: 'B', dmd: 'D' }),
+      matched: MATCHED, monitor: (d: ObservedDisplay) => seen(d.bounds), log: (l: string) => lines.push(l),
+      place: { screen: 'B', zone: { x: 0, y: 0.5, width: 1, height: 0.5 } },
+    });
+    assert.deepEqual(parseSpikeScreen(fs.readFileSync(ini, 'utf8')), { x: 4320, y: 540, w: 960, h: 540, maximized: 0, guide: 0 });
+    assert.ok(lines.some((l) => /à la place réglée pour la table au menu/.test(l)));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('le reste du fichier est gardé', () => {
@@ -127,6 +239,14 @@ test('lecture du score : la fenêtre du jeu Stern n\'est copiée que si rien ne 
   assert.equal(uncoveredSpikeWindow([win('PuP', { x: 0, y: 0, width: 1920, height: 1080 }, { minimized: true }), spike]), spike);
   assert.equal(uncoveredSpikeWindow([win('Ombre', { x: 1900, y: 0, width: 40, height: 40 }), spike]), spike);
   assert.equal(uncoveredSpikeWindow([win('Autre', { x: 0, y: 0, width: 10, height: 10 })]), undefined);
+  // Le journal nomme ce qui recouvre : sans cela, un score non lu reste sans cause.
+  const over = win('PuP', { x: 100, y: 100, width: 800, height: 600 });
+  assert.deepEqual(windowsCoveringSpike([over, spike, win('Derriere', { x: 0, y: 0, width: 1920, height: 1080 })]), [over]);
+  assert.deepEqual(windowsCoveringSpike([over]), []);
+  // « Démarrer » fermé, relevé sur une borne : masqué par DWM, il ne recouvre rien et ne se repousse pas derrière.
+  const start = win('Windows.UI.Core.CoreWindow', { x: 0, y: 0, width: 1920, height: 1080 }, { cloaked: true });
+  assert.equal(uncoveredSpikeWindow([start, spike]), spike);
+  assert.deepEqual(windowsOverSpike([{ ...start, pid: 2 }, { ...spike, pid: 3 }], 1)?.over, []);
   // Invariant : aucune copie ne passe par PrintWindow pour cette fenêtre GL (scintillement du DMD, 14/12/2026).
   const root = path.resolve(__dirname, '..', '..', '..', '..');
   const source = fs.readFileSync(path.join(root, 'app', 'src', 'unspike-dmd-score.ts'), 'utf8');

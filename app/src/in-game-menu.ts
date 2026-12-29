@@ -19,10 +19,15 @@
 // La place enregistrée vaut pour la table dans cette configuration (positions-dmd.json) ; elle
 // est écrite dans le .ini de la table avant chaque partie (prepareDmdPlace), jamais pendant :
 // VPX pourrait réécrire ce .ini en quittant.
+//
+// Table UnSpike (SPIKE 2) : le DMD est la fenêtre du jeu Stern (classe « unspike-display », processus
+// d'UnSpike), que le menu déplace en direct à la place de celle de VPX ; sa place enregistrée est écrite
+// dans le screen.ini d'UnSpike avant la partie suivante (unspike-screen.ts). Elle ne se masque pas.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import {
+  SPIKE_WINDOW_CLASS,
   debugModeLabel,
   debugScreenLabel,
   nextDebugMode,
@@ -369,6 +374,8 @@ export function createInGameMenu(opts: {
   let outputs: OutputVolumeSession | undefined;
 
   let spike: { end(): void } | undefined;
+  /** Partie d'une table UnSpike : le DMD réglé est la fenêtre du jeu Stern (sternWindow). */
+  let stern = false;
   /** Valeurs voulues (0 à 200) des deux volumes ci-dessus, volume du PuP-Pack et amplification de la ROM (table-mix.ts). */
   let relative: RelativeSession | undefined;
   let pup: GainSession | undefined;
@@ -470,6 +477,17 @@ export function createInGameMenu(opts: {
     }
   }
 
+  /** La fenêtre du jeu Stern d'une partie UnSpike (processus d'UnSpike, pas celui de VPX) : la plus grande des visibles. */
+  function sternWindow(): WindowInfo | undefined {
+    if (!game?.pid || OFFSCREEN) return undefined;
+    try {
+      const area = (w: WindowInfo) => w.rect.width * w.rect.height;
+      return listWindows((w) => w.className === SPIKE_WINDOW_CLASS && w.visible && !w.minimized).sort((a, b) => area(b) - area(a))[0];
+    } catch {
+      return undefined;
+    }
+  }
+
   /** La place à régler : celle du score sur le pack (`forScore`), ou celle de la fenêtre du DMD. */
   function placeFor(g: InGameContext, screens: DmdScreen[], forScore: boolean): { own: boolean; general: DmdSpot | undefined; stored: DmdSpot } {
     const places = readDmdPlaces(g.dataDir);
@@ -488,6 +506,7 @@ export function createInGameMenu(opts: {
       if (!score?.live) return t('Le PuP-Pack garde toute la fenêtre du DMD : le cadre est la place du score, qui s’appliquera à la prochaine partie.');
       return score.effect === 'both' || t('Le PuP-Pack est affiché seul : le cadre est la place que prendra le score avec « PuP-Pack et score ».');
     }
+    if (stern) return window ? true : t('La fenêtre du jeu Stern n’est pas encore ouverte : la place choisie s’enregistre et s’appliquera à la prochaine partie.');
     if (g.spa) return t('Cette table (Stern Spike) a son propre DMD, que ce menu ne déplace pas pendant la partie : la place choisie s’y appliquera à la prochaine partie.');
     if (window === 'empty') return t('VPX n’a encore rien dessiné dans la fenêtre du DMD : la table ne lui envoie aucun DMD (réglage de la table pour le mode bureau, ou table sans DMD). La place choisie s’enregistre et servira dès que la table en enverra un.');
     if (window) return true;
@@ -530,25 +549,27 @@ export function createInGameMenu(opts: {
     if (!reading) opts.opened?.();
     // Le pack occupe toute la fenêtre : la place réglée est celle du score. Déplacer la fenêtre rétrécirait le pack.
     const dmdScreen = screens.findIndex((s) => s.fingerprint === g.cabinet.roles.dmd);
-    const packScore = dmdScreen >= 0 && Boolean(score?.placesScore);
+    const packScore = !stern && dmdScreen >= 0 && Boolean(score?.placesScore);
     const { own, general, stored } = placeFor(g, screens, packScore);
-    // Table VPinSPA : le ScoreView de VPX est rangé (spaExtraDmdWindows), le menu ne le ramène pas. Plugin muet : la fenêtre du pack ne bouge pas.
-    const vpx = g.spa || (packScore && !score?.live) ? undefined : vpxWindow(g.classic ? (w) => w.title === CLASSIC_DMD_TITLE : (w) => vpxAncillaryRole(w) === 'dmd');
+    // Table UnSpike : la fenêtre du jeu Stern. Table VPinSPA : le ScoreView de VPX est rangé (spaExtraDmdWindows), le menu ne le ramène pas. Plugin muet : la fenêtre du pack ne bouge pas.
+    const vpx = stern ? sternWindow() : g.spa || (packScore && !score?.live) ? undefined : vpxWindow(g.classic ? (w) => w.title === CLASSIC_DMD_TITLE : (w) => vpxAncillaryRole(w) === 'dmd');
     const desktop = g.displays.map((d) => d.bounds);
     // Fenêtre du DMD rangée hors des écrans (ou encore d'un pixel) : le DMD est masqué. Invisible sur
     // un écran, elle attend sa première image : la table n'envoie pas de DMD, il n'est pas masqué.
+    // La fenêtre du jeu Stern ne se masque jamais.
     const vpxState = vpxDmdWindowState(desktop, vpx);
-    const vpxHidden = vpxState === 'parked';
+    const vpxHidden = !stern && vpxState === 'parked';
     // Départ : la fenêtre du DMD telle que VPX l'a ouverte, sinon la place enregistrée, sinon la générale.
     const fromVpx = vpx && !packScore && vpxState === 'shown' ? dmdSpotOfRect(screens, vpx.rect) : undefined;
     // Sans place à elle, la fenêtre peut être dans l'habillage du FullDMD : le réglage du score l'y ramènera.
     if (!score?.switched) windowSpot ??= fromVpx;
-    const spot = fromVpx ?? (vpxHidden && !packScore ? { ...stored, hidden: true } : stored);
+    const spot = fromVpx ?? (vpxHidden && !packScore ? { ...stored, hidden: true } : stern ? { ...stored, hidden: false } : stored);
     const vpxKey = vpxMenuKeys(IniDocument.parse(readTextIfExists(g.configurationIni))).find((c) => windowsVk(c) !== undefined);
     const keys = buttonKeys(g.cabinet.buttons);
     const group = (...codes: (string | undefined)[]) => codes.filter((c): c is string => Boolean(c));
     const update = opts.tableUpdate?.(g.table);
     const dmdScore = g.dmdScore ? dmdScoreRow(g.table, g.dmdScore.facts) : undefined;
+    const playfield = screens.findIndex((s) => s.fingerprint === g.cabinet.roles.playfield);
     const host: DmdMenuHost = {
       screens,
       keys: {
@@ -566,6 +587,8 @@ export function createInGameMenu(opts: {
       ...(general && { general }),
       ...(packScore && { packScore: true }),
       ...(score?.live && { scoreLive: true }),
+      ...(stern && { hideBlocked: t('La fenêtre du jeu Stern ne se masque pas : c’est elle qui montre le score et les animations de la table.') }),
+      ...(stern && playfield >= 0 && { coverBlocked: playfield }),
       live: liveText(g, packScore, vpx && vpxState),
       ...(povKey(g) && { framingDirect: true }),
       ...(g.classic && { vpxMenuBlocked: t('Cette partie se joue avec un VPX classique (10.6 ou 10.7) : ses réglages et son cadrage ne s’ouvrent pas d’ici, seule la position du DMD de dmdext se règle.') }),
@@ -584,12 +607,11 @@ export function createInGameMenu(opts: {
       ...(opts.debug && { debug: debugLines(opts.debug().settings()) }),
       ...(opts.capture && { capture: captureLine(opts.capture.pending()) }),
     };
-    const playfield = screens.findIndex((s) => s.fingerprint === g.cabinet.roles.playfield);
     const panel = Math.max(0, playfield);
     const windows = screens.map((screen, index) => overlay(screen, index, index === panel));
     menu = { host, state: startDmdMenu(spot), windows, panel, ...(vpx && { vpx }), applied: '', vpxHidden, desktop, vpxState: vpx && vpxState };
     if (reading) return startRules();
-    opts.log(`Réglages en partie (${g.table.id}) : menu ouvert, DMD ${vpx ? `de VPX ${vpxHidden ? 'masqué (fenêtre rangée hors des écrans)' : vpxState === 'empty' ? `vide (VPX n'y a rien dessiné : la table n'envoie pas de DMD), fenêtre en ${vpx.rect.width} × ${vpx.rect.height} à ${vpx.rect.x}, ${vpx.rect.y}` : `en ${vpx.rect.width} × ${vpx.rect.height} à ${vpx.rect.x}, ${vpx.rect.y}`}` : 'sans fenêtre dans cette partie'}${own ? ', place de la table' : ''}.`); // i18n-ignore : journal
+    opts.log(`Réglages en partie (${g.table.id}) : menu ouvert, DMD ${stern ? (vpx ? `du jeu Stern (UnSpike), fenêtre en ${vpx.rect.width} × ${vpx.rect.height} à ${vpx.rect.x}, ${vpx.rect.y}` : 'du jeu Stern (UnSpike), fenêtre pas encore ouverte') : vpx ? `de VPX ${vpxHidden ? 'masqué (fenêtre rangée hors des écrans)' : vpxState === 'empty' ? `vide (VPX n'y a rien dessiné : la table n'envoie pas de DMD), fenêtre en ${vpx.rect.width} × ${vpx.rect.height} à ${vpx.rect.x}, ${vpx.rect.y}` : `en ${vpx.rect.width} × ${vpx.rect.height} à ${vpx.rect.x}, ${vpx.rect.y}`}` : 'sans fenêtre dans cette partie'}${own ? ', place de la table' : ''}.`); // i18n-ignore : journal
   }
 
   /**
@@ -831,6 +853,8 @@ export function createInGameMenu(opts: {
         ? menu.host.scoreLive
           ? t('Enregistré pour cette table dans la configuration « {name} » : le score gardera cette place.', { name: game.cabinet.name })
           : t('Enregistré pour cette table dans la configuration « {name} » : le score prendra cette place à la prochaine partie.', { name: game.cabinet.name })
+        : stern
+        ? t('Enregistré pour cette table dans la configuration « {name} » : la fenêtre du jeu Stern s’ouvrira à cette place à chaque partie.', { name: game.cabinet.name })
         : game.spa
         ? t('Enregistré pour cette table dans la configuration « {name} ». Le DMD de cette table (Stern Spike) ne bouge pas pendant la partie : il prendra cette place à la prochaine partie.', { name: game.cabinet.name })
         : t('Enregistré pour cette table dans la configuration « {name} » : elle s’ouvrira ainsi à chaque partie.', { name: game.cabinet.name }),
@@ -863,7 +887,7 @@ export function createInGameMenu(opts: {
       setWindowBounds(menu.vpx, r);
       menu.vpxHidden = false;
     } catch (error) {
-      opts.log(`Réglages en partie : fenêtre du DMD de VPX pas déplacée (${(error as Error).message}).`); // i18n-ignore : journal
+      opts.log(`Réglages en partie : fenêtre ${stern ? 'du jeu Stern' : 'du DMD de VPX'} pas déplacée (${(error as Error).message}).`); // i18n-ignore : journal
     }
   }
 
@@ -1078,7 +1102,8 @@ export function createInGameMenu(opts: {
         readChannels: (pid, id) => (OFFSCREEN ? undefined : readProcessChannelVolumes(pid, id)),
         setChannels: (pid, id, levels) => (OFFSCREEN ? 0 : setProcessChannelVolumes(pid, id, levels)),
       });
-      spike = next.vr || next.classic || OFFSCREEN || spikeFactsOf(next.table, next.dataDir)?.engine !== 'unspike' ? undefined : startSpikeVolume(next, spikeVolumeHost(opts.log));
+      stern = !next.vr && !next.classic && spikeFactsOf(next.table, next.dataDir)?.engine === 'unspike';
+      spike = !stern || OFFSCREEN ? undefined : startSpikeVolume(next, spikeVolumeHost(opts.log));
       latched = false;
       creditHold.waitRelease();
       rulesPress.waitRelease();
@@ -1097,6 +1122,7 @@ export function createInGameMenu(opts: {
       outputs = undefined;
       spike?.end();
       spike = undefined;
+      stern = false;
       relative = undefined;
       pup?.end();
       pup = undefined;

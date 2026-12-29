@@ -632,7 +632,7 @@ export function createSpikeScreens(host: SpikeScreensHost): SpikeScreens {
         [
           screenPending(current)
             ? t('La fenêtre du jeu Stern s’ouvre là où ton UnSpike la laisse, tant que tu ne demandes pas à la placer.')
-            : t('Le jeu Stern s’ouvre dans sa propre fenêtre, sur l’écran du DMD (à défaut, le fronton). Si tu la déplaces, elle reste où tu l’as mise.'),
+            : t('Le jeu Stern s’ouvre dans sa propre fenêtre, sur l’écran du DMD (à défaut, le fronton). Si tu la déplaces, à la souris ou en partie avec « Position du DMD » (les deux MagnaSave), elle reste où tu l’as mise.'),
           copyMark?.droppedVbs ? t('Les corrections de {file}, à côté de ta table, ne sont pas dans la copie.', { file: copyMark.droppedVbs }) : t('Les records et le DOF de la copie ne sont pas encore ceux de ta table.'),
         ].join(' '),
       ];
