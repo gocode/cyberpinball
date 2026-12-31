@@ -57,6 +57,9 @@
 // - le plugin Inspector plugins/inspector/plugin-inspector64.dll (série 31, 16/12/2026) : une page de plus, /api/segs, qui donne
 //   l'état des afficheurs à segments (scores, balle, crédits) pour relever le score des tables à ROM dont la mémoire ne le donne
 //   pas (segment-score-watch.ts). Lecture seule : rien d'autre ne change dans l'inspector.
+// - la bibliothèque PinMAME encore (série 36, 28/12/2026) : l'accélération du son DCS calculait sur 16 bits sans saturer,
+//   alors que les ROM de 1994 et après tournent avec la saturation de l'ADSP-2100 : sur les sons très forts, les pics
+//   changeaient de signe et grésillaient (Medieval Madness au château). Report de PinMAME amont (084e394c6).
 // Les autres plugins et les bibliothèques (dont dmdutil64.dll) restent ceux de l'archive.
 //
 // Seulement sur la version pour laquelle il est construit (VPX_CORRIGE_VERSION) : un autre VPX (essai 10.9, VPX de
@@ -192,8 +195,8 @@ export function installVpxCorrigeAtStartup(vpx: { exe: string; version: string }
   return r;
 }
 
-/** Série de correctifs livrée (« patched Cyber Pinball 35 ») : la même que VPX_BASE.patch de scripts/vpx-corrige.mjs. */
-export const VPX_CORRIGE_PATCH = 35;
+/** Série de correctifs livrée (« patched Cyber Pinball 36 ») : la même que VPX_BASE.patch de scripts/vpx-corrige.mjs. */
+export const VPX_CORRIGE_PATCH = 36;
 
 /** Série à partir de laquelle VPX écrit les variables du script demandées (CYBERPINBALL_SCRIPT_VARS, correctif 27) : score des tables sans ROM. */
 export const SCRIPT_VARS_VPX_PATCH = 27;

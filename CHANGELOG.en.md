@@ -13,6 +13,10 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.107 · 2026-12-31
+
+- Patched VPX, set 36: DCS tables from 1994 on (Medieval Madness, Cirqus Voltaire…) no longer crackle on very loud sounds such as the castle destruction. The sound speedup now keeps the saturation of the original sound board (fix from PinMAME).
+
 ### 0.3.1-essai.103 · 2026-12-29
 
 - UnSpike (SPIKE 2): when you move the Stern game window to a screen other than the DMD (the backglass, for example), it now stays there in later games instead of going back to the DMD screen every time.

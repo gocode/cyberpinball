@@ -782,6 +782,21 @@ test('série 34 : en pause, les sons de la table se figent avec la partie et rep
     assert.ok(fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', doc), 'utf8').includes('33-sons-de-la-table-figes-en-pause.patch'), doc + ' décrit le correctif');
 });
 
+test('série 36 : l’accélération du son DCS sature ses huit additions et soustractions (grésillement de Medieval Madness)', () => {
+  // 15/12/2026 : grésillement des tables DCS aux sons forts. L'accélération native (dcs_speedup) calculait sur des INT16 qui
+  // bouclent, alors que la ROM tourne avec la saturation AR de l'ADSP-2100. Mesuré sur un banc interne qui rejoue les commandes de son d'une vraie partie.
+  const diff = fs.readFileSync(path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs-pinmame', '03-dcs-acceleration-saturation.patch'), 'utf8');
+  assert.doesNotMatch(diff, /\r/, 'fins de ligne LF, comme les sources');
+  assert.match(diff, /Modified by Cyber Pinball, \d{4}-\d{2}-\d{2} \(patched Cyber Pinball 36\)/);
+  assert.match(diff, /084e394c607c96ce03a5c032fa4040c3da996f86/, 'l’origine du correctif est dite');
+  assert.deepEqual([...diff.matchAll(/^diff --git a\/(\S+)/gm)].map((m) => m[1]), ['src/wpc/wmssnd.c']);
+  const removed = diff.split('\n').filter((l) => /^-(?!--)/.test(l)).map((l) => l.slice(1).trim());
+  const added = diff.split('\n').filter((l) => /^\+\s+ar = /.test(l)).map((l) => l.slice(1).trim());
+  assert.equal(removed.length, 8);
+  // Chaque opération retirée revient saturée, avec les mêmes opérandes : rien d'autre ne change dans la boucle.
+  assert.deepEqual(added, removed.map((l) => l.replace(/^ar = (.*);$/, 'ar = dcs_ar_sat($1);')));
+});
+
 test('série 35 : en pause, la bille qui roule d’un PuP-Pack s’arrête avec la partie (VPX prévient les plugins)', () => {
   // 23/12/2026 : la série 34 fige les deux moteurs audio de VPX, pas les sorties des plugins. Le plugin PuP relance sa boucle de
   // bille (PuPSound "ballroll0.wav", tables PinEvent V2) toutes les 50 ms et met en file des tranches au dernier volume tant que
@@ -855,7 +870,7 @@ test('série 15 : plugins DMDUtil et PinMAME sans image, son DCS dans la mémoir
   const dmd = files(vpxDir, '15-plugins-dmd-sans-image.patch');
   const report = files(vpxDir, '16-rapport-de-plantage-modules.patch');
   const pinmameDir = path.join(REPO_ROOT, 'packages', 'vpx-corrige', 'correctifs-pinmame');
-  assert.deepEqual(fs.readdirSync(pinmameDir).sort(), ['01-dcs-volume-hors-memoire.patch', '02-wpc95-sorties-37-40.patch']);
+  assert.deepEqual(fs.readdirSync(pinmameDir).sort(), ['01-dcs-volume-hors-memoire.patch', '02-wpc95-sorties-37-40.patch', '03-dcs-acceleration-saturation.patch']);
   const dcs = files(pinmameDir, '01-dcs-volume-hors-memoire.patch');
   for (const diff of [dmd, report, dcs]) {
     assert.doesNotMatch(diff, /\r/, 'fins de ligne LF, comme les sources');
@@ -1090,6 +1105,13 @@ test('correctif 02 : « Fit Table » garde le haut de la table, réglages connus
   assert.ok(!has('10.9.0-7267', 'CabinetAutofitKeepTop'));
   const own = require(path.join(REPO_ROOT, 'packages', 'installer', 'dist', 'vpx-own-plugins.js')) as { patchedSettingsSource(dir: string): string };
   assert.match(own.patchedSettingsSource(path.join(REPO_ROOT, 'packages')), /^PropBool\(Player, CabinetAutofitKeepTop/m, 'le schéma lit les réglages dans les correctifs eux-mêmes');
+});
+
+test('fabrication : Cyber Pup se construit après VPX corrigé, dont il lit les sources', () => {
+  // 28/12/2026 : au passage à la série 36, Cyber Pup cherchait src-36 avant que VPX corrigé l'ait créé, et le paquet échouait.
+  const fabriquer = fs.readFileSync(path.join(REPO_ROOT, 'scripts', 'fabriquer.mjs'), 'utf8');
+  const vpx = fabriquer.indexOf('buildVpxCorrige({');
+  assert.ok(vpx > 0 && fabriquer.indexOf('buildCyberPup({') > vpx);
 });
 
 test('fabrication : aucune compilation ne réutilise un nœud MSBuild resté d’ailleurs', () => {

@@ -257,18 +257,6 @@ for (const name of fs.readdirSync(installerDir)) {
     console.log(`Serveur du DMD : ${path.join('natif', 'dmdserver', path.basename(exe))}`);
   }
 }
-// Cyber Pup (app/src/cyberpup-launch.ts) : le lecteur des PuP-Packs de Future Pinball sans PinUP Player
-// (packages/cyberpup), construit avec les mêmes outils et les sources de VPX corrigé ; il charge le plugin PuP de VPX.
-{
-  const { buildCyberPup } = await import('./cyberpup.mjs');
-  const exe = buildCyberPup({ quiet: true });
-  if (exe) {
-    const dir = path.join(stage, 'natif', 'cyberpup');
-    fs.mkdirSync(dir, { recursive: true });
-    fs.copyFileSync(exe, path.join(dir, path.basename(exe)));
-    console.log(`Cyber Pup : ${path.join('natif', 'cyberpup', path.basename(exe))}`);
-  }
-}
 // VPX corrigé (app/src/vpx-corrige.ts) : l'exécutable et les plugins PuP, DMDUtil et PinMAME de VPX 10.8.1-5436, les
 // bibliothèques DOF et PinMAME, avec les correctifs de
 // packages/vpx-corrige, posés à la place des officiels avant chaque partie. Construit avec les mêmes outils ; sans eux,
@@ -308,6 +296,19 @@ for (const name of fs.readdirSync(installerDir)) {
       process.exit(1);
     }
     console.log(`VPX corrigé : pas construit (${error.message}) ; les parties garderont l'exécutable officiel.`);
+  }
+}
+// Cyber Pup (app/src/cyberpup-launch.ts) : le lecteur des PuP-Packs de Future Pinball sans PinUP Player
+// (packages/cyberpup), construit avec les mêmes outils et les sources de VPX corrigé ; il charge le plugin PuP de VPX.
+// Après VPX corrigé, jamais avant : à chaque nouvelle série, ses sources (src-<série>) n'existent qu'une fois VPX construit.
+{
+  const { buildCyberPup } = await import('./cyberpup.mjs');
+  const exe = buildCyberPup({ quiet: true });
+  if (exe) {
+    const dir = path.join(stage, 'natif', 'cyberpup');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.copyFileSync(exe, path.join(dir, path.basename(exe)));
+    console.log(`Cyber Pup : ${path.join('natif', 'cyberpup', path.basename(exe))}`);
   }
 }
 // koffi et son binaire natif, livré à part dans un paquet propre à la plateforme

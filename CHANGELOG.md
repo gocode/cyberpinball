@@ -15,6 +15,10 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.107 · 2026-12-31
+
+- VPX corrigé, série 36 : les tables DCS de 1994 et après (Medieval Madness, Cirqus Voltaire…) ne grésillent plus sur les sons très forts, comme la destruction du château. L'accélération du son reprend désormais la saturation de la carte son d'origine (correctif de PinMAME).
+
 ### 0.3.1-essai.103 · 2026-12-29
 
 - UnSpike (SPIKE 2) : la fenêtre du jeu Stern que tu déplaces sur un autre écran que le DMD (le fronton, par exemple) y reste aux parties suivantes ; elle n'est plus remise sur l'écran du DMD à chaque partie.
