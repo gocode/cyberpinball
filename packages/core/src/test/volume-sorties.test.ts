@@ -102,8 +102,11 @@ test('volume des sorties : fichier par configuration et par table, 100 efface, l
   assert.deepEqual(back, file);
   file = withOutputVolume(file, 'borne', 'afm', 'paire:cote', 100);
   assert.equal(file.configurations.borne?.afm, undefined, 'table revenue à 100 partout : retirée');
-  assert.deepEqual(parseOutputVolumes('{ pas du json'), { version: 1, configurations: {} });
-  assert.deepEqual(parseOutputVolumes('{"configurations":{"b":{"t":{"x":"fort","y":-4}}}}'), { version: 1, configurations: { b: { t: { y: 0 } } } });
+  assert.deepEqual(parseOutputVolumes('{ pas du json'), { version: 2, configurations: {} });
+  assert.deepEqual(parseOutputVolumes('{"configurations":{"b":{"t":{"x":"fort","y":-4}}}}'), { version: 2, configurations: { b: { t: { y: 0 } } } });
+  const old = parseOutputVolumes('{"version":1,"configurations":{"b":{"t":{"fronton":50,"general":25}}}}');
+  assert.deepEqual(levelsOf(old, 'b', 't'), { fronton: 71, general: 50 }, 'un fichier d’avant la courbe garde son volume (50 d’amplitude : 71 % à l’oreille)');
+  assert.deepEqual(parseOutputVolumes(serializeOutputVolumes(old)), old, 'converti une seule fois');
 });
 
 const keys = { previous: ['ShiftLeft'], next: ['ShiftRight'], confirm: ['Digit1'], exit: ['Escape'], up: ['ControlLeft'], down: ['ControlRight'] };
@@ -166,6 +169,9 @@ function fakeWindows(start: Record<string, number[]>, playing = true) {
   };
 }
 
+/** Niveaux comparés à l'arrondi des nombres près. */
+const near = (got: number[] | undefined, want: number[], message: string) => assert.deepEqual(got?.map((n) => Number(n.toFixed(6))), want, message);
+
 function outGame(dir: string, over: { pid?: number | undefined; audio?: CabinetAudio; table?: string } = {}) {
   return {
     pid: 'pid' in over ? over.pid : 4242,
@@ -183,10 +189,10 @@ test('volume des sorties : réglé en direct sur les canaux de la paire, mémori
   assert.deepEqual(session.lines.map((l) => [l.key, l.volume]), [['fronton', 100], ['paire:avant', 100], ['paire:arriere', 100], ['paire:cote', 100]]);
   assert.deepEqual(win.writes, [], 'tout à 100 % : rien n\'est touché au lancement');
   assert.match(session.set('paire:cote', 40), /en direct/);
-  assert.deepEqual(win.channels.get('P'), [1, 1, 1, 1, 0.7, 0.7, 0.4, 0.4], 'seuls les canaux de la paire de côté');
+  near(win.channels.get('P'), [1, 1, 1, 1, 0.7, 0.7, 0.16, 0.16], 'seuls les canaux de la paire de côté');
   assert.equal(session.lines.find((l) => l.key === 'paire:cote')!.volume, 40, 'le menu rouvert relit le niveau courant');
   session.set('fronton', 55);
-  assert.deepEqual(win.channels.get('B'), [0.55, 0.55], 'fronton : tous ses canaux');
+  near(win.channels.get('B'), [0.3025, 0.3025], 'fronton : tous ses canaux');
   assert.deepEqual(readTableOutputVolumes(dir, 'borne', 'mm'), { 'paire:cote': 40, fronton: 55 });
   assert.ok(fs.existsSync(path.join(dir, OUTPUT_VOLUMES_FILE)));
   session.end();
@@ -203,7 +209,7 @@ test('volume des sorties : au lancement, les niveaux mémorisés sont posés dè
   assert.match(session.lines.find((l) => l.key === 'paire:arriere')!.note, /ne joue pas encore/);
   win.state.playing = true;
   for (let i = 0; i < 100 && win.channels.get('P')![4] === 1; i++) await new Promise((r) => setTimeout(r, 5));
-  assert.deepEqual(win.channels.get('P'), [1, 1, 1, 1, 0.3, 0.3, 1, 1], 'posé à l\'apparition de la session');
+  near(win.channels.get('P'), [1, 1, 1, 1, 0.09, 0.09, 1, 1], 'posé à l\'apparition de la session');
   assert.match(session.lines.find((l) => l.key === 'paire:arriere')!.note, /en direct/);
   session.end();
   assert.deepEqual(win.channels.get('P'), [1, 1, 1, 1, 1, 1, 1, 1]);

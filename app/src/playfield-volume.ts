@@ -8,6 +8,10 @@
 // cours de partie (Player::Init seulement) : quand le direct n'est pas possible, le réglage compte à la
 // partie suivante et la ligne du menu le dit (planPlayfieldVolume).
 //
+// Le menu parle en pour cent à l'oreille ; le .ini garde les nombres de VPX (vpxVolume, shownVolume). Ces nombres sont
+// entiers : trop grossiers pour un volume bas (1 est déjà à -20 dB pour les bruits), le curseur de la session
+// complète alors au lancement (`complete`), dès que VPX joue.
+//
 // Fin de partie : la session est remise à 1 (Windows retient le curseur d'un programme : sans cela la
 // partie suivante jouerait deux fois plus bas) et le .ini est réécrit si VPX l'a touché en quittant.
 //
@@ -24,6 +28,8 @@ import {
   writeFileAtomic,
   clampPlayfieldVolume,
   PLAYFIELD_VOLUME_DEFAULT,
+  shownVolume,
+  vpxVolume,
   t,
   type VolumeChannel,
   type CabinetConfiguration,
@@ -40,6 +46,8 @@ export interface PlayfieldVolumeSession {
   readonly live: boolean;
   /** Un nouveau niveau voulu : écrit dans le .ini de la table, appliqué en direct si possible ; rend la note. */
   set(volume: number): string;
+  /** Au lancement : le volume que la table doit vraiment jouer, quand les nombres entiers du .ini ne le rendent pas. */
+  complete(volume: number): void;
   /** Fin de la partie : session audio remise à 1, .ini réaffirmé. */
   end(): void;
 }
@@ -57,7 +65,11 @@ export interface PlayfieldVolumeHost {
   log(line: string): void;
   /** Règle le volume des sessions du processus sur une sortie (win-displays) ; rend le nombre de sessions réglées. */
   setSession(pid: number, endpointId: string, level: number): number;
+  /** Essais tant que VPX ne joue pas encore sur la sortie : délai et nombre (les tests les raccourcissent). */
+  retry?: { everyMs: number; times: number };
 }
+
+const RETRY = { everyMs: 2000, times: 30 };
 
 /** Volume des bruits (SoundVolume : flippers, bille, bumpers). */
 export function startPlayfieldVolume(game: PlayfieldVolumeGame, host: PlayfieldVolumeHost): PlayfieldVolumeSession {
@@ -74,13 +86,17 @@ function startVolume(channel: VolumeChannel, game: PlayfieldVolumeGame, host: Pl
   const name = music ? 'Volume de la musique et des voix' : 'Volume des bruits'; // i18n-ignore : journal
   const plan = music ? planBackglassVolume : planPlayfieldVolume;
   const ini = findTableIni(game.table.file).path;
+  /** Le nombre que VPX a lu au lancement ; tout le reste est en pour cent affichés. */
   const launch = readPlayfieldVolume(readTextIfExists(ini) || undefined, readTextIfExists(game.configurationIni) || undefined, channel);
   const endpoints = { playfield: game.cabinet.audio?.roles.playfield, backglass: game.cabinet.audio?.roles.backglass };
   const own = music ? endpoints.backglass : endpoints.playfield;
   /** Le curseur de VPX n'est touché que pour une table réglée autrement qu'à 100 %, ou une fois réglée en partie. */
   let touched = false;
-  let current = launch;
-  let note = describe(launch);
+  const launchShown = shownVolume(channel, launch);
+  let current = launchShown;
+  let changed = false;
+  let timer: ReturnType<typeof setInterval> | undefined;
+  let note = describe(launchShown);
 
   function describe(wanted: number): string {
     const p = plan(wanted, launch, endpoints);
@@ -90,21 +106,40 @@ function startVolume(channel: VolumeChannel, game: PlayfieldVolumeGame, host: Pl
 
   function write(volume: number): void {
     const text = readTextIfExists(ini);
-    const next = withPlayfieldVolume(text, volume, channel);
+    // Revenu au volume du lancement : le nombre d'origine, pas son arrondi (33 s'affiche 57 %, et 57 % donnerait 32).
+    const next = withPlayfieldVolume(text, volume === launchShown ? launch : vpxVolume(channel, volume), channel);
     if (next === text && fs.existsSync(ini)) return;
     writeFileAtomic(ini, next);
   }
 
-  function apply(volume: number): void {
-    const level = plan(volume, launch, endpoints).level;
-    if (level === undefined || !game.pid || !own) return;
-    touched = true;
+  function stopRetry(): void {
+    if (timer) clearInterval(timer);
+    timer = undefined;
+  }
+
+  /** Pose le niveau de la session ; faux tant que VPX ne joue pas sur cette sortie (une erreur ne se retente pas). */
+  function pose(level: number): boolean {
     try {
-      const n = host.setSession(game.pid, own, level);
-      if (!n) host.log(`${name} (${game.table.id}) : VPX ne joue pas encore sur la sortie choisie, niveau pas appliqué en direct.`); // i18n-ignore : journal
+      return host.setSession(game.pid!, own!, level) > 0;
     } catch (error) {
       host.log(`${name} (${game.table.id}) : session audio de VPX non réglée (${(error as Error).message}).`); // i18n-ignore : journal
+      return true;
     }
+  }
+
+  function apply(volume: number): void {
+    const level = plan(volume, launch, endpoints).level;
+    stopRetry();
+    if (level === undefined || !game.pid || !own) return;
+    touched = true;
+    if (pose(level)) return;
+    host.log(`${name} (${game.table.id}) : VPX ne joue pas encore sur la sortie choisie, niveau posé dès qu'il joue.`); // i18n-ignore : journal
+    const retry = host.retry ?? RETRY;
+    let left = retry.times;
+    timer = setInterval(() => {
+      if (pose(level) || --left <= 0) stopRetry();
+    }, retry.everyMs);
+    timer.unref?.();
   }
 
   // Départ : le curseur de VPX à 1, au cas où Windows aurait gardé celui d'une partie précédente.
@@ -126,8 +161,20 @@ function startVolume(channel: VolumeChannel, game: PlayfieldVolumeGame, host: Pl
     get live() {
       return Boolean(game.pid) && plan(current, launch, endpoints).live;
     },
+    complete(volume) {
+      const wanted = clampPlayfieldVolume(volume);
+      if (wanted === current) return;
+      current = wanted;
+      note = describe(current);
+      const p = plan(current, launch, endpoints);
+      if (p.live && p.level < 1) {
+        host.log(`${name} (${game.table.id}) : ${current} % au lancement, le .ini de VPX (${launch}) complété par sa session audio.`); // i18n-ignore : journal
+        apply(current);
+      }
+    },
     set(volume) {
       current = clampPlayfieldVolume(volume);
+      changed = true;
       try {
         write(current);
       } catch (error) {
@@ -136,10 +183,11 @@ function startVolume(channel: VolumeChannel, game: PlayfieldVolumeGame, host: Pl
       }
       apply(current);
       note = describe(current);
-      host.log(`${name} (${game.table.id}) : ${current} % (lancement ${launch} %), ${plan(current, launch, endpoints).live ? 'en direct' : 'à la partie suivante'}.`); // i18n-ignore : journal
+      host.log(`${name} (${game.table.id}) : ${current} % (lancement ${launchShown} %, ${launch} dans le .ini), ${plan(current, launch, endpoints).live ? 'en direct' : 'à la partie suivante'}.`); // i18n-ignore : journal
       return note;
     },
     end() {
+      stopRetry();
       if (game.pid && own && (touched || launch !== PLAYFIELD_VOLUME_DEFAULT)) {
         try {
           host.setSession(game.pid, own, 1);
@@ -147,7 +195,7 @@ function startVolume(channel: VolumeChannel, game: PlayfieldVolumeGame, host: Pl
           // VPX est déjà parti : sa session aussi.
         }
       }
-      if (current !== launch) {
+      if (changed) {
         try {
           write(current);
         } catch {

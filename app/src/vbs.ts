@@ -333,8 +333,8 @@ export function cachedScript(table: string, dataDir: string): ScriptFacts | unde
     // plus l'ouvrir. Lue ici une fois dans le .vpx, sans lancer VPX (même texte que -ExtractVBS) ; un script
     // protégé ou un fichier illisible n'est pas relu tant qu'il ne change pas.
     const version = `${stat.size}:${stat.mtimeMs}`;
-    if (unreadable.get(table.toLowerCase()) === version) return undefined;
-    const text = readVpxScript(table);
+    // Déjà vu illisible : le .vbs posé à côté répond à chaque lecture, pas à la première seulement.
+    const text = unreadable.get(table.toLowerCase()) === version ? undefined : readVpxScript(table);
     if (text === undefined) {
       unreadable.set(table.toLowerCase(), version);
       const played = withPlayedScript(table, NO_SCRIPT, dataDir);

@@ -4,14 +4,18 @@
 // 1. « Volume de la table » (0 à 100) : multiplie tout ce que joue VPX (bruits, musique, ROM, PuP) sans réécrire
 //    les autres réglages. Posé sur les canaux de la session audio de VPX, mémorisé avec les volumes de sortie
 //    (`volumes-sorties.json`, clé `general`, 100 = rien d'écrit).
-// 2. Gain du PuP-Pack : [Player] AudioSource.PUP.Gain du .ini de la table (VPX 10.8.1, 0 à 2, 1 par défaut),
-//    lu quand la source paraît (Player::OnAudioSrcChanged) : effet à la partie suivante.
+// 2. Gain du PuP-Pack et de la ROM : [Player] AudioSource.<source>.Gain du .ini de la table (VPX 10.8.1, 0 à 2, 1 par
+//    défaut), lu quand la source paraît (Player::OnAudioSrcChanged). 200 % demande un gain de 4 : au-delà de 2, la
+//    valeur voulue est gardée à côté (`volumes-relatifs.json`) et notre plugin ajoute le reste pendant la partie.
 // 3. Volumes relatifs des bruits et de la musique (0 à 200) : VPX plafonne SoundVolume et MusicVolume à 100, donc
 //    le plus fort des deux reste à 100 % réel et l'autre baisse dans la même proportion. Les valeurs voulues par le
 //    joueur sont à nous (`volumes-relatifs.json`) ; le .ini reçoit les valeurs réelles.
+//
+// Tous les pourcentages suivent la même courbe, à l'oreille (volumeGain, playfield-volume.ts). Un .ini ou un fichier
+// d'avant cette courbe garde son volume : seul le pourcentage affiché change (un gain de 0,5 s'affiche 71 %).
 
 import { IniDocument } from './ini';
-import { PLAYFIELD_VOLUME_DEFAULT, PLAYFIELD_VOLUME_STEP, readPlayfieldVolume, withPlayfieldVolume, type VolumeChannel } from './playfield-volume';
+import { gainVolume, PLAYFIELD_VOLUME_DEFAULT, PLAYFIELD_VOLUME_STEP, readPlayfieldVolume, shownVolume, volumeGain, vpxVolume, withPlayfieldVolume, type VolumeChannel } from './playfield-volume';
 
 export const RELATIVE_VOLUME_MAX = 200;
 export const GAIN_VOLUME_MAX = 200;
@@ -50,8 +54,8 @@ export function mixedChannelLevels(count: number, settings: readonly ChannelSett
   const out = new Map<number, number>();
   for (let i = 0; i < count; i++) {
     const own = settings.find((s) => s.level !== undefined && (s.channels === undefined || s.channels.includes(i)))?.level;
-    if (own !== undefined) out.set(i, (own / 100) * (general / 100));
-    else out.set(i, general === PLAYFIELD_VOLUME_DEFAULT ? (before[i] ?? 1) : general / 100);
+    if (own !== undefined) out.set(i, volumeGain((own * general) / 100));
+    else out.set(i, general === PLAYFIELD_VOLUME_DEFAULT ? (before[i] ?? 1) : volumeGain(general));
   }
   return out;
 }
@@ -61,9 +65,9 @@ export function mixedChannelLevels(count: number, settings: readonly ChannelSett
 
 export type RelativeVolumes = Record<VolumeChannel, number>;
 
-const OTHER: Record<VolumeChannel, VolumeChannel> = { playfield: 'backglass', backglass: 'playfield' };
+const CHANNELS: readonly VolumeChannel[] = ['playfield', 'backglass'];
 
-/** Ce que VPX doit recevoir pour les volumes voulus : au-dessus de 100, le plus fort devient 100 et l'autre suit. */
+/** Ce que la table doit jouer (0 à 100 %) pour les volumes voulus : au-dessus de 100, le plus fort devient 100 et l'autre suit. */
 export function realVolumes(wanted: RelativeVolumes): RelativeVolumes {
   const w = { playfield: clamp(wanted.playfield, RELATIVE_VOLUME_MAX), backglass: clamp(wanted.backglass, RELATIVE_VOLUME_MAX) };
   const top = Math.max(w.playfield, w.backglass);
@@ -71,19 +75,27 @@ export function realVolumes(wanted: RelativeVolumes): RelativeVolumes {
   return { playfield: Math.round((w.playfield * 100) / top), backglass: Math.round((w.backglass * 100) / top) };
 }
 
-/** Les volumes réels d'une partie : le .ini de la table, sinon celui de VPX, sinon 100. */
-export function readRealVolumes(tableIni: string | undefined, globalIni?: string): RelativeVolumes {
+/** Les nombres de VPX (SoundVolume, MusicVolume) d'une partie : le .ini de la table, sinon celui de VPX, sinon 100. */
+export function readIniVolumes(tableIni: string | undefined, globalIni?: string): RelativeVolumes {
   return { playfield: readPlayfieldVolume(tableIni, globalIni, 'playfield'), backglass: readPlayfieldVolume(tableIni, globalIni, 'backglass') };
 }
 
+/** Les volumes réels d'une partie, en pour cent affichés. */
+export function readRealVolumes(tableIni: string | undefined, globalIni?: string): RelativeVolumes {
+  const ini = readIniVolumes(tableIni, globalIni);
+  return { playfield: shownVolume('playfield', ini.playfield), backglass: shownVolume('backglass', ini.backglass) };
+}
+
 /**
- * Les volumes voulus : ceux mémorisés, tant que le .ini porte bien les valeurs réelles qui en découlent. Sinon
- * (rien de mémorisé, ou .ini changé ailleurs : menu de VPX, réglages avancés), ce que dit le .ini.
+ * Les volumes voulus : ceux mémorisés, tant que le .ini (`ini` : les nombres de VPX) porte bien ce qui en découle.
+ * Sinon (rien de mémorisé, ou .ini changé ailleurs : menu de VPX, réglages avancés), ce que dit le .ini.
  */
-export function wantedVolumes(stored: RelativeVolumes | undefined, real: RelativeVolumes): RelativeVolumes {
-  if (!stored) return { ...real };
+export function wantedVolumes(stored: RelativeVolumes | undefined, ini: RelativeVolumes): RelativeVolumes {
+  const shown = { playfield: shownVolume('playfield', ini.playfield), backglass: shownVolume('backglass', ini.backglass) };
+  if (!stored) return shown;
   const expected = realVolumes(stored);
-  return expected.playfield === real.playfield && expected.backglass === real.backglass ? { ...stored } : { ...real };
+  // Un nombre laissé tel quel par le réglage de l'autre (33 s'affiche 57 %, et 57 % s'écrirait 32) va aussi.
+  return CHANNELS.every((c) => vpxVolume(c, expected[c]) === ini[c] || shown[c] === expected[c]) ? { ...stored } : shown;
 }
 
 export interface RelativeChange {
@@ -98,26 +110,33 @@ export interface RelativeChange {
  * voulue ; seules les clés dont la valeur réelle change sont écrites dans le .ini de la table.
  */
 export function changeRelativeVolume(tableIni: string, globalIni: string | undefined, stored: RelativeVolumes | undefined, channel: VolumeChannel, value: number | undefined): RelativeChange {
-  const now = readRealVolumes(tableIni, globalIni);
   const general = readRealVolumes(undefined, globalIni);
-  const wanted = wantedVolumes(stored, now);
+  const wanted = wantedVolumes(stored, readIniVolumes(tableIni, globalIni));
+  const before = realVolumes(wanted);
   wanted[channel] = value === undefined ? general[channel] : clamp(value, RELATIVE_VOLUME_MAX);
   const real = realVolumes(wanted);
   let text = tableIni;
-  for (const c of [channel, OTHER[channel]]) {
+  for (const c of CHANNELS) {
     if (c === channel && value === undefined && real[c] === general[c]) {
       const doc = IniDocument.parse(text);
       if (doc.remove('Player', c === 'playfield' ? 'SoundVolume' : 'MusicVolume')) text = doc.toString();
-    } else if (readPlayfieldVolume(text, globalIni, c) !== real[c]) text = withPlayfieldVolume(text, real[c], c);
+    } else if (real[c] !== before[c] && readPlayfieldVolume(text, globalIni, c) !== vpxVolume(c, real[c])) text = withPlayfieldVolume(text, vpxVolume(c, real[c]), c);
   }
   return { wanted, real, tableIni: text };
 }
 
-/** `volumes-relatifs.json` (dossier de données) : par table, seulement quand une valeur voulue dépasse 100. */
+/**
+ * `volumes-relatifs.json` (dossier de données) : par table, seulement ce que le .ini de VPX ne sait pas porter. Les
+ * deux volumes au-dessus de 100, ou trop bas pour ses nombres entiers ; les gains au-dessus de 2 (`gains`).
+ */
 export interface RelativeVolumesFile {
   version: 1;
   tables: Record<string, RelativeVolumes>;
+  gains?: Record<string, WantedGains>;
 }
+
+/** Volumes voulus du PuP-Pack et de la ROM (en pour cent) que le gain de VPX ne porte pas. */
+export type WantedGains = Partial<Record<GainKind, number>>;
 
 export const RELATIVE_VOLUMES_FILE = 'volumes-relatifs.json';
 
@@ -125,9 +144,14 @@ export function parseRelativeVolumes(text: string | undefined): RelativeVolumesF
   const out: RelativeVolumesFile = { version: 1, tables: {} };
   if (!text) return out;
   try {
-    const raw = JSON.parse(text.replace(/^﻿/, '')) as { tables?: Record<string, Partial<RelativeVolumes>> };
+    const raw = JSON.parse(text.replace(/^﻿/, '')) as { tables?: Record<string, Partial<RelativeVolumes>>; gains?: Record<string, WantedGains> };
     for (const [id, v] of Object.entries(raw?.tables ?? {})) {
       if (Number.isFinite(v?.playfield) && Number.isFinite(v?.backglass)) out.tables[id] = { playfield: clamp(v.playfield!, RELATIVE_VOLUME_MAX), backglass: clamp(v.backglass!, RELATIVE_VOLUME_MAX) };
+    }
+    for (const [id, v] of Object.entries(raw?.gains ?? {})) {
+      const kept: WantedGains = {};
+      for (const kind of GAIN_KINDS) if (Number.isFinite(v?.[kind])) kept[kind] = clamp(v[kind]!, GAIN_VOLUME_MAX);
+      if (Object.keys(kept).length) (out.gains ??= {})[id] = kept;
     }
   } catch {
     // Fichier illisible : les valeurs réelles du .ini font foi.
@@ -137,12 +161,24 @@ export function parseRelativeVolumes(text: string | undefined): RelativeVolumesF
 
 export const serializeRelativeVolumes = (file: RelativeVolumesFile): string => `${JSON.stringify(file, null, 2)}\n`;
 
-/** Le fichier avec les valeurs voulues d'une table ; jusqu'à 100 elles sont les valeurs réelles : rien à garder. */
+/** Le fichier avec les valeurs voulues d'une table ; rien à garder quand le .ini de VPX les rend telles quelles. */
 export function withRelativeVolumes(file: RelativeVolumesFile, tableId: string, wanted: RelativeVolumes): RelativeVolumesFile {
   const tables = { ...file.tables };
-  if (Math.max(wanted.playfield, wanted.backglass) > 100) tables[tableId] = { ...wanted };
+  if (CHANNELS.some((c) => wanted[c] > 100 || shownVolume(c, vpxVolume(c, wanted[c])) !== wanted[c])) tables[tableId] = { ...wanted };
   else delete tables[tableId];
-  return { version: 1, tables };
+  return { ...file, tables };
+}
+
+/** Le fichier avec le volume voulu du PuP-Pack ou de la ROM d'une table ; rien à garder quand le gain de VPX le porte. */
+export function withWantedGain(file: RelativeVolumesFile, tableId: string, kind: GainKind, volume: number | undefined): RelativeVolumesFile {
+  const { gains: before, ...rest } = file;
+  const gains = { ...before };
+  const own = { ...gains[tableId] };
+  if (volume !== undefined && volumeGain(clamp(volume, GAIN_VOLUME_MAX)) > GAIN_INI_MAX) own[kind] = clamp(volume, GAIN_VOLUME_MAX);
+  else delete own[kind];
+  if (Object.keys(own).length) gains[tableId] = own;
+  else delete gains[tableId];
+  return Object.keys(gains).length ? { ...rest, gains } : rest;
 }
 
 // ---------------------------------------------------------------------------
@@ -150,6 +186,7 @@ export function withRelativeVolumes(file: RelativeVolumesFile, tableId: string, 
 
 /** Les deux sons réglés ainsi : le PuP-Pack, et la ROM de la machine. */
 export type GainKind = 'pup' | 'rom';
+const GAIN_KINDS: readonly GainKind[] = ['pup', 'rom'];
 
 /**
  * Les identifiants des plugins de VPX (plugins\<nom>\plugin.cfg), qui nomment leur source audio. La ROM d'une table
@@ -182,47 +219,63 @@ export const gainKey = (source: GainSource): string => `AudioSource.${source}.Ga
  */
 export const GAIN_SILENT = 0.001;
 
+/** Le plus grand gain que VPX accepte dans son .ini (141 % affichés) ; au-delà, le plugin multiplie le reste. */
+export const GAIN_INI_MAX = 2;
+
 function rawGainIn(ini: string | undefined, source: GainSource): number | undefined {
   if (!ini) return undefined;
   const raw = IniDocument.parse(ini).get('Player', gainKey(source))?.trim();
-  return raw !== undefined && raw !== '' && Number.isFinite(Number(raw)) ? Math.min(GAIN_VOLUME_MAX / 100, Math.max(0, Number(raw))) : undefined;
+  return raw !== undefined && raw !== '' && Number.isFinite(Number(raw)) ? Math.min(GAIN_INI_MAX, Math.max(0, Number(raw))) : undefined;
 }
 
 function gainIn(ini: string | undefined, source: GainSource): number | undefined {
   const raw = rawGainIn(ini, source);
-  return raw === undefined ? undefined : clamp(raw * 100, GAIN_VOLUME_MAX);
+  if (raw === undefined) return undefined;
+  return raw <= GAIN_SILENT ? 0 : clamp(gainVolume(raw), GAIN_VOLUME_MAX);
 }
 
 /** Le gain exact (0 à 2) que VPX lit au lancement de la table pour cette source. */
 export const readSourceGain = (source: GainSource, tableIni: string | undefined, globalIni?: string): number => rawGainIn(tableIni, source) ?? rawGainIn(globalIni, source) ?? defaultGain(source);
 
 /**
- * Volume du PuP-Pack ou de la ROM d'une table en pour cent : le .ini de la table, sinon celui de VPX, sinon le gain
- * sans réglage de sa source (100, 200 pour VPMU). `sources` : celles de la table (gainSourcesOf).
+ * Volume du PuP-Pack ou de la ROM d'une table en pour cent : le .ini de la table, sinon celui de VPX, sinon celui de
+ * sa source sans réglage (100 ; 141 pour VPMU, dont le gain vaut 2). `sources` : celles de la table (gainSourcesOf).
+ * `wanted` (withWantedGain) compte seulement quand le .ini de la table porte le gain maximal de VPX : changé
+ * ailleurs, c'est le .ini qui fait foi.
  */
-export function readGainVolume(kind: GainKind, tableIni: string | undefined, globalIni?: string, sources: readonly GainSource[] = gainSourcesOf(kind)): number {
+export function readGainVolume(kind: GainKind, tableIni: string | undefined, globalIni?: string, sources: readonly GainSource[] = gainSourcesOf(kind), wanted?: number): number {
   for (const ini of [tableIni, globalIni]) {
     for (const source of sources) {
       const found = gainIn(ini, source);
-      if (found !== undefined) return found;
+      if (found === undefined) continue;
+      return wanted !== undefined && ini === tableIni && volumeGain(wanted) > GAIN_INI_MAX && rawGainIn(ini, source) === GAIN_INI_MAX ? clamp(wanted, GAIN_VOLUME_MAX) : found;
     }
   }
-  return clamp(defaultGain(sources[0]!) * 100, GAIN_VOLUME_MAX);
+  return plainVolume(sources[0]!);
 }
+
+/** Le volume affiché d'une source sans réglage. */
+const plainVolume = (source: GainSource): number => clamp(gainVolume(defaultGain(source)), GAIN_VOLUME_MAX);
+
+/** Le gain que VPX reçoit pour ce volume (0 à 200 %) : jamais 0 (GAIN_SILENT), jamais plus que ce qu'il accepte. */
+const iniGain = (volume: number): number => Math.min(GAIN_INI_MAX, Math.max(GAIN_SILENT, Number(volumeGain(volume).toFixed(4))));
 
 /**
  * Le .ini de la table avec ce volume (0 à 200 %) ; le volume sans réglage de la source efface la clé, sauf si VPX a
- * un autre gain général, qu'il faut alors couvrir. Le reste du fichier est gardé tel quel.
+ * un autre gain général, qu'il faut alors couvrir ; undefined l'efface toujours (la table suit VPX). Le reste du
+ * fichier est gardé tel quel.
  */
-export function withGainVolume(kind: GainKind, tableIni: string, volume: number, globalIni?: string, sources: readonly GainSource[] = gainSourcesOf(kind)): string {
-  const v = clamp(volume, GAIN_VOLUME_MAX);
+export function withGainVolume(kind: GainKind, tableIni: string, volume: number | undefined, globalIni?: string, sources: readonly GainSource[] = gainSourcesOf(kind)): string {
+  const v = volume === undefined ? undefined : clamp(volume, GAIN_VOLUME_MAX);
   const doc = IniDocument.parse(tableIni);
   let changed = false;
   for (const source of sources) {
-    const plain = clamp(defaultGain(source) * 100, GAIN_VOLUME_MAX);
-    if (v === plain && (gainIn(globalIni, source) ?? plain) === plain) changed = doc.remove('Player', gainKey(source)) || changed;
+    const plain = defaultGain(source);
+    const isPlain = v === plainVolume(source);
+    if (v === undefined || (isPlain && (rawGainIn(globalIni, source) ?? plain) === plain)) changed = doc.remove('Player', gainKey(source)) || changed;
     else {
-      doc.set('Player', gainKey(source), String(v === 0 ? GAIN_SILENT : v / 100));
+      // Le gain sans réglage tel quel : 141 % arrondi donnerait 1,9881 pour VPMU au lieu de 2.
+      doc.set('Player', gainKey(source), String(isPlain ? plain : iniGain(v)));
       changed = true;
     }
   }
@@ -248,9 +301,12 @@ export const SOUND_DIRECT_FILE = 'son-direct.txt';
 /** Écrit par le plugin à son chargement : « pid <pid de VPX> » puis « sources <les sources qu'il sait régler> ». */
 export const SOUND_DIRECT_READY_SUFFIX = '.pret';
 
-/** Le facteur à appliquer au gain lu au lancement ; undefined : impossible en direct (gain nul au lancement). */
+/**
+ * Le facteur à appliquer au gain lu au lancement ; undefined : impossible en direct (gain nul au lancement). Il porte
+ * aussi ce que le .ini ne dit pas : 0 % est un vrai silence, et 200 % quatre fois l'amplitude.
+ */
 export function directFactor(volume: number, launchGain: number): number | undefined {
-  const wanted = clamp(volume, GAIN_VOLUME_MAX) / 100;
+  const wanted = volumeGain(clamp(volume, GAIN_VOLUME_MAX));
   if (launchGain <= 0) return wanted === 0 ? 1 : undefined;
   return wanted / launchGain;
 }

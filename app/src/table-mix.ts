@@ -13,6 +13,7 @@ import {
   directReady,
   directText,
   findTableIni,
+  GAIN_INI_MAX,
   gainSourcesOf,
   GAIN_VOLUME_MAX,
   mixText,
@@ -20,11 +21,13 @@ import {
   parseRelativeVolumes,
   PLAYFIELD_VOLUME_DEFAULT,
   readGainVolume,
+  readIniVolumes,
   readRealVolumes,
   readSourceGain,
   readTextIfExists,
   RELATIVE_VOLUME_MAX,
   RELATIVE_VOLUMES_FILE,
+  realVolumes,
   serializeRelativeVolumes,
   SOUND_DIRECT_ENV,
   SOUND_DIRECT_FILE,
@@ -34,15 +37,18 @@ import {
   TABLE_VOLUME_KEY,
   TABLE_VOLUME_MAX,
   volumeOf,
+  volumeGain,
   wantedVolumes,
   withGainVolume,
   withoutStuckGains,
   withRelativeVolumes,
+  withWantedGain,
   writeFileAtomic,
   type CabinetConfiguration,
   type GainKind,
   type GainSource,
   type RelativeVolumes,
+  type RelativeVolumesFile,
   type TableEntry,
   type VolumeChannel,
 } from '@cyberpinball/core';
@@ -83,19 +89,25 @@ const GAIN_TEXT: Record<GainKind, { log: string; live(): string; later(): string
 
 const saturation = (kind: GainKind, volume: number): string => (volume > PLAYFIELD_VOLUME_DEFAULT ? ` ${GAIN_TEXT[kind].saturation()}` : '');
 
-export function readStoredRelative(dataDir: string, tableId: string): RelativeVolumes | undefined {
-  return parseRelativeVolumes(readTextIfExists(path.join(dataDir, RELATIVE_VOLUMES_FILE)) || undefined).tables[tableId];
-}
+const readStored = (dataDir: string): RelativeVolumesFile => parseRelativeVolumes(readTextIfExists(path.join(dataDir, RELATIVE_VOLUMES_FILE)) || undefined);
 
-/** Mémorise les valeurs voulues d'une table ; rien n'est écrit tant qu'il n'y a rien à garder ni à effacer. */
-export function saveStoredRelative(dataDir: string, tableId: string, wanted: RelativeVolumes): void {
-  const file = path.join(dataDir, RELATIVE_VOLUMES_FILE);
-  const before = parseRelativeVolumes(readTextIfExists(file) || undefined);
-  const next = serializeRelativeVolumes(withRelativeVolumes(before, tableId, wanted));
+/** Rien n'est écrit tant qu'il n'y a rien à garder ni à effacer. */
+function changeStored(dataDir: string, change: (before: RelativeVolumesFile) => RelativeVolumesFile): void {
+  const before = readStored(dataDir);
+  const next = serializeRelativeVolumes(change(before));
   if (next === serializeRelativeVolumes(before)) return;
   fs.mkdirSync(dataDir, { recursive: true });
-  writeFileAtomic(file, next);
+  writeFileAtomic(path.join(dataDir, RELATIVE_VOLUMES_FILE), next);
 }
+
+export const readStoredRelative = (dataDir: string, tableId: string): RelativeVolumes | undefined => readStored(dataDir).tables[tableId];
+
+/** Mémorise les valeurs voulues d'une table que le .ini de VPX ne rend pas telles quelles. */
+export const saveStoredRelative = (dataDir: string, tableId: string, wanted: RelativeVolumes): void => changeStored(dataDir, (file) => withRelativeVolumes(file, tableId, wanted));
+
+/** Le volume voulu du PuP-Pack ou de la ROM au-dessus du gain maximal de VPX. */
+const readStoredGain = (dataDir: string, tableId: string, kind: GainKind): number | undefined => readStored(dataDir).gains?.[tableId]?.[kind];
+const saveStoredGain = (dataDir: string, tableId: string, kind: GainKind, volume: number | undefined): void => changeStored(dataDir, (file) => withWantedGain(file, tableId, kind, volume));
 
 // ---------------------------------------------------------------------------
 // En partie
@@ -119,7 +131,9 @@ export interface RelativeSession {
 export function startRelativeVolumes(game: MixGame, real: Record<VolumeChannel, PlayfieldVolumeSession>, log: (line: string) => void): RelativeSession {
   const ini = findTableIni(game.table.file).path;
   const globalIni = () => readTextIfExists(game.configurationIni) || undefined;
-  let wanted = wantedVolumes(readStoredRelative(game.dataDir, game.table.id), readRealVolumes(readTextIfExists(ini) || undefined, globalIni()));
+  let wanted = wantedVolumes(readStoredRelative(game.dataDir, game.table.id), readIniVolumes(readTextIfExists(ini) || undefined, globalIni()));
+  const atLaunch = realVolumes(wanted);
+  for (const c of ['playfield', 'backglass'] as const) real[c].complete(atLaunch[c]);
   const note = (channel: VolumeChannel) => `${real[channel].note} ${relativeHint()}`;
   return {
     volume: (channel) => wanted[channel],
@@ -181,7 +195,7 @@ export function startGainVolume(kind: GainKind, game: MixGame & { pid: number | 
   const atLaunch = readTextIfExists(ini) || undefined;
   /** Les gains que VPX a lus en lançant la table : le direct les multiplie. */
   const launchGains = sources.map((source) => [source, readSourceGain(source, atLaunch, globalIni())] as const);
-  let current = readGainVolume(kind, atLaunch, globalIni(), sources);
+  let current = readGainVolume(kind, atLaunch, globalIni(), sources, readStoredGain(game.dataDir, game.table.id, kind));
   let changed = false;
   /** Les facteurs à écrire ; undefined : un gain nul au lancement ne se multiplie pas. */
   function factors(): Partial<Record<GainSource, number>> | undefined {
@@ -201,17 +215,24 @@ export function startGainVolume(kind: GainKind, game: MixGame & { pid: number | 
     const next = withGainVolume(kind, before, current, globalIni(), sources);
     if (next !== before) writeFileAtomic(ini, next);
   }
+  /** Les facteurs transmis au plugin ; vrai s'il a dit les entendre. */
   function applyLive(): boolean {
-    if (!heard()) return false;
+    const wanted = factors();
+    if (!game.pid || !wanted) return false;
     try {
-      writeFileAtomic(control, directText(readTextIfExists(control), game.pid!, factors()!));
-      return true;
+      writeFileAtomic(control, directText(readTextIfExists(control), game.pid, wanted));
+      return heard();
     } catch (error) {
       log(`${text.log} (${game.table.id}) : réglage en direct non transmis (${(error as Error).message}).`); // i18n-ignore : journal
       return false;
     }
   }
   let live: boolean | undefined;
+  // Ce que le .ini ne dit pas à VPX (un vrai silence, ou plus que son gain maximal) : transmis dès le lancement.
+  if (current === 0 || volumeGain(current) > GAIN_INI_MAX) {
+    const told = applyLive();
+    log(`${text.log} (${game.table.id}) : ${current} % au lancement, gain de VPX complété par le plugin${told ? '' : ' (plugin pas annoncé)'}.`); // i18n-ignore : journal
+  }
   return {
     get volume() {
       return current;
@@ -224,6 +245,7 @@ export function startGainVolume(kind: GainKind, game: MixGame & { pid: number | 
       changed = true;
       live = applyLive();
       try {
+        saveStoredGain(game.dataDir, game.table.id, kind, current);
         write();
       } catch (error) {
         log(`${text.log} (${game.table.id}) : .ini de la table non écrit (${(error as Error).message}).`); // i18n-ignore : journal
@@ -303,10 +325,10 @@ export function tableMixRow(host: TableMixHost, id: TableMixId): TableMixRow {
     own = volume !== TABLE_VOLUME_MAX;
   } else if (id === 'pup' || id === 'rom') {
     const sources = sourcesOf(id, host.table, host.dataDir);
-    volume = readGainVolume(id, tableIni, globalIni, sources);
+    volume = readGainVolume(id, tableIni, globalIni, sources, readStoredGain(host.dataDir, host.table.id, id));
     own = volume !== readGainVolume(id, undefined, globalIni, sources);
   } else {
-    volume = wantedVolumes(readStoredRelative(host.dataDir, host.table.id), readRealVolumes(tableIni, globalIni))[id];
+    volume = wantedVolumes(readStoredRelative(host.dataDir, host.table.id), readIniVolumes(tableIni, globalIni))[id];
     own = volume !== readRealVolumes(undefined, globalIni)[id];
   }
   return { id, label: LABELS[id](), help: HELP[id](), volume, value: mixText(volume), own };
@@ -336,9 +358,9 @@ export function chooseTableMix(host: TableMixHost, id: TableMixId, value: number
   } else if (id === 'pup' || id === 'rom') {
     const globalIni = host.readGlobalIni() || undefined;
     const text = host.readTableIni();
-    const sources = sourcesOf(id, host.table, host.dataDir);
-    const next = withGainVolume(id, text, value ?? readGainVolume(id, undefined, globalIni, sources), globalIni, sources);
+    const next = withGainVolume(id, text, value, globalIni, sourcesOf(id, host.table, host.dataDir));
     if (next !== text) host.writeTableIni(next);
+    saveStoredGain(host.dataDir, host.table.id, id, value);
   } else {
     const text = host.readTableIni();
     const change = changeRelativeVolume(text, host.readGlobalIni() || undefined, readStoredRelative(host.dataDir, host.table.id), id, value);

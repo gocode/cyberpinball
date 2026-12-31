@@ -13,6 +13,13 @@ first, added when it is published. The cabinet shows them one by one (Cyber Pinb
 
 ## 0.3.1
 
+### 0.3.1-essai.110 · 2026-12-31
+
+- A table's sound volumes (table, music, effects, ROM, PuP-Pack, outputs) now follow the ear: 0% is true silence, 50% sounds about half as loud, and 200% for the PuP-Pack or the ROM about twice as loud (four times the amplitude, up from two). What you had already set keeps its volume: only the displayed percentage changes (a PuP-Pack at 50% now reads 71%).
+- A PuP-Pack or ROM above 141%, VPX's limit, keeps its volume from one game to the next, and a low effects or music volume is no longer rounded at the next launch when the playfield and the backglass each have their own output.
+- The VPX log now says which sound sources play during a game (PuP-Pack, ROM, AltSound, others) and at what level: a sound that a setting does not lower shows up in the report.
+- The ROM amplification line in the sound settings no longer disappears after the first opening, for a table whose script sits in a .vbs file and cannot be read from the .vpx.
+
 ### 0.3.1-essai.107 · 2026-12-31
 
 - Patched VPX, set 36: DCS tables from 1994 on (Medieval Madness, Cirqus Voltaire…) no longer crackle on very loud sounds such as the castle destruction. The sound speedup now keeps the saturation of the original sound board (fix from PinMAME).

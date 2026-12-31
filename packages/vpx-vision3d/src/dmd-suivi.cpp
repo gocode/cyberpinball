@@ -113,6 +113,16 @@ void ecrire(const char* ligne)
    std::fclose(f);
 }
 
+/**
+ * Les lignes du son vont aussi dans le journal de VPX, dans toutes les parties : quelles sources jouent, à quel niveau
+ * et sous quel facteur. Un « à 0 % je l'entends encore » se lit alors dans le journal du joueur.
+ */
+void direSon(const char* ligne)
+{
+   ecrire(ligne);
+   LPI_LOGI("%s", ligne);
+}
+
 // --- SDL 3 de VPX (SDL364.dll), déjà chargé dans le processus ----------------------------------
 
 struct SDL_Window;
@@ -601,7 +611,7 @@ MSGPI_EXPORT void MSGPIAPI CyberPinballDmdPluginLoad(const uint32_t sessionId, c
    msgApi->SubscribeMsg(endpointId, getAuxRendererId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_MSG_GET_AUX_RENDERER), onGetAuxRenderer, nullptr);
    cyberpinball::pupdmd::charger({ msgApi, endpointId, &vpxApi, ecrire });
    // Au chargement : avant que le lecteur de VPX ne s'abonne aux sons (son-direct.h).
-   cyberpinball::sondirect::charger({ msgApi, endpointId, ecrire });
+   cyberpinball::sondirect::charger({ msgApi, endpointId, direSon });
    // La sonde (banc seulement) et le rendu du DMD du PuP-Pack : VPX relit la liste des rendus annexes.
    auxChangedId = msgApi->GetMsgID(VPXPI_NAMESPACE, VPXPI_EVT_AUX_RENDERER_CHG);
    if (sondeActive_Val || cyberpinball::pupdmd::actif() || cyberpinball::pupdmd::scoreActif())

@@ -14,6 +14,7 @@
 import { speakerPairsOf, SPEAKER_PLACE_LABELS, type SpeakerPair } from './audio';
 import { t } from './i18n';
 import type { CabinetAudio } from './model';
+import { gainVolume } from './playfield-volume';
 
 /** Volume neutre : rien n'est touché. Le pas du menu est celui du volume du plateau (stepPlayfieldVolume, 5 %). */
 export const OUTPUT_VOLUME_DEFAULT = 100;
@@ -68,30 +69,34 @@ export function outputVolumeSlots(audio: CabinetAudio | undefined): OutputVolume
 }
 
 // ---------------------------------------------------------------------------
-// Fichier : { version: 1, configurations: { <id> : { <tableId> : { <clé> : 0 à 100 } } } }
+// Fichier : { version: 2, configurations: { <id> : { <tableId> : { <clé> : 0 à 100 } } } }
+//
+// Version 2 : des pourcentages à l'oreille (volumeGain, playfield-volume.ts). Avant, le nombre était l'amplitude
+// elle-même : il est converti à la lecture pour que la table garde son volume (50 devient 71).
 
 export type OutputVolumeLevels = Record<string, number>;
 
 export interface OutputVolumesFile {
-  version: 1;
+  version: 2;
   configurations: Record<string, Record<string, OutputVolumeLevels>>;
 }
 
 export const OUTPUT_VOLUMES_FILE = 'volumes-sorties.json';
 
 export function parseOutputVolumes(text: string | undefined): OutputVolumesFile {
-  const empty: OutputVolumesFile = { version: 1, configurations: {} };
+  const empty: OutputVolumesFile = { version: 2, configurations: {} };
   if (!text) return empty;
   try {
-    const raw = JSON.parse(text.replace(/^﻿/, '')) as { configurations?: unknown };
+    const raw = JSON.parse(text.replace(/^﻿/, '')) as { version?: unknown; configurations?: unknown };
     if (!raw || typeof raw.configurations !== 'object' || raw.configurations === null) return empty;
-    const out: OutputVolumesFile = { version: 1, configurations: {} };
+    const shown = (value: number): number => (raw.version === 2 ? clampOutputVolume(value) : clampOutputVolume(gainVolume(value / 100)));
+    const out: OutputVolumesFile = { version: 2, configurations: {} };
     for (const [cabinet, tables] of Object.entries(raw.configurations as Record<string, unknown>)) {
       if (!tables || typeof tables !== 'object') continue;
       for (const [table, levels] of Object.entries(tables as Record<string, unknown>)) {
         if (!levels || typeof levels !== 'object') continue;
         const clean: OutputVolumeLevels = {};
-        for (const [key, value] of Object.entries(levels as Record<string, unknown>)) if (typeof value === 'number' && Number.isFinite(value)) clean[key] = clampOutputVolume(value);
+        for (const [key, value] of Object.entries(levels as Record<string, unknown>)) if (typeof value === 'number' && Number.isFinite(value)) clean[key] = shown(value);
         if (Object.keys(clean).length) (out.configurations[cabinet] ??= {})[table] = clean;
       }
     }
@@ -120,7 +125,7 @@ export function withOutputVolume(file: OutputVolumesFile, cabinetId: string, tab
   else delete tables[tableId];
   if (Object.keys(tables).length) configurations[cabinetId] = tables;
   else delete configurations[cabinetId];
-  return { version: 1, configurations };
+  return { version: 2, configurations };
 }
 
 /** Volume d'une sortie pour une table : celui mémorisé, sinon 100. */

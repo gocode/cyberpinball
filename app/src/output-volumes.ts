@@ -30,6 +30,7 @@ import {
   serializeOutputVolumes,
   t,
   TABLE_VOLUME_KEY,
+  volumeGain,
   volumeOf,
   withOutputVolume,
   writeFileAtomic,
@@ -184,7 +185,7 @@ export function startOutputVolumes(game: OutputVolumeGame, host: OutputVolumeHos
       const levelsBefore = readBefore(slot.endpointId);
       if (!levelsBefore) return false;
       const count = levelsBefore.length;
-      const level = (current.get(slot.key)! / 100) * (general / 100);
+      const level = volumeGain((current.get(slot.key)! * general) / 100);
       const indexes = slot.channels ?? Array.from({ length: count }, (_, i) => i);
       const n = host.setChannels(game.pid, slot.endpointId, new Map(indexes.map((i) => [i, level])));
       if (n) failed.delete(slot.key);

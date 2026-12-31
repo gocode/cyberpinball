@@ -18,8 +18,13 @@ import {
   planBackglassVolume,
   planPlayfieldVolume,
   readPlayfieldVolume,
+  shownVolume,
   startDmdMenu,
   stepPlayfieldVolume,
+  volumeChoices,
+  volumeGain,
+  vpxAmplitude,
+  vpxVolume,
   withPlayfieldVolume,
   type DmdMenuHost,
 } from '../index';
@@ -76,11 +81,34 @@ test('volume du plateau : écrit dans [Player] SoundVolume sans toucher au reste
   assert.equal(group?.section, 'Player', 'l\'écran des réglages de la table lit la même clé');
 });
 
+test('courbe à l’oreille : 0 % silence, 50 % un quart de l’amplitude, 200 % quatre fois, quel que soit le réglage de VPX', () => {
+  assert.deepEqual([0, 50, 100, 200].map(volumeGain), [0, 0.25, 1, 4]);
+  for (const channel of ['playfield', 'backglass'] as const) {
+    assert.equal(vpxVolume(channel, 0), 0);
+    assert.equal(vpxVolume(channel, 100), 100);
+    for (let p = 5; p <= 100; p += 5) {
+      const raw = vpxVolume(channel, p);
+      assert.ok(Number.isInteger(raw) && raw >= 1, 'un volume bas n’est jamais coupé par l’arrondi');
+      if (p >= 50) assert.ok(Math.abs(vpxAmplitude(channel, raw) - volumeGain(p)) < 0.02, `${channel} ${p} %`);
+    }
+    for (let raw = 0; raw <= 100; raw++) {
+      const heard = volumeGain(shownVolume(channel, raw));
+      assert.ok(Math.abs(heard - vpxAmplitude(channel, raw)) < 0.011, 'un .ini d’avant s’affiche à son vrai volume');
+    }
+    const choices = volumeChoices(channel, 33);
+    assert.ok(choices.includes(0) && choices.includes(33) && choices.includes(100));
+    assert.equal(new Set(choices.map((raw) => shownVolume(channel, raw))).size, choices.length, 'aucune valeur en double dans les réglages généraux');
+  }
+});
+
 test('volume du plateau : en direct seulement avec une sortie à lui et sous le volume du lancement', () => {
   const sep = { playfield: 'A', backglass: 'B' };
-  assert.deepEqual(planPlayfieldVolume(40, 80, sep), { live: true, level: 0.5 });
-  assert.deepEqual(planPlayfieldVolume(80, 80, sep), { live: true, level: 1 });
-  const over = planPlayfieldVolume(90, 80, sep);
+  // Lancé à 24 dans le .ini : 70 % à l'oreille, 0,49 d'amplitude. 35 % en veut 0,1225 : le quart.
+  const half = planPlayfieldVolume(35, 24, sep);
+  assert.ok(half.live && Math.abs(half.level - 0.25) < 0.001);
+  assert.deepEqual(planPlayfieldVolume(70, 24, sep), { live: true, level: 1 }, 'le volume du lancement : le curseur à 1');
+  assert.deepEqual(planPlayfieldVolume(34, 1, sep), { live: true, level: 1 }, 'le .ini ne dirait pas mieux à la partie suivante : rien à annoncer');
+  const over = planPlayfieldVolume(75, 24, sep);
   assert.equal(over.live, false);
   assert.equal(over.live === false && over.level, 1, 'au-dessus du lancement : le plus haut possible tout de suite, le reste à la partie suivante');
   assert.equal(planPlayfieldVolume(40, 80, { playfield: 'A', backglass: 'A' }).live, false, 'même sortie : la session emporterait le fronton');
@@ -158,22 +186,22 @@ test('volume du plateau : écrit dans le .ini de la table, relu au lancement sui
   const logs: string[] = [];
   const hostApi = { log: (l: string) => logs.push(l), setSession: (pid: number, id: string, level: number) => (calls.push([pid, id, level]), 1) };
   const first = startPlayfieldVolume(game(dir, { iniText: '[Player]\nSoundVolume = 80\n[ScoreView]\nA = 1\n' }), hostApi);
-  assert.equal(first.volume, 80);
+  assert.equal(first.volume, 95, '80 dans le .ini de VPX : 0,89 d’amplitude');
   assert.deepEqual(calls, [[4242, 'A', 1]], 'départ : le curseur de VPX remis à 1');
-  const note = first.set(40);
+  const note = first.set(70);
   assert.match(note, /en direct/);
-  assert.equal(first.volume, 40, 'le menu rouvert relit le niveau courant, pas celui du lancement');
-  assert.deepEqual(calls.at(-1), [4242, 'A', 0.5], '40 sur 80 du lancement : la moitié');
+  assert.equal(first.volume, 70, 'le menu rouvert relit le niveau courant, pas celui du lancement');
+  assert.ok(Math.abs(calls.at(-1)![2] * vpxAmplitude('playfield', 80) - volumeGain(70)) < 1e-9, 'ce que VPX joue × la session : le volume voulu');
   const ini = fs.readFileSync(path.join(dir, 'Table.ini'), 'utf8');
-  assert.equal(IniDocument.parse(ini).get('Player', 'SoundVolume'), '40');
+  assert.equal(IniDocument.parse(ini).get('Player', 'SoundVolume'), '24');
   assert.equal(IniDocument.parse(ini).get('ScoreView', 'A'), '1', 'le reste du .ini est gardé');
-  assert.match(first.set(90), /prochaine partie/);
+  assert.match(first.set(100), /prochaine partie/);
   assert.deepEqual(calls.at(-1), [4242, 'A', 1], 'au-dessus du lancement : le plus haut possible');
-  first.set(40);
+  first.set(70);
   first.end();
   assert.deepEqual(calls.at(-1), [4242, 'A', 1], 'fin de partie : le curseur de VPX remis à 1');
   const next = startPlayfieldVolume(game(dir), hostApi);
-  assert.equal(next.volume, 40, 'partie suivante : la valeur de la table');
+  assert.equal(next.volume, 70, 'partie suivante : la valeur de la table');
 });
 
 test('volume du plateau : sans .ini de table, le volume de VPX au départ, puis un .ini créé ; plateau et fronton sur la même sortie : à la partie suivante', () => {
@@ -181,21 +209,21 @@ test('volume du plateau : sans .ini de table, le volume de VPX au départ, puis 
   const calls: unknown[] = [];
   const hostApi = { log: () => undefined, setSession: (...a: unknown[]) => (calls.push(a), 1) };
   const session = startPlayfieldVolume(game(dir, { roles: { playfield: 'A', backglass: 'A' } }), hostApi);
-  assert.equal(session.volume, 70);
+  assert.equal(session.volume, 91);
   assert.equal(calls.length, 1, 'seule la remise à 1 du départ');
-  assert.match(session.set(30), /même sortie/);
+  assert.match(session.set(60), /même sortie/);
   assert.equal(calls.length, 1, 'rien de réglé en direct : la session emporterait le fronton');
-  assert.equal(IniDocument.parse(fs.readFileSync(path.join(dir, 'Table.ini'), 'utf8')).get('Player', 'SoundVolume'), '30');
+  assert.equal(IniDocument.parse(fs.readFileSync(path.join(dir, 'Table.ini'), 'utf8')).get('Player', 'SoundVolume'), '13');
 });
 
 test('volume du plateau : partie simulée, aucune session audio touchée', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'volplateau-'));
   const calls: unknown[] = [];
   const session = startPlayfieldVolume(game(dir, { pid: undefined }), { log: () => undefined, setSession: (...a: unknown[]) => (calls.push(a), 1) });
-  session.set(20);
+  session.set(60);
   session.end();
   assert.deepEqual(calls, []);
-  assert.equal(IniDocument.parse(fs.readFileSync(path.join(dir, 'Table.ini'), 'utf8')).get('Player', 'SoundVolume'), '20');
+  assert.equal(IniDocument.parse(fs.readFileSync(path.join(dir, 'Table.ini'), 'utf8')).get('Player', 'SoundVolume'), '13');
 });
 
 test('volume du plateau : le branchement est dans in-game-menu.ts, frontend.ts n\'en sait rien', () => {
@@ -219,8 +247,9 @@ test('volume du backglass : relu et écrit dans [Player] MusicVolume, sans touch
 
 test('volume du backglass : en direct seulement avec la sortie du backglass à elle et sous le volume du lancement', () => {
   const sep = { playfield: 'A', backglass: 'B' };
-  assert.deepEqual(planBackglassVolume(40, 80, sep), { live: true, level: 0.5 });
-  const over = planBackglassVolume(90, 80, sep);
+  const half = planBackglassVolume(40, 64, sep);
+  assert.ok(half.live && Math.abs(half.level - 0.25) < 0.001, '40 % pour 80 % au lancement (64 dans le .ini) : le quart de l’amplitude');
+  const over = planBackglassVolume(90, 64, sep);
   assert.equal(over.live === false && over.level, 1);
   assert.equal(planBackglassVolume(40, 80, { playfield: 'A', backglass: 'A' }).live, false);
   assert.equal(planBackglassVolume(40, 80, { playfield: 'A' }).live, false);
@@ -254,15 +283,15 @@ test('volume du backglass : .ini de la table (MusicVolume), session de VPX sur l
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'volbackglass-'));
   const calls: [number, string, number][] = [];
   const hostApi = { log: () => undefined, setSession: (pid: number, id: string, level: number) => (calls.push([pid, id, level]), 1) };
-  const session = startBackglassVolume(game(dir, { iniText: '[Player]\nMusicVolume = 80\nSoundVolume = 33\n' }), hostApi);
+  const session = startBackglassVolume(game(dir, { iniText: '[Player]\nMusicVolume = 64\nSoundVolume = 33\n' }), hostApi);
   assert.equal(session.volume, 80);
   assert.deepEqual(calls, [[4242, 'B', 1]], 'départ : le curseur sur la sortie du backglass');
   assert.match(session.set(40), /en direct/);
   assert.equal(session.volume, 40, 'le menu rouvert relit le niveau courant, pas celui du lancement');
   assert.match(session.note, /en direct/);
-  assert.deepEqual(calls.at(-1), [4242, 'B', 0.5]);
+  assert.ok(calls.at(-1)![1] === 'B' && Math.abs(calls.at(-1)![2] - 0.25) < 1e-9);
   const ini = IniDocument.parse(fs.readFileSync(path.join(dir, 'Table.ini'), 'utf8'));
-  assert.equal(ini.get('Player', 'MusicVolume'), '40');
+  assert.equal(ini.get('Player', 'MusicVolume'), '16');
   assert.equal(ini.get('Player', 'SoundVolume'), '33');
   session.end();
   assert.deepEqual(calls.at(-1), [4242, 'B', 1]);
@@ -280,7 +309,7 @@ test('volume du backglass : sans sortie à lui, ou partie simulée : à la parti
   sim.set(20);
   sim.end();
   assert.equal(calls.length, 0);
-  assert.equal(IniDocument.parse(fs.readFileSync(path.join(dir, 'Table.ini'), 'utf8')).get('Player', 'MusicVolume'), '20');
+  assert.equal(IniDocument.parse(fs.readFileSync(path.join(dir, 'Table.ini'), 'utf8')).get('Player', 'MusicVolume'), '4');
 });
 
 test('volume du plateau et du backglass : propres à la table jouée, ni une autre table ni le VPinballX.ini général ne bougent', () => {
@@ -294,22 +323,22 @@ test('volume du plateau et du backglass : propres à la table jouée, ni une aut
   const hostApi = { log: () => undefined, setSession: () => 1 };
   const playfield = startPlayfieldVolume(gameA, hostApi);
   const backglass = startBackglassVolume(gameA, hostApi);
-  assert.match(playfield.set(30), /cette table/);
+  assert.match(playfield.set(60), /cette table/);
   assert.match(backglass.set(20), /cette table/);
   playfield.end();
   backglass.end();
   const ini = IniDocument.parse(fs.readFileSync(path.join(a, 'Table.ini'), 'utf8'));
-  assert.equal(ini.get('Player', 'SoundVolume'), '30');
-  assert.equal(ini.get('Player', 'MusicVolume'), '20');
+  assert.equal(ini.get('Player', 'SoundVolume'), '13');
+  assert.equal(ini.get('Player', 'MusicVolume'), '4');
   assert.equal(fs.readFileSync(gameA.configurationIni, 'utf8'), globalBefore, 'le VPinballX.ini général est intact');
   assert.equal(fs.readFileSync(iniB, 'utf8'), bBefore, "le .ini d'une autre table est intact");
-  assert.equal(startPlayfieldVolume(gameB, hostApi).volume, 55, "l'autre table garde son volume du plateau");
-  assert.equal(startBackglassVolume(gameB, hostApi).volume, 45, "l'autre table garde son volume du backglass");
+  assert.equal(startPlayfieldVolume(gameB, hostApi).volume, shownVolume('playfield', 55), "l'autre table garde son volume du plateau");
+  assert.equal(startBackglassVolume(gameB, hostApi).volume, shownVolume('backglass', 45), "l'autre table garde son volume du backglass");
   // Une table sans .ini : le niveau de VPX au départ, puis SON .ini seulement.
   const c = fs.mkdtempSync(path.join(os.tmpdir(), 'volC-'));
   const gameC = game(c);
-  startPlayfieldVolume(gameC, hostApi).set(10);
-  assert.equal(IniDocument.parse(fs.readFileSync(path.join(c, 'Table.ini'), 'utf8')).get('Player', 'SoundVolume'), '10');
+  startPlayfieldVolume(gameC, hostApi).set(80);
+  assert.equal(IniDocument.parse(fs.readFileSync(path.join(c, 'Table.ini'), 'utf8')).get('Player', 'SoundVolume'), '41');
   assert.equal(fs.readFileSync(gameC.configurationIni, 'utf8'), '[Player]\nSoundVolume = 70\n', 'le réglage général reste celui de VPX');
 });
 
@@ -328,6 +357,22 @@ test('volume du plateau : un niveau de 100 % ne touche jamais au curseur de VPX 
   assert.equal(calls.length, 1, 'réglé en partie : le curseur suit');
   again.end();
   assert.equal(calls.length, 2, 'et il est remis à 1 à la fin');
+});
+
+test('volume du plateau : VPX qui ne joue pas encore, le niveau est posé dès qu’il joue, une seule fois', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'volattente-'));
+  let playing = false;
+  const set: number[] = [];
+  const hostApi = { log: () => undefined, setSession: (_p: number, _id: string, level: number) => (playing ? (set.push(level), 1) : 0), retry: { everyMs: 5, times: 200 } };
+  const session = startPlayfieldVolume(game(dir, { iniText: '[Player]\nSoundVolume = 100\n' }), hostApi);
+  session.set(50);
+  await new Promise((r) => setTimeout(r, 30));
+  assert.deepEqual(set, []);
+  playing = true;
+  await new Promise((r) => setTimeout(r, 80));
+  assert.deepEqual(set, [0.25]);
+  session.end();
+  assert.deepEqual(set, [0.25, 1]);
 });
 
 test('volume du plateau et mode nuit : le volume de Windows et le curseur de VPX se composent, d\'une table à l\'autre', () => {
@@ -349,17 +394,17 @@ test('volume du plateau et mode nuit : le volume de Windows et le curseur de VPX
   assert.equal(windows.endpoint, 0.6, 'lancement de la table : la nuit reste');
   first.set(50);
   assert.equal(windows.endpoint, 0.6, 'le réglage ne touche pas au volume de Windows');
-  assert.equal(windows.session, 0.5);
-  assert.equal(Math.round(windows.endpoint * windows.session * 1000) / 1000, 0.3, 'les deux se composent');
+  assert.equal(windows.session, 0.25);
+  assert.equal(Math.round(windows.endpoint * windows.session * 1000) / 1000, 0.15, 'les deux se composent');
   first.end();
   assert.equal(windows.session, 1, 'fin de partie : le curseur est rendu');
   assert.equal(windows.endpoint, 0.6, 'la nuit reste en place');
-  // Table suivante, réglée à 50 % depuis toujours : même composition, la nuit n'est pas remise à 100 %.
+  // Table suivante, réglée à 70 % depuis toujours : même composition, la nuit n'est pas remise à 100 %.
   const b = fs.mkdtempSync(path.join(os.tmpdir(), 'volnuitB-'));
-  const second = startPlayfieldVolume(game(b, { iniText: '[Player]\nSoundVolume = 50\n' }), hostApi);
+  const second = startPlayfieldVolume(game(b, { iniText: '[Player]\nSoundVolume = 24\n' }), hostApi);
   assert.equal(windows.endpoint, 0.6);
-  second.set(25);
-  assert.equal(windows.session, 0.5, '25 sur 50 du lancement');
+  second.set(35);
+  assert.ok(Math.abs(windows.session - 0.25) < 0.001, '35 sur 70 du lancement');
   assert.equal(windows.endpoint, 0.6);
   second.end();
   // Structure : le branchement n'a aucun moyen d'écrire le volume de Windows.

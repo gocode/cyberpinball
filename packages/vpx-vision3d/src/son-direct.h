@@ -1,6 +1,6 @@
 // license:GPLv3+
 //
-// Le volume du PuP-Pack réglé en direct (packages/core/src/table-mix.ts) : interface de son-direct.cpp pour le
+// Le volume du PuP-Pack et de la ROM réglé en direct (packages/core/src/table-mix.ts) : interface de son-direct.cpp pour le
 // plugin « CyberPinballDmd » (dmd-suivi.cpp), qui ne fait que l'appeler.
 
 #pragma once

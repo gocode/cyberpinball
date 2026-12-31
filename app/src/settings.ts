@@ -39,6 +39,8 @@ import {
   labelQualifiers,
   type LabelQualifier,
   settingState,
+  shownVolume,
+  volumeChoices,
   formatNumber,
   language,
   t,
@@ -613,6 +615,7 @@ function choicesFor(def: VpxSettingDef, state: SettingState, essential?: Essenti
   let values: SettingValue[];
   if (def.type === 'bool') values = [false, true];
   else if (def.type === 'enum') values = def.values!.map((_, i) => def.min! + i);
+  else if (essential?.volume) values = volumeChoices(essential.volume, typeof state.effective === 'number' ? state.effective : undefined);
   else values = numericChoices(def, typeof state.effective === 'number' ? state.effective : undefined);
   const choices: Choice[] = [
     first,
@@ -1158,7 +1161,7 @@ function format(def: VpxSettingDef, value: SettingValue | undefined, essential?:
     default: {
       if (def.color) return `#${hex(Number(value))}`;
       // Locale de l'interface, lue à l'affichage (et non au chargement du module).
-      const shown = formatNumber(Number(value) * (essential?.scale ?? 1), { maximumFractionDigits: 3 });
+      const shown = formatNumber(essential?.volume ? shownVolume(essential.volume, Number(value)) : Number(value) * (essential?.scale ?? 1), { maximumFractionDigits: 3 });
       if (!essential?.unit) return shown;
       // Espace fine insécable avant l'unité en français ; collés en anglais pour % et ° (5%, 45°).
       const gap = language() === 'en' && (essential.unit === '%' || essential.unit === '°') ? '' : ' ';

@@ -29,7 +29,8 @@ export interface SoundAttachment {
 
 /** Les volumes que Cyber Pinball garde pour une table : volumes voulus au-delà de 100, et volume de chaque sortie par configuration. */
 export function tableVolumesText(played: Omit<PlayedTableSound, 'tableIni'>): string {
-  const relative = parseRelativeVolumes(played.relativeVolumes).tables[played.id];
+  const stored = parseRelativeVolumes(played.relativeVolumes);
+  const relative = stored.tables[played.id];
   const outputs: Record<string, OutputVolumeLevels> = {};
   for (const [cabinet, tables] of Object.entries(parseOutputVolumes(played.outputVolumes).configurations)) {
     const levels = tables[played.id];
@@ -41,6 +42,8 @@ export function tableVolumesText(played: Omit<PlayedTableSound, 'tableIni'>): st
       id: played.id,
       // Absents : la table joue à 100 % partout et ses volumes voulus sont ceux de son .ini.
       volumesRelatifs: relative ?? null,
+      // Le PuP-Pack et la ROM au-dessus de 141 %, que le gain du .ini (2 au plus) ne dit pas.
+      gainsVoulus: stored.gains?.[played.id] ?? null,
       volumesSorties: outputs,
     },
     null,

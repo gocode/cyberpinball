@@ -15,6 +15,13 @@ Pinball, « Journal des versions »).
 
 ## 0.3.1
 
+### 0.3.1-essai.110 · 2026-12-31
+
+- Les volumes du son d'une table (table, musique, bruits, ROM, PuP-Pack, sorties) suivent maintenant l'oreille : 0 % est un vrai silence, 50 % s'entend environ moitié moins fort, et 200 % du PuP-Pack ou de la ROM environ deux fois plus fort (quatre fois l'amplitude, contre deux avant). Ce que tu avais déjà réglé garde son volume : seul le pourcentage affiché change (un PuP-Pack à 50 % s'affiche 71 %).
+- Un PuP-Pack ou une ROM au-dessus de 141 %, la limite de VPX, garde son volume d'une partie à l'autre, et un volume bas des bruits ou de la musique n'est plus arrondi au lancement suivant quand le plateau et le fronton ont chacun leur sortie.
+- Le journal de VPX dit maintenant quelles sources de son jouent dans une partie (PuP-Pack, ROM, AltSound, autres) et à quel niveau : un son qu'un réglage ne baisse pas se retrouve dans le rapport.
+- La ligne « Amplification de la ROM » du réglage du son ne disparaît plus après la première ouverture, pour une table dont le script est dans un fichier .vbs et illisible dans le .vpx.
+
 ### 0.3.1-essai.107 · 2026-12-31
 
 - VPX corrigé, série 36 : les tables DCS de 1994 et après (Medieval Madness, Cirqus Voltaire…) ne grésillent plus sur les sons très forts, comme la destruction du château. L'accélération du son reprend désormais la saturation de la carte son d'origine (correctif de PinMAME).

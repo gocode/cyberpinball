@@ -16,8 +16,8 @@ const evidence = require(path.join(REPO_ROOT, 'app', 'dist', 'launch-evidence.js
   lastPlayedTable(): { id: string; title: string; iniFile?: string } | undefined;
 };
 
-const relative = JSON.stringify({ version: 1, tables: { 'jp/Comete.vpx': { playfield: 150, backglass: 100 }, 'autre.vpx': { playfield: 120, backglass: 130 } } });
-const outputs = JSON.stringify({ version: 1, configurations: { borne: { 'jp/Comete.vpx': { fronton: 40, general: 70 }, 'autre.vpx': { plateau: 20 } }, salon: { 'jp/Comete.vpx': { plateau: 55 } } } });
+const relative = JSON.stringify({ version: 1, tables: { 'jp/Comete.vpx': { playfield: 150, backglass: 100 }, 'autre.vpx': { playfield: 120, backglass: 130 } }, gains: { 'jp/Comete.vpx': { pup: 200 }, 'autre.vpx': { rom: 180 } } });
+const outputs = JSON.stringify({ version: 2, configurations: { borne: { 'jp/Comete.vpx': { fronton: 40, general: 70 }, 'autre.vpx': { plateau: 20 } }, salon: { 'jp/Comete.vpx': { plateau: 55 } } } });
 
 test('le rapport joint le .ini de la dernière table et ses volumes, sans ceux des autres tables', () => {
   const files = tableSoundAttachments({ id: 'jp/Comete.vpx', title: 'Comète', tableIni: '[Player]\r\nSoundVolume = 30\r\n', relativeVolumes: relative, outputVolumes: outputs });
@@ -29,6 +29,7 @@ test('le rapport joint le .ini de la dernière table et ses volumes, sans ceux d
     table: 'Comète',
     id: 'jp/Comete.vpx',
     volumesRelatifs: { playfield: 150, backglass: 100 },
+    gainsVoulus: { pup: 200 },
     volumesSorties: { borne: { fronton: 40, general: 70 }, salon: { plateau: 55 } },
   });
 });
@@ -36,7 +37,7 @@ test('le rapport joint le .ini de la dernière table et ses volumes, sans ceux d
 test('une table sans .ini ni volume gardé : seulement ses volumes, à leur valeur neutre', () => {
   const files = tableSoundAttachments({ id: 'neuve.vpx', title: 'Neuve', tableIni: '' });
   assert.deepEqual(files.map((f) => f.name), ['volumes-table.json']);
-  assert.deepEqual(JSON.parse(tableVolumesText({ id: 'neuve.vpx', title: 'Neuve', relativeVolumes: '{illisible', outputVolumes: undefined })), { table: 'Neuve', id: 'neuve.vpx', volumesRelatifs: null, volumesSorties: {} });
+  assert.deepEqual(JSON.parse(tableVolumesText({ id: 'neuve.vpx', title: 'Neuve', relativeVolumes: '{illisible', outputVolumes: undefined })), { table: 'Neuve', id: 'neuve.vpx', volumesRelatifs: null, gainsVoulus: null, volumesSorties: {} });
 });
 
 test('chaque lancement retient sa table, et le rapport la joint', () => {

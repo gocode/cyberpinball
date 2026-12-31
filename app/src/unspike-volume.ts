@@ -7,7 +7,7 @@
 //
 // Sans electron à l'exécution : les tests le chargent tel quel.
 
-import { findTableIni, readPlayfieldVolume, readTextIfExists, TABLE_VOLUME_KEY, volumeOf, type CabinetConfiguration, type TableEntry } from '@cyberpinball/core';
+import { findTableIni, readPlayfieldVolume, readTextIfExists, TABLE_VOLUME_KEY, volumeGain, volumeOf, vpxAmplitude, type CabinetConfiguration, type TableEntry } from '@cyberpinball/core';
 import { audioSnapshot, processIdsByName, setProcessSessionVolume } from '@cyberpinball/win-displays';
 
 import { readTableOutputVolumes } from './output-volumes';
@@ -26,11 +26,11 @@ export interface SpikeVolumeHost {
   set(pid: number, endpoint: string, level: number): void;
 }
 
-/** Niveau voulu, de 0 à 1. */
+/** Niveau voulu, de 0 à 1 : l'amplitude du volume de la table, par celle que VPX tirerait de MusicVolume. */
 export function spikeVolumeLevel(game: SpikeVolumeGame): number {
   const table = volumeOf(readTableOutputVolumes(game.dataDir, game.cabinet.id, game.table.id), TABLE_VOLUME_KEY);
   const music = readPlayfieldVolume(readTextIfExists(findTableIni(game.table.file).path) || undefined, readTextIfExists(game.configurationIni) || undefined, 'backglass');
-  return (Math.min(100, Math.max(0, table)) / 100) * (Math.min(100, Math.max(0, music)) / 100);
+  return volumeGain(table) * vpxAmplitude('backglass', music);
 }
 
 export function spikeVolumeHost(log: (line: string) => void): SpikeVolumeHost {

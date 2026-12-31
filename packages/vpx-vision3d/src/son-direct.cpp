@@ -10,6 +10,12 @@
 //   <fichier>       écrit par l'application : « pid <pid de VPX> » puis une ligne « <source> <facteur> » ;
 //   <fichier>.pret  écrit ici au chargement : « pid <pid> » puis « sources <sources> », la preuve que ce VPX
 //                   entend leurs réglages.
+//
+// Le facteur porte aussi ce que le gain du .ini ne dit pas à VPX, qui le borne à 2 et enlève le réglage à zéro : le
+// vrai silence (0) et 200 % (quatre fois l'amplitude).
+//
+// Journal, dans toutes les parties : une ligne au premier son de chaque source, une à chaque changement de facteur.
+// Une source sans réglage (lecteur Windows Media, plugin inconnu) y est dite « sans reglage ».
 
 #include "son-direct.h"
 
@@ -29,7 +35,7 @@ namespace cyberpinball::sondirect
 namespace
 {
 
-constexpr float FACTEUR_MAX = 4000.f; // un gain enregistré à 0,001 monté à 200 % : 2000
+constexpr float FACTEUR_MAX = 4000.f; // un gain enregistré à 0,001 (0 %) monté à 200 %, soit une amplitude de 4
 /** Les identifiants des plugins de VPX dont le son se règle (packages/core/src/table-mix.ts, GAIN_SOURCES). */
 /** VPMU : le son d'une machine Stern SPIKE 2 jouée par le plugin VPMU de VPX 10.9 (la ROM d'une table VPMU). */
 constexpr std::string_view SOURCES[] = { "PUP", "PinMAME", "AltSound", "VPMU" };
@@ -42,6 +48,9 @@ bool abonne = false;
 ULONGLONG lu = 0;
 float facteurs[NB_SOURCES] = { 1.f, 1.f, 1.f, 1.f };
 bool sonRecu[NB_SOURCES] = {};
+/** Les sources sans réglage déjà dites dans le journal ; au-delà, elles ne le sont plus. */
+uint32_t autres[8] = {};
+size_t nbAutres = 0;
 
 void ecrireJournal(const char* ligne)
 {
@@ -92,6 +101,19 @@ void relire()
    }
 }
 
+void direAutre(const uint32_t endpoint, const char* const nom, const float volume)
+{
+   for (size_t i = 0; i < nbAutres; i++)
+      if (autres[i] == endpoint)
+         return;
+   if (nbAutres == std::size(autres))
+      return;
+   autres[nbAutres++] = endpoint;
+   char ligne[128];
+   std::snprintf(ligne, sizeof(ligne), "son %.48s recu volume=%.4f sans reglage", nom, volume);
+   ecrireJournal(ligne);
+}
+
 void MSGPIAPI onAudioUpdate(const unsigned int, void*, void* donnees)
 {
    AudioUpdateMsg* const son = static_cast<AudioUpdateMsg*>(donnees);
@@ -105,7 +127,10 @@ void MSGPIAPI onAudioUpdate(const unsigned int, void*, void* donnees)
    while (i < NB_SOURCES && SOURCES[i] != source.id)
       i++;
    if (i == NB_SOURCES)
+   {
+      direAutre(son->sourceId.endpointId, source.id, son->volume);
       return;
+   }
    relire();
    if (!sonRecu[i])
    {
@@ -132,6 +157,7 @@ void charger(const Contexte& contexte)
    ctx = contexte;
    fichier = direct::variable(L"CYBERPINBALL_SON_DIRECT");
    lu = 0;
+   nbAutres = 0;
    for (size_t i = 0; i < NB_SOURCES; i++)
    {
       facteurs[i] = 1.f;

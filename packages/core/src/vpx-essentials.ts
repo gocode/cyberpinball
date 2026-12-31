@@ -5,6 +5,7 @@
 
 import { t } from './i18n';
 import type { IconName } from './icons';
+import type { VolumeChannel } from './playfield-volume';
 
 export interface EssentialSetting {
   section: string;
@@ -14,6 +15,8 @@ export interface EssentialSetting {
   /** Énumération : un libellé par valeur, dans l'ordre du schéma. Booléen : [non, oui]. */
   values?: string[];
   unit?: string;
+  /** Volume de VPX montré en pour cent à l'oreille (shownVolume), comme les lignes du son d'une table. */
+  volume?: VolumeChannel;
   /** Multiplicateur d'affichage : 100 pour montrer 0.05 comme 5 %. */
   scale?: number;
   /** Fonction en phase de test : badge « BÊTA » dans l'écran des réglages. */
@@ -270,6 +273,7 @@ export const VPX_ESSENTIALS: EssentialGroup[] = [
           return t('Musique et voix, diffusées par les haut-parleurs du fronton.');
         },
         unit: '%',
+        volume: 'backglass',
       },
       {
         section: 'Player',
@@ -281,6 +285,7 @@ export const VPX_ESSENTIALS: EssentialGroup[] = [
           return t('Bruits mécaniques : flippers, bille, bumpers.');
         },
         unit: '%',
+        volume: 'playfield',
       },
       {
         section: 'Player',
