@@ -115,15 +115,21 @@ export const spikeRecordsStamp = (upper: string): string => copies(upper).map((c
 
 /** Les records de la copie valide la plus récente dont le tableau est écrit. */
 export function readSpikeRecords(upper: string): SpikeRecordsRead {
-  const all = copies(upper);
+  return readSpikeCopies(copies(upper), (file) => fs.readFileSync(file)); // lecture entière : taille fixée par la puce émulée
+}
+
+/** Même contrôle pour les fichiers UnSpike et les blocs en mémoire de VPMU. La première copie valide fait foi. */
+export function readSpikeCopies(all: readonly { game: string; file: string }[], load: (file: string) => Buffer | undefined): SpikeRecordsRead {
   if (!all.length) return { kind: 'absent' };
   if (new Set(all.map((c) => c.game)).size > 1) return { kind: 'unknown', reason: 'plusieurs jeux dans la même mémoire' }; // i18n-ignore : journal
   for (const { file } of all) {
     let data: Buffer;
     try {
-      data = fs.readFileSync(file); // lecture entière : mémoire d'une machine, taille fixée par la puce émulée
-      const sum = fs.readFileSync(`${file}.crc32`); // lecture entière : quelques octets
-      if (sum.length !== 4 || sum.readUInt32LE(0) !== crc32(data) >>> 0) continue;
+      const copy = load(file);
+      if (!copy) continue;
+      data = copy;
+      const sum = load(`${file}.crc32`);
+      if (sum?.length !== 4 || sum.readUInt32LE(0) !== crc32(data) >>> 0) continue;
     } catch {
       continue;
     }

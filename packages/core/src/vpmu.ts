@@ -27,7 +27,7 @@ import type { SpikeFacts } from './unspike';
 import { romVolumeAdvice } from './romvolume';
 import { GAIN_DEFAULT, gainKey } from './table-mix';
 import { readSpikeMemory, writeSpikeMemory, type SpikeMemory, type SpikeSetting, type SpikeSettingName, type SpikeWrite } from './unspike-memory';
-import { readSpikeRecords, type SpikeRecordsRead } from './unspike-scores';
+import { readSpikeCopies, type SpikeRecordsRead } from './unspike-scores';
 import { findVpmuPlugin, findVpmuScripts, VPMU_PLUGIN_DLL, VPMU_SCRIPTS, vpxUserDir, type VpmuPluginNear, type VpmuPluginPlace, type VpxPlaces } from './vpmu-place';
 
 export { findVpmuPlugin, findVpmuScripts, readPluginCfg, VPMU_PLUGIN_DLL, VPMU_PLUGIN_ID, VPMU_SCRIPTS, vpxPluginFolders, vpxScriptFolders, vpxUserDir, type VpmuPluginNear, type VpmuPluginPlace, type VpxPlaces } from './vpmu-place';
@@ -329,14 +329,22 @@ export function readVpmuMemory(nvFile: string): SpikeMemory {
   return withUnpacked(parseVpmuNv(readWholeFile(nvFile, NV_MAX)), (upper) => readSpikeMemory(upper));
 }
 
-/**
- * Les records de la machine dans ce fichier .nv : le même tableau LKRAM qu'UnSpike (unspike-scores.ts). Les copies
- * déballées ont toutes la même date : la plus récente ne se reconnaît plus qu'à son tableau écrit et vérifié.
- * `file` : le .nv, pas le dossier temporaire qui part ensuite.
- */
+/** Le tableau LKRAM du .nv, lu sans extraire les autres fichiers sur disque. */
 export function readVpmuRecords(nvFile: string): SpikeRecordsRead {
   if (!fs.existsSync(nvFile)) return { kind: 'absent' };
-  const read = withUnpacked(parseVpmuNv(readWholeFile(nvFile, NV_MAX)), (upper) => readSpikeRecords(upper));
+  const nv = parseVpmuNv(readWholeFile(nvFile, NV_MAX));
+  const files = new Map<string, Buffer>();
+  const all: { game: string; file: string }[] = [];
+  for (const { kind, name, data } of nv.records) {
+    if (kind !== 1) continue;
+    const match = /^\/data\/nv\/([^/]+)\/LKRAM\/\d{8}(\.crc32)?$/.exec(name);
+    if (!match) continue;
+    if (!match[2] && !files.has(name)) all.push({ game: match[1]!, file: name });
+    files.set(name, data);
+  }
+  // Le .nv ne fournit pas de dates. Même priorité que pour deux copies UnSpike de même date.
+  all.sort((a, b) => b.file.localeCompare(a.file));
+  const read = readSpikeCopies(all, (file) => files.get(file));
   return read.kind === 'read' ? { ...read, file: nvFile } : read;
 }
 
