@@ -6,7 +6,7 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { test } from 'node:test';
-import { historicAlias, loadedRoms, neighbourRom, parseAliases, romFamilyOf, withAlias, withoutAlias } from '../romalias';
+import { historicAlias, loadedRoms, tableRomTargets, neighbourRom, parseAliases, romFamilyOf, withAlias, withoutAlias } from '../romalias';
 import { missingAncestors, parentRomOf, romAncestors } from '../romfamily';
 import { HISTORIC_ROM_ALIASES } from '../vpmalias';
 
@@ -46,8 +46,14 @@ test('jeu chargé : l’alias de la table remplace le nom demandé (mémoire, ca
   try {
     fs.mkdirSync(path.join(dir, 'pinmame'));
     fs.writeFileSync(path.join(dir, 'pinmame', 'alias.txt'), withAlias('', 'st_162h', 'st_161h', 'révision voisine'));
+    assert.deepEqual(tableRomTargets(dir, ['st_162h']), [{ requested: 'st_162h', target: 'st_162h' }]);
     assert.deepEqual(loadedRoms(dir, ['st_162h']), ['st_162h'], 'sans pinmame\roms, le plugin ne lit pas alias.txt');
     fs.mkdirSync(path.join(dir, 'pinmame', 'roms'));
+    assert.deepEqual(tableRomTargets(dir, ['ST_162H', 'st_161h']), [
+      { requested: 'ST_162H', target: 'st_161h' },
+      { requested: 'st_161h', target: 'st_161h' },
+    ]);
+    assert.deepEqual(loadedRoms(dir, ['ST_162H', 'st_161h']), ['st_161h']);
     assert.deepEqual(loadedRoms(dir, ['ST_162H', 'twd_160h']), ['st_161h', 'twd_160h']);
     assert.deepEqual(loadedRoms(path.join(dir, 'absent'), ['t2_l8']), ['t2_l8']);
   } finally {
