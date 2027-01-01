@@ -127,6 +127,7 @@ export * from './pupdmd';
 export * from './dof';
 export * from './dof-evenements';
 export * from './dof-repli';
+export * from './dof-mask';
 export * from './dof-remplacement';
 export * from './dof-niveau';
 export * from './dof-evenements-script';
